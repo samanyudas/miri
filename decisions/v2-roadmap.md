@@ -1,6 +1,6 @@
 # V2 roadmap
 
-Status: roadmap updated with Sam's Miri dock request on 14 October 2026.
+Status: roadmap updated with the overview and Native Desktops on 29 November 2026.
 These entries do not expand v1 acceptance criteria.
 
 ## Scope boundary
@@ -29,6 +29,11 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   Dragging a window into a stack moved into v1 on 19 October 2026.
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
 - A guided tutorial could teach the strip and essential shortcuts on first run.
+- On 29 November 2026 Sam moved two features that upstream Paneru added after `v0.5.3` into v2 ([#574](https://github.com/samanyudas/miri/issues/574)).
+  The overview zooms out to show every window in the strip as a card.
+  Native Desktop commands switch, create, close, reorder, and swap macOS Desktops, and move, send, or pin windows to them.
+  How much of each feature Miri adopts stays open until v2 work starts.
+  Before build work starts, an amendment to [ADR 0002](../docs/adr/0002-limit-system-access.md) must evaluate each new Screen Recording use and each private SkyLight write that the chosen form needs.
 - Grid monitor arrangements and the maximum supported display count move from v1.
   The target is eight displays, the most that Apple documents for any current Mac.
   A 3x3 grid needs nine displays and therefore exceeds that limit.
