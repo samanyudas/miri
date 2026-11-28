@@ -28,6 +28,8 @@ final class ConfigurationStoreTests {
         #expect(document.value(at: ["options", "stack_limit"]) == .integer(5))
         #expect(document.value(at: ["options", "maximized_window_side"]) == .string("right"))
         #expect(document.value(at: ["options", "focus_on_close"]) == .string("left"))
+        #expect(document.value(at: ["options", "focus_follows_mouse"]) == .boolean(false))
+        #expect(document.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
         for side in ["top", "right", "bottom", "left"] {
             #expect(document.value(at: ["padding", side]) == .integer(4))
         }
@@ -187,6 +189,7 @@ final class ConfigurationStoreTests {
         focus_on_close = "right"
         shared_edge_slices = true
         slide_window_pictures = true
+        focus_follows_mouse = true
         mouse_follows_focus = true
         """.write(to: url, atomically: true, encoding: .utf8)
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
@@ -197,6 +200,7 @@ final class ConfigurationStoreTests {
         #expect(store.settings.focusOnClose == .right)
         #expect(store.settings.sharedEdgeSlices)
         #expect(store.settings.slideWindowPictures)
+        #expect(store.settings.focusFollowsMouse)
         #expect(store.settings.mouseFollowsFocus)
         try store.update(reduceMotion: false) {
             $0.showInDock = true
@@ -204,6 +208,7 @@ final class ConfigurationStoreTests {
             $0.focusOnClose = .left
             $0.sharedEdgeSlices = false
             $0.slideWindowPictures = false
+            $0.focusFollowsMouse = false
             $0.mouseFollowsFocus = false
         }
         let saved = try TOMLDocument(contents())
@@ -212,6 +217,7 @@ final class ConfigurationStoreTests {
         #expect(saved.value(at: ["options", "focus_on_close"]) == .string("left"))
         #expect(saved.value(at: ["options", "shared_edge_slices"]) == .boolean(false))
         #expect(saved.value(at: ["options", "slide_window_pictures"]) == .boolean(false))
+        #expect(saved.value(at: ["options", "focus_follows_mouse"]) == .boolean(false))
         #expect(saved.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
     }
 
@@ -222,6 +228,7 @@ final class ConfigurationStoreTests {
         ("options", "focus_on_close", "\"up\"", "options.focus_on_close must be \"left\" or \"right\"."),
         ("options", "focus_on_close", "1", "options.focus_on_close must be \"left\" or \"right\"."),
         ("options", "shared_edge_slices", "\"yes\"", "options.shared_edge_slices must be true or false."),
+        ("options", "focus_follows_mouse", "1", "options.focus_follows_mouse must be true or false."),
         ("options", "mouse_follows_focus", "1", "options.mouse_follows_focus must be true or false."),
     ])
     func rejectsInvalidSingleKeyValues(section: String, key: String, raw: String, message: String) throws {

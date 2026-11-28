@@ -54,6 +54,18 @@ struct GeneralSettings: View {
             }
             SettingsSection(String(localized: "Pointer")) {
                 SettingsRow(
+                    title: String(localized: "Focus window under pointer"),
+                    detail:
+                        String(
+                            localized:
+                                "Moving the pointer onto a window gives it keyboard focus without scrolling the strip."
+                        )
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Focus window under pointer"),
+                        isOn: model.setting(\.focusFollowsMouse))
+                }
+                SettingsRow(
                     title: String(localized: "Move the pointer to windows that Miri focuses"),
                     detail:
                         String(

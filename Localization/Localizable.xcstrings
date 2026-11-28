@@ -21012,6 +21012,136 @@
         }
       }
     },
+    "Focus window under pointer": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تركيز النافذة تحت المؤشر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fenster unter dem Zeiger fokussieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activar la ventana bajo el puntero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activer la fenêtre sous le pointeur"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "पॉइंटर के नीचे वाली विंडो पर फ़ोकस करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokuskan jendela di bawah penunjuk"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Attiva la finestra sotto il puntatore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ポインタの下のウインドウにフォーカス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "포인터 아래 윈도우에 초점 맞추기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focus venster onder aanwijzer"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktywuj okno pod wskaźnikiem"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar janela sob o cursor"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar a janela sob o cursor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Переводить фокус на окно под указателем"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokusera fönstret under pekaren"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสหน้าต่างใต้ตัวชี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "İmlecin altındaki pencereye odakla"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Переводити фокус на вікно під вказівником"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Đặt tiêu điểm cho cửa sổ dưới con trỏ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦指针下的窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦指標下的視窗"
+          }
+        }
+      }
+    },
     "Focused window": {
       "localizations": {
         "ar": {
@@ -33036,6 +33166,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "macOS的「減少動態效果」開啟時，移動一律即時完成。"
+          }
+        }
+      }
+    },
+    "Moving the pointer onto a window gives it keyboard focus without scrolling the strip.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تحريك المؤشر فوق نافذة يمنحها تركيز لوحة المفاتيح دون تمرير الشريط."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bewegst du den Zeiger auf ein Fenster, erhält es den Tastaturfokus, ohne den Streifen zu verschieben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mover el puntero sobre una ventana le da el foco del teclado sin desplazar la tira."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Placer le pointeur sur une fenêtre lui donne le focus clavier sans faire défiler la bande."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "किसी विंडो पर पॉइंटर ले जाने से स्ट्रिप स्क्रॉल किए बिना उसे कीबोर्ड फ़ोकस मिल जाता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Menggerakkan penunjuk ke jendela memberinya fokus papan ketik tanpa menggulir lajur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Spostare il puntatore su una finestra le assegna il focus da tastiera senza scorrere la striscia."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ポインタをウインドウの上に移動すると、ストリップをスクロールせずにキーボードフォーカスが移ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "포인터를 윈도우 위로 옮기면 스트립을 스크롤하지 않고 키보드 초점이 이동합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De aanwijzer op een venster plaatsen geeft het toetsenbordfocus zonder de strook te verschuiven."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Najechanie wskaźnikiem na okno przekazuje mu fokus klawiatury bez przesuwania pasa."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mover o cursor sobre uma janela dá a ela o foco do teclado sem rolar a faixa."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mover o cursor para uma janela dá-lhe o foco do teclado sem deslocar a faixa."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Наведение указателя на окно передаёт ему фокус клавиатуры без прокрутки ленты."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "När du för pekaren över ett fönster får det tangentbordsfokus utan att remsan flyttas."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การเลื่อนตัวชี้ไปบนหน้าต่างจะย้ายโฟกัสแป้นพิมพ์ไปยังหน้าต่างนั้นโดยไม่เลื่อนแถว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "İmleci bir pencerenin üzerine getirmek, şeridi kaydırmadan pencereye klavye odağı verir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Наведення вказівника на вікно надає йому фокус клавіатури без прокручування стрічки."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Di chuyển con trỏ vào một cửa sổ sẽ chuyển tiêu điểm bàn phím sang cửa sổ đó mà không cuộn dải."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将指针移到窗口上即可获得键盘焦点，不会滚动条带。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將指標移到視窗上即可獲得鍵盤焦點，不會捲動條帶。"
           }
         }
       }

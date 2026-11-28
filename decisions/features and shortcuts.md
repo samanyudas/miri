@@ -59,8 +59,8 @@ In Window by window scrolling, the strip also follows the fingers, then lands on
 Clicking a window changes focus.
 Dragging a window follows [Dragging windows](release-scope.md#dragging-windows).
 
-Focus follows mouse is deferred to v2, and its proposed default is off.
-Settings > General has a switch, off by default, that moves the pointer to windows that Miri focuses ([#360](https://github.com/samanyudas/miri/issues/360)).
+Settings > General > Pointer has a switch, off by default, that focuses the window under the pointer ([#573](https://github.com/samanyudas/miri/pull/573)).
+Settings > General > Pointer also has a switch, off by default, that moves the pointer to windows that Miri focuses ([#360](https://github.com/samanyudas/miri/issues/360)).
 
 The selected default bindings are in [Keybinding reference](keybinding%20reference.md).
 Directional monitor navigation is required in v1, with accepted bindings in the keybinding reference.

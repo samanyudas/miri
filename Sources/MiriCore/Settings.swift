@@ -33,6 +33,8 @@ public struct MiriSettings: Equatable, Sendable {
     /// Lets the engine slide pictures of the windows during a keyboard strip move, then move the real windows once. It
     /// needs Screen Recording permission.
     public var slideWindowPictures = false
+    /// Moves keyboard focus to the window under the pointer as it moves, without scrolling the strip.
+    public var focusFollowsMouse = false
     /// Moves the pointer to the centre of a window that a Miri command focuses. A click, Cmd-Tab, or an app that
     /// brings its own window forward leaves the pointer in place.
     public var mouseFollowsFocus = false
@@ -118,6 +120,9 @@ public struct MiriSettings: Equatable, Sendable {
         if let value = document.value(at: ["options", "slide_window_pictures"]) {
             slideWindowPictures = try Self.boolean(value, key: "options.slide_window_pictures")
         }
+        if let value = document.value(at: ["options", "focus_follows_mouse"]) {
+            focusFollowsMouse = try Self.boolean(value, key: "options.focus_follows_mouse")
+        }
         if let value = document.value(at: ["options", "mouse_follows_focus"]) {
             mouseFollowsFocus = try Self.boolean(value, key: "options.mouse_follows_focus")
         }
@@ -189,6 +194,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.string(focusOnClose.rawValue), ["options"], "focus_on_close")
         try set(.boolean(sharedEdgeSlices), ["options"], "shared_edge_slices")
         try set(.boolean(slideWindowPictures), ["options"], "slide_window_pictures")
+        try set(.boolean(focusFollowsMouse), ["options"], "focus_follows_mouse")
         try set(.boolean(mouseFollowsFocus), ["options"], "mouse_follows_focus")
         if animations && !reduceMotion {
             if result.value(at: ["options", "animation_speed"]) == nil {
