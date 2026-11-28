@@ -1,6 +1,6 @@
 # V2 roadmap
 
-Status: roadmap updated with the overview and Native Desktops on 29 November 2026.
+Status: roadmap updated with the overview, Native Desktops, and dock design notes on 29 November 2026.
 These entries do not expand v1 acceptance criteria.
 
 ## Scope boundary
@@ -21,6 +21,8 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   A stack containing windows from multiple apps shows multiple app icons in its dock entry.
   See [Miri dock](#miri-dock) for the accepted scope and window representation.
 - Portable display layouts could carry a workspace between monitor setups, such as university, home, and work.
+  The goal is to help people resume work by carrying their window arrangement between those setups.
+  Miri already restores the window layout on engine startup, with [limits for disconnected displays](../docs/limitations.md#finding-and-restoring-windows).
   A persistent setting would choose between restoring the previous layout, keeping the current layout, and applying saved window restoration rules.
   A separate setting would control whether layouts transfer to different physical monitors.
   This work depends on a Paneru interface that moves a strip to a chosen display.
@@ -64,6 +66,12 @@ It dims when inactive-window dimming is enabled and shows multiple app icons for
 The custom Miri dock is separate from the macOS Dock and Miri's app icon within the macOS Dock.
 These requirements do not expand v1 scope or establish implemented behavior.
 
+### Strip position
+
+Scott Jenson's desktop UX talk uses spatial memory to help people find windows by where they last saw them.
+At a glance, the dock should show which column has focus, which columns are visible, and what is off-screen to the left and right.
+Prototype the minimap in the dock before deciding whether it needs a separate surface.
+
 ### Representation of windows
 
 Following Sam's "continue" response, the same-app recommendation is recorded as the v2 design.
@@ -78,15 +86,23 @@ This representation preserves column positions while distinguishing windows that
 
 Sam selected On by default for the Miri dock.
 Dock placement, click behavior for single-window entries, and exact dimming appearance remain open.
+When a title is too long for the picker, truncate it in the middle and keep the full title available.
+For example, `Miri … fileA.swift` and `Miri … fileB.swift` keep the filenames visible.
 Window selection must remain distinguishable when titles are identical or unavailable.
+A secondary label such as the window's position in the stack can distinguish those entries.
 The picker design must respect Miri's screen-capture boundary in [ADR 0002](../docs/adr/0002-limit-system-access.md), which allows only the opt-in edge slices.
 
 ## Candidate quality-of-life improvements
 
 Sam deferred further quality-of-life improvements to v2 without selecting the complete feature list.
-The following candidates come from Miri's design documents and are not accepted v2 requirements.
+The following candidates need a scope decision.
 
-- A minimap could show the current position in the strip.
+- Multi-step focus history could add Back and Forward through previously focused windows.
+  Settings > Shortcuts already offers [**Focus previous window**](keybinding%20reference.md#navigation-and-movement), which toggles between the two most recently focused available windows.
+- Recheck background drag and drop when changing pointer focus or strip scrolling.
+  Drag a file or text from a visible, unfocused window into another visible window.
+  The drop should reach the destination app without Miri moving either window or scrolling the strip during the drag.
+  Use the Finder-to-TextEdit image drop as a regression check with **Focus window under pointer** both off and on.
 - A focus border and inactive-window dimming could identify the focused window.
 - Gesture controls beyond v1's three fingers, four fingers, Off, and persistent direction reversal remain candidates.
 - Per-app rules could control floating windows and strip placement.
