@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-28 on branch `chore/pin-paneru-upstream-backports`, based on `main` at `48ec25fa`
+Updated: 2026-11-29 on branch `feat/566-shortcut-app-exclusions`, based on `main` at `ae06a329`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **29 Nov 2026 (Per-shortcut app exclusions):** Added per-shortcut app exceptions in Settings > Shortcuts ([#566](https://github.com/samanyudas/miri/issues/566), with companion [engine PR #219](https://github.com/samanyudas/paneru/pull/219) open for startup and no-window front-switch passthrough sync) using Miri-managed `[windows."miri-shortcut-exception-<bundleID>"]` rules with Paneru's `bindings_passthrough`, frontmost-app filtering for Miri's Carbon shortcuts (`Stop window manager`, `Find a window`), an **Except in apps** popover app picker with inline exception pills, and 22-language translations.
 - **28 Nov 2026 (Paneru upstream backports):** Merged [engine PR #217](https://github.com/samanyudas/paneru/pull/217) and [engine PR #218](https://github.com/samanyudas/paneru/pull/218) into `miri/v0.5.3` (`6740b197`) and pinned them in Miri, mirroring `window_consume`, `window_expel`, `window_displaymove_<id>`, `window_displaysend_<id>`, and `mouse_display_<id>` in `EngineCommand.swift`, and adding the **Focus window under pointer** (`[options].focus_follows_mouse`) switch in Settings > General > Pointer.
 - **28 Nov 2026 (Window navigation):** Added **Focus previous window** (`window_focus_previous`) and **Find a window** (menu bar + `[miri].find_window_shortcut`, pinning [engine PR #216](https://github.com/samanyudas/paneru/pull/216), `b6963094`), with fuzzy title/app search, nonactivating AppKit search field, and keyboard navigation.
 - App foundation, engine integration, configuration, default shortcuts, shortcut customization, gesture controls, drag insertion (hand-checked 31 Oct 2026), swipe-target hand check (13 Nov 2026, `#212`), and TLA+ engine lifecycle verification (`verification/engine-lifecycle/`) are merged.
@@ -47,6 +48,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **29 Nov 2026 (`feat/566-shortcut-app-exclusions`, engine `49a90f02`):** Passed `make swift-lint`, `scripts/sync-strings.sh --check` (22 languages), `make swift-test` (236 tests), `make engine-lint`, `make engine-test` (45 lib + 1,729 bin tests), and `make build`.
+  Live `verify-miri` run `20261129-022210` verified per-shortcut `ctrl-h` exclusion on `fixture-2` with `fixture-1` and `fixture-3` tiled beside it: `ctrl-h` focused `fixture-2` from non-excluded `fixture-3`, stayed on excluded `fixture-2`, `ctrl+alt-leftarrow` (second shortcut for Focus column left) still focused `fixture-1` from `fixture-2`, `ctrl-h` stayed passed through to `fixture-2` across `V relaunch` (quit and reopen Miri), and removing the exception in Settings > Shortcuts immediately restored `ctrl-h` focusing `fixture-1` from `fixture-2`.
+  Live `verify-miri` run `20261129-023117` verified `V cutoff` passed with 0 cut off across all 6 Settings pages at 880x640, restored the 9-window session, and released the live-test lock.
 - **28 Nov 2026 (`chore/pin-paneru-upstream-backports`, engine `6740b197`):** Merged [engine PR #217](https://github.com/samanyudas/paneru/pull/217) (`cd6ce0d3`) and [engine PR #218](https://github.com/samanyudas/paneru/pull/218) (`6740b197`) into `miri/v0.5.3`.
   Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` across 22 languages, `make swift-test` (232 tests), `make engine-lint`, `make engine-test` (1,728 tests `--no-default-features`), `make build`, `make e2e`, and `make package`.
   Live `verify-miri` run `20261128-230257` confirmed `window consume`, `window tabbeddisplay`, and `window expel` (including raising and focusing the remaining tabbed sibling in both the engine and macOS) with fixture captures and video.

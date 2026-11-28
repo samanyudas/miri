@@ -120,6 +120,9 @@ import ServiceManagement
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.reloadConfiguration() } }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.registerApplicationShortcuts() } }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.screenNames = NSScreen.screens.map(\.localizedName) } }
@@ -152,10 +155,20 @@ import ServiceManagement
     }
 
     private func registerApplicationShortcuts() {
-        let stop = store.stopChordsToRegister.map { chord -> (Chord, () -> Void) in
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let allowed: ([Chord: Set<String>]) -> (Chord) -> Bool = { exclusions in
+            { chord in
+                guard let frontmost, let excluded = exclusions[chord] else { return true }
+                return !excluded.contains(frontmost)
+            }
+        }
+        let stop = store.stopChordsToRegister.filter(allowed(store.stopChordExclusions)).map {
+            chord -> (Chord, () -> Void) in
             (chord, { [weak self] in self?.stopFromShortcut() })
         }
-        let find = store.findWindowChordsToRegister.map { ($0, findWindow) }
+        let find = store.findWindowChordsToRegister.filter(allowed(store.findWindowChordExclusions)).map {
+            ($0, findWindow)
+        }
         applicationShortcuts.register(stop + find, layout: keyLayout)
     }
 
@@ -206,6 +219,14 @@ import ServiceManagement
 
     func removeShortcut(_ chord: Chord, from action: ShortcutAction) {
         _ = apply(.remove(chord, from: action))
+    }
+
+    func addShortcutExclusion(_ bundleID: String, for chord: Chord) {
+        _ = apply(.addExclusion(bundleID: bundleID, for: chord))
+    }
+
+    func removeShortcutExclusion(_ bundleID: String, for chord: Chord) {
+        _ = apply(.removeExclusion(bundleID: bundleID, for: chord))
     }
 
     func resetShortcuts() {

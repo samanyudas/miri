@@ -89,6 +89,7 @@ struct TOMLDocument: Sendable {
     struct Header: Sendable {
         let path: [String]
         let isArray: Bool
+        let lineStart: Int
         let lineEnd: Int
     }
 
@@ -237,11 +238,12 @@ struct TOMLParser {
 
     mutating func parse() throws(TOMLError) {
         while true {
+            let lineStart = index
             skipSpaces()
             guard let scalar = peek else { return }
             switch scalar {
             case "#", "\n", "\r": try expectLineEnd()
-            case "[": try parseHeader()
+            case "[": try parseHeader(lineStart: lineStart)
             default: try parseAssignment()
             }
         }
@@ -249,7 +251,7 @@ struct TOMLParser {
 
     // MARK: Statements
 
-    private mutating func parseHeader() throws(TOMLError) {
+    private mutating func parseHeader(lineStart: Int) throws(TOMLError) {
         index += 1
         let isArray = peek == "["
         if isArray { index += 1 }
@@ -271,7 +273,7 @@ struct TOMLParser {
         }
         currentPath = path
         currentIsArray = isArray || path.indices.dropLast().contains { prefixIsTableArray(Array(path[...$0])) }
-        headers.append(.init(path: path, isArray: isArray, lineEnd: index))
+        headers.append(.init(path: path, isArray: isArray, lineStart: lineStart, lineEnd: index))
     }
 
     private func prefixIsTableArray(_ path: [String]) -> Bool {

@@ -498,15 +498,16 @@ struct RowSwitch: View {
 struct KeyCap: View {
     let label: String
     var minWidth: CGFloat = 52
+    var spokenLabel = true
 
     var body: some View {
         Text(KeyLayout.isolated(label))
             .font(.detail.weight(.medium))
             .foregroundStyle(Palette.primaryText)
             .lineLimit(1)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 8)
             .frame(minWidth: minWidth, minHeight: 22)
-            .accessibilityLabel(Self.spoken(label))
+            .accessibilityLabel(spokenLabel ? Self.spoken(label) : label)
             .background(Palette.chip, in: .rect(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.groupRing, lineWidth: 0.5))
     }

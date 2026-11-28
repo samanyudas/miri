@@ -1,5 +1,7 @@
+import AppKit
 import MiriCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ShortcutsSettings: View {
     private struct Notice: Equatable {
@@ -22,6 +24,7 @@ struct ShortcutsSettings: View {
     @State private var notice: Notice?
     @State private var pendingConflict: PendingConflict?
     @State private var confirmingReset = false
+    @State private var editingExceptions: Chord?
     @State private var hovered: ShortcutAction?
     /// The action the preview panel shows: the last row the pointer entered or the keyboard moved to.
     @State private var previewed: ShortcutAction?
@@ -71,7 +74,7 @@ struct ShortcutsSettings: View {
                         Section {
                             SettingsGroup {
                                 ForEach(actions, id: \.self) { action in
-                                    row(action, chords: shortcuts.chords(for: action))
+                                    row(action, chords: shortcuts.chords(for: action), shortcuts: shortcuts)
                                 }
                             }
                         } header: {
@@ -84,7 +87,7 @@ struct ShortcutsSettings: View {
                             .background(Palette.content)
                         }
                         Text(
-                            "Point at a shortcut to remove it. Press Escape to cancel recording. Stop window manager works even while the engine is stopped."
+                            "Click a shortcut to exclude apps. Point at a shortcut to remove it. Press Escape to cancel recording. Stop window manager works even while the engine is stopped."
                         )
                         .font(.detail)
                         .foregroundStyle(Palette.secondaryText)
@@ -182,14 +185,18 @@ struct ShortcutsSettings: View {
         .padding(.vertical, 11)
     }
 
-    private func row(_ action: ShortcutAction, chords: [Chord]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func row(_ action: ShortcutAction, chords: [Chord], shortcuts: Shortcuts) -> some View {
+        let chordsWithExclusions = chords.compactMap { chord -> (chord: Chord, apps: [String])? in
+            let apps = shortcuts.excludedApps(for: chord)
+            return apps.isEmpty ? nil : (chord, apps)
+        }
+        return VStack(alignment: .leading, spacing: 6) {
             // One line while the chips fit beside the title, and the chips wrap below it when they do not.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     actionTitle(action).fixedSize()
                     Spacer(minLength: 12)
-                    chips(action, chords)
+                    chips(action, chords, shortcuts: shortcuts)
                     addButton(action)
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -197,7 +204,25 @@ struct ShortcutsSettings: View {
                         actionTitle(action).frame(maxWidth: .infinity, alignment: .leading)
                         addButton(action)
                     }
-                    FlowLayout(spacing: 6) { chips(action, chords) }
+                    FlowLayout(spacing: 6) { chips(action, chords, shortcuts: shortcuts) }
+                }
+            }
+            ForEach(chordsWithExclusions, id: \.chord) { entry in
+                let label = model.keyLayout.label(for: entry.chord)
+                FlowLayout(spacing: 6) {
+                    HStack(spacing: 4) {
+                        Text(label)
+                            .font(.monoSmall)
+                            .foregroundStyle(Palette.primaryText)
+                        Text("except in")
+                            .font(.detail)
+                            .foregroundStyle(Palette.secondaryText)
+                    }
+                    ForEach(entry.apps, id: \.self) { bundleID in
+                        ExcludedAppPill(
+                            bundleID: bundleID, chordLabel: label,
+                            remove: { model.removeShortcutExclusion(bundleID, for: entry.chord) })
+                    }
                 }
             }
             if let notice, notice.action == action {
@@ -234,13 +259,28 @@ struct ShortcutsSettings: View {
             .accessibilityFocused($voiceOverAction, equals: action)
     }
 
-    @ViewBuilder private func chips(_ action: ShortcutAction, _ chords: [Chord]) -> some View {
+    @ViewBuilder private func chips(_ action: ShortcutAction, _ chords: [Chord], shortcuts: Shortcuts) -> some View {
         ForEach(chords, id: \.self) { chord in
             let label = model.keyLayout.label(for: chord)
+            let excluded = shortcuts.excludedApps(for: chord)
             ShortcutChip(
                 label: label, action: action.title, showsRemove: hovered == action,
+                hasExclusions: !excluded.isEmpty,
+                isEditingExceptions: Binding(
+                    get: { editingExceptions == chord },
+                    set: { isPresented in
+                        if isPresented {
+                            editingExceptions = chord
+                        } else if editingExceptions == chord {
+                            editingExceptions = nil
+                        }
+                    }),
+                excludedBundleIDs: excluded,
+                addExclusion: { model.addShortcutExclusion($0, for: chord) },
+                removeExclusion: { model.removeShortcutExclusion($0, for: chord) },
                 remove: {
                     notice = nil
+                    if editingExceptions == chord { editingExceptions = nil }
                     model.removeShortcut(chord, from: action)
                 }, focused: { previewed = action })
         }
@@ -366,39 +406,311 @@ struct ShortcutsSettings: View {
     }
 }
 
-/// One assigned shortcut. Its remove button shows while the pointer is on its row or the button has keyboard focus,
-/// and VoiceOver always finds it.
+/// One assigned shortcut. Clicking it opens per-shortcut app exceptions; its remove button shows while the pointer is
+/// on its row or the button has keyboard focus, and VoiceOver always finds it.
 struct ShortcutChip: View {
     let label: String
     let action: String
     let showsRemove: Bool
+    let hasExclusions: Bool
+    @Binding var isEditingExceptions: Bool
+    let excludedBundleIDs: [String]
+    let addExclusion: (String) -> Void
+    let removeExclusion: (String) -> Void
     let remove: () -> Void
     /// Runs when the remove button gets keyboard focus, so the preview panel can follow the keyboard.
     let focused: () -> Void
     @FocusState private var removeFocused: Bool
 
     var body: some View {
-        KeyCap(label: label)
-            .overlay(alignment: .topTrailing) {
-                Button(action: remove) {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Palette.group, Palette.secondaryText)
-                        .font(.system(size: 13))
-                        .frame(width: 20, height: 20)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .focused($removeFocused)
-                // Not 0: SwiftUI drops a fully transparent view from accessibility and keyboard focus,
-                // and VoiceOver, Full Keyboard Access, and the test tools must still reach this button.
-                .opacity(showsRemove || removeFocused ? 1 : 0.01)
-                .offset(x: 6, y: -7)
-                .help("Remove \(label)")
-                .accessibilityLabel("Remove \(KeyCap.spoken(label)) from \(action)")
-                .onChange(of: removeFocused) { if removeFocused { focused() } }
+        Button {
+            isEditingExceptions.toggle()
+        } label: {
+            KeyCap(label: label, spokenLabel: false)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(hasExclusions ? Palette.accent : .clear, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .help("Except in… for \(label)")
+        .accessibilityHint("Except in apps")
+        .contextMenu {
+            Button("Except in…") { isEditingExceptions = true }
+            Button("Remove", role: .destructive, action: remove)
+        }
+        .popover(isPresented: $isEditingExceptions, arrowEdge: .bottom) {
+            ShortcutExceptionsPopover(
+                label: label, excludedBundleIDs: excludedBundleIDs,
+                add: addExclusion, remove: removeExclusion)
+        }
+        .overlay(alignment: .topTrailing) {
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Palette.group, Palette.secondaryText)
+                    .font(.system(size: 13))
+                    .frame(width: 20, height: 20)
+                    .contentShape(.rect)
             }
-            .fixedSize()
+            .buttonStyle(.borderless)
+            .focused($removeFocused)
+            // Not 0: SwiftUI drops a fully transparent view from accessibility and keyboard focus,
+            // and VoiceOver, Full Keyboard Access, and the test tools must still reach this button.
+            .opacity(showsRemove || removeFocused ? 1 : 0.01)
+            .offset(x: 6, y: -7)
+            .help("Remove \(label)")
+            .accessibilityLabel("Remove \(KeyCap.spoken(label)) from \(action)")
+            .onChange(of: removeFocused) { if removeFocused { focused() } }
+        }
+        .fixedSize()
+    }
+}
+
+/// One excluded app shown inline under a shortcut row, with a button to remove it.
+private struct ExcludedAppPill: View {
+    let bundleID: String
+    let chordLabel: String
+    let remove: () -> Void
+
+    var body: some View {
+        let app = InstalledApp.resolve(bundleID: bundleID)
+        HStack(spacing: 4) {
+            if let icon = app.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
+            }
+            Text(app.name)
+                .font(.small)
+                .foregroundStyle(Palette.primaryText)
+                .lineLimit(1)
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(Palette.secondaryText)
+                    .font(.system(size: 11))
+                    .frame(width: 16, height: 16)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .help("Remove \(app.name) from \(chordLabel) exceptions")
+            .accessibilityLabel("Remove \(app.name) from \(KeyCap.spoken(chordLabel))")
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 3)
+        .padding(.vertical, 2)
+        .background(Palette.chip, in: .rect(cornerRadius: 5))
+    }
+}
+
+/// Popover for choosing which apps are excluded from one shortcut.
+private struct ShortcutExceptionsPopover: View {
+    let label: String
+    let excludedBundleIDs: [String]
+    let add: (String) -> Void
+    let remove: (String) -> Void
+    @State private var filter = ""
+    @State private var installedApps: [InstalledApp] = []
+
+    var body: some View {
+        let excludedSet = Set(excludedBundleIDs)
+        let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        let available = installedApps.filter { app in
+            !excludedSet.contains(app.bundleID)
+                && (query.isEmpty
+                    || app.name.localizedCaseInsensitiveContains(query)
+                    || app.bundleID.localizedCaseInsensitiveContains(query))
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                KeyCap(label: label)
+                Text("Except in apps")
+                    .font(.rowTitle.weight(.semibold))
+                    .foregroundStyle(Palette.primaryText)
+            }
+            Text("Miri leaves this shortcut to these apps when they are in front.")
+                .font(.detail)
+                .foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            if !excludedBundleIDs.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(excludedBundleIDs, id: \.self) { bundleID in
+                        let app = InstalledApp.resolve(bundleID: bundleID)
+                        HStack(spacing: 8) {
+                            if let icon = app.icon {
+                                Image(nsImage: icon)
+                                    .resizable()
+                                    .frame(width: 16, height: 16)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(app.name)
+                                .font(.rowTitle)
+                                .foregroundStyle(Palette.primaryText)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                remove(bundleID)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(Palette.secondaryText)
+                                    .frame(width: 20, height: 20)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Remove \(app.name) from \(label) exceptions")
+                            .accessibilityLabel("Remove \(app.name) from \(KeyCap.spoken(label))")
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Palette.chip, in: .rect(cornerRadius: 6))
+                    }
+                }
+            }
+            SearchField(text: $filter, prompt: String(localized: "Search apps"))
+            if available.isEmpty {
+                Text(
+                    query.isEmpty
+                        ? String(localized: "No more apps found.")
+                        : String(localized: "No apps match \u{201C}\(query)\u{201D}.")
+                )
+                .font(.detail)
+                .foregroundStyle(Palette.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 12)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(available) { app in
+                            Button {
+                                add(app.bundleID)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if let icon = app.icon {
+                                        Image(nsImage: icon)
+                                            .resizable()
+                                            .frame(width: 18, height: 18)
+                                            .accessibilityHidden(true)
+                                    }
+                                    Text(app.name)
+                                        .font(.rowTitle)
+                                        .foregroundStyle(Palette.primaryText)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Palette.secondaryText)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Exclude \(app.name) from \(KeyCap.spoken(label))")
+                        }
+                    }
+                }
+                .frame(height: 200)
+            }
+            Divider()
+            Button("Choose App…", action: chooseAppFromPanel)
+                .controlSize(.small)
+        }
+        .padding(14)
+        .frame(width: 290)
+        .onAppear {
+            if installedApps.isEmpty { installedApps = InstalledApp.allInstalled() }
+        }
+    }
+
+    private func chooseAppFromPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")  // Not interface text
+        guard panel.runModal() == .OK, let url = panel.url,
+            let bundleID = Bundle(url: url)?.bundleIdentifier, !bundleID.isEmpty
+        else { return }
+        add(bundleID)
+    }
+}
+
+/// An app shown in the shortcut exceptions picker.
+private struct InstalledApp: Identifiable, Hashable {
+    let bundleID: String
+    let name: String
+    let path: String?
+
+    var id: String { bundleID }
+
+    var icon: NSImage? {
+        path.map { NSWorkspace.shared.icon(forFile: $0) }
+    }
+
+    static func resolve(bundleID: String) -> InstalledApp {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            let name = displayName(for: url) ?? bundleID
+            return InstalledApp(bundleID: bundleID, name: name, path: url.path)
+        }
+        if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }) {
+            let path = running.bundleURL?.path
+            let name = running.localizedName ?? bundleID
+            return InstalledApp(bundleID: bundleID, name: name, path: path)
+        }
+        return InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
+    }
+
+    static func allInstalled() -> [InstalledApp] {
+        let ownBundleID = Bundle.main.bundleIdentifier
+        var byID: [String: InstalledApp] = [:]
+
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let bundleID = app.bundleIdentifier, bundleID != ownBundleID else { continue }
+            let path = app.bundleURL?.path
+            let name = app.localizedName ?? app.bundleURL.flatMap(displayName(for:)) ?? bundleID
+            byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: path)
+        }
+
+        let roots = [
+            URL(fileURLWithPath: "/Applications"),  // Not interface text
+            URL(fileURLWithPath: "/System/Applications"),  // Not interface text
+            URL(fileURLWithPath: "/System/Applications/Utilities"),  // Not interface text
+            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"),  // Not interface text
+        ]
+        for root in roots {
+            guard
+                let items = try? FileManager.default.contentsOfDirectory(
+                    at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+            else { continue }
+            for url in items where url.pathExtension == "app" {
+                guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier,
+                    bundleID != ownBundleID, byID[bundleID] == nil
+                else { continue }
+                let name = displayName(for: url) ?? bundleID
+                byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: url.path)
+            }
+        }
+        return byID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private static func displayName(for url: URL) -> String? {
+        if let bundle = Bundle(url: url) {
+            if let display = bundle.localizedInfoDictionary?["CFBundleDisplayName"] as? String, !display.isEmpty {
+                return display
+            }
+            if let name = bundle.localizedInfoDictionary?["CFBundleName"] as? String, !name.isEmpty {
+                return name
+            }
+            if let display = bundle.infoDictionary?["CFBundleDisplayName"] as? String, !display.isEmpty {
+                return display
+            }
+            if let name = bundle.infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
+                return name
+            }
+        }
+        let stem = url.deletingPathExtension().lastPathComponent
+        return stem.isEmpty ? nil : stem
     }
 }
 
