@@ -34,6 +34,10 @@ public final class ConfigurationStore {
     /// When the engine would reject `[bindings]`, this keeps its previous value, as the engine keeps its old bindings.
     public private(set) var stopChordsToRegister = [DefaultBinding.stopChord]
     public private(set) var findWindowChordsToRegister: [Chord] = []
+    /// Last valid per-chord app exclusions for Stop, kept if a later file edit is malformed.
+    public private(set) var stopChordExclusions: [Chord: Set<String>] = [:]
+    /// Last valid per-chord app exclusions for Find a window, kept if a later file edit is malformed.
+    public private(set) var findWindowChordExclusions: [Chord: Set<String>] = [:]
     /// The default chords that an upgrade could not give an action, because another binding holds them.
     public private(set) var keptDefaults: [KeptDefault] = []
     /// The current file, when it was read correctly. Writes require it.
@@ -70,8 +74,14 @@ public final class ConfigurationStore {
             let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
             if case .usable = bindings {
                 let shortcuts = Shortcuts(document: parsed, layout: layout)
-                if stopIssue == nil { stopChordsToRegister = shortcuts.chordsToRegister(for: .stop) }
-                if findIssue == nil { findWindowChordsToRegister = shortcuts.chordsToRegister(for: .findWindow) }
+                if stopIssue == nil {
+                    stopChordsToRegister = shortcuts.chordsToRegister(for: .stop)
+                    stopChordExclusions = Self.exclusions(for: stopChordsToRegister, using: shortcuts)
+                }
+                if findIssue == nil {
+                    findWindowChordsToRegister = shortcuts.chordsToRegister(for: .findWindow)
+                    findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
+                }
             }
             let read = try MiriSettings(document: parsed)
             if let issue = bindings.issue ?? stopIssue ?? findIssue { throw issue }
@@ -122,6 +132,10 @@ public final class ConfigurationStore {
                     cleaned = try Shortcuts(document: cleaned, layout: layout).removing(existing, from: owner)
                 }
                 next = try Shortcuts(document: cleaned, layout: layout).adding(chord, to: action)
+            case .addExclusion(let bundleID, let chord):
+                next = try shortcuts.addingExclusion(bundleID, for: chord)
+            case .removeExclusion(let bundleID, let chord):
+                next = try shortcuts.removingExclusion(bundleID, for: chord)
             case .resetToDefaults: next = try shortcuts.resettingToDefaults()
             }
         } catch let error as TOMLEditError {
@@ -135,6 +149,7 @@ public final class ConfigurationStore {
         let updatedShortcuts = Shortcuts(document: next, layout: layout)
         stopChordsToRegister = updatedShortcuts.chordsToRegister(for: .stop)
         findWindowChordsToRegister = updatedShortcuts.chordsToRegister(for: .findWindow)
+        refreshApplicationChordExclusions(using: updatedShortcuts)
     }
 
     private func read() throws(ConfigurationIssue) -> String {
@@ -202,6 +217,21 @@ public final class ConfigurationStore {
         let updatedShortcuts = Shortcuts(document: next, layout: layout)
         stopChordsToRegister = updatedShortcuts.chordsToRegister(for: .stop)
         findWindowChordsToRegister = updatedShortcuts.chordsToRegister(for: .findWindow)
+        refreshApplicationChordExclusions(using: updatedShortcuts)
+    }
+
+    private func refreshApplicationChordExclusions(using shortcuts: Shortcuts) {
+        stopChordExclusions = Self.exclusions(for: stopChordsToRegister, using: shortcuts)
+        findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
+    }
+
+    private static func exclusions(for chords: [Chord], using shortcuts: Shortcuts) -> [Chord: Set<String>] {
+        var result: [Chord: Set<String>] = [:]
+        for chord in chords {
+            let apps = shortcuts.excludedApps(for: chord)
+            if !apps.isEmpty { result[chord] = Set(apps) }
+        }
+        return result
     }
 
     /// Reports each changed default that kept its old chords, and each chord of a version 4 or later action that

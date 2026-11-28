@@ -60,6 +60,34 @@ extension TOMLDocument {
         return try TOMLDocument(String(String.UnicodeScalarView(scalars)))
     }
 
+    /// Returns a copy without a `[table]` section (its header and assignments). A missing table leaves the document unchanged.
+    func removingTable(_ table: [String]) throws -> TOMLDocument {
+        let path = table.map(TOMLValue.encodeKey).joined(separator: ".")
+        guard let header = headers.first(where: { $0.path == table && !$0.isArray }) else {
+            guard value(at: table) == nil else {
+                throw TOMLEditError.notEditable(path: path)
+            }
+            return self
+        }
+        let nextHeaderStart = headers.first { $0.lineStart > header.lineStart }?.lineStart ?? Int.max
+        let sectionAssignments = assignments.filter {
+            $0.table == table && !$0.inTableArray && $0.lineStart >= header.lineEnd && $0.lineEnd <= nextHeaderStart
+        }
+        var start = header.lineStart
+        var end = sectionAssignments.last?.lineEnd ?? header.lineEnd
+        var scalars = Array(text.unicodeScalars)
+        // Trim one separator blank line so adding and removing a section leaves no extra blank lines.
+        if end < scalars.count, scalars[end] == "\n" {
+            end += 1
+        } else if start >= 2, scalars[start - 1] == "\n", scalars[start - 2] == "\n" {
+            start -= 1
+        }
+        scalars.removeSubrange(start..<end)
+        let result = try TOMLDocument(String(String.UnicodeScalarView(scalars)))
+        guard result.value(at: table) == nil else { throw TOMLEditError.verificationFailed(path: path) }
+        return result
+    }
+
     private func editableAssignment(table: [String], key: String) -> Assignment? {
         assignments.first { $0.table == table && $0.key == [key] && !$0.inTableArray }
     }

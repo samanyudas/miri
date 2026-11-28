@@ -79,6 +79,8 @@ public enum ShortcutEdit: Equatable, Sendable {
     case add(Chord, to: ShortcutAction)
     case remove(Chord, from: ShortcutAction)
     case move(Chord, from: ShortcutAction, to: ShortcutAction)
+    case addExclusion(bundleID: String, for: Chord)
+    case removeExclusion(bundleID: String, for: Chord)
     case resetToDefaults
 }
 
@@ -159,14 +161,66 @@ public struct Shortcuts: Sendable {
         }
     }
 
-    /// Removes `chord` from `action`. The last engine chord removes the key, and the last Stop chord leaves
-    /// `stop_shortcut = []`, because an absent key means the default.
+    /// Prefix of `[windows.<name>]` rules Miri writes for per-shortcut app exceptions.
+    static let exceptionRulePrefix = "miri-shortcut-exception-"
+
+    /// Bundle identifiers of apps excluded from `chord`, sorted.
+    public func excludedApps(for chord: Chord) -> [String] {
+        guard case .table(let windows) = document.value(at: ["windows"]) else { return [] }
+        var excluded: Set<String> = []
+        for (name, entry) in windows where name.hasPrefix(Self.exceptionRulePrefix) {
+            guard case .string(let bundleID) = entry["bundle_id"],
+                let chords = Self.chords(in: entry["bindings_passthrough"], layout: layout),
+                chords.contains(where: { layout.conflicts($0, chord) })
+            else { continue }
+            excluded.insert(bundleID)
+        }
+        return excluded.sorted()
+    }
+
+    func addingExclusion(_ bundleID: String, for chord: Chord) throws -> TOMLDocument {
+        let trimmed = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return document }
+        let table = ["windows", Self.exceptionRulePrefix + trimmed]
+        let existingTexts = DefaultBinding.shortcutTexts(in: document.value(at: table + ["bindings_passthrough"]))
+        let existingChords = existingTexts.compactMap(Chord.init(exactEngineText:))
+        if existingChords.contains(where: { layout.conflicts($0, chord) }) {
+            return document
+        }
+        var result = document
+        if result.value(at: table + ["title"]) != .string(".*") {
+            result = try result.setting(.string(".*"), table: table, key: "title")
+        }
+        if result.value(at: table + ["bundle_id"]) != .string(trimmed) {
+            result = try result.setting(.string(trimmed), table: table, key: "bundle_id")
+        }
+        let updated = existingTexts + [chord.description]
+        return try result.setting(.array(updated.map(TOMLValue.string)), table: table, key: "bindings_passthrough")
+    }
+
+    func removingExclusion(_ bundleID: String, for chord: Chord) throws -> TOMLDocument {
+        let table = ["windows", Self.exceptionRulePrefix + bundleID]
+        let existingTexts = DefaultBinding.shortcutTexts(in: document.value(at: table + ["bindings_passthrough"]))
+        let kept = existingTexts.filter { text in
+            guard let parsed = Chord(exactEngineText: text) else { return true }
+            return !layout.conflicts(parsed, chord)
+        }
+        guard kept.count < existingTexts.count else { return document }
+        if kept.isEmpty {
+            return try document.removingTable(table)
+        }
+        return try document.setting(.array(kept.map(TOMLValue.string)), table: table, key: "bindings_passthrough")
+    }
+
+    /// Removes `chord` from `action`, along with any per-shortcut app exceptions for `chord`.
+    /// The last engine chord removes the key, and the last Stop chord leaves `stop_shortcut = []`,
+    /// because an absent key means the default.
     func removing(_ chord: Chord, from action: ShortcutAction) throws -> TOMLDocument {
+        var result = document
         switch action {
         case .engine(let command):
-            var result = document
             for key in keysByCommand[command] ?? [] {
-                let texts = DefaultBinding.shortcutTexts(in: document.value(at: ["bindings", key]))
+                let texts = DefaultBinding.shortcutTexts(in: result.value(at: ["bindings", key]))
                 let kept = texts.filter { Chord(exactEngineText: $0) != chord }
                 guard kept.count < texts.count else { continue }
                 result =
@@ -174,17 +228,20 @@ public struct Shortcuts: Sendable {
                     ? try result.removing(table: ["bindings"], key: key)
                     : try result.setting(DefaultBinding.encodedTexts(kept), table: ["bindings"], key: key)
             }
-            return result
         case .stop, .findWindow:
             let kept = chords(for: action).filter { $0 != chord }.map(\.description)
-            return try document.setting(
+            result = try result.setting(
                 kept.isEmpty ? .array([]) : DefaultBinding.encodedTexts(kept), table: ["miri"],
                 key: action.applicationKey!)
         }
+        for bundleID in excludedApps(for: chord) {
+            result = try Shortcuts(document: result, layout: layout).removingExclusion(bundleID, for: chord)
+        }
+        return result
     }
 
-    /// Replaces `[bindings]` with exactly Miri's default set, restores the default Stop shortcut, and records the
-    /// current defaults version, so a later upgrade offers only newer defaults.
+    /// Replaces `[bindings]` with exactly Miri's default set, clears per-shortcut app exceptions, restores the default
+    /// Stop shortcut, and records the current defaults version, so a later upgrade offers only newer defaults.
     func resettingToDefaults() throws -> TOMLDocument {
         var result = document
         if case .table(let entries) = document.value(at: ["bindings"]) {
@@ -193,6 +250,11 @@ public struct Shortcuts: Sendable {
             }
         } else if document.value(at: ["bindings"]) != nil {
             throw TOMLEditError.notEditable(path: "bindings")
+        }
+        if case .table(let windows) = result.value(at: ["windows"]) {
+            for name in windows.keys.sorted() where name.hasPrefix(Self.exceptionRulePrefix) {
+                result = try result.removingTable(["windows", name])
+            }
         }
         for row in DefaultBinding.table where !row.chords.isEmpty {
             result = try result.setting(DefaultBinding.encoded(row.chords), table: ["bindings"], key: row.command)

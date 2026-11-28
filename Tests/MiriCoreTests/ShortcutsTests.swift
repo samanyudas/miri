@@ -412,6 +412,120 @@ import Testing
         }
         #expect(try String(contentsOf: url, encoding: .utf8) == before)
     }
+
+    @Test func addsReadsAndRemovesPerShortcutAppExclusions() throws {
+        let initial = """
+            [bindings]
+            window_focus_west = ["ctrl+alt-leftarrow", "ctrl-h"]
+
+            [windows.custom-rule]
+            title = ".*"
+            bundle_id = "com.example.custom"
+            floating = true
+            """
+        let ctrlH = Chord([.control], "h")
+        let ctrlAltLeft = Chord([.control, .option], "leftarrow")
+        let ctrlL = Chord([.control], "l")
+        let ghostty = "com.mitchellh.ghostty"
+
+        let withGhostty = try Shortcuts(document: try TOMLDocument(initial), layout: us).addingExclusion(
+            ghostty, for: ctrlH)
+        let afterAdd = Shortcuts(document: withGhostty, layout: us)
+        #expect(afterAdd.excludedApps(for: ctrlH) == [ghostty])
+        #expect(afterAdd.excludedApps(for: ctrlAltLeft).isEmpty)
+        #expect(withGhostty.value(at: ["windows", "miri-shortcut-exception-\(ghostty)", "title"]) == .string(".*"))
+        #expect(
+            withGhostty.value(at: ["windows", "miri-shortcut-exception-\(ghostty)", "bundle_id"]) == .string(ghostty))
+        #expect(
+            withGhostty.value(at: ["windows", "miri-shortcut-exception-\(ghostty)", "bindings_passthrough"])
+                == .array([.string("ctrl-h")]))
+
+        // Adding the same exclusion again is idempotent.
+        let idempotent = try afterAdd.addingExclusion(ghostty, for: ctrlH)
+        #expect(idempotent.text == withGhostty.text)
+
+        // Adding a second chord for the same app appends to the same rule table.
+        let withTwo = try afterAdd.addingExclusion(ghostty, for: ctrlL)
+        #expect(
+            withTwo.value(at: ["windows", "miri-shortcut-exception-\(ghostty)", "bindings_passthrough"])
+                == .array([.string("ctrl-h"), .string("ctrl-l")]))
+
+        // Removing one chord keeps the other.
+        let keptOne = try Shortcuts(document: withTwo, layout: us).removingExclusion(ghostty, for: ctrlH)
+        #expect(Shortcuts(document: keptOne, layout: us).excludedApps(for: ctrlH).isEmpty)
+        #expect(Shortcuts(document: keptOne, layout: us).excludedApps(for: ctrlL) == [ghostty])
+
+        // Removing the last chord removes the entire Miri exception table, leaving user rules intact.
+        let removedAll = try Shortcuts(document: keptOne, layout: us).removingExclusion(ghostty, for: ctrlL)
+        #expect(removedAll.value(at: ["windows", "miri-shortcut-exception-\(ghostty)"]) == nil)
+        #expect(removedAll.value(at: ["windows", "custom-rule", "floating"]) == .boolean(true))
+    }
+
+    @Test func removingShortcutOrResettingClearsItsAppExclusions() throws {
+        let initial = """
+            [bindings]
+            window_focus_west = ["ctrl+alt-leftarrow", "ctrl-h"]
+
+            [windows.custom-rule]
+            title = ".*"
+            floating = true
+            """
+        let focusWest = ShortcutAction.engine(command: "window_focus_west")
+        let ctrlH = Chord([.control], "h")
+        let ctrlAltLeft = Chord([.control, .option], "leftarrow")
+        let ghostty = "com.mitchellh.ghostty"
+
+        var doc = try Shortcuts(document: try TOMLDocument(initial), layout: us).addingExclusion(ghostty, for: ctrlH)
+        doc = try Shortcuts(document: doc, layout: us).addingExclusion(ghostty, for: ctrlAltLeft)
+
+        // Removing ctrl-h removes its exclusion while keeping ctrl+alt-leftarrow's exclusion.
+        let afterRemove = try Shortcuts(document: doc, layout: us).removing(ctrlH, from: focusWest)
+        #expect(Shortcuts(document: afterRemove, layout: us).excludedApps(for: ctrlH).isEmpty)
+        #expect(Shortcuts(document: afterRemove, layout: us).excludedApps(for: ctrlAltLeft) == [ghostty])
+
+        // Resetting to defaults clears all Miri-managed exception rules but preserves user rules.
+        let afterReset = try Shortcuts(document: afterRemove, layout: us).resettingToDefaults()
+        #expect(Shortcuts(document: afterReset, layout: us).excludedApps(for: ctrlAltLeft).isEmpty)
+        #expect(afterReset.value(at: ["windows", "miri-shortcut-exception-\(ghostty)"]) == nil)
+        #expect(afterReset.value(at: ["windows", "custom-rule", "floating"]) == .boolean(true))
+    }
+
+    @Test func storeAppliesAndReloadsPerShortcutAppExclusions() throws {
+        let store = try store("[bindings]\nwindow_focus_west = [\"ctrl+alt-leftarrow\", \"ctrl-h\"]\n")
+        let ctrlH = Chord([.control], "h")
+        let ghostty = "com.mitchellh.ghostty"
+        try store.apply(.addExclusion(bundleID: ghostty, for: ctrlH))
+        #expect(store.shortcuts?.excludedApps(for: ctrlH) == [ghostty])
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.shortcuts?.excludedApps(for: ctrlH) == [ghostty])
+        try store.apply(.removeExclusion(bundleID: ghostty, for: ctrlH))
+        #expect(store.shortcuts?.excludedApps(for: ctrlH) == [])
+    }
+
+    @Test func malformedConfigPreservesApplicationChordExclusions() throws {
+        let store = try store("[miri]\nstop_shortcut = \"ctrl+cmd-s\"\n")
+        let stop = Chord([.control, .command], "s")
+        let ghostty = "com.mitchellh.ghostty"
+        let finder = "com.apple.finder"
+        try store.apply(.addExclusion(bundleID: ghostty, for: stop))
+        #expect(store.stopChordExclusions[stop] == [ghostty])
+        // A malformed Stop entry with a valid Find entry reusing the same chord must not overwrite Stop's exclusions.
+        try """
+        [miri]
+        stop_shortcut = 5
+        find_window_shortcut = "ctrl+cmd-s"
+
+        [windows."miri-shortcut-exception-\(finder)"]
+        title = ".*"
+        bundle_id = "\(finder)"
+        bindings_passthrough = ["ctrl+cmd-s"]
+        """.write(to: url, atomically: true, encoding: .utf8)
+        store.load(reduceMotion: false)
+        #expect(store.shortcuts == nil)
+        #expect(store.stopChordExclusions[stop] == [ghostty])
+        #expect(store.findWindowChordExclusions[stop] == [finder])
+    }
 }
 
 @MainActor struct SystemShortcutsTests {
