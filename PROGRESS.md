@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-29 on branch `feat/569-window-rules`, based on `main` at `0d8aa42c`
+Updated: 2026-11-29 on branch `feat/menubar-icon-animation`, based on `main` at `4ac34252`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **29 Nov 2026 (Menu bar icon animation):** Added a display-synced (`CADisplayLink`) spring animation to the menu bar icon on window management Stop and Start ([#581](https://github.com/samanyudas/miri/pull/581)), keeping the original solid/hollow fill (`1.6pt` / `1.4pt` stroke, `0.45` / `0.30` right-pane opacity) while springing the horizontal movement of the two panes (`-0.5pt` / `+0.5pt`), with velocity-preserving mid-flight interruption and opacity-only Reduce Motion fallback.
 - **29 Nov 2026 (Window Rules):** Added Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569), [engine PR #220](https://github.com/samanyudas/paneru/pull/220), `7e629213`) with open-window picking, reliable-match suggestion (`AXIdentifier`, distinctive subrole, static title) and unreliable fallbacks (**All windows of this app**, **Title contains**, atomic **Float once** via `window float id <id>`), live preview of matching open windows, specificity-first and Settings-order tie-breaking, immediate live reloads honoring manual Float and Tile overrides, basic **Open in background** (`dont_focus`), and 22-language translations.
   Split the update-restart and zero-keystroke-loss macOS feasibility investigation into [#578](https://github.com/samanyudas/miri/issues/578).
 - **29 Nov 2026 (Per-shortcut app exclusions):** Added per-shortcut app exceptions in Settings > Shortcuts ([#566](https://github.com/samanyudas/miri/issues/566), pinning [engine PR #219](https://github.com/samanyudas/paneru/pull/219), `816a75d9`) using Miri-managed `[windows."miri-shortcut-exception-<bundleID>"]` rules with Paneru's `bindings_passthrough`, frontmost-app filtering for Miri's Carbon shortcuts (`Stop window manager`, `Find a window`), an **Except in apps** popover app picker with inline exception pills, and 22-language translations.
@@ -50,6 +51,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **29 Nov 2026 (`feat/menubar-icon-animation`, [#581](https://github.com/samanyudas/miri/pull/581)):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test` (245 tests in 29 suites), `make build`, `make e2e` (`observed-granted`, `recovered`), and `make package` (`Miri-Developer-8b7c018c.dmg`, 20M).
+  Live `verify-miri` run `20261129-214712` verified the classic-fill + spring-pane-movement transition on both **Stop Window Management** and **Start Window Management** on the real macOS menu bar, restored the 9-window session cleanly (`layout check passed`), and released the live-test lock.
 - **29 Nov 2026 (`feat/569-window-rules`, engine `7e629213`):** Merged [engine PR #220](https://github.com/samanyudas/paneru/pull/220) into `miri/v0.5.3` (`7e629213`, tree identical to `a1e09904`).
   Passed `make engine-lint`, default-feature `cargo clippy --all-targets -- -D warnings`, `make engine-test` (45 lib + 1,736 bin tests), `make swift-lint`, `make strings` (22 languages, 0 missing), `make swift-test` (241 tests), `make docs`, `make harness-tests` (83 tests), `make build`, and all 3 GitHub Actions checks on [engine PR #220](https://github.com/samanyudas/paneru/pull/220).
   Live `verify-miri` runs `20261129-115635`, `20261129-120323`, and `20261129-124340` verified `V cutoff` (0 cut off across 6 pages at 880x640), Settings > Window Rules empty state, **Pick Window…** listing live fixtures, unreliable fallback showing **All windows of this app**, **Title contains**, and **Float once**, **Float Once** atomically floating only `fixture-1` (`window float id <id>`) while `fixture-2` stayed focused and tiled without creating a rule, saving a **Float** rule floating `fixture-2` immediately via live reload, and removing the rule returning `fixture-2` to tiled while `fixture-1`'s manual Float override stayed intact, then restored the 11-window session cleanly and released the live-test lock.

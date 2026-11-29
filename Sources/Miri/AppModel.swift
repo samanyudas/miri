@@ -26,7 +26,10 @@ import ServiceManagement
 
     let paths: EnginePaths
     let log: RotatingLog
-    private(set) var engineState: EngineState = .stopped
+    let menuIconAnimator: MenuIconAnimator
+    private(set) var engineState: EngineState = .stopped {
+        didSet { syncMenuIcon() }
+    }
     /// The Dock icon follows every new value, from launch, a file edit, or Settings, so a login launch follows it too.
     private(set) var settings = MiriSettings() {
         didSet { showDockIcon(settings.showInDock) }
@@ -42,7 +45,9 @@ import ServiceManagement
     private(set) var keyLayout: KeyLayout
     private(set) var setupChecks: [SetupCheck] = []
     /// Why management is not running when the user did not stop it, such as missing permission.
-    private(set) var startBlockers: [SetupCheck] = []
+    private(set) var startBlockers: [SetupCheck] = [] {
+        didSet { if startBlockers != oldValue { syncMenuIcon() } }
+    }
     private(set) var loginItemError: String?
     /// The user's explicit Stop. It persists across launches until the user starts management again.
     private(set) var stoppedByUser: Bool
@@ -75,7 +80,11 @@ import ServiceManagement
         store = ConfigurationStore(url: paths.configuration, appBundleIdentifier: identifier, layout: layout)
         settingsPage =
             defaults.string(forKey: SettingsView.pageKey).flatMap(SettingsView.Page.init(rawValue:)) ?? .general
-        stoppedByUser = defaults.bool(forKey: Self.stoppedKey)
+        let stopped = defaults.bool(forKey: Self.stoppedKey)
+        stoppedByUser = stopped
+        menuIconAnimator = MenuIconAnimator(
+            initialState: stopped ? .stopped : .managing,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         gestureVerification = defaults.data(forKey: Self.gestureVerificationKey).flatMap {
             try? JSONDecoder().decode(GestureVerification.self, from: $0)
         }
@@ -120,7 +129,13 @@ import ServiceManagement
         watcher = ConfigurationWatcher(url: paths.configuration) { [weak self] in self?.reloadConfiguration() }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.reloadConfiguration() } }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.reloadConfiguration()
+                self.menuIconAnimator.syncReduceMotion(self.reduceMotion)
+            }
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.registerApplicationShortcuts() } }
@@ -563,6 +578,17 @@ import ServiceManagement
         setupPoll?.cancel()
         setupPoll = nil
         startBlockers = []
+    }
+
+    private func syncMenuIcon() {
+        switch engineState {
+        case .running, .restarting:
+            menuIconAnimator.transition(to: .managing, reduceMotion: reduceMotion)
+        case .stopped where startBlockers.isEmpty:
+            menuIconAnimator.transition(to: .stopped, reduceMotion: reduceMotion)
+        case .failed, .stopped:
+            break
+        }
     }
 
     /// Whether this copy of Miri runs from an Applications folder, where macOS can register it as a login item.
