@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 
 /// The plain grey behind the windows. `SCStreamConfiguration` does not retain its color, so it lives here.
 let background = CGColor(gray: 0.93, alpha: 1)
+let menuBarBackground = CGColor(gray: 0.16, alpha: 1)
 
 func fail(_ message: String) -> Never {
   FileHandle.standardError.write(Data("fixturecap: \(message)\n".utf8))
@@ -37,6 +38,36 @@ func filter(display displayID: UInt32, windows windowIDs: [UInt32]) async throws
   config.backgroundColor = background
   config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
   return (filter, config)
+}
+
+func menuBarFilter(rect: CGRect) async throws -> (SCContentFilter, SCStreamConfiguration) {
+  let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+  guard let display = content.displays.first(where: { $0.frame.contains(CGPoint(x: rect.midX, y: rect.midY)) }) ?? content.displays.first else {
+    fail("no display for menu bar rect \(rect)")
+  }
+  let others = content.applications.filter { $0.bundleIdentifier != "io.github.samanyudas.miri.dev" }
+  let filter = SCContentFilter(display: display, excludingApplications: others, exceptingWindows: [])
+  // Inset horizontally by 3 pt so neighboring menu bar icons never clip into the frame edge.
+  let clipped = rect.insetBy(dx: min(3, rect.width / 6), dy: 0)
+  let config = SCStreamConfiguration()
+  config.sourceRect = CGRect(
+    x: clipped.minX - display.frame.minX,
+    y: clipped.minY - display.frame.minY,
+    width: clipped.width,
+    height: clipped.height
+  )
+  config.scalesToFit = true
+  config.width = 240
+  config.height = max(120, Int((240.0 * clipped.height / clipped.width).rounded()) & ~1)
+  config.showsCursor = false
+  config.backgroundColor = menuBarBackground
+  config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+  return (filter, config)
+}
+
+func double(_ text: String) -> Double {
+  guard let value = Double(text) else { fail("not a number: \(text)") }
+  return value
 }
 
 func number(_ text: String) -> UInt32 {
@@ -114,6 +145,34 @@ case "still":
 case "record":
   guard arguments.count >= 6, let seconds = Double(arguments[3]) else { fail("record needs <out.mov> <seconds> <display> <window>...") }
   let (contentFilter, config) = try await filter(display: number(arguments[4]), windows: arguments[5...].map(number))
+  let stream = SCStream(filter: contentFilter, configuration: config, delegate: nil)
+  let recordingConfig = SCRecordingOutputConfiguration()
+  recordingConfig.outputURL = out
+  recordingConfig.outputFileType = .mov
+  let recorder = Recorder()
+  try stream.addRecordingOutput(SCRecordingOutput(configuration: recordingConfig, delegate: recorder))
+  try await stream.start()
+  print("recording \(out.path)")
+  fflush(stdout)
+  await waitForStop(seconds: seconds)
+  try await stream.stop()
+  for await _ in recorder.finished { break }
+  print(out.path)
+case "menu-bar-still":
+  guard arguments.count == 7 else { fail("menu-bar-still needs <out.png> <x> <y> <w> <h>") }
+  let rect = CGRect(x: double(arguments[3]), y: double(arguments[4]), width: double(arguments[5]), height: double(arguments[6]))
+  let (contentFilter, config) = try await menuBarFilter(rect: rect)
+  let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
+  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+    fail("cannot write \(out.path)")
+  }
+  CGImageDestinationAddImage(destination, image, nil)
+  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
+  print(out.path)
+case "menu-bar-record":
+  guard arguments.count == 8, let seconds = Double(arguments[3]) else { fail("menu-bar-record needs <out.mov> <seconds> <x> <y> <w> <h>") }
+  let rect = CGRect(x: double(arguments[4]), y: double(arguments[5]), width: double(arguments[6]), height: double(arguments[7]))
+  let (contentFilter, config) = try await menuBarFilter(rect: rect)
   let stream = SCStream(filter: contentFilter, configuration: config, delegate: nil)
   let recordingConfig = SCRecordingOutputConfiguration()
   recordingConfig.outputURL = out

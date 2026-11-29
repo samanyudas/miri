@@ -173,6 +173,22 @@ case "press":
         print("pressed \(title) at \(Date().timeIntervalSince1970) -> AXError \(result.rawValue)")
         if result != .success { exit(1) }
     }
+case "menu-bar":
+    guard let barRef = attribute(app, kAXExtrasMenuBarAttribute),
+        CFGetTypeID(barRef) == AXUIElementGetTypeID()
+    else {
+        print("no menu bar item for pid \(pid)")
+        exit(1)
+    }
+    let bar = barRef as! AXUIElement
+    guard let children = attribute(bar, kAXChildrenAttribute) as? [AXUIElement],
+        let item = children.first,
+        let box = frame(item), box.width > 0, box.height > 0
+    else {
+        print("no menu bar item for pid \(pid)")
+        exit(1)
+    }
+    print("\(Int(box.minX)) \(Int(box.minY)) \(Int(box.width)) \(Int(box.height))")
 case "windows":
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
     for info in list where (info[kCGWindowOwnerPID as String] as? Int32) == pid {
