@@ -3,105 +3,73 @@ import Testing
 @testable import MiriCore
 
 struct MenuIconAnimationTests {
-    @Test func stoppingAndStartingSpringPaneMovementWhilePreservingClassicFillAndStroke() {
-        var sim = MenuIconSpringSimulation(initialState: .managing, reduceMotion: false)
-        sim.setTarget(.stopped, reduceMotion: false)
+    @Test func stoppingTransitionsToUncoupledHollowPoseAndFinishesFasterThanStarting() {
+        let stop = MenuIconTransition(
+            from: .resting(for: .managing), to: .stopped, reduceMotion: false)
+        let start = MenuIconTransition(
+            from: .resting(for: .stopped), to: .managing, reduceMotion: false)
 
-        var sawStopOvershoot = false
-        var steps = 0
-        while !sim.isSettled, steps < 240 {
-            sim.advance(by: 1.0 / 60.0)
-            if sim.pose.leftOffset < -0.52 && sim.pose.rightOffset > 0.52 {
-                sawStopOvershoot = true
-            }
-            steps += 1
-        }
-
-        #expect(sawStopOvershoot)
-        #expect(sim.isSettled)
-        #expect(sim.pose == .resting(for: .stopped))
-        #expect(sim.pose.leftOffset == -0.5)
-        #expect(sim.pose.rightOffset == 0.5)
-        #expect(sim.pose.leftStrokeWidth == 1.4)
-        #expect(sim.pose.rightOpacity == 0.30)
-
-        sim.setTarget(.managing, reduceMotion: false)
-        var sawStartOvershoot = false
-        steps = 0
-        while !sim.isSettled, steps < 240 {
-            sim.advance(by: 1.0 / 60.0)
-            if sim.pose.leftOffset > 0.03 && sim.pose.rightOffset < -0.03 {
-                sawStartOvershoot = true
-            }
-            steps += 1
-        }
-
-        #expect(sawStartOvershoot)
-        #expect(sim.isSettled)
-        #expect(sim.pose == .resting(for: .managing))
-        #expect(sim.pose.leftStrokeWidth == 1.6)
-        #expect(sim.pose.rightOpacity == 0.45)
+        #expect(stop.totalDuration < start.totalDuration)
+        #expect(stop.pose(at: 0) == .resting(for: .managing))
+        #expect(stop.pose(at: stop.totalDuration) == .resting(for: .stopped))
+        #expect(start.pose(at: start.totalDuration) == .resting(for: .managing))
+        #expect(stop.pose(at: stop.totalDuration).leftOffset == -0.55)
+        #expect(stop.pose(at: stop.totalDuration).rightOffset == 0.85)
+        #expect(stop.pose(at: stop.totalDuration).rightScale == 0.93)
     }
 
-    @Test func rightPaneStaggersBehindLeftPaneOnStop() {
-        var sim = MenuIconSpringSimulation(initialState: .managing, reduceMotion: false)
-        sim.setTarget(.stopped, reduceMotion: false)
+    @Test func rightPaneStaggersBehindLeftPaneWhenStartingFromRest() {
+        let stop = MenuIconTransition(
+            from: .resting(for: .managing), to: .stopped, reduceMotion: false)
 
-        // At 16ms, left pane is already moving while right pane waits for its 25ms stagger.
-        sim.advance(by: 0.016)
-        #expect(sim.pose.leftOffset < 0)
-        #expect(sim.pose.leftFillOpacity < 1)
-        #expect(sim.pose.rightOffset == 0)
-        #expect(sim.pose.rightOpacity == 0.45)
+        // At 20ms, the left pane has already begun moving and dissolving, while the right pane waits for its 25ms stagger.
+        let early = stop.pose(at: 0.020)
+        #expect(early.leftOffset < 0)
+        #expect(early.leftFillOpacity < 1)
+        #expect(early.rightOffset == 0)
+        #expect(early.rightScale == 1)
+        #expect(early.rightOpacity == 0.45)
 
-        // After 60ms total, both panes are in motion.
-        sim.advance(by: 0.044)
-        #expect(sim.pose.rightOffset > 0)
-        #expect(sim.pose.rightOpacity < 0.45)
+        // By 100ms, both panes are mid-transition.
+        let mid = stop.pose(at: 0.100)
+        #expect(mid.leftOffset < early.leftOffset)
+        #expect(mid.rightOffset > 0)
+        #expect(mid.rightScale < 1)
+        #expect(mid.rightOpacity < 0.45)
     }
 
-    @Test func interruptingMidFlightPreservesContinuityAndSettlesToNewTarget() {
-        var sim = MenuIconSpringSimulation(initialState: .managing, reduceMotion: false)
-        sim.setTarget(.stopped, reduceMotion: false)
-        for _ in 0..<5 { sim.advance(by: 1.0 / 60.0) }
-        let midPose = sim.pose
+    @Test func interruptingMidFlightMovesBothPanesImmediatelyWithoutReStagger() {
+        let stop = MenuIconTransition(
+            from: .resting(for: .managing), to: .stopped, reduceMotion: false)
+        let midStop = stop.pose(at: 0.080)
 
-        sim.setTarget(.managing, reduceMotion: false)
-        #expect(sim.pose == midPose)
+        let reverseToManaging = MenuIconTransition(
+            from: midStop, to: .managing, reduceMotion: false, staggerRightPane: false)
+        #expect(reverseToManaging.pose(at: 0) == midStop)
 
-        // Both panes must keep moving on the very first frame after retargeting (no re-stagger freeze).
-        sim.advance(by: 1.0 / 60.0)
-        #expect(sim.pose.leftOffset != midPose.leftOffset)
-        #expect(sim.pose.rightOffset != midPose.rightOffset)
-
-        var steps = 0
-        while !sim.isSettled, steps < 240 {
-            sim.advance(by: 1.0 / 60.0)
-            steps += 1
-        }
-        #expect(sim.isSettled)
-        #expect(sim.pose == .resting(for: .managing))
+        let nextFrame = reverseToManaging.pose(at: 0.016)
+        #expect(nextFrame.leftOffset > midStop.leftOffset)
+        #expect(nextFrame.rightOffset < midStop.rightOffset)
+        #expect(reverseToManaging.pose(at: reverseToManaging.totalDuration) == .resting(for: .managing))
     }
 
-    @Test func reduceMotionCrossfadesOpacityWithoutMovement() {
-        var sim = MenuIconSpringSimulation(initialState: .managing, reduceMotion: true)
-        sim.setTarget(.stopped, reduceMotion: true)
-        let targetStrokeWidth = MenuIconPose.resting(for: .stopped, reduceMotion: true).leftStrokeWidth
+    @Test func reduceMotionCrossfadesOpacityWithFixedStrokeAndNoMovement() {
+        let stop = MenuIconTransition(
+            from: .resting(for: .managing, reduceMotion: true), to: .stopped, reduceMotion: true)
+        let targetStroke = MenuIconPose.resting(for: .stopped, reduceMotion: true).leftStrokeWidth
 
-        var sawMidOpacity = false
-        for _ in 0..<100 {
-            sim.advance(by: 1.0 / 60.0)
-            #expect(sim.pose.leftOffset == 0)
-            #expect(sim.pose.rightOffset == 0)
-            #expect(sim.pose.leftStrokeWidth == targetStrokeWidth)
-            if sim.pose.leftFillOpacity > 0.1 && sim.pose.leftFillOpacity < 0.9 {
-                sawMidOpacity = true
-            }
-            if sim.isSettled { break }
+        for sample in [0.0, 0.04, 0.08, 0.12, 0.16] {
+            let pose = stop.pose(at: sample)
+            #expect(pose.leftOffset == 0)
+            #expect(pose.rightOffset == 0)
+            #expect(pose.rightScale == 1)
+            #expect(pose.leftFillBlur == 0)
+            #expect(pose.leftStrokeWidth == targetStroke)
         }
 
-        #expect(sawMidOpacity)
-        #expect(sim.isSettled)
-        #expect(sim.pose == .resting(for: .stopped, reduceMotion: true))
+        let mid = stop.pose(at: 0.08)
+        #expect(mid.leftFillOpacity > 0 && mid.leftFillOpacity < 1)
+        #expect(mid.rightOpacity > 0.30 && mid.rightOpacity < 0.45)
+        #expect(stop.pose(at: 0.16) == .resting(for: .stopped, reduceMotion: true))
     }
 }
