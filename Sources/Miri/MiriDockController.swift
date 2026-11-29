@@ -166,11 +166,15 @@ import SwiftUI
 
     // MARK: - Magnetic edge-drag repositioning
 
+    func handleChromeDragBegan(screenPoint: CGPoint) {
+        dragStartScreenPoint = screenPoint
+        dragOriginPanelOrigin = dockPanel?.frame.origin
+        dragActiveScreenFrame = activeScreen()?.visibleFrame
+    }
+
     func handleChromeDragChanged(screenPoint: CGPoint) {
         if dragStartScreenPoint == nil {
-            dragStartScreenPoint = screenPoint
-            dragOriginPanelOrigin = dockPanel?.frame.origin
-            dragActiveScreenFrame = activeScreen()?.visibleFrame
+            handleChromeDragBegan(screenPoint: screenPoint)
         }
         guard let start = dragStartScreenPoint, let panel = dockPanel else { return }
         if !isDraggingDock {
@@ -180,12 +184,12 @@ import SwiftUI
             autoHideTask?.cancel()
             showMagneticOverlay()
         }
-        if let origin = dragOriginPanelOrigin {
-            let nextOrigin = CGPoint(
-                x: origin.x + (screenPoint.x - start.x),
-                y: origin.y + (screenPoint.y - start.y))
-            panel.setFrameOrigin(nextOrigin)
-        }
+        // Center the dragged dock smoothly on the pointer so it tracks 1:1 like the reference recording.
+        let panelSize = panel.frame.size
+        let nextOrigin = CGPoint(
+            x: screenPoint.x - panelSize.width / 2,
+            y: screenPoint.y - panelSize.height / 2)
+        panel.setFrameOrigin(nextOrigin)
         if let screenFrame = dragActiveScreenFrame {
             highlightedPocket = MiriDockGeometry.magneticPocket(for: screenPoint, in: screenFrame)
         }
@@ -353,7 +357,8 @@ import SwiftUI
     private func handlePointerMoved(_ location: CGPoint) {
         guard visibilityMode == .contextualPeek, !snapshot.columns.isEmpty else { return }
         if let screen = activeScreen(),
-            MiriDockGeometry.isPointerInHoverBand(location, in: screen.visibleFrame, placement: placement)
+            MiriDockGeometry.isPointerInHoverBand(
+                location, in: screen.visibleFrame, screenFrame: screen.frame, placement: placement)
         {
             revealPeek()
         }
@@ -405,6 +410,9 @@ import SwiftUI
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        panel.onDragBegan = { [weak self] pt in self?.handleChromeDragBegan(screenPoint: pt) }
+        panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
+        panel.onDragEnded = { [weak self] pt in self?.handleChromeDragEnded(screenPoint: pt) }
         let hosting = NSHostingView(rootView: MiriDockView(controller: self))
         panel.contentView = hosting
         dockPanel = panel
@@ -481,8 +489,8 @@ import SwiftUI
             pendingRepositionAfterSnap = false
             NSAnimationContext.runAnimationGroup(
                 { context in
-                    context.duration = 0.2
-                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+                    context.duration = 0.26
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
                     panel.animator().setFrame(target, display: true)
                 },
                 completionHandler: { [weak self] in
@@ -615,8 +623,51 @@ import SwiftUI
     }
 
     private final class DockPanel: NSPanel {
+        var onDragBegan: ((CGPoint) -> Void)?
+        var onDragChanged: ((CGPoint) -> Void)?
+        var onDragEnded: ((CGPoint) -> Void)?
+        private var trackingMouseDownPoint: CGPoint?
+        private var isForwardingDrag = false
+
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
+
+        override func sendEvent(_ event: NSEvent) {
+            if onDragChanged != nil {
+                switch event.type {
+                case .leftMouseDown:
+                    let screenPt = NSEvent.mouseLocation
+                    trackingMouseDownPoint = screenPt
+                    isForwardingDrag = false
+                    onDragBegan?(screenPt)
+                    super.sendEvent(event)
+                    return
+                case .leftMouseDragged:
+                    let screenPt = NSEvent.mouseLocation
+                    if let start = trackingMouseDownPoint,
+                        isForwardingDrag || MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPt)
+                    {
+                        isForwardingDrag = true
+                        onDragChanged?(screenPt)
+                        return
+                    }
+                case .leftMouseUp:
+                    let screenPt = NSEvent.mouseLocation
+                    let wasDragging = isForwardingDrag
+                    trackingMouseDownPoint = nil
+                    isForwardingDrag = false
+                    if wasDragging {
+                        onDragEnded?(screenPt)
+                        return
+                    } else {
+                        onDragEnded?(screenPt)
+                    }
+                default:
+                    break
+                }
+            }
+            super.sendEvent(event)
+        }
     }
 }
 
@@ -656,22 +707,23 @@ private struct MiriDockView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                .strokeBorder(
+                    controller.isDraggingDock ? Color.white.opacity(0.75) : Color.primary.opacity(0.14),
+                    lineWidth: controller.isDraggingDock ? 1.5 : 1)
         )
-        .shadow(color: Color.black.opacity(0.22), radius: 12, x: 0, y: 4)
+        .shadow(
+            color: Color.black.opacity(controller.isDraggingDock ? 0.36 : 0.22),
+            radius: controller.isDraggingDock ? 18 : 12, x: 0, y: controller.isDraggingDock ? 8 : 4
+        )
+        .scaleEffect(controller.isDraggingDock && controller.shouldAnimate ? 0.96 : 1.0)
         .opacity(controller.dimInactive && !controller.isDockActive ? 0.68 : 1.0)
         .animation(
             controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
             value: controller.dimInactive && !controller.isDockActive
         )
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    controller.handleChromeDragChanged(screenPoint: NSEvent.mouseLocation)
-                }
-                .onEnded { _ in
-                    controller.handleChromeDragEnded(screenPoint: NSEvent.mouseLocation)
-                }
+        .animation(
+            controller.shouldAnimate ? .spring(response: 0.26, dampingFraction: 0.78) : nil,
+            value: controller.isDraggingDock
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Miri Dock"))
@@ -924,47 +976,46 @@ private struct MagneticPocketsOverlay: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black.opacity(appeared ? 0.14 : 0)
-                .animation(controller.shouldAnimate ? .easeOut(duration: 0.16) : nil, value: appeared)
+            Color.black.opacity(appeared ? 0.42 : 0)
+                .animation(controller.shouldAnimate ? .easeOut(duration: 0.18) : nil, value: appeared)
             ForEach(MiriDockPlacement.allCases, id: \.self) { edge in
                 let pocket = MiriDockGeometry.pocketFrame(for: edge, in: visibleFrame)
                 let isActive = controller.highlightedPocket == edge
                 // Convert AppKit bottom-left coordinates into SwiftUI top-left coordinates inside visibleFrame.
                 let localX = pocket.minX - visibleFrame.minX
                 let localY = visibleFrame.maxY - pocket.maxY
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isActive ? Palette.accent.opacity(0.22) : Color.primary.opacity(0.10))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(
-                                isActive ? Palette.accent : Color.primary.opacity(0.28),
-                                style: StrokeStyle(lineWidth: isActive ? 2 : 1.25, dash: isActive ? [] : [6, 4]))
+                Capsule(style: .continuous)
+                    .fill(isActive ? Color.white.opacity(0.92) : Color.white.opacity(0.24))
+                    .background(
+                        DockVisualEffect(material: .hudWindow)
+                            .clipShape(Capsule(style: .continuous))
+                            .opacity(isActive ? 0.35 : 0.75)
                     )
                     .overlay(
-                        Text(label(for: edge))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(isActive ? Palette.accentText : Palette.primaryText)
-                            .lineLimit(1)
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                isActive ? Color.white : Color.white.opacity(0.32),
+                                lineWidth: isActive ? 1.5 : 1)
+                    )
+                    .shadow(
+                        color: isActive ? Color.white.opacity(0.38) : Color.black.opacity(0.22),
+                        radius: isActive ? 16 : 8, x: 0, y: 2
                     )
                     .frame(width: pocket.width, height: pocket.height)
-                    .scaleEffect(appeared || !controller.shouldAnimate ? 1.0 : 0.95)
+                    .scaleEffect(
+                        !appeared && controller.shouldAnimate
+                            ? 0.92 : (isActive && controller.shouldAnimate ? 1.12 : 1.0)
+                    )
                     .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
                     .offset(x: localX, y: localY)
-                    .animation(controller.shouldAnimate ? .easeOut(duration: 0.15) : nil, value: appeared)
-                    .animation(controller.shouldAnimate ? .easeOut(duration: 0.12) : nil, value: isActive)
+                    .animation(controller.shouldAnimate ? .easeOut(duration: 0.16) : nil, value: appeared)
+                    .animation(
+                        controller.shouldAnimate ? .spring(response: 0.26, dampingFraction: 0.72) : nil,
+                        value: isActive)
             }
         }
         .frame(width: visibleFrame.width, height: visibleFrame.height, alignment: .topLeading)
         .onAppear { appeared = true }
-    }
-
-    private func label(for edge: MiriDockPlacement) -> String {
-        switch edge {
-        case .topLeft: String(localized: "Top left")
-        case .left: String(localized: "Left")
-        case .right: String(localized: "Right")
-        case .bottom: String(localized: "Bottom")
-        }
     }
 }
 

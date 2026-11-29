@@ -291,10 +291,10 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
 
 /// Pure geometry for dock anchoring, edge-hover reveal, and magnetic edge-drag pockets (AppKit bottom-left coordinates).
 public enum MiriDockGeometry {
-    public static let edgeInset: CGFloat = 12
-    public static let hoverBandThickness: CGFloat = 10
+    public static let edgeInset: CGFloat = 14
+    public static let hoverBandThickness: CGFloat = 14
     public static let dragThreshold: CGFloat = 7
-    public static let pocketMagneticRadius: CGFloat = 110
+    public static let pocketMagneticRadius: CGFloat = 160
 
     public static func dockFrame(
         size: CGSize, in visibleFrame: CGRect, placement: MiriDockPlacement, inset: CGFloat = edgeInset
@@ -328,11 +328,13 @@ public enum MiriDockGeometry {
     }
 
     /// Whether the pointer is inside the thin edge-hover trigger zone for `placement`.
+    /// When `screenFrame` is provided, hovering the physical display edge behind a visible macOS Dock still triggers.
     public static func isPointerInHoverBand(
-        _ point: CGPoint, in visibleFrame: CGRect, placement: MiriDockPlacement,
+        _ point: CGPoint, in visibleFrame: CGRect, screenFrame: CGRect? = nil, placement: MiriDockPlacement,
         thickness: CGFloat = hoverBandThickness
     ) -> Bool {
-        guard visibleFrame.insetBy(dx: -2, dy: -2).contains(point) else { return false }
+        let outer = (screenFrame ?? visibleFrame).insetBy(dx: -2, dy: -2)
+        guard outer.contains(point) else { return false }
         switch placement {
         case .bottom:
             return point.y <= visibleFrame.minY + thickness
@@ -347,10 +349,10 @@ public enum MiriDockGeometry {
         }
     }
 
-    /// Visual frame of each magnetic drop pocket on the screen overlay.
+    /// Visual frame of each frosted capsule magnetic drop pocket on the screen overlay.
     public static func pocketFrame(for placement: MiriDockPlacement, in visibleFrame: CGRect) -> CGRect {
-        let horizontalSize = CGSize(width: min(260, visibleFrame.width * 0.35), height: 56)
-        let verticalSize = CGSize(width: 56, height: min(240, visibleFrame.height * 0.35))
+        let horizontalSize = CGSize(width: 108, height: 44)
+        let verticalSize = CGSize(width: 44, height: 108)
         return switch placement {
         case .topLeft: dockFrame(size: horizontalSize, in: visibleFrame, placement: .topLeft)
         case .bottom: dockFrame(size: horizontalSize, in: visibleFrame, placement: .bottom)
