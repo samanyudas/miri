@@ -1,6 +1,6 @@
 # V2 roadmap
 
-Status: roadmap updated with the overview, Native Desktops, and dock design notes on 29 November 2026.
+Status: roadmap updated with the stack foreground decision, overview, Native Desktops, and dock design notes on 30 November 2026.
 These entries do not expand v1 acceptance criteria.
 
 ## Scope boundary
@@ -16,7 +16,7 @@ Display support is not deferred to this roadmap.
 
 Sam accepted the Miri dock for v2 and deferred the other work below during the interview on 14 October 2026.
 
-- An optional Miri dock is enabled by default and can be disabled or enabled again.
+- The Miri dock is always on in v2 with no setting to turn it off (revised on 26 November 2026 from the earlier optional setting).
   When inactive-window dimming is enabled, the Miri dock dims too.
   A stack containing windows from multiple apps shows multiple app icons in its dock entry.
   See [Miri dock](#miri-dock) for the accepted scope and window representation.
@@ -48,6 +48,16 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   On 28 November 2026 Sam moved the switch that focuses the window under the pointer into v1 ([#573](https://github.com/samanyudas/miri/pull/573)).
   Their deferral does not commit to implementing every proposal in v2.
 
+### Stack foreground mode
+
+Sam settled the overlapping-stack behavior for [#84](https://github.com/samanyudas/miri/issues/84) and [#549](https://github.com/samanyudas/miri/issues/549) on 26 November 2026.
+
+- In v2, keeping the last-selected stack window in front after focus leaves it is the single default behavior with no Settings toggle.
+- It uses stationary frames (Option 3): the selected window stays raised in front of its stack mates at its existing on-screen frame without shifting other windows vertically, capping window height, or spilling off the bottom of the display.
+- This relaxes `#84`'s earlier requirement that every lower member's top bar remain uncovered while an upper window is retained in front.
+- Miri draws no floating stack overlay and shaves no height off stacked windows.
+  The always-on v2 [Miri dock](#miri-dock) identifies stacked columns even when a retained front window fills 100% of the column height.
+
 ## Dropped ideas
 
 Sam dropped Paneru's virtual workspaces on 1 November 2026.
@@ -55,13 +65,17 @@ A virtual workspace is an extra strip within one native macOS Space.
 macOS Spaces already give each display several strips, because Miri keeps a separate strip for each Space.
 Virtual workspaces stay turned off, with their commands and menu bar indicator hidden.
 
+Sam dropped the overflow-stack real-window overview ([#80](https://github.com/samanyudas/miri/issues/80)) on 26 November 2026.
+The always-on v2 [Miri dock](#miri-dock), `Control-Option-Up/Down` stack cycling, and v2 Window Search already let users see and reach hidden stacked windows without moving or resizing live windows.
+Accessibility cannot scale real windows down like Mission Control, so spreading unscaled windows across a display still overlaps heavily and triggers reflows on every open and close.
+
 ## Miri dock
 
 Sam requested a custom Miri dock for v2 on 14 October 2026.
 The visual reference is Sam's supplied image, `Screenshot 2026-10-14 at 12.25.28.png`.
 It shows a horizontal row of rounded app-icon entries and a highlighted focused entry.
 
-The Miri dock is enabled by default and has an enable or disable control.
+The Miri dock is always on in v2 with no setting to turn it off (revised by Sam on 26 November 2026).
 It dims when inactive-window dimming is enabled and shows multiple app icons for mixed-app stacks.
 The custom Miri dock is separate from the macOS Dock and Miri's app icon within the macOS Dock.
 These requirements do not expand v1 scope or establish implemented behavior.
@@ -84,7 +98,7 @@ Selecting a window in the picker focuses that specific window.
 If the same app has windows in separate columns, its icon appears in each corresponding column entry.
 This representation preserves column positions while distinguishing windows that share an app icon.
 
-Sam selected On by default for the Miri dock.
+Sam decided on 26 November 2026 that the Miri dock is always on in v2 with no disable toggle.
 Dock placement, click behavior for single-window entries, and exact dimming appearance remain open.
 When a title is too long for the picker, truncate it in the middle and keep the full title available.
 For example, `Miri … fileA.swift` and `Miri … fileB.swift` keep the filenames visible.
