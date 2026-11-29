@@ -1,0 +1,351 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import MiriCore
+
+@Suite("Miri dock")
+struct MiriDockTests {
+    private static let sampleStateJSON = Data(
+        """
+        {
+          "version": 1,
+          "timestamp": 100,
+          "active": {
+            "display_id": 1,
+            "native_workspace_id": 10,
+            "virtual_workspace_number": 1,
+            "focused_window_id": 202,
+            "focused_bundle_id": "com.apple.Safari",
+            "focused_app_name": "Safari",
+            "focused_window_title": "Docs"
+          },
+          "virtual_workspaces": [
+            {
+              "number": 1,
+              "native_workspace_id": 10,
+              "active": true,
+              "shown": true,
+              "windows": [
+                {
+                  "window_id": 101,
+                  "bundle_id": "com.apple.Terminal",
+                  "app_name": "Terminal",
+                  "title": "zsh",
+                  "focused": false,
+                  "floating": false,
+                  "display_id": 1,
+                  "frame": { "x": -900, "y": 30, "width": 700, "height": 900 },
+                  "visible": false,
+                  "column": 0,
+                  "row": 0
+                },
+                {
+                  "window_id": 201,
+                  "bundle_id": "com.apple.Safari",
+                  "app_name": "Safari",
+                  "title": "GitHub",
+                  "focused": false,
+                  "floating": false,
+                  "display_id": 1,
+                  "frame": { "x": 10, "y": 30, "width": 700, "height": 450 },
+                  "visible": true,
+                  "column": 1,
+                  "row": 0
+                },
+                {
+                  "window_id": 202,
+                  "bundle_id": "com.apple.Safari",
+                  "app_name": "Safari",
+                  "title": "Docs",
+                  "focused": true,
+                  "floating": false,
+                  "display_id": 1,
+                  "frame": { "x": 10, "y": 480, "width": 700, "height": 450 },
+                  "visible": true,
+                  "column": 1,
+                  "row": 1
+                },
+                {
+                  "window_id": 203,
+                  "bundle_id": "com.apple.Terminal",
+                  "app_name": "Terminal",
+                  "title": "build",
+                  "focused": false,
+                  "floating": false,
+                  "display_id": 1,
+                  "frame": { "x": 10, "y": 700, "width": 700, "height": 230 },
+                  "visible": true,
+                  "column": 1,
+                  "row": 2
+                },
+                {
+                  "window_id": 301,
+                  "bundle_id": "com.apple.Terminal",
+                  "app_name": "Terminal",
+                  "title": "logs",
+                  "focused": false,
+                  "floating": false,
+                  "display_id": 1,
+                  "frame": { "x": 720, "y": 30, "width": 900, "height": 900 },
+                  "visible": true,
+                  "column": 2,
+                  "row": 0
+                },
+                {
+                  "window_id": 401,
+                  "bundle_id": "com.apple.Notes",
+                  "app_name": "Notes",
+                  "title": "Scratch",
+                  "focused": false,
+                  "floating": false,
+                  "display_id": null,
+                  "frame": { "x": 1700, "y": 30, "width": 700, "height": 900 },
+                  "visible": false,
+                  "column": 3,
+                  "row": 0
+                },
+                {
+                  "window_id": 501,
+                  "bundle_id": "io.github.samanyudas.miri.dev",
+                  "app_name": "Miri Developer",
+                  "title": "Miri Settings",
+                  "focused": false,
+                  "floating": true,
+                  "display_id": 1,
+                  "frame": { "x": 200, "y": 100, "width": 880, "height": 640 },
+                  "visible": true,
+                  "column": null,
+                  "row": null
+                }
+              ]
+            },
+            {
+              "number": 1,
+              "native_workspace_id": 20,
+              "active": false,
+              "shown": true,
+              "windows": [
+                {
+                  "window_id": 901,
+                  "bundle_id": "com.apple.Finder",
+                  "app_name": "Finder",
+                  "title": "Downloads",
+                  "focused": false,
+                  "floating": false,
+                  "display_id": 2,
+                  "frame": { "x": 0, "y": 0, "width": 800, "height": 600 },
+                  "visible": true,
+                  "column": 0,
+                  "row": 0
+                }
+              ]
+            }
+          ]
+        }
+        """.utf8)
+
+    @Test func projectsActiveStripInOrderWithStacksVisibilityAndExcludedApps() throws {
+        let displayBounds = CGRect(x: 0, y: 0, width: 1440, height: 960)
+        let snapshot = try MiriDockSnapshot.project(
+            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev",
+            displayBounds: displayBounds)
+
+        #expect(snapshot.displayId == 1)
+        #expect(snapshot.focusedWindowId == 202)
+        #expect(snapshot.columns.count == 4)
+        #expect(snapshot.visibleColumnRange == 1...2)
+
+        // Column 0: off-screen left, single Terminal window
+        #expect(snapshot.columns[0].columnIndex == 0)
+        #expect(snapshot.columns[0].visibility == .offScreenLeft)
+        #expect(snapshot.columns[0].isFocused == false)
+        #expect(snapshot.columns[0].appGroups.count == 1)
+        #expect(snapshot.columns[0].appGroups[0].appName == "Terminal")
+
+        // Column 1: focused visible mixed-app stack (2 Safari + 1 Terminal)
+        #expect(snapshot.columns[1].columnIndex == 1)
+        #expect(snapshot.columns[1].visibility == .visible)
+        #expect(snapshot.columns[1].isFocused == true)
+        #expect(snapshot.columns[1].appGroups.count == 2)
+        #expect(snapshot.columns[1].appGroups[0].appName == "Safari")
+        #expect(snapshot.columns[1].appGroups[0].count == 2)
+        #expect(snapshot.columns[1].appGroups[0].isFocused == true)
+        #expect(snapshot.columns[1].appGroups[1].appName == "Terminal")
+        #expect(snapshot.columns[1].appGroups[1].count == 1)
+
+        // Column 2: separate Terminal column, partly visible past right display edge (720 + 900 = 1620 > 1440)
+        #expect(snapshot.columns[2].columnIndex == 2)
+        #expect(snapshot.columns[2].visibility == .partial)
+        #expect(snapshot.columns[2].appGroups.count == 1)
+        #expect(snapshot.columns[2].appGroups[0].appName == "Terminal")
+
+        // Column 3: off-screen right, Notes
+        #expect(snapshot.columns[3].columnIndex == 3)
+        #expect(snapshot.columns[3].visibility == .offScreenRight)
+        #expect(snapshot.columns[3].visibility.isOffScreen == true)
+    }
+
+    @Test func updatingFocusSwitchesHighlightWithoutReprojecting() throws {
+        let snapshot = try MiriDockSnapshot.project(
+            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev")
+        let shifted = snapshot.updatingFocus(windowId: 301)
+
+        #expect(shifted.focusedWindowId == 301)
+        #expect(shifted.columns[1].isFocused == false)
+        #expect(shifted.columns[2].isFocused == true)
+    }
+
+    @Test func pickerFormatsLongDuplicateAndMissingTitles() {
+        let windows = [
+            MiriDockWindow(
+                id: 1, bundleId: "com.apple.Safari", appName: "Safari",
+                title: "Miri Workspace Documentation / Sources / MiriCore / fileA.swift", row: 0, isFocused: true,
+                isVisible: true),
+            MiriDockWindow(
+                id: 2, bundleId: "com.apple.Safari", appName: "Safari",
+                title: "Miri Workspace Documentation / Sources / MiriCore / fileB.swift", row: 1, isFocused: false,
+                isVisible: true),
+            MiriDockWindow(
+                id: 3, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 2, isFocused: false,
+                isVisible: true),
+            MiriDockWindow(
+                id: 4, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 3, isFocused: false,
+                isVisible: true),
+            MiriDockWindow(
+                id: 5, bundleId: "com.apple.Safari", appName: "Safari", title: "   ", row: 4, isFocused: false,
+                isVisible: true),
+        ]
+
+        let items = MiriDockPickerItem.items(for: windows, maxTitleLength: 32)
+        #expect(items.count == 5)
+        #expect(items[0].displayTitle.contains(" … "))
+        #expect(items[0].displayTitle.hasSuffix("fileA.swift"))
+        #expect(items[1].displayTitle.hasSuffix("fileB.swift"))
+        #expect(items[0].displayTitle != items[1].displayTitle)
+        #expect(items[0].fullTitle.hasSuffix("fileA.swift"))
+        #expect(items[0].secondaryLabel == nil)
+
+        // Duplicate titles get distinct stack-position secondary labels.
+        #expect(items[2].secondaryLabel != nil)
+        #expect(items[3].secondaryLabel != nil)
+        #expect(items[2].secondaryLabel != items[3].secondaryLabel)
+
+        // Missing title falls back to localized untitled label + stack position.
+        #expect(items[4].displayTitle == String(localized: "Untitled window"))
+        #expect(items[4].secondaryLabel != nil)
+
+        // Distinct long titles that collide after middle truncation also receive stack-position labels.
+        let colliding = [
+            MiriDockWindow(
+                id: 10, bundleId: "com.apple.Safari", appName: "Safari",
+                title: "Miri Workspace Alpha / middle-section-one / Document.swift", row: 0, isFocused: false,
+                isVisible: true),
+            MiriDockWindow(
+                id: 11, bundleId: "com.apple.Safari", appName: "Safari",
+                title: "Miri Workspace Alpha / middle-section-two / Document.swift", row: 1, isFocused: false,
+                isVisible: true),
+        ]
+        let collidingItems = MiriDockPickerItem.items(for: colliding, maxTitleLength: 32)
+        #expect(collidingItems[0].displayTitle == collidingItems[1].displayTitle)
+        #expect(collidingItems[0].secondaryLabel != nil)
+        #expect(collidingItems[1].secondaryLabel != nil)
+        #expect(collidingItems[0].secondaryLabel != collidingItems[1].secondaryLabel)
+
+        // A literal "Untitled window" colliding with an empty title also gets a stack-position label.
+        let untitledCollision = [
+            MiriDockWindow(
+                id: 20, bundleId: "com.apple.Safari", appName: "Safari", title: "", row: 0, isFocused: false,
+                isVisible: true),
+            MiriDockWindow(
+                id: 21, bundleId: "com.apple.Safari", appName: "Safari",
+                title: String(localized: "Untitled window"), row: 1, isFocused: false, isVisible: true),
+        ]
+        let untitledItems = MiriDockPickerItem.items(for: untitledCollision)
+        #expect(untitledItems[0].secondaryLabel != nil)
+        #expect(untitledItems[1].secondaryLabel != nil)
+        #expect(untitledItems[0].secondaryLabel != untitledItems[1].secondaryLabel)
+    }
+
+    @Test func geometryAnchorsHoverBandsDragThresholdAndMagneticPockets() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let bottom = MiriDockGeometry.dockFrame(size: CGSize(width: 240, height: 52), in: screen, placement: .bottom)
+        #expect(bottom.midX == 720)
+        #expect(bottom.minY == MiriDockGeometry.edgeInset)
+
+        let topLeft = MiriDockGeometry.dockFrame(
+            size: CGSize(width: 240, height: 52), in: screen, placement: .topLeft)
+        #expect(topLeft.minX == MiriDockGeometry.edgeInset)
+        #expect(topLeft.maxY == screen.maxY - MiriDockGeometry.edgeInset)
+
+        let left = MiriDockGeometry.dockFrame(size: CGSize(width: 56, height: 220), in: screen, placement: .left)
+        #expect(left.minX == MiriDockGeometry.edgeInset)
+        #expect(left.midY == 450)
+
+        let right = MiriDockGeometry.dockFrame(size: CGSize(width: 56, height: 220), in: screen, placement: .right)
+        #expect(right.maxX == screen.maxX - MiriDockGeometry.edgeInset)
+        #expect(right.midY == 450)
+
+        #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 700, y: 4), in: screen, placement: .bottom))
+        #expect(!MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 700, y: 200), in: screen, placement: .bottom))
+        #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 80, y: 896), in: screen, placement: .topLeft))
+        #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 4, y: 450), in: screen, placement: .left))
+        #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 1436, y: 450), in: screen, placement: .right))
+
+        #expect(!MiriDockGeometry.exceedsDragThreshold(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 103, y: 103)))
+        #expect(MiriDockGeometry.exceedsDragThreshold(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 108, y: 100)))
+
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 30), in: screen) == .bottom)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 80, y: 870), in: screen) == .topLeft)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 30, y: 450), in: screen) == .left)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 1410, y: 450), in: screen) == .right)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 450), in: screen) == nil)
+    }
+
+    @Test func settingsPersistAndValidateDockOptions() throws {
+        var settings = MiriSettings()
+        #expect(settings.miriDock == true)
+        #expect(settings.miriDockPlacement == .bottom)
+        #expect(settings.miriDockVisibility == .contextualPeek)
+        #expect(settings.miriDockDimInactive == false)
+
+        settings.miriDock = false
+        settings.miriDockPlacement = .left
+        settings.miriDockVisibility = .always
+        settings.miriDockDimInactive = true
+
+        let (updated, skipped) = try settings.applying(
+            to: try TOMLDocument(""), reduceMotion: false, appBundleIdentifier: "io.github.samanyudas.miri.dev")
+        #expect(skipped.isEmpty)
+
+        let reloaded = try MiriSettings(document: updated)
+        #expect(reloaded.miriDock == false)
+        #expect(reloaded.miriDockPlacement == .left)
+        #expect(reloaded.miriDockVisibility == .always)
+        #expect(reloaded.miriDockDimInactive == true)
+        #expect(reloaded.miriDockPlacement.isVertical == true)
+        #expect(MiriDockPlacement.topLeft.isVertical == false)
+
+        let badPlacement = try TOMLDocument("[miri]\nmiri_dock_placement = \"center\"\n")
+        #expect(throws: ConfigurationIssue.self) {
+            _ = try MiriSettings(document: badPlacement)
+        }
+
+        let badVisibility = try TOMLDocument("[miri]\nmiri_dock_visibility = \"never\"\n")
+        #expect(throws: ConfigurationIssue.self) {
+            _ = try MiriSettings(document: badVisibility)
+        }
+    }
+
+    @Test func parsesEngineSubscriptionEvents() {
+        let focus = MiriDockEngineEvent.parse(line: Data(#"{"event":"window_focused","window_id":42}"#.utf8))
+        #expect(focus == .windowFocused(windowId: 42))
+
+        let onScreen = MiriDockEngineEvent.parse(line: Data(#"{"event":"on_screen_changed","windows":[]}"#.utf8))
+        #expect(onScreen == .onScreenChanged)
+
+        let windows = MiriDockEngineEvent.parse(line: Data(#"{"event":"windows_changed"}"#.utf8))
+        #expect(windows == .layoutChanged)
+    }
+}

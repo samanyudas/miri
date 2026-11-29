@@ -312,6 +312,57 @@ struct LayoutSettings: View {
                         ])
                 }
             }
+            SettingsSection(String(localized: "Miri dock")) {
+                SettingsRow(
+                    title: String(localized: "Show Miri dock"),
+                    detail: String(
+                        localized:
+                            "Shows the active monitor's columns, stacks, and off-screen windows without Screen Recording."
+                    )
+                ) {
+                    RowSwitch(label: String(localized: "Show Miri dock"), isOn: model.setting(\.miriDock))
+                }
+                if model.settings.miriDock {
+                    SettingsRow(
+                        title: String(localized: "Dock placement"),
+                        detail: String(localized: "Drag the dock's handle to any screen edge to move it directly.")
+                    ) {
+                        SegmentedChoice(
+                            label: String(localized: "Dock placement"),
+                            selection: model.setting(\.miriDockPlacement),
+                            options: [
+                                (String(localized: "Top left"), .topLeft),
+                                (String(localized: "Left"), .left),
+                                (String(localized: "Right"), .right),
+                                (String(localized: "Bottom"), .bottom),
+                            ])
+                    }
+                    SettingsRow(
+                        title: String(localized: "Dock visibility"),
+                        detail: String(
+                            localized:
+                                "Contextual peek stays hidden while typing and appears during swipes, drags, or edge hover."
+                        )
+                    ) {
+                        SegmentedChoice(
+                            label: String(localized: "Dock visibility"),
+                            selection: model.setting(\.miriDockVisibility),
+                            options: [
+                                (String(localized: "Contextual peek"), .contextualPeek),
+                                (String(localized: "Always visible"), .always),
+                            ])
+                    }
+                    SettingsRow(
+                        title: String(localized: "Dim dock when inactive"),
+                        detail: String(
+                            localized: "Dims the Miri dock chrome separately from off-screen column slots.")
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Dim dock when inactive"),
+                            isOn: model.setting(\.miriDockDimInactive))
+                    }
+                }
+            }
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
                     title: String(localized: "Show window contents on edges next to another display"),
