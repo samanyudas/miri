@@ -17,8 +17,8 @@ DEVELOPER_APP_ID = "io.github.samanyudas.miri.dev"
 DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
 MIRRORED_PARSER = {
-    "src/types/argv.rs": "6a198767cb80789a390323f3726b71cca4749f74effa4fce7bb301e8a059b2a4",
-    "src/types/commands.rs": "8c69be084d72a7dbf41791b8b70512516eb4f0689cce564c2485ae26fce4b97e",
+    "src/types/argv.rs": "2bc42b687fe02b9856efefb9bb86d9ab92d83e666cdb87d450bd28712db9a9ab",
+    "src/types/commands.rs": "c30ee92759b4217e413aaf7e39148a2b8ee4f2af3f78384295ddc73add71ec22",
 }
 
 
