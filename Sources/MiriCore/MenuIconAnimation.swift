@@ -6,210 +6,204 @@ public enum MenuIconState: Equatable, Sendable {
     case stopped
 }
 
-/// One frame of the menu bar icon transition.
-///
-/// Preserves the original solid/hollow fill, stroke widths (`1.6pt` / `1.4pt`), and right-pane opacity
-/// (`0.45` / `0.30`) from `menubar-icon.svg` and `menubar-icon-stopped.svg`, while springing only the
-/// horizontal movement of the two panes (`-0.5pt` / `+0.5pt`).
+/// One frame of the "Strip Uncouple & Lock" menu bar icon transition.
 public struct MenuIconPose: Equatable, Sendable {
     public var leftOffset: Double
     public var leftFillOpacity: Double
+    public var leftFillBlur: Double
     public var leftStrokeWidth: Double
     public var rightOffset: Double
+    public var rightScale: Double
     public var rightOpacity: Double
 
     public init(
         leftOffset: Double,
         leftFillOpacity: Double,
+        leftFillBlur: Double,
         leftStrokeWidth: Double,
         rightOffset: Double,
+        rightScale: Double,
         rightOpacity: Double
     ) {
         self.leftOffset = leftOffset
         self.leftFillOpacity = leftFillOpacity
+        self.leftFillBlur = leftFillBlur
         self.leftStrokeWidth = leftStrokeWidth
         self.rightOffset = rightOffset
+        self.rightScale = rightScale
         self.rightOpacity = rightOpacity
     }
 
+    /// Resting pose for a state. Under Reduce Motion, panes stay in place and only fill/opacity change.
     public static func resting(for state: MenuIconState, reduceMotion: Bool = false) -> MenuIconPose {
         switch state {
         case .managing:
             MenuIconPose(
                 leftOffset: 0,
                 leftFillOpacity: 1,
+                leftFillBlur: 0,
                 leftStrokeWidth: 1.6,
                 rightOffset: 0,
+                rightScale: 1,
                 rightOpacity: 0.45
             )
         case .stopped:
             MenuIconPose(
-                leftOffset: reduceMotion ? 0 : -0.5,
+                leftOffset: reduceMotion ? 0 : -0.55,
                 leftFillOpacity: 0,
+                leftFillBlur: reduceMotion ? 0 : 0.6,
                 leftStrokeWidth: 1.4,
-                rightOffset: reduceMotion ? 0 : 0.5,
+                rightOffset: reduceMotion ? 0 : 0.85,
+                rightScale: reduceMotion ? 1 : 0.93,
                 rightOpacity: 0.30
             )
         }
     }
 }
 
-/// Exact analytical damped harmonic oscillator (`dampingRatio` + `response` in Apple's spring parameterization).
+/// Interruptible, state-driven "Strip Uncouple & Lock" transition between `MenuIconPose` values.
 ///
-/// Preserves velocity across target changes so rapid toggles reverse smoothly without a velocity jump.
-struct SpringChannel: Equatable, Sendable {
-    var value: Double
-    var velocity: Double = 0
+/// Uses asymmetric stop/start timing (190 ms stop, 240 ms start) with `cubic-bezier(0.23, 1, 0.32, 1)` ease-out
+/// and a short right-pane stagger when starting from rest. Mid-flight reversals skip the stagger so both panes
+/// keep moving immediately from their live positions.
+public struct MenuIconTransition: Equatable, Sendable {
+    public let from: MenuIconPose
+    public let to: MenuIconPose
+    public let target: MenuIconState
+    public let reduceMotion: Bool
+    public let staggerRightPane: Bool
 
-    mutating func step(to target: Double, dt: Double, response: Double, dampingRatio: Double) -> Bool {
-        guard dt > 0 else { return isSettled(at: target) }
-        let omega = (2 * Double.pi) / max(response, 0.01)
-        let x0 = value - target
-        let v0 = velocity
-
-        let x: Double
-        let v: Double
-        if dampingRatio >= 1 {
-            // Critically damped: smooth deceleration with zero overshoot.
-            let decay = exp(-omega * dt)
-            let c2 = v0 + omega * x0
-            x = (x0 + c2 * dt) * decay
-            v = (v0 - omega * c2 * dt) * decay
-        } else {
-            // Underdamped: physical spring overshoot and settle.
-            let omegaD = omega * sqrt(1 - dampingRatio * dampingRatio)
-            let decay = exp(-dampingRatio * omega * dt)
-            let a = x0
-            let b = (v0 + dampingRatio * omega * x0) / omegaD
-            let cosT = cos(omegaD * dt)
-            let sinT = sin(omegaD * dt)
-            x = decay * (a * cosT + b * sinT)
-            v =
-                decay
-                * ((b * omegaD - a * dampingRatio * omega) * cosT - (a * omegaD + b * dampingRatio * omega) * sinT)
-        }
-
-        value = target + x
-        velocity = v
-        if isSettled(at: target) {
-            value = target
-            velocity = 0
-            return true
-        }
-        return false
-    }
-
-    func isSettled(at target: Double) -> Bool {
-        abs(value - target) < 0.001 && abs(velocity) < 0.005
-    }
-}
-
-/// Velocity-preserving spring simulation for Miri's menu bar icon.
-///
-/// The two panes move with underdamped springs on Stop and Start, while fill opacity and stroke weight
-/// crossfade cleanly without scaling.
-public struct MenuIconSpringSimulation: Equatable, Sendable {
-    public private(set) var target: MenuIconState
-    public private(set) var reduceMotion: Bool
-    public private(set) var isSettled: Bool
-
-    private var leftOffset: SpringChannel
-    private var leftFillOpacity: SpringChannel
-    private var leftStrokeWidth: SpringChannel
-    private var rightOffset: SpringChannel
-    private var rightOpacity: SpringChannel
-    private var rightStaggerRemaining: Double = 0
-
-    public init(initialState: MenuIconState, reduceMotion: Bool) {
-        self.target = initialState
+    public init(
+        from: MenuIconPose,
+        to target: MenuIconState,
+        reduceMotion: Bool,
+        staggerRightPane: Bool = true
+    ) {
+        self.from = from
+        self.to = MenuIconPose.resting(for: target, reduceMotion: reduceMotion)
+        self.target = target
         self.reduceMotion = reduceMotion
-        self.isSettled = true
-        let pose = MenuIconPose.resting(for: initialState, reduceMotion: reduceMotion)
-        self.leftOffset = SpringChannel(value: pose.leftOffset)
-        self.leftFillOpacity = SpringChannel(value: pose.leftFillOpacity)
-        self.leftStrokeWidth = SpringChannel(value: pose.leftStrokeWidth)
-        self.rightOffset = SpringChannel(value: pose.rightOffset)
-        self.rightOpacity = SpringChannel(value: pose.rightOpacity)
+        self.staggerRightPane = staggerRightPane && !reduceMotion
     }
 
-    public var pose: MenuIconPose {
-        MenuIconPose(
-            leftOffset: leftOffset.value,
-            leftFillOpacity: min(max(leftFillOpacity.value, 0), 1),
-            leftStrokeWidth: leftStrokeWidth.value,
-            rightOffset: rightOffset.value,
-            rightOpacity: min(max(rightOpacity.value, 0), 1)
-        )
+    /// Total time in seconds until every animated channel settles.
+    public var totalDuration: Double {
+        if reduceMotion { return 0.16 }
+        let rightDelay = staggerRightPane ? (target == .stopped ? 0.025 : 0.030) : 0
+        let moveDuration = target == .stopped ? 0.190 : 0.240
+        return moveDuration + rightDelay
     }
 
-    /// Retargets the simulation while keeping every channel's current position and velocity.
-    public mutating func setTarget(_ state: MenuIconState, reduceMotion: Bool) {
-        let wasSettled = isSettled
-        if state == target, reduceMotion == self.reduceMotion, wasSettled { return }
-        target = state
-        self.reduceMotion = reduceMotion
-        isSettled = false
-        // Stagger only when starting from rest so mid-flight reversals keep the right pane moving immediately.
-        rightStaggerRemaining = (reduceMotion || !wasSettled) ? 0 : (state == .stopped ? 0.025 : 0.030)
-        if reduceMotion {
-            leftOffset = SpringChannel(value: 0)
-            leftStrokeWidth = SpringChannel(value: MenuIconPose.resting(for: state, reduceMotion: true).leftStrokeWidth)
-            rightOffset = SpringChannel(value: 0)
+    /// Evaluates the pose at `elapsed` seconds since the transition started.
+    public func pose(at elapsed: Double) -> MenuIconPose {
+        if elapsed <= 0 {
+            if reduceMotion {
+                return MenuIconPose(
+                    leftOffset: 0,
+                    leftFillOpacity: from.leftFillOpacity,
+                    leftFillBlur: 0,
+                    leftStrokeWidth: to.leftStrokeWidth,
+                    rightOffset: 0,
+                    rightScale: 1,
+                    rightOpacity: from.rightOpacity
+                )
+            }
+            return from
         }
-    }
-
-    /// Snaps resting geometry when Reduce Motion changes while idle.
-    public mutating func syncReduceMotion(_ reduceMotion: Bool) {
-        guard isSettled, reduceMotion != self.reduceMotion else { return }
-        self = MenuIconSpringSimulation(initialState: target, reduceMotion: reduceMotion)
-    }
-
-    /// Advances the spring physics by `dt` seconds. Returns `true` when all channels have settled.
-    @discardableResult
-    public mutating func advance(by dt: Double) -> Bool {
-        guard !isSettled, dt > 0 else { return isSettled }
-        let goal = MenuIconPose.resting(for: target, reduceMotion: reduceMotion)
+        if elapsed >= totalDuration { return to }
 
         if reduceMotion {
-            let s1 = leftFillOpacity.step(to: goal.leftFillOpacity, dt: dt, response: 0.18, dampingRatio: 1.0)
-            let s2 = rightOpacity.step(to: goal.rightOpacity, dt: dt, response: 0.18, dampingRatio: 1.0)
-            isSettled = s1 && s2
-            return isSettled
+            let t = Self.ease.value(at: elapsed / 0.16)
+            return MenuIconPose(
+                leftOffset: 0,
+                leftFillOpacity: Self.lerp(from.leftFillOpacity, to.leftFillOpacity, t),
+                leftFillBlur: 0,
+                leftStrokeWidth: to.leftStrokeWidth,
+                rightOffset: 0,
+                rightScale: 1,
+                rightOpacity: Self.lerp(from.rightOpacity, to.rightOpacity, t)
+            )
         }
 
         let isStopping = target == .stopped
-        let moveResponse = isStopping ? 0.34 : 0.36
-        let moveDamping = isStopping ? 0.58 : 0.52
-        let fadeResponse = isStopping ? 0.20 : 0.24
+        let leftMoveDuration = isStopping ? 0.190 : 0.240
+        let leftFillDuration = isStopping ? 0.170 : 0.200
+        let rightDelay = staggerRightPane ? (isStopping ? 0.025 : 0.030) : 0
+        let rightMoveDuration = isStopping ? 0.190 : 0.240
+        let rightFadeDuration = isStopping ? 0.170 : 0.210
 
-        let s1 = leftOffset.step(to: goal.leftOffset, dt: dt, response: moveResponse, dampingRatio: moveDamping)
-        let s2 = leftFillOpacity.step(to: goal.leftFillOpacity, dt: dt, response: fadeResponse, dampingRatio: 1.0)
-        let s3 = leftStrokeWidth.step(to: goal.leftStrokeWidth, dt: dt, response: fadeResponse, dampingRatio: 1.0)
+        let leftMoveT = Self.channelProgress(elapsed: elapsed, delay: 0, duration: leftMoveDuration)
+        let leftFillT = Self.channelProgress(elapsed: elapsed, delay: 0, duration: leftFillDuration)
+        let rightMoveT = Self.channelProgress(elapsed: elapsed, delay: rightDelay, duration: rightMoveDuration)
+        let rightFadeT = Self.channelProgress(elapsed: elapsed, delay: rightDelay, duration: rightFadeDuration)
 
-        let rightDt: Double
-        if rightStaggerRemaining > 0 {
-            if dt <= rightStaggerRemaining {
-                rightStaggerRemaining -= dt
-                rightDt = 0
-            } else {
-                rightDt = dt - rightStaggerRemaining
-                rightStaggerRemaining = 0
+        return MenuIconPose(
+            leftOffset: Self.lerp(from.leftOffset, to.leftOffset, leftMoveT),
+            leftFillOpacity: Self.lerp(from.leftFillOpacity, to.leftFillOpacity, leftFillT),
+            leftFillBlur: Self.lerp(from.leftFillBlur, to.leftFillBlur, leftFillT),
+            leftStrokeWidth: Self.lerp(from.leftStrokeWidth, to.leftStrokeWidth, leftFillT),
+            rightOffset: Self.lerp(from.rightOffset, to.rightOffset, rightMoveT),
+            rightScale: Self.lerp(from.rightScale, to.rightScale, rightMoveT),
+            rightOpacity: Self.lerp(from.rightOpacity, to.rightOpacity, rightFadeT)
+        )
+    }
+
+    private static let easeOut = CubicBezier(x1: 0.23, y1: 1, x2: 0.32, y2: 1)
+    private static let ease = CubicBezier(x1: 0.25, y1: 0.1, x2: 0.25, y2: 1)
+
+    private static func channelProgress(elapsed: Double, delay: Double, duration: Double) -> Double {
+        let raw = (elapsed - delay) / duration
+        if raw <= 0 { return 0 }
+        if raw >= 1 { return 1 }
+        return easeOut.value(at: raw)
+    }
+
+    private static func lerp(_ a: Double, _ b: Double, _ t: Double) -> Double {
+        a + (b - a) * t
+    }
+}
+
+/// Unit cubic Bezier timing curve matching CSS `cubic-bezier(x1, y1, x2, y2)`.
+struct CubicBezier: Sendable {
+    let x1: Double
+    let y1: Double
+    let x2: Double
+    let y2: Double
+
+    func value(at x: Double) -> Double {
+        if x <= 0 { return 0 }
+        if x >= 1 { return 1 }
+        var u = x
+        for _ in 0..<6 {
+            let err = sampleX(u) - x
+            if abs(err) < 1e-6 { break }
+            let dx = slopeX(u)
+            if abs(dx) < 1e-6 { break }
+            u = min(max(u - err / dx, 0), 1)
+        }
+        if abs(sampleX(u) - x) > 1e-4 {
+            var lo = 0.0
+            var hi = 1.0
+            u = x
+            for _ in 0..<16 {
+                let cx = sampleX(u)
+                if abs(cx - x) < 1e-6 { break }
+                if cx < x { lo = u } else { hi = u }
+                u = (lo + hi) * 0.5
             }
-        } else {
-            rightDt = dt
         }
+        return sampleY(u)
+    }
 
-        let s4: Bool
-        let s5: Bool
-        if rightDt > 0 {
-            s4 = rightOffset.step(to: goal.rightOffset, dt: rightDt, response: moveResponse, dampingRatio: moveDamping)
-            s5 = rightOpacity.step(to: goal.rightOpacity, dt: rightDt, response: fadeResponse, dampingRatio: 1.0)
-        } else {
-            s4 = false
-            s5 = false
-        }
+    private func sampleX(_ u: Double) -> Double {
+        (((1 - 3 * x2 + 3 * x1) * u + (3 * x2 - 6 * x1)) * u + 3 * x1) * u
+    }
 
-        isSettled = s1 && s2 && s3 && s4 && s5
-        return isSettled
+    private func slopeX(_ u: Double) -> Double {
+        (3 * (1 - 3 * x2 + 3 * x1) * u + 2 * (3 * x2 - 6 * x1)) * u + 3 * x1
+    }
+
+    private func sampleY(_ u: Double) -> Double {
+        (((1 - 3 * y2 + 3 * y1) * u + (3 * y2 - 6 * y1)) * u + 3 * y1) * u
     }
 }
