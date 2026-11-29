@@ -69,6 +69,11 @@ struct MenuIconAnimationTests {
         sim.setTarget(.managing, reduceMotion: false)
         #expect(sim.pose == midPose)
 
+        // Both panes must keep moving on the very first frame after retargeting (no re-stagger freeze).
+        sim.advance(by: 1.0 / 60.0)
+        #expect(sim.pose.leftOffset != midPose.leftOffset)
+        #expect(sim.pose.rightOffset != midPose.rightOffset)
+
         var steps = 0
         while !sim.isSettled, steps < 240 {
             sim.advance(by: 1.0 / 60.0)
@@ -81,12 +86,14 @@ struct MenuIconAnimationTests {
     @Test func reduceMotionCrossfadesOpacityWithoutMovement() {
         var sim = MenuIconSpringSimulation(initialState: .managing, reduceMotion: true)
         sim.setTarget(.stopped, reduceMotion: true)
+        let targetStrokeWidth = MenuIconPose.resting(for: .stopped, reduceMotion: true).leftStrokeWidth
 
         var sawMidOpacity = false
         for _ in 0..<100 {
             sim.advance(by: 1.0 / 60.0)
             #expect(sim.pose.leftOffset == 0)
             #expect(sim.pose.rightOffset == 0)
+            #expect(sim.pose.leftStrokeWidth == targetStrokeWidth)
             if sim.pose.leftFillOpacity > 0.1 && sim.pose.leftFillOpacity < 0.9 {
                 sawMidOpacity = true
             }

@@ -144,14 +144,16 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
 
     /// Retargets the simulation while keeping every channel's current position and velocity.
     public mutating func setTarget(_ state: MenuIconState, reduceMotion: Bool) {
-        let wasSettledAtTarget = state == target && reduceMotion == self.reduceMotion && isSettled
-        if wasSettledAtTarget { return }
+        let wasSettled = isSettled
+        if state == target, reduceMotion == self.reduceMotion, wasSettled { return }
         target = state
         self.reduceMotion = reduceMotion
         isSettled = false
-        rightStaggerRemaining = reduceMotion ? 0 : (state == .stopped ? 0.025 : 0.030)
+        // Stagger only when starting from rest so mid-flight reversals keep the right pane moving immediately.
+        rightStaggerRemaining = (reduceMotion || !wasSettled) ? 0 : (state == .stopped ? 0.025 : 0.030)
         if reduceMotion {
             leftOffset = SpringChannel(value: 0)
+            leftStrokeWidth = SpringChannel(value: MenuIconPose.resting(for: state, reduceMotion: true).leftStrokeWidth)
             rightOffset = SpringChannel(value: 0)
         }
     }
@@ -170,9 +172,8 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
 
         if reduceMotion {
             let s1 = leftFillOpacity.step(to: goal.leftFillOpacity, dt: dt, response: 0.18, dampingRatio: 1.0)
-            let s2 = leftStrokeWidth.step(to: goal.leftStrokeWidth, dt: dt, response: 0.18, dampingRatio: 1.0)
-            let s3 = rightOpacity.step(to: goal.rightOpacity, dt: dt, response: 0.18, dampingRatio: 1.0)
-            isSettled = s1 && s2 && s3
+            let s2 = rightOpacity.step(to: goal.rightOpacity, dt: dt, response: 0.18, dampingRatio: 1.0)
+            isSettled = s1 && s2
             return isSettled
         }
 
