@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-29 on branch `feat/569-window-rules`, based on `main` at `e8dabc0e`
+Updated: 2026-11-29 on branch `feat/569-window-rules`, based on `main` at `0d8aa42c`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -53,6 +53,15 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 - **29 Nov 2026 (`feat/569-window-rules`, engine `7e629213`):** Merged [engine PR #220](https://github.com/samanyudas/paneru/pull/220) into `miri/v0.5.3` (`7e629213`, tree identical to `a1e09904`).
   Passed `make engine-lint`, default-feature `cargo clippy --all-targets -- -D warnings`, `make engine-test` (45 lib + 1,736 bin tests), `make swift-lint`, `make strings` (22 languages, 0 missing), `make swift-test` (241 tests), `make docs`, `make harness-tests` (83 tests), `make build`, and all 3 GitHub Actions checks on [engine PR #220](https://github.com/samanyudas/paneru/pull/220).
   Live `verify-miri` runs `20261129-115635`, `20261129-120323`, and `20261129-124340` verified `V cutoff` (0 cut off across 6 pages at 880x640), Settings > Window Rules empty state, **Pick Window…** listing live fixtures, unreliable fallback showing **All windows of this app**, **Title contains**, and **Float once**, **Float Once** atomically floating only `fixture-1` (`window float id <id>`) while `fixture-2` stayed focused and tiled without creating a rule, saving a **Float** rule floating `fixture-2` immediately via live reload, and removing the rule returning `fixture-2` to tiled while `fixture-1`'s manual Float override stayed intact, then restored the 11-window session cleanly and released the live-test lock.
+- **29 Nov 2026 (Finder background drag hand check):** Sam dragged the test image from Finder into TextEdit with **Focus window under pointer** off and on.
+  In both trials, TextEdit received the image and neither window moved.
+  Sam used the stable `main-e8dabc0e-finder-hand` bundle at app commit `e8dabc0e` and engine commit `816a75d9`.
+- **29 Nov 2026 (Content drag between tiled windows):** On `main` at `e8dabc0e` with engine `816a75d9`, synthetic HID drags delivered the exact test file and text with **Focus window under pointer** off and on.
+  All 220 WindowServer samples in run `20261129-042113` kept both fixture frames unchanged.
+  The destination had focus before each drag, and the source fixture reported itself active at each mouse-down callback.
+  In Finder follow-up `20261129-042506`, independent samples found the destination frontmost while the button was held under either setting.
+  All 110 pointer-tool samples kept both frames unchanged, and the receiver recorded no drop in either Finder trial.
+  Both runs restored the prior build, configuration, and 10-window layout, then released the live-test lock.
 - **29 Nov 2026 (`feat/566-shortcut-app-exclusions`, engine `49a90f02`):** Passed `make swift-lint`, `scripts/sync-strings.sh --check` (22 languages), `make swift-test` (236 tests), `make engine-lint`, `make engine-test` (45 lib + 1,729 bin tests), and `make build`.
   Live `verify-miri` run `20261129-022210` verified per-shortcut `ctrl-h` exclusion on `fixture-2` with `fixture-1` and `fixture-3` tiled beside it: `ctrl-h` focused `fixture-2` from non-excluded `fixture-3`, stayed on excluded `fixture-2`, `ctrl+alt-leftarrow` (second shortcut for Focus column left) still focused `fixture-1` from `fixture-2`, `ctrl-h` stayed passed through to `fixture-2` across `V relaunch` (quit and reopen Miri), and removing the exception in Settings > Shortcuts immediately restored `ctrl-h` focusing `fixture-1` from `fixture-2`.
   Live `verify-miri` run `20261129-023117` verified `V cutoff` passed with 0 cut off across all 6 Settings pages at 880x640, restored the 9-window session, and released the live-test lock.
