@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-29 on branch `feat/toggle-floating-layer`, based on `main` at `d9656995`
+Updated: 2026-11-30 on branch `feat/84-keep-stack-window-in-front`, based on `main` at `1ccb13c9`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,8 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the open v1 work under the [`v1 blocker` label](https://github.com/samanyudas/miri/issues?q=is%3Aopen+label%3A%22v1+blocker%22), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **30 Nov 2026 (Keep selected stack window in front):** Implemented [#84](https://github.com/samanyudas/miri/issues/84) ([engine PR #223](https://github.com/samanyudas/paneru/pull/223), `7218727`) so each overlapping stack keeps its most recently explicitly selected window raised in front of its stack mates after focus leaves, with stationary frames, startup-snapshot exclusion, column-move retention, and pruning on close/unstack/float/maximize, verified with `sol-loop` (2 rounds with `gpt-6.2-sol`, approved) and live `verify-miri` runs `20261130-000103` and `20261130-000257`.
 
 - **29 Nov 2026 (Surface floating windows shortcut):** Added **Bring floating windows to front** (`window_raise_floating`, default `⌃⌥⇧F`, `default_bindings_version = 7`) and listed **Focus tiled window** (`window_focus_managed`, unbound by default) in Settings > Shortcuts, with preview scenes, 22-language translations, version-7 upgrade tests, and live `verify-miri` proof (`20261129-231116`).
 - **29 Nov 2026 (Menu bar icon animation):** Added a display-synced (`CADisplayLink`) spring animation to the menu bar icon on window management Stop and Start ([#581](https://github.com/samanyudas/miri/pull/581)), keeping the original solid/hollow fill (`1.6pt` / `1.4pt` stroke, `0.45` / `0.30` right-pane opacity) while springing the horizontal movement of the two panes (`-0.5pt` / `+0.5pt`), with velocity-preserving mid-flight interruption and opacity-only Reduce Motion fallback.
