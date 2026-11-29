@@ -9,20 +9,38 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     public let columns: [MiriDockColumn]
     /// Contiguous index range inside `columns` covered by the visible viewport lens.
     public let visibleColumnRange: ClosedRange<Int>?
+    /// Horizontal origin of the strip's leading column, used to detect mid-swipe scrolling without flashing on title changes.
+    public let leadingFrameX: Int?
 
     public init(
         displayId: UInt32?, nativeWorkspaceId: UInt64?, focusedWindowId: Int32?,
-        columns: [MiriDockColumn], visibleColumnRange: ClosedRange<Int>?
+        columns: [MiriDockColumn], visibleColumnRange: ClosedRange<Int>?, leadingFrameX: Int? = nil
     ) {
         self.displayId = displayId
         self.nativeWorkspaceId = nativeWorkspaceId
         self.focusedWindowId = focusedWindowId
         self.columns = columns
         self.visibleColumnRange = visibleColumnRange
+        self.leadingFrameX = leadingFrameX
     }
 
     public static let empty = MiriDockSnapshot(
-        displayId: nil, nativeWorkspaceId: nil, focusedWindowId: nil, columns: [], visibleColumnRange: nil)
+        displayId: nil, nativeWorkspaceId: nil, focusedWindowId: nil, columns: [], visibleColumnRange: nil,
+        leadingFrameX: nil)
+
+    /// Whether transitioning from `previous` represents real strip navigation (keyboard focus, trackpad swipe,
+    /// column reorder, or workspace switch) that should reveal the contextual peek dock, rather than a bare title edit.
+    public func shouldRevealPeek(from previous: MiriDockSnapshot) -> Bool {
+        guard !previous.columns.isEmpty, !columns.isEmpty else { return false }
+        if focusedWindowId != previous.focusedWindowId { return true }
+        if visibleColumnRange != previous.visibleColumnRange { return true }
+        if displayId != previous.displayId || nativeWorkspaceId != previous.nativeWorkspaceId { return true }
+        if columns.map(\.columnIndex) != previous.columns.map(\.columnIndex) { return true }
+        if let currentX = leadingFrameX, let previousX = previous.leadingFrameX, abs(currentX - previousX) > 2 {
+            return true
+        }
+        return false
+    }
 
     /// Returns a copy with only the focused window updated, for 0 ms keyboard focus highlights.
     public func updatingFocus(windowId: Int32?) -> MiriDockSnapshot {
@@ -44,7 +62,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
         return MiriDockSnapshot(
             displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: windowId,
-            columns: updated, visibleColumnRange: visibleColumnRange)
+            columns: updated, visibleColumnRange: visibleColumnRange, leadingFrameX: leadingFrameX)
     }
 
     /// Parses `miri-engine query state --json` into the active monitor's dock columns.
@@ -169,9 +187,14 @@ public struct MiriDockSnapshot: Equatable, Sendable {
                 visibility: visibility)
         }
 
+        let leadingFrameX = sortedColumnKeys.first.flatMap { firstColumn in
+            groupedByColumn[firstColumn]?.compactMap(\.frame?.x).min()
+        }
+
         return MiriDockSnapshot(
             displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
-            focusedWindowId: raw.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange)
+            focusedWindowId: raw.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
+            leadingFrameX: leadingFrameX)
     }
 }
 

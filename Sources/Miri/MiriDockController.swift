@@ -274,11 +274,14 @@ import SwiftUI
         guard let event else { return }
         switch event {
         case .windowFocused(let windowId):
-            // 0 ms keyboard focus update; single keyboard focus taps never flash the contextual peek dock open.
+            let changed = windowId != nil && windowId != snapshot.focusedWindowId && !snapshot.columns.isEmpty
             snapshot = snapshot.updatingFocus(windowId: windowId)
+            if changed && visibilityMode == .contextualPeek {
+                revealPeek()
+            }
             scheduleRefresh()
         case .onScreenChanged, .layoutChanged:
-            // Refresh the projection only; contextual peek is triggered by swipe, drag, or edge hover input.
+            // Refresh the projection; scheduleRefresh() reveals contextual peek only when the strip actually moved.
             scheduleRefresh()
         }
     }
@@ -306,7 +309,11 @@ import SwiftUI
             } else {
                 finalSnapshot = projected
             }
+            let previousSnapshot = self.snapshot
             self.snapshot = finalSnapshot
+            if self.visibilityMode == .contextualPeek && finalSnapshot.shouldRevealPeek(from: previousSnapshot) {
+                self.revealPeek()
+            }
             if let openGroup = self.openPickerGroup {
                 let sameWorkspace = self.openPickerWorkspaceId == finalSnapshot.nativeWorkspaceId
                 let updatedGroup =
@@ -338,7 +345,7 @@ import SwiftUI
             globalMonitors.append(moveMonitor)
         }
         if let gestureMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.scrollWheel, .leftMouseDragged],
+            matching: [.leftMouseDragged],
             handler: { [weak self] event in
                 MainActor.assumeIsolated { self?.handleActivityEvent(event) }
             })
@@ -366,11 +373,7 @@ import SwiftUI
 
     private func handleActivityEvent(_ event: NSEvent) {
         guard visibilityMode == .contextualPeek, !snapshot.columns.isEmpty else { return }
-        if event.type == .scrollWheel {
-            if abs(event.scrollingDeltaX) > 2 || event.phase == .began || event.phase == .changed {
-                revealPeek()
-            }
-        } else if event.type == .leftMouseDragged {
+        if event.type == .leftMouseDragged {
             revealPeek()
         }
     }

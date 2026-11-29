@@ -194,6 +194,16 @@ struct MiriDockTests {
         #expect(shifted.focusedWindowId == 301)
         #expect(shifted.columns[1].isFocused == false)
         #expect(shifted.columns[2].isFocused == true)
+        #expect(shifted.shouldRevealPeek(from: snapshot) == true)
+        #expect(snapshot.shouldRevealPeek(from: snapshot) == false)
+        #expect(snapshot.shouldRevealPeek(from: .empty) == false)
+
+        let scrolled = MiriDockSnapshot(
+            displayId: snapshot.displayId, nativeWorkspaceId: snapshot.nativeWorkspaceId,
+            focusedWindowId: snapshot.focusedWindowId, columns: snapshot.columns,
+            visibleColumnRange: snapshot.visibleColumnRange,
+            leadingFrameX: (snapshot.leadingFrameX ?? 0) - 40)
+        #expect(scrolled.shouldRevealPeek(from: snapshot) == true)
     }
 
     @Test func pickerFormatsLongDuplicateAndMissingTitles() {

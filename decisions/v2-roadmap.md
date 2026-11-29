@@ -78,7 +78,7 @@ It shows a horizontal row of rounded app-icon entries and a highlighted focused 
 The Miri dock is enabled by default (`[miri].miri_dock = true`) and can be toggled in Settings > Layout ([#587](https://github.com/samanyudas/miri/issues/587)).
 It frames the visible run of columns in a viewport lens, highlights the focused column, dims off-screen side entries, softens partly visible edge columns, and supports inactive-window dock dimming (`[miri].miri_dock_dim_inactive`) as a separate visual state.
 It supports **Top left**, **Left**, **Right**, and **Bottom** placement (`[miri].miri_dock_placement`) in Settings or via magnetic edge-drag repositioning, pivoting into a vertical side rail on the left and right edges.
-Its visibility mode (`[miri].miri_dock_visibility`) defaults to **Contextual peek** (hidden at rest and on single keyboard focus taps; revealed during trackpad swipes, window drags, and edge hover) with an **Always visible** option.
+Its visibility mode (`[miri].miri_dock_visibility`) defaults to **Contextual peek** (hidden at rest and while typing; revealed during keyboard or trackpad strip navigation, window drags, and edge hover) with an **Always visible** option.
 The custom Miri dock is separate from the macOS Dock and Miri's app icon within the macOS Dock, and works without Screen Recording permission.
 These requirements do not expand v1 scope.
 
