@@ -3,7 +3,7 @@ import MiriCore
 import Observation
 import QuartzCore
 
-/// Drives the "Strip Uncouple & Lock" menu bar icon spring simulation as display-synced Retina template frames.
+/// Drives the menu bar icon spring simulation as display-synced Retina template frames.
 @Observable final class MenuIconAnimator {
     private(set) var image: NSImage
 
@@ -102,27 +102,14 @@ import QuartzCore
             trapezoid.addLine(to: CGPoint(x: 9.6, y: 14.8))
             trapezoid.addLine(to: CGPoint(x: 3.0, y: 12.6))
             trapezoid.closeSubpath()
-            let leftCenter = CGPoint(x: 6.3, y: 9.0)
 
             context.saveGState()
             context.translateBy(x: pose.leftOffset, y: 0)
-            if pose.leftScale != 1 {
-                context.translateBy(x: leftCenter.x, y: leftCenter.y)
-                context.scaleBy(x: pose.leftScale, y: pose.leftScale)
-                context.translateBy(x: -leftCenter.x, y: -leftCenter.y)
-            }
 
             if pose.leftFillOpacity > 0.001 {
-                context.saveGState()
-                if pose.leftFillScale != 1 {
-                    context.translateBy(x: leftCenter.x, y: leftCenter.y)
-                    context.scaleBy(x: pose.leftFillScale, y: pose.leftFillScale)
-                    context.translateBy(x: -leftCenter.x, y: -leftCenter.y)
-                }
                 context.setFillColor(NSColor.black.withAlphaComponent(pose.leftFillOpacity).cgColor)
                 context.addPath(trapezoid)
                 context.fillPath()
-                context.restoreGState()
             }
 
             context.setStrokeColor(NSColor.black.cgColor)
@@ -134,14 +121,10 @@ import QuartzCore
 
             // Right neighboring window pane: rect x=11.6 y=4.6 w=4.4 h=8.8 rx=1.3
             let rightRect = CGRect(x: 11.6, y: 4.6, width: 4.4, height: 8.8)
-            let rightCenter = CGPoint(x: rightRect.midX, y: rightRect.midY)
             let rightPath = CGPath(roundedRect: rightRect, cornerWidth: 1.3, cornerHeight: 1.3, transform: nil)
 
             context.saveGState()
             context.translateBy(x: pose.rightOffset, y: 0)
-            context.translateBy(x: rightCenter.x, y: rightCenter.y)
-            context.scaleBy(x: pose.rightScale, y: pose.rightScale)
-            context.translateBy(x: -rightCenter.x, y: -rightCenter.y)
             context.setFillColor(NSColor.black.withAlphaComponent(pose.rightOpacity).cgColor)
             context.addPath(rightPath)
             context.fillPath()
