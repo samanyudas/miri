@@ -9,22 +9,21 @@ private func axUIElementGetWindow(_ element: AXUIElement, _ out: UnsafeMutablePo
 
 struct WindowRulesSettings: View {
     private enum ActiveSheet: Identifiable {
-        case pickWindow
-        case addApp
-        case edit(WindowRule)
+        case pickWindow([OpenWindowSnapshot])
+        case addApp([OpenWindowSnapshot])
+        case edit(WindowRule, [OpenWindowSnapshot])
 
         var id: String {
             switch self {
             case .pickWindow: "pickWindow"
             case .addApp: "addApp"
-            case .edit(let rule): "edit-\(rule.id)"
+            case .edit(let rule, _): "edit-\(rule.id)"
             }
         }
     }
 
     let model: AppModel
     @State private var activeSheet: ActiveSheet?
-    @State private var openWindows: [OpenWindowSnapshot] = []
     @State private var ruleToDelete: WindowRule?
 
     var body: some View {
@@ -38,16 +37,16 @@ struct WindowRulesSettings: View {
                 HStack(spacing: 8) {
                     Button("Pick Window…") {
                         Task {
-                            openWindows = await OpenWindowInspector.capture(paths: model.paths)
-                            activeSheet = .pickWindow
+                            let windows = await OpenWindowInspector.capture(paths: model.paths)
+                            activeSheet = .pickWindow(windows)
                         }
                     }
                     .controlSize(.large)
                     .buttonBorderShape(.roundedRectangle)
                     Button("Add App Rule…") {
                         Task {
-                            openWindows = await OpenWindowInspector.capture(paths: model.paths)
-                            activeSheet = .addApp
+                            let windows = await OpenWindowInspector.capture(paths: model.paths)
+                            activeSheet = .addApp(windows)
                         }
                     }
                     .controlSize(.large)
@@ -91,7 +90,7 @@ struct WindowRulesSettings: View {
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
-            case .pickWindow:
+            case .pickWindow(let openWindows):
                 PickOpenWindowSheet(
                     existingRules: model.windowRules?.rules ?? [],
                     openWindows: openWindows,
@@ -105,7 +104,7 @@ struct WindowRulesSettings: View {
                     },
                     onCancel: { activeSheet = nil }
                 )
-            case .addApp:
+            case .addApp(let openWindows):
                 WindowRuleEditorSheet(
                     initialRule: nil,
                     existingRules: model.windowRules?.rules ?? [],
@@ -116,7 +115,7 @@ struct WindowRulesSettings: View {
                     },
                     onCancel: { activeSheet = nil }
                 )
-            case .edit(let rule):
+            case .edit(let rule, let openWindows):
                 WindowRuleEditorSheet(
                     initialRule: rule,
                     existingRules: model.windowRules?.rules ?? [],
@@ -200,8 +199,8 @@ struct WindowRulesSettings: View {
 
                 Button {
                     Task {
-                        openWindows = await OpenWindowInspector.capture(paths: model.paths)
-                        activeSheet = .edit(rule)
+                        let windows = await OpenWindowInspector.capture(paths: model.paths)
+                        activeSheet = .edit(rule, windows)
                     }
                 } label: {
                     Image(systemName: "pencil")
@@ -345,6 +344,7 @@ private struct PickOpenWindowSheet: View {
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(window.title.isEmpty ? app.name : window.title)
                         }
                     }
                 }
@@ -724,43 +724,82 @@ private struct RulePreviewList: View {
     }
 }
 
-/// Captures open windows of other apps via Accessibility, enriched with current floating state from the engine.
+/// Captures open windows of other apps from the running engine (`query state`) and enriches each with
+/// `AXIdentifier` (and falls back to Accessibility directly if the engine is stopped).
 enum OpenWindowInspector {
     private struct EngineStateResponse: Decodable {
-        struct Display: Decodable {
-            struct Workspace: Decodable {
-                struct WindowEntry: Decodable {
-                    let id: UInt32
-                }
-                let floating: [WindowEntry]
+        struct Workspace: Decodable {
+            struct WindowEntry: Decodable {
+                let windowId: UInt32
+                let bundleId: String
+                let appName: String
+                let title: String
+                let role: String?
+                let subrole: String?
+                let floating: Bool
+                let column: UInt32?
             }
-            let workspaces: [Workspace]
+            let windows: [WindowEntry]
         }
-        let displays: [Display]
+        let virtualWorkspaces: [Workspace]
     }
 
     static func capture(paths: EnginePaths) async -> [OpenWindowSnapshot] {
-        var floatingIDs: Set<UInt32> = []
-        if let data = await paths.request(["query", "state"]),
-            let state = try? JSONDecoder().decode(EngineStateResponse.self, from: data)
-        {
-            for display in state.displays {
-                for workspace in display.workspaces {
-                    for entry in workspace.floating {
-                        floatingIDs.insert(entry.id)
-                    }
+        let ownBundleID = Bundle.main.bundleIdentifier
+        let engineWindows: [EngineStateResponse.Workspace.WindowEntry]?
+        if let data = await paths.request(["query", "state", "--json"]) {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            if let state = try? decoder.decode(EngineStateResponse.self, from: data) {
+                var seen: Set<UInt32> = []
+                engineWindows = state.virtualWorkspaces.flatMap(\.windows).filter {
+                    ($0.column != nil || $0.floating) && $0.bundleId != ownBundleID
+                        && seen.insert($0.windowId).inserted
                 }
+            } else {
+                engineWindows = nil
             }
+        } else {
+            engineWindows = nil
         }
+
         return await MainActor.run {
-            inspectViaAccessibility(floatingIDs: floatingIDs)
+            let axSnapshots = inspectViaAccessibility()
+            guard let engineWindows, !engineWindows.isEmpty else {
+                return axSnapshots
+            }
+            let axByID = Dictionary(axSnapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let axByBundleAndTitle = Dictionary(
+                axSnapshots.map { ("\($0.bundleID)\0\($0.title)", $0) },
+                uniquingKeysWith: { first, _ in first })
+            return engineWindows.map { entry in
+                let ax = axByID[entry.windowId] ?? axByBundleAndTitle["\(entry.bundleId)\0\(entry.title)"]
+                return OpenWindowSnapshot(
+                    id: entry.windowId,
+                    pid: ax?.pid ?? 0,
+                    bundleID: entry.bundleId,
+                    appName: entry.appName,
+                    title: entry.title,
+                    role: entry.role ?? ax?.role,
+                    subrole: entry.subrole ?? ax?.subrole,
+                    identifier: ax?.identifier,
+                    isFloating: entry.floating)
+            }
+            .sorted {
+                let appOrder = $0.appName.localizedStandardCompare($1.appName)
+                if appOrder != .orderedSame { return appOrder == .orderedAscending }
+                let titleOrder = $0.title.localizedStandardCompare($1.title)
+                if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
+                return $0.id < $1.id
+            }
         }
     }
 
-    private static func inspectViaAccessibility(floatingIDs: Set<UInt32>) -> [OpenWindowSnapshot] {
+    private static func inspectViaAccessibility() -> [OpenWindowSnapshot] {
         guard AXIsProcessTrusted() else { return [] }
         let ownPID = getpid()
         var snapshots: [OpenWindowSnapshot] = []
+        var fallbackID: UInt32 = 1
         for app in NSWorkspace.shared.runningApplications
         where app.activationPolicy == .regular && app.processIdentifier != ownPID {
             guard let bundleID = app.bundleIdentifier, !bundleID.isEmpty else { continue }
@@ -769,9 +808,12 @@ enum OpenWindowInspector {
             AXUIElementSetMessagingTimeout(element, 0.25)
             guard let axWindows = attribute(kAXWindowsAttribute, of: element) as? [AXUIElement] else { continue }
             for window in axWindows {
-                var windowID: CGWindowID = 0
-                guard axUIElementGetWindow(window, &windowID) == .success, windowID != 0 else { continue }
                 if attribute(kAXMinimizedAttribute, of: window) as? Bool == true { continue }
+                var windowID: CGWindowID = 0
+                if axUIElementGetWindow(window, &windowID) != .success || windowID == 0 {
+                    windowID = fallbackID
+                    fallbackID += 1
+                }
                 let role = attribute(kAXRoleAttribute, of: window) as? String
                 let subrole = attribute(kAXSubroleAttribute, of: window) as? String
                 let title = (attribute(kAXTitleAttribute, of: window) as? String) ?? ""
@@ -787,7 +829,7 @@ enum OpenWindowInspector {
                         role: role,
                         subrole: subrole,
                         identifier: identifier,
-                        isFloating: floatingIDs.contains(windowID)))
+                        isFloating: false))
             }
         }
         return snapshots
