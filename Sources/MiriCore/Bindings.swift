@@ -211,6 +211,10 @@ struct DefaultBinding: Sendable {
                 LocalizedStringResource("Pop focused window out to left"), "window_unstack_west",
                 ctrlAlt("leftbracket", .shift)),
             DefaultBinding(LocalizedStringResource("Float or unfloat focused window"), "window_manage", ctrlAlt("t")),
+            DefaultBinding(
+                LocalizedStringResource("Bring floating windows to front"), "window_raise_floating",
+                ctrlAlt("f", .shift), version: 7),
+            DefaultBinding(LocalizedStringResource("Focus tiled window"), "window_focus_managed"),
             DefaultBinding(LocalizedStringResource("Focus first column"), "window_focus_first"),
             DefaultBinding(LocalizedStringResource("Focus last column"), "window_focus_last"),
             DefaultBinding(LocalizedStringResource("Focus previous window"), "window_focus_previous"),

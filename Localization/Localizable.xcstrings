@@ -7480,6 +7480,266 @@
         }
       }
     },
+    "Bring floating windows to front": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "إحضار النوافذ العائمة إلى المقدمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schwebende Fenster in den Vordergrund bringen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Traer las ventanas flotantes al frente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mettre les fenêtres flottantes au premier plan"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़्लोटिंग विंडो को सामने लाएँ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tampilkan jendela mengambang ke depan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Porta in primo piano le finestre fluttuanti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フローティングウインドウを前面に表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "떠 있는 윈도우를 앞으로 가져오기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zwevende vensters naar voren brengen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przenieś pływające okna na wierzch"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Trazer janelas flutuantes para a frente"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Trazer janelas flutuantes para a frente"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показать плавающие окна поверх остальных"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ta fram flytande fönster"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "นำหน้าต่างลอยขึ้นมาด้านหน้า"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Yüzen pencereleri öne getir"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Вивести плаваючі вікна на передній план"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Đưa các cửa sổ nổi lên phía trước"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将浮动窗口置前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將浮動視窗置前"
+          }
+        }
+      }
+    },
+    "Brings the last used floating window to the front and focuses it, raising other floating windows where macOS allows.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يُحضر آخر نافذة عائمة استُخدمت إلى المقدمة ويركّز عليها، مع رفع النوافذ العائمة الأخرى حيثما يسمح macOS."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bringt das zuletzt verwendete schwebende Fenster in den Vordergrund und fokussiert es; weitere schwebende Fenster werden angehoben, soweit macOS es zulässt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Trae al frente y enfoca la última ventana flotante usada, y eleva las demás ventanas flotantes cuando macOS lo permite."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Met au premier plan et active la dernière fenêtre flottante utilisée, tout en élevant les autres fenêtres flottantes lorsque macOS le permet."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "पिछली बार उपयोग की गई फ़्लोटिंग विंडो को सामने लाकर फ़ोकस करता है, और जहाँ macOS अनुमति दे वहाँ अन्य फ़्लोटिंग विंडो को भी ऊपर लाता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Menampilkan dan memfokuskan jendela mengambang yang terakhir digunakan ke depan, serta mengangkat jendela mengambang lain jika macOS mengizinkan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Porta in primo piano e mette a fuoco l'ultima finestra fluttuante usata, sollevando le altre finestre fluttuanti dove macOS lo consente."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最後に使ったフローティングウインドウを前面に出してフォーカスし、macOSが許可する範囲で他のフローティングウインドウも前面に出します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "마지막으로 사용한 떠 있는 윈도우를 앞으로 가져와 초점을 맞추고, macOS가 허용하는 범위에서 다른 떠 있는 윈도우도 올립니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Brengt het laatst gebruikte zwevende venster naar voren en focust het, en tilt andere zwevende vensters op waar macOS dat toestaat."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przenosi na wierzch i aktywuje ostatnio używane pływające okno oraz podnosi inne pływające okna, jeśli macOS na to pozwala."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Traz para a frente e foca a última janela flutuante usada, elevando outras janelas flutuantes onde o macOS permitir."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Traz para a frente e foca a última janela flutuante usada, elevando outras janelas flutuantes onde o macOS permitir."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Выводит на передний план и фокусирует последнее использованное плавающее окно, поднимая остальные плавающие окна там, где это позволяет macOS."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tar fram och fokuserar det senast använda flytande fönstret och höjer andra flytande fönster där macOS tillåter det."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "นำหน้าต่างลอยที่ใช้งานล่าสุดขึ้นมาด้านหน้าและโฟกัส พร้อมยกหน้าต่างลอยอื่นเท่าที่ macOS อนุญาต"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "En son kullanılan yüzen pencereyi öne getirip odaklar ve macOS'in izin verdiği durumlarda diğer yüzen pencereleri yükseltir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Виводить на передній план і фокусує останнє використане плаваюче вікно, піднімаючи інші плаваючі вікна там, де це дозволяє macOS."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Đưa cửa sổ nổi dùng gần nhất lên phía trước và đặt tiêu điểm vào đó, đồng thời nâng các cửa sổ nổi khác khi macOS cho phép."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将最近使用的浮动窗口置前并聚焦，并在 macOS 允许的情况下提升其他浮动窗口。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將最近使用的浮動視窗置前並聚焦，並在 macOS 允許的情況下提升其他浮動視窗。"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "ar": {
@@ -23748,6 +24008,136 @@
         }
       }
     },
+    "Focus returns to the last tiled window in the strip. The strip scrolls if that column is off the display.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يعود التركيز إلى آخر نافذة مرتّبة في الشريط. يتحرك الشريط إذا كان ذلك العمود خارج الشاشة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Fokus kehrt zum letzten gekachelten Fenster in der Leiste zurück. Die Leiste scrollt, wenn diese Spalte außerhalb des Displays liegt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El foco vuelve a la última ventana en mosaico de la tira. La tira se desplaza si esa columna está fuera de la pantalla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le focus revient à la dernière fenêtre en mosaïque de la bande. La bande défile si cette colonne est hors de l'écran."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़ोकस स्ट्रिप में पिछली टाइल की गई विंडो पर लौट आता है। यदि वह कॉलम डिस्प्ले से बाहर है तो स्ट्रिप स्क्रॉल होती है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus kembali ke jendela berubin terakhir di strip. Strip bergulir jika kolom tersebut berada di luar layar."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Il fuoco torna all'ultima finestra affiancata nella striscia. La striscia scorre se quella colonna è fuori dallo schermo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ストリップ内で最後に使ったタイル表示のウインドウにフォーカスが戻ります。その列が画面外にある場合はストリップがスクロールします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초점이 스트립의 마지막 타일 윈도우로 돌아갑니다. 해당 열이 화면 밖에 있으면 스트립이 스크롤됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De focus keert terug naar het laatste betegelde venster in de strook. De strook scrolt als die kolom buiten het scherm ligt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus wraca do ostatniego kafelkowego okna na pasku. Pasek przewija się, jeśli ta kolumna jest poza ekranem."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco retorna para a última janela lado a lado na faixa. A faixa rola se essa coluna estiver fora da tela."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco regressa à última janela em mosaico na faixa. A faixa desloca-se se essa coluna estiver fora do ecrã."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус возвращается к последнему плиточному окну в ленте. Лента прокручивается, если этот столбец находится за пределами экрана."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus återgår till det senaste rutnätsfönstret i remsan. Remsan rullar om den kolumnen ligger utanför skärmen."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสจะกลับไปยังหน้าต่างที่จัดเรียงล่าสุดในแถบ แถบจะเลื่อนหากคอลัมน์นั้นอยู่นอกหน้าจอ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Odak şeritteki son döşeli pencereye döner. Bu sütun ekranın dışındaysa şerit kayar."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус повертається до останнього плиткового вікна у стрічці. Стрічка прокручується, якщо цей стовпець за межами екрана."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tiêu điểm quay lại cửa sổ xếp lát cuối cùng trong dải. Dải sẽ cuộn nếu cột đó nằm ngoài màn hình."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦点会回到窗口带中上次使用的平铺窗口。如果该列在屏幕外，窗口带会自动滚动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦點會回到視窗帶中上次使用的平鋪視窗。如果該欄在螢幕外，視窗帶會自動捲動。"
+          }
+        }
+      }
+    },
     "Focus returns to the previous window. Press again to switch back.": {
       "localizations": {
         "ar": {
@@ -24004,6 +24394,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "焦點快速鍵、聚焦顯示器和切換空間會將指標移到視窗中央。按一下和Cmd-Tab不會移動指標。"
+          }
+        }
+      }
+    },
+    "Focus tiled window": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التركيز على النافذة المرتّبة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gekacheltes Fenster fokussieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enfocar la ventana en mosaico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activer la fenêtre en mosaïque"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "टाइल की गई विंडो पर फ़ोकस करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokuskan jendela berubin"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Metti a fuoco la finestra affiancata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "タイル表示のウインドウにフォーカス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "타일 윈도우에 초점 맞추기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focus op betegeld venster"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przenieś fokus na kafelkowe okno"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar janela lado a lado"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar janela em mosaico"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Перевести фокус на плиточное окно"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokusera rutnätsfönster"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสหน้าต่างที่จัดเรียง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Döşeli pencereye odaklan"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Перевести фокус на плиткове вікно"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tập trung vào cửa sổ xếp lát"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦平铺窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦平鋪視窗"
           }
         }
       }

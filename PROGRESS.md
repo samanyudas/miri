@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-29 on branch `feat/menubar-icon-animation`, based on `main` at `4ac34252`
+Updated: 2026-11-29 on branch `feat/toggle-floating-layer`, based on `main` at `d9656995`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **29 Nov 2026 (Surface floating windows shortcut):** Added **Bring floating windows to front** (`window_raise_floating`, default `⌃⌥⇧F`, `default_bindings_version = 7`) and listed **Focus tiled window** (`window_focus_managed`, unbound by default) in Settings > Shortcuts, with preview scenes, 22-language translations, version-7 upgrade tests, and live `verify-miri` proof (`20261129-231116`).
 - **29 Nov 2026 (Menu bar icon animation):** Added a display-synced (`CADisplayLink`) spring animation to the menu bar icon on window management Stop and Start ([#581](https://github.com/samanyudas/miri/pull/581)), keeping the original solid/hollow fill (`1.6pt` / `1.4pt` stroke, `0.45` / `0.30` right-pane opacity) while springing the horizontal movement of the two panes (`-0.5pt` / `+0.5pt`), with velocity-preserving mid-flight interruption and opacity-only Reduce Motion fallback.
 - **29 Nov 2026 (Window Rules):** Added Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569), [engine PR #220](https://github.com/samanyudas/paneru/pull/220), `7e629213`) with open-window picking, reliable-match suggestion (`AXIdentifier`, distinctive subrole, static title) and unreliable fallbacks (**All windows of this app**, **Title contains**, atomic **Float once** via `window float id <id>`), live preview of matching open windows, specificity-first and Settings-order tie-breaking, immediate live reloads honoring manual Float and Tile overrides, basic **Open in background** (`dont_focus`), and 22-language translations.
   Split the update-restart and zero-keystroke-loss macOS feasibility investigation into [#578](https://github.com/samanyudas/miri/issues/578).

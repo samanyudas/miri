@@ -46,7 +46,7 @@ struct ShortcutSceneTests {
         let focused = try #require(before.focused)
         let from = try #require(before.place(of: focused))
         let to = try #require(after.place(of: focused == after.focused ? focused : after.focused ?? ""))
-        if command.hasPrefix("window_focus") {
+        if command.hasPrefix("window_focus") || command == "window_raise_floating" {
             // "These focus commands move no windows."
             #expect(before.displays == after.displays, "\(command) moves a window")
             #expect(before.focused != after.focused, "\(command) does not move focus")

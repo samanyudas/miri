@@ -156,6 +156,8 @@ The width and height adjustment increment follows [Default shortcuts and layout]
 | Pop focused window out to left | ⌃⌥⇧[ |
 | Toggle column between stacked and tabbed, v2 only | ⌃⌥⇧T |
 | Float or unfloat focused window | ⌃⌥T |
+| Bring floating windows to front | ⌃⌥⇧F |
+| Focus tiled window | |
 
 An opening bracket `[` means left and a closing bracket `]` means right, for both stacking and popping out.
 Sam chose this rule in [issue #92](https://github.com/samanyudas/miri/issues/92), which reversed the earlier join defaults.
@@ -262,6 +264,11 @@ That action stays unbound when the user deleted or emptied every one of those ol
 A Move column to first position binding that the user changed stays as it is, and the exact Move column to display left default stays with it.
 An unversioned file keeps its existing bindings, and gains no one-job default while it binds an edge-move action or a monitor move that the one-job action replaces.
 Reset to Defaults writes the version 6 set in every case.
+
+Version 7 adds Bring floating windows to front (`window_raise_floating`) with the default shortcut ⌃⌥⇧F, and lists Focus tiled window (`window_focus_managed`) in Settings without a default shortcut.
+On upgrade from version 6 or earlier, Miri adds ⌃⌥⇧F for Bring floating windows to front when the file does not already bind `window_raise_floating` and ⌃⌥⇧F is free.
+When another binding holds ⌃⌥⇧F, that binding keeps the chord, and Settings reports which action holds it.
+Reset to Defaults writes the version 7 set in every case.
 
 Before [#106](https://github.com/samanyudas/miri/issues/106), the default for ⌃⌥F was `window_fullwidth`, which made a full-width column with gaps.
 Miri now writes `window_maximize` for a new file or a reset to defaults.
