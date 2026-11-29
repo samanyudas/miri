@@ -37,6 +37,7 @@ import ServiceManagement
     private(set) var screenNames: [String] = NSScreen.screens.map(\.localizedName)
     private(set) var configurationIssue: ConfigurationIssue?
     private(set) var shortcuts: Shortcuts?
+    private(set) var windowRules: WindowRules?
     private(set) var keptDefaults: [KeptDefault] = []
     private(set) var keyLayout: KeyLayout
     private(set) var setupChecks: [SetupCheck] = []
@@ -149,6 +150,7 @@ import ServiceManagement
         settings = store.settings
         configurationIssue = store.issue
         shortcuts = store.shortcuts
+        windowRules = store.windowRules
         keptDefaults = store.keptDefaults
         registerApplicationShortcuts()
         dropStaleGestureVerification()
@@ -233,11 +235,45 @@ import ServiceManagement
         _ = apply(.resetToDefaults)
     }
 
+    func saveWindowRule(_ rule: WindowRule) {
+        applyWindowRule(.save(rule))
+    }
+
+    func removeWindowRule(id: String) {
+        applyWindowRule(.remove(id: id))
+    }
+
+    func moveWindowRule(id: String, offset: Int) {
+        applyWindowRule(.move(id: id, offset: offset))
+    }
+
+    /// Floats one open window once by its native window ID without creating a rule.
+    func floatWindowOnce(_ window: OpenWindowSnapshot) {
+        guard case .running = engineState, window.id != 0, !window.isFloating else { return }
+        let paths = self.paths
+        let targetID = window.id
+        Task {
+            _ = await paths.request(["send-cmd", "window", "float", "id", String(targetID)])
+        }
+    }
+
+    private func applyWindowRule(_ edit: WindowRuleEdit) {
+        do {
+            try store.apply(edit)
+            configurationIssue = nil
+            windowRules = store.windowRules
+        } catch {
+            reloadConfiguration()
+            configurationIssue = configurationIssue ?? error
+        }
+    }
+
     private func apply(_ edit: ShortcutEdit) -> ShortcutAddOutcome {
         do {
             try store.apply(edit)
             configurationIssue = nil
             shortcuts = store.shortcuts
+            windowRules = store.windowRules
             keptDefaults = store.keptDefaults
             registerApplicationShortcuts()
             return .added

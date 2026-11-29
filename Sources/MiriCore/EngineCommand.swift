@@ -43,6 +43,13 @@ enum EngineCommand {
                 return [verb, argument, String(id)]
             }
             return positional(argument).map { [verb, $0] }
+        case "float":
+            if argument == "id", words.count == 3,
+                let id = number(words[2], max: UInt64(Int32.max)), id > 0
+            {
+                return [verb, "id", String(id)]
+            }
+            return nil
         case "raise": return argument == "floating" ? [verb, "floating"] : nil
         case "swap": return argument.flatMap(direction).map { [verb, $0] }
         case "resize", "step": return resizeDirection(argument).map { [verb, $0] }
