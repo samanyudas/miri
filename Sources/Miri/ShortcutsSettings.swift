@@ -636,8 +636,8 @@ private struct ShortcutExceptionsPopover: View {
     }
 }
 
-/// An app shown in the shortcut exceptions picker.
-private struct InstalledApp: Identifiable, Hashable {
+/// An app shown in the shortcut exceptions and window rules pickers.
+struct InstalledApp: Identifiable, Hashable {
     let bundleID: String
     let name: String
     let path: String?

@@ -4,13 +4,14 @@ import SwiftUI
 
 struct SettingsView: View {
     enum Page: String, CaseIterable {
-        case setup, general, layout, shortcuts, gestures, diagnostics
+        case setup, general, layout, windowRules, shortcuts, gestures, diagnostics
 
         var title: String {
             switch self {
             case .setup: String(localized: "Setup")
             case .general: String(localized: "General")
             case .layout: String(localized: "Layout")
+            case .windowRules: String(localized: "Window Rules")
             case .shortcuts: String(localized: "Shortcuts")
             case .gestures: String(localized: "Gestures")
             case .diagnostics: String(localized: "Diagnostics")
@@ -22,6 +23,7 @@ struct SettingsView: View {
             case .setup: "checkmark"
             case .general: "power"
             case .layout: "rectangle.split.3x1.fill"
+            case .windowRules: "macwindow.on.rectangle"
             case .shortcuts: "keyboard"
             case .gestures: "hand.draw"
             case .diagnostics: "waveform.path.ecg"
@@ -44,6 +46,7 @@ struct SettingsView: View {
                     case .setup: SetupSettings(model: model, page: $model.settingsPage)
                     case .general: GeneralSettings(model: model, page: $model.settingsPage)
                     case .layout: LayoutSettings(model: model)
+                    case .windowRules: WindowRulesSettings(model: model)
                     case .shortcuts: ShortcutsSettings(model: model)
                     case .gestures: GestureSettings(model: model)
                     case .diagnostics: DiagnosticsSettings(model: model)

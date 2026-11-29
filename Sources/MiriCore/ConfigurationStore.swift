@@ -55,6 +55,8 @@ public final class ConfigurationStore {
 
     public var shortcuts: Shortcuts? { document.map { Shortcuts(document: $0, layout: layout) } }
 
+    public var windowRules: WindowRules? { document.map(WindowRules.init(document:)) }
+
     /// Reads the file, creating it with defaults when it is missing, then writes any derived engine keys it lacks.
     public func load(reduceMotion: Bool) {
         document = nil
@@ -150,6 +152,28 @@ public final class ConfigurationStore {
         stopChordsToRegister = updatedShortcuts.chordsToRegister(for: .stop)
         findWindowChordsToRegister = updatedShortcuts.chordsToRegister(for: .findWindow)
         refreshApplicationChordExclusions(using: updatedShortcuts)
+    }
+
+    /// Saves a change to `[windows.miri-rule-*]` window rules. On failure the file stays unchanged.
+    public func apply(_ edit: WindowRuleEdit) throws(ConfigurationIssue) {
+        guard let current = document else {
+            throw issue ?? .unreadable(String(localized: "Reload the file and try again."))
+        }
+        let rules = WindowRules(document: current)
+        let next: TOMLDocument
+        do {
+            switch edit {
+            case .save(let rule): next = try rules.saving(rule)
+            case .remove(let id): next = try rules.removing(id: id)
+            case .move(let id, let offset): next = try rules.moving(id: id, offset: offset)
+            }
+        } catch let error as TOMLEditError {
+            throw .notEditable(error.description)
+        } catch {
+            throw .notEditable(String(describing: error))
+        }
+        try commit(next, replacing: current, backingUpBefore: nil)
+        issue = nil
     }
 
     private func read() throws(ConfigurationIssue) -> String {
