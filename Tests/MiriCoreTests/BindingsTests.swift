@@ -300,7 +300,12 @@ final class DefaultBindingsTests {
             """
         let (store, document) = try load(original)
         #expect(store.issue == nil)
-        #expect(document.text.hasPrefix(original.replacingOccurrences(of: "= 2", with: "= 6")))
+        #expect(document.value(at: ["bindings", "window_stack_west"]) == .string("ctrl+alt-rightbracket"))
+        #expect(
+            document.value(at: ["bindings", "window_stack_east"])
+                == .array([.string("ctrl+alt-leftbracket"), .string("fn-f1")]))
+        #expect(
+            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
         #expect(
             store.keptDefaults == [
                 KeptDefault(
@@ -1384,6 +1389,60 @@ final class DefaultBindingsTests {
             #expect(Set(row.chords.map(\.modifiers)).count == 1, "\(row.command)")
             #expect(row.chords.allSatisfy { !$0.modifiers.contains(.function) }, "\(row.command)")
         }
+    }
+
+    @Test func version6UpgradeAddsBringFloatingWindowsToFront() throws {
+        let original = """
+            [bindings]
+            window_manage = "ctrl+alt-t"
+
+            [miri]
+            default_bindings_version = 6
+            """
+        let (store, document) = try load(original)
+        #expect(store.issue == nil)
+        #expect(document.value(at: ["bindings", "window_raise_floating"]) == .string("ctrl+alt+shift-f"))
+        #expect(document.value(at: ["bindings", "window_focus_managed"]) == nil)
+        #expect(
+            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
+        #expect(store.keptDefaults.isEmpty)
+        #expect(ShortcutAction.editable.contains(.engine(command: "window_raise_floating")))
+        #expect(ShortcutAction.editable.contains(.engine(command: "window_focus_managed")))
+    }
+
+    @Test func version6UpgradeReportsHeldBringFloatingWindowsChord() throws {
+        let original = """
+            [bindings]
+            window_center = "ctrl+alt+shift-f"
+
+            [miri]
+            default_bindings_version = 6
+            """
+        let (store, document) = try load(original)
+        #expect(store.issue == nil)
+        #expect(document.value(at: ["bindings", "window_center"]) == .string("ctrl+alt+shift-f"))
+        #expect(document.value(at: ["bindings", "window_raise_floating"]) == nil)
+        #expect(
+            store.keptDefaults == [
+                KeptDefault(
+                    action: .engine(command: "window_raise_floating"), kept: [],
+                    wanted: Chord([.control, .option, .shift], "f"),
+                    owner: .action(.engine(command: "window_center")))
+            ])
+    }
+
+    @Test func version6UpgradeKeepsExistingBringFloatingWindowsBinding() throws {
+        let original = """
+            [bindings]
+            window_raise_floating = "ctrl+alt-g"
+
+            [miri]
+            default_bindings_version = 6
+            """
+        let (store, document) = try load(original)
+        #expect(store.issue == nil)
+        #expect(document.value(at: ["bindings", "window_raise_floating"]) == .string("ctrl+alt-g"))
+        #expect(store.keptDefaults.isEmpty)
     }
 
 }

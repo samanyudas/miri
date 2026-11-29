@@ -246,7 +246,7 @@ The spring, the flick, and the stretch reached `main` with [#527](https://github
 ## V1 interactions
 
 V1 includes keyboard navigation, column resizing, window stacking, floating windows, and trackpad scrolling.
-V1 uses clicking and macOS window switching to access floating windows instead of a dedicated floating-to-tiled focus shortcut.
+V1 provides Bring floating windows to front (⌃⌥⇧F) to surface buried floating windows and Focus tiled window (unbound by default) in Settings, alongside clicking and macOS window switching.
 Fixed-size windows and Miri's settings float automatically.
 Mounted disk image (DMG) installer windows in Finder that open without a toolbar also float automatically so branded installers keep their intended dimensions ([#550](https://github.com/samanyudas/miri/issues/550)).
 Picture-in-Picture windows float automatically, stay above ordinary windows, and take keyboard focus once when they open, if their app is in front when Miri finds the window above ordinary windows.

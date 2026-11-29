@@ -320,6 +320,24 @@ private enum Scenes {
                     localized:
                         "The focused window floats above the strip, and the other columns close the gap. Press again to tile it."
                 ))
+        case "window_raise_floating":
+            let floating = [SketchFloat("c", x: 0.37, y: 0.14, width: 0.28, height: 0.72)]
+            return scene(
+                StripSketch([Display([Column("a"), Column("b")], floating: floating)], focused: "a"),
+                StripSketch([Display([Column("a"), Column("b")], floating: floating)], focused: "c"),
+                String(
+                    localized:
+                        "Brings the last used floating window to the front and focuses it, raising other floating windows where macOS allows."
+                ))
+        case "window_focus_managed":
+            let floating = [SketchFloat("c", x: 0.37, y: 0.14, width: 0.28, height: 0.72)]
+            return scene(
+                StripSketch([Display([Column("a"), Column("b")], floating: floating)], focused: "c"),
+                StripSketch([Display([Column("a"), Column("b")], floating: floating)], focused: "a"),
+                String(
+                    localized:
+                        "Focus returns to the last tiled window in the strip. The strip scrolls if that column is off the display."
+                ))
         default:
             guard command.hasPrefix("window_focus_"), let number = Int(command.dropFirst("window_focus_".count)),
                 (1...9).contains(number)
