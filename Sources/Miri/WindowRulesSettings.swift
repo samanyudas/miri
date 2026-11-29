@@ -89,10 +89,11 @@ struct WindowRulesSettings: View {
             }
         }
         .sheet(item: $activeSheet) { sheet in
+            let allRules = model.windowRules?.allConfiguredRules ?? []
             switch sheet {
             case .pickWindow(let openWindows):
                 PickOpenWindowSheet(
-                    existingRules: model.windowRules?.rules ?? [],
+                    existingRules: allRules,
                     openWindows: openWindows,
                     onSave: { rule in
                         model.saveWindowRule(rule)
@@ -107,7 +108,7 @@ struct WindowRulesSettings: View {
             case .addApp(let openWindows):
                 WindowRuleEditorSheet(
                     initialRule: nil,
-                    existingRules: model.windowRules?.rules ?? [],
+                    existingRules: allRules,
                     openWindows: openWindows,
                     onSave: { rule in
                         model.saveWindowRule(rule)
@@ -118,7 +119,7 @@ struct WindowRulesSettings: View {
             case .edit(let rule, let openWindows):
                 WindowRuleEditorSheet(
                     initialRule: rule,
-                    existingRules: model.windowRules?.rules ?? [],
+                    existingRules: allRules,
                     openWindows: openWindows,
                     onSave: { updated in
                         model.saveWindowRule(updated)
@@ -736,12 +737,22 @@ enum OpenWindowInspector {
                 let title: String
                 let role: String?
                 let subrole: String?
+                let focused: Bool
                 let floating: Bool
                 let column: UInt32?
             }
             let windows: [WindowEntry]
         }
         let virtualWorkspaces: [Workspace]
+    }
+
+    static func isFocusedAndTiled(windowID: UInt32, in stateData: Data) -> Bool {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let state = try? decoder.decode(EngineStateResponse.self, from: stateData) else { return false }
+        return state.virtualWorkspaces.flatMap(\.windows).contains {
+            $0.windowId == windowID && $0.focused && !$0.floating
+        }
     }
 
     static func capture(paths: EnginePaths) async -> [OpenWindowSnapshot] {
@@ -768,12 +779,22 @@ enum OpenWindowInspector {
             guard let engineWindows, !engineWindows.isEmpty else {
                 return axSnapshots
             }
-            let axByID = Dictionary(axSnapshots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let axByBundleAndTitle = Dictionary(
-                axSnapshots.map { ("\($0.bundleID)\0\($0.title)", $0) },
+            let axByID = Dictionary(
+                axSnapshots.filter { $0.id != 0 }.map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first })
+            // Only use (bundleID, title) fallback when that key is unique on BOTH sides and has no conflicting CGWindowID.
+            let axGrouped = Dictionary(grouping: axSnapshots) { "\($0.bundleID)\0\($0.title)" }
+            let engineGrouped = Dictionary(grouping: engineWindows) { "\($0.bundleId)\0\($0.title)" }
             return engineWindows.map { entry in
-                let ax = axByID[entry.windowId] ?? axByBundleAndTitle["\(entry.bundleId)\0\(entry.title)"]
+                let key = "\(entry.bundleId)\0\(entry.title)"
+                let uniqueByTitle: OpenWindowSnapshot? = {
+                    guard engineGrouped[key]?.count == 1,
+                        let matches = axGrouped[key], matches.count == 1,
+                        matches[0].id == 0 || matches[0].id == entry.windowId
+                    else { return nil }
+                    return matches[0]
+                }()
+                let ax = axByID[entry.windowId] ?? uniqueByTitle
                 return OpenWindowSnapshot(
                     id: entry.windowId,
                     pid: ax?.pid ?? 0,
@@ -799,7 +820,6 @@ enum OpenWindowInspector {
         guard AXIsProcessTrusted() else { return [] }
         let ownPID = getpid()
         var snapshots: [OpenWindowSnapshot] = []
-        var fallbackID: UInt32 = 1
         for app in NSWorkspace.shared.runningApplications
         where app.activationPolicy == .regular && app.processIdentifier != ownPID {
             guard let bundleID = app.bundleIdentifier, !bundleID.isEmpty else { continue }
@@ -810,9 +830,8 @@ enum OpenWindowInspector {
             for window in axWindows {
                 if attribute(kAXMinimizedAttribute, of: window) as? Bool == true { continue }
                 var windowID: CGWindowID = 0
-                if axUIElementGetWindow(window, &windowID) != .success || windowID == 0 {
-                    windowID = fallbackID
-                    fallbackID += 1
+                if axUIElementGetWindow(window, &windowID) != .success {
+                    windowID = 0
                 }
                 let role = attribute(kAXRoleAttribute, of: window) as? String
                 let subrole = attribute(kAXSubroleAttribute, of: window) as? String

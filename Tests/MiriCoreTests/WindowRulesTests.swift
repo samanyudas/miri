@@ -29,7 +29,7 @@ struct WindowRulesTests {
     @Test func returnsUnreliableWhenNoIdentifierSubroleOrStaticTitleExists() {
         let doc = OpenWindowSnapshot(
             id: 10, pid: 200, bundleID: "com.example.app", appName: "App",
-            title: "Report.docx — Word", role: "AXWindow", subrole: "AXStandardWindow", identifier: nil)
+            title: "Report.docx \u{2014} Word", role: "AXWindow", subrole: "AXStandardWindow", identifier: nil)
         #expect(WindowRuleSuggestion.suggest(for: doc, among: [doc]) == .unreliable)
 
         let uuidWindow = OpenWindowSnapshot(
@@ -118,5 +118,80 @@ struct WindowRulesTests {
         let removed = try parsed.removing(id: parsed.rules[0].id)
         #expect(WindowRules(document: removed).rules.isEmpty)
         #expect(removed.value(at: ["windows", "miri-settings", "floating"]) == .boolean(true))
+    }
+
+    @Test func previewAccountsForHandWrittenRulesEditedOutMatchesAndPreservesExtraKeys() throws {
+        let doc = try TOMLDocument(
+            """
+            [windows.hand_float]
+            bundle_id = "com.example.app"
+            title = ".*"
+            floating = true
+
+            [windows.miri-rule-1]
+            bundle_id = "com.example.app"
+            title = ".*"
+            floating = true
+            width = 0.5
+            """)
+        let rules = WindowRules(document: doc)
+        let win = OpenWindowSnapshot(
+            id: 1, pid: 100, bundleID: "com.example.app", appName: "App", title: "Main", isFloating: true)
+
+        // Earlier hand-written rule wins equal-specificity tie against a new Settings Keep tiled rule.
+        let newKeepTiled = WindowRule(bundleID: "com.example.app", matcher: .allWindows, placement: .keepTiled)
+        let preview = WindowRules.preview(saving: newKeepTiled, in: rules.allConfiguredRules, openWindows: [win])
+        #expect(preview.count == 1)
+        #expect(preview[0].willFloat == true)
+
+        // Editing miri-rule-1 in place preserves its extra `width = 0.5` key and its position after hand_float.
+        let edited = try rules.saving(
+            WindowRule(id: "miri-rule-1", bundleID: "com.example.app", matcher: .allWindows, placement: .keepTiled))
+        #expect(edited.value(at: ["windows", "miri-rule-1", "width"]) == .float(0.5))
+        #expect(edited.value(at: ["windows", "miri-rule-1", "floating"]) == .boolean(false))
+
+        // Narrowing an edited rule still previews windows that stop matching and will change back.
+        let soloDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-1]
+            bundle_id = "com.example.app"
+            title = ".*"
+            floating = true
+            """)
+        let solo = WindowRules(document: soloDoc)
+        let narrowed = WindowRule(
+            id: "miri-rule-1", bundleID: "com.example.app", matcher: .identifier("preview"), placement: .float)
+        let editPreview = WindowRules.preview(
+            saving: narrowed, replacing: "miri-rule-1", in: solo.allConfiguredRules, openWindows: [win])
+        #expect(editPreview.count == 1)
+        #expect(editPreview[0].willFloat == false)
+        #expect(editPreview[0].willChange == true)
+
+        // Hand-written regex + role rule wins specificity over Settings Keep tiled rule, and EOF reorder stays valid TOML.
+        let regexAndEof = try TOMLDocument(
+            "[windows.hand_regex]\n"
+                + "bundle_id = \"com.example.app\"\n"
+                + "role = \"AXWindow\"\n"
+                + "title = \"^Report [0-9]+$\"\n"
+                + "floating = true\n\n"
+                + "[windows.miri-rule-1]\n"
+                + "bundle_id = \"com.example.app\"\n"
+                + "title = \".*\"\n"
+                + "floating = false\n\n"
+                + "[windows.miri-rule-2]\n"
+                + "bundle_id = \"com.example.other\"\n"
+                + "title = \".*\"\n"
+                + "floating = true")
+        let regexRules = WindowRules(document: regexAndEof)
+        let reportWin = OpenWindowSnapshot(
+            id: 2, pid: 100, bundleID: "com.example.app", appName: "App",
+            title: "Report 42", role: "AXWindow", isFloating: true)
+        let regexPreview = WindowRules.preview(
+            saving: WindowRule(bundleID: "com.example.app", matcher: .allWindows, placement: .keepTiled),
+            in: regexRules.allConfiguredRules, openWindows: [reportWin])
+        #expect(regexPreview[0].willFloat == true)
+
+        let swapped = try regexRules.moving(id: "miri-rule-2", offset: -1)
+        #expect(WindowRules(document: swapped).rules.map(\.id) == ["miri-rule-2", "miri-rule-1"])
     }
 }

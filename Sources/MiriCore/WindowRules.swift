@@ -29,12 +29,41 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Full matcher fields preserved for hand-written `[windows.*]` rules so preview matches Paneru's exact semantics.
+    public struct RawMatch: Equatable, Sendable {
+        public let role: String?
+        public let subrole: String?
+        public let identifier: String?
+        public let titlePattern: String
+
+        public var isWildcardTitle: Bool {
+            titlePattern == ".*" || titlePattern == "^.*$" || titlePattern.isEmpty
+        }
+
+        public var kindSpecificity: Int {
+            (identifier != nil ? 1 : 0)
+                + (role != nil ? 1 : 0)
+                + (subrole != nil ? 1 : 0)
+                + (isWildcardTitle ? 0 : 1)
+        }
+
+        public func matches(_ window: OpenWindowSnapshot) -> Bool {
+            if let role, window.role != role { return false }
+            if let subrole, window.subrole != subrole { return false }
+            if let identifier, window.identifier != identifier { return false }
+            if isWildcardTitle { return true }
+            return window.title.range(of: titlePattern, options: .regularExpression) != nil
+        }
+    }
+
     /// Table key under `[windows.<id>]`, e.g. `"miri-rule-1"`.
     public var id: String
     public var bundleID: String
     public var matcher: Matcher
     public var placement: Placement?
     public var openInBackground: Bool
+    /// Present for hand-written rules parsed from `config.toml` so preview preserves `role` and regex `title`.
+    var rawMatch: RawMatch?
 
     public init(
         id: String = "",
@@ -48,16 +77,20 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         self.matcher = matcher
         self.placement = placement
         self.openInBackground = openInBackground
+        self.rawMatch = nil
     }
 
     /// Total specificity matching Paneru's `WindowParams::specificity`.
     public var specificity: Int {
-        (bundleID.isEmpty ? 0 : 1) + matcher.kindSpecificity
+        (bundleID.isEmpty ? 0 : 1) + (rawMatch?.kindSpecificity ?? matcher.kindSpecificity)
     }
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
     public func matches(_ window: OpenWindowSnapshot) -> Bool {
         if !bundleID.isEmpty && window.bundleID != bundleID { return false }
+        if let rawMatch {
+            return rawMatch.matches(window)
+        }
         switch matcher {
         case .allWindows:
             return true
@@ -194,9 +227,10 @@ public enum WindowRuleSuggestion: Equatable, Sendable {
     ) -> Bool {
         guard !title.isEmpty, title.count <= 48 else { return false }
         let lower = title.lowercased()
-        // Reject document-like titles: untitled docs, paths, file extensions, or title separators ("Doc — App").
+        // Reject document-like titles: untitled docs, paths, file extensions, or title separators ("Doc - App").
         if lower.hasPrefix("untitled") { return false }
-        if title.contains("/") || title.contains(" — ") || title.contains(" - ") || title.contains(" – ") {
+        if title.contains("/") || title.contains(" \u{2014} ") || title.contains(" - ") || title.contains(" \u{2013} ")
+        {
             return false
         }
         if title.range(of: #"\.[A-Za-z0-9]{1,5}$"#, options: .regularExpression) != nil { return false }
@@ -220,19 +254,25 @@ public struct WindowRulePreviewItem: Identifiable, Equatable, Sendable {
     public var willChange: Bool { currentlyFloating != willFloat }
 }
 
-/// Reads and edits `[windows.miri-rule-*]` rules in a `TOMLDocument` while preserving Settings order.
+/// Reads and edits `[windows.miri-rule-*]` rules in a `TOMLDocument` while preserving Settings order and
+/// leaving hand-written rules and extra keys untouched.
 public struct WindowRules: Sendable {
     public static let rulePrefix = "miri-rule-"
 
+    /// All Miri-managed `[windows.miri-rule-*]` rules in file/Settings order.
     public let rules: [WindowRule]
+    /// Every `[windows.*]` rule in file order (including hand-written rules), used for accurate precedence previews.
+    public let allConfiguredRules: [WindowRule]
     private let document: TOMLDocument
 
     init(document: TOMLDocument) {
         self.document = document
-        var loaded: [WindowRule] = []
+        var managed: [WindowRule] = []
+        var all: [WindowRule] = []
         var seen: Set<String> = []
         guard case .table(let windows) = document.value(at: ["windows"]) else {
             self.rules = []
+            self.allConfiguredRules = []
             return
         }
         // Preserve TOML file order using the parsed section headers so equal-specificity ties match Settings order.
@@ -241,17 +281,21 @@ public struct WindowRules: Sendable {
             return header.path[1]
         }
         let allNames = orderedNames + windows.keys.sorted().filter { !orderedNames.contains($0) }
-        for name in allNames where name.hasPrefix(Self.rulePrefix) && seen.insert(name).inserted {
+        for name in allNames where seen.insert(name).inserted {
             guard case .table(let entry) = windows[name],
                 let rule = Self.parse(id: name, entry: entry)
             else { continue }
-            loaded.append(rule)
+            all.append(rule)
+            if name.hasPrefix(Self.rulePrefix) {
+                managed.append(rule)
+            }
         }
-        self.rules = loaded
+        self.rules = managed
+        self.allConfiguredRules = all
     }
 
-    /// Evaluates the effective placement (`true` = Float, `false` = Keep tiled, `nil` = default) for `window`
-    /// across `rules`, using Paneru's specificity-first + Settings-order tie-breaking.
+    /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
+    /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
     public static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
         -> WindowRule.Placement?
     {
@@ -266,27 +310,43 @@ public struct WindowRules: Sendable {
         return ordered.compactMap(\.element.placement).first
     }
 
-    /// Lists every open window that matches `candidate` and whether saving `candidate` changes its placement.
+    /// Lists every open window affected by saving `candidate` (the union of old and new matches when editing),
+    /// resolving placement against all configured Paneru rules in file order and preserving detected manual overrides.
     public static func preview(
         saving candidate: WindowRule,
         replacing existingID: String? = nil,
-        in existingRules: [WindowRule],
+        in existingAllRules: [WindowRule],
         openWindows: [OpenWindowSnapshot]
     ) -> [WindowRulePreviewItem] {
-        var nextRules = existingRules
+        let oldRule = existingID.flatMap { id in existingAllRules.first(where: { $0.id == id }) }
+        var nextRules = existingAllRules
         if let existingID, let index = nextRules.firstIndex(where: { $0.id == existingID }) {
             nextRules[index] = candidate
         } else {
             nextRules.append(candidate)
         }
-        return openWindows.filter { candidate.matches($0) }.map { window in
-            let nextPlacement = effectivePlacement(for: window, rules: nextRules)
-            let willFloat =
-                switch nextPlacement {
-                case .float: true
-                case .keepTiled: false
-                case nil: window.isFloating
+        return openWindows.filter { window in
+            candidate.matches(window) || (oldRule?.matches(window) ?? false)
+        }.map { window in
+            let beforePlacement = effectivePlacement(for: window, rules: existingAllRules)
+            let afterPlacement = effectivePlacement(for: window, rules: nextRules)
+            // If the live window's floating state disagrees with its current rule (or floats with no Float rule,
+            // such as a manual Float override), do not claim a rule edit will flip it.
+            let likelyManualOverride =
+                (beforePlacement == .float && !window.isFloating)
+                || (beforePlacement != .float && window.isFloating)
+            let willFloat: Bool
+            if likelyManualOverride {
+                willFloat = window.isFloating
+            } else {
+                switch afterPlacement {
+                case .float: willFloat = true
+                case .keepTiled: willFloat = false
+                case nil:
+                    // Leaving a Float rule returns a normally-tiled window to tiled; otherwise keep current state.
+                    willFloat = (beforePlacement == .float) ? false : window.isFloating
                 }
+            }
             return WindowRulePreviewItem(
                 window: window,
                 currentlyFloating: window.isFloating,
@@ -295,65 +355,85 @@ public struct WindowRules: Sendable {
     }
 
     func saving(_ rule: WindowRule) throws -> TOMLDocument {
-        var updated = rules
         var normalized = rule
         normalized.bundleID = normalized.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         if normalized.id.isEmpty || !normalized.id.hasPrefix(Self.rulePrefix) {
-            normalized.id = nextRuleID(existing: Set(updated.map(\.id)))
+            normalized.id = nextRuleID(existing: Set(rules.map(\.id)))
         }
-        if let index = updated.firstIndex(where: { $0.id == normalized.id }) {
-            updated[index] = normalized
+        let table = ["windows", normalized.id]
+        var result = document
+        if normalized.bundleID.isEmpty {
+            result = try result.removing(table: table, key: "bundle_id")
         } else {
-            updated.append(normalized)
+            result = try result.setting(.string(normalized.bundleID), table: table, key: "bundle_id")
         }
-        return try rewriting(updated)
+        result = try result.setting(.string(normalized.titleRegexPattern), table: table, key: "title")
+        switch normalized.matcher {
+        case .identifier(let identifier):
+            result = try result.setting(.string(identifier), table: table, key: "identifier")
+            result = try result.removing(table: table, key: "subrole")
+        case .subrole(let subrole):
+            result = try result.setting(.string(subrole), table: table, key: "subrole")
+            result = try result.removing(table: table, key: "identifier")
+        case .allWindows, .exactTitle, .titleContains:
+            result = try result.removing(table: table, key: "identifier")
+            result = try result.removing(table: table, key: "subrole")
+        }
+        if let placement = normalized.placement {
+            result = try result.setting(.boolean(placement == .float), table: table, key: "floating")
+        } else {
+            result = try result.removing(table: table, key: "floating")
+        }
+        if normalized.openInBackground {
+            result = try result.setting(.boolean(true), table: table, key: "dont_focus")
+        } else {
+            result = try result.removing(table: table, key: "dont_focus")
+        }
+        return result
     }
 
     func removing(id: String) throws -> TOMLDocument {
-        let updated = rules.filter { $0.id != id }
-        return try rewriting(updated)
+        guard id.hasPrefix(Self.rulePrefix) else { return document }
+        return try document.removingTable(["windows", id])
     }
 
     func moving(id: String, offset: Int) throws -> TOMLDocument {
         guard let index = rules.firstIndex(where: { $0.id == id }) else { return document }
         let target = index + offset
-        guard rules.indices.contains(target) else { return document }
-        var updated = rules
-        let item = updated.remove(at: index)
-        updated.insert(item, at: target)
-        return try rewriting(updated)
+        guard rules.indices.contains(target), index != target else { return document }
+        // Swap only the two raw managed sections in place, keeping hand-written tables and extra keys intact.
+        let firstID = rules[min(index, target)].id
+        let secondID = rules[max(index, target)].id
+        guard let firstRange = sectionScalarRange(for: ["windows", firstID], in: document),
+            let secondRange = sectionScalarRange(for: ["windows", secondID], in: document),
+            firstRange.upperBound <= secondRange.lowerBound
+        else { return document }
+        var scalars = Array(document.text.unicodeScalars)
+        var firstSlice = Array(scalars[firstRange])
+        var secondSlice = Array(scalars[secondRange])
+        // Ensure a section moved earlier from EOF without a trailing newline stays separated from the next header.
+        let firstHadTrailingNewline = firstSlice.last == "\n"
+        let secondHadTrailingNewline = secondSlice.last == "\n"
+        if firstHadTrailingNewline && !secondHadTrailingNewline {
+            secondSlice.append("\n")
+            firstSlice.removeLast()
+        } else if !firstHadTrailingNewline && secondHadTrailingNewline {
+            firstSlice.append("\n")
+            secondSlice.removeLast()
+        }
+        scalars.replaceSubrange(secondRange, with: firstSlice)
+        scalars.replaceSubrange(firstRange, with: secondSlice)
+        return try TOMLDocument(String(String.UnicodeScalarView(scalars)))
     }
 
-    private func rewriting(_ updated: [WindowRule]) throws -> TOMLDocument {
-        var result = document
-        // Remove all existing Miri-managed user rule tables first, then append in exact Settings order.
-        if case .table(let windows) = result.value(at: ["windows"]) {
-            for name in windows.keys.sorted() where name.hasPrefix(Self.rulePrefix) {
-                result = try result.removingTable(["windows", name])
-            }
+    private func sectionScalarRange(for table: [String], in doc: TOMLDocument) -> Range<Int>? {
+        guard let header = doc.headers.first(where: { $0.path == table && !$0.isArray }) else { return nil }
+        let nextHeaderStart = doc.headers.first { $0.lineStart > header.lineStart }?.lineStart ?? Int.max
+        let sectionAssignments = doc.assignments.filter {
+            $0.table == table && !$0.inTableArray && $0.lineStart >= header.lineEnd && $0.lineEnd <= nextHeaderStart
         }
-        for rule in updated {
-            let table = ["windows", rule.id]
-            if !rule.bundleID.isEmpty {
-                result = try result.setting(.string(rule.bundleID), table: table, key: "bundle_id")
-            }
-            result = try result.setting(.string(rule.titleRegexPattern), table: table, key: "title")
-            switch rule.matcher {
-            case .identifier(let identifier):
-                result = try result.setting(.string(identifier), table: table, key: "identifier")
-            case .subrole(let subrole):
-                result = try result.setting(.string(subrole), table: table, key: "subrole")
-            case .allWindows, .exactTitle, .titleContains:
-                break
-            }
-            if let placement = rule.placement {
-                result = try result.setting(.boolean(placement == .float), table: table, key: "floating")
-            }
-            if rule.openInBackground {
-                result = try result.setting(.boolean(true), table: table, key: "dont_focus")
-            }
-        }
-        return result
+        let end = sectionAssignments.last?.lineEnd ?? header.lineEnd
+        return header.lineStart..<end
     }
 
     private func nextRuleID(existing: Set<String>) -> String {
@@ -398,12 +478,21 @@ public struct WindowRules: Sendable {
         } else {
             openInBackground = false
         }
-        return WindowRule(
+        var rule = WindowRule(
             id: id,
             bundleID: bundleID,
             matcher: matcher,
             placement: placement,
             openInBackground: openInBackground)
+        if !id.hasPrefix(Self.rulePrefix) {
+            let role: String? = if case .string(let v) = entry["role"], !v.isEmpty { v } else { nil }
+            let subrole: String? = if case .string(let v) = entry["subrole"], !v.isEmpty { v } else { nil }
+            let identifier: String? = if case .string(let v) = entry["identifier"], !v.isEmpty { v } else { nil }
+            let titlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
+            rule.rawMatch = WindowRule.RawMatch(
+                role: role, subrole: subrole, identifier: identifier, titlePattern: titlePattern)
+        }
+        return rule
     }
 }
 
