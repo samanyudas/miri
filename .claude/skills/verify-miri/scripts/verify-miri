@@ -960,9 +960,16 @@ def add_to_manifest(folder: Path, path: Path, windows: list[str]) -> None:
 
 def cmd_capture(args) -> int:
     run = load_run()
-    display, windows = capture_targets(run, args)
     folder = media_folder(run)
     image = folder / f"{args.label}.png"
+    if args.menu_bar:
+        coords = tool("axdo", str(run["test_pid"]), "menu-bar").split()
+        tool("fixturecap", "menu-bar-still", str(image), *coords)
+        add_to_manifest(folder, image, ["menu-bar"])
+        log(run, f"capture {image.name}: menu-bar {' '.join(coords)}")
+        print(image)
+        return 0
+    display, windows = capture_targets(run, args)
     tool("fixturecap", "still", str(image), display, *windows)
     add_to_manifest(folder, image, windows)
     log(run, f"capture {image.name}: display {display}, windows {' '.join(windows)}")
@@ -976,22 +983,29 @@ def cmd_record(args) -> int:
     if args.action == "start":
         if run.get("recording") and alive(run["recording"]["pid"]):
             raise Failure(f"A recording already runs: {run['recording']['path']}. Run `record stop` first.")
-        display, windows = capture_targets(run, args)
         build_tools(quiet=True)
         movie = folder / f"{args.label}.mov"
-        # The recorder outlives this command, so it writes to a file rather than to a pipe that closes when V exits.
         output = movie.with_suffix(".log")
+        if args.menu_bar:
+            coords = tool("axdo", str(run["test_pid"]), "menu-bar").split()
+            cmd = [str(TOOLS / "fixturecap"), "menu-bar-record", str(movie), str(args.max_seconds), *coords]
+            windows = ["menu-bar"]
+            summary = f"menu-bar {' '.join(coords)}"
+        else:
+            display, windows = capture_targets(run, args)
+            cmd = [str(TOOLS / "fixturecap"), "record", str(movie), str(args.max_seconds), display, *windows]
+            summary = f"display {display}, windows {' '.join(windows)}"
+        # The recorder outlives this command, so it writes to a file rather than to a pipe that closes when V exits.
         with open(output, "w") as file:
-            process = subprocess.Popen([str(TOOLS / "fixturecap"), "record", str(movie), str(args.max_seconds), display,
-                                        *windows], stdout=file, stderr=subprocess.STDOUT, start_new_session=True)
+            process = subprocess.Popen(cmd, stdout=file, stderr=subprocess.STDOUT, start_new_session=True)
         if not wait(lambda: "recording " in output.read_text() or process.poll() is not None, 10):
             process.kill()
         if "recording " not in output.read_text():
             raise Failure(f"fixturecap did not start: {output.read_text().strip()}")
         run["recording"] = {"pid": process.pid, "path": str(movie), "label": args.label, "windows": windows,
-                            "name": "recording"}
+                            "name": "recording", "menu_bar": bool(args.menu_bar)}
         save_run(run)
-        log(run, f"record start {movie.name}: display {display}, windows {' '.join(windows)}, at most {args.max_seconds} s")
+        log(run, f"record start {movie.name}: {summary}, at most {args.max_seconds} s")
         print(f"recording {movie}; run `record stop` after the action")
         return 0
     recording = run.get("recording")
@@ -1004,8 +1018,10 @@ def cmd_record(args) -> int:
     movie = Path(recording["path"])
     video = movie.with_suffix(".mp4")
     # H.264 in MP4 plays inline on GitHub. 1600 points wide keeps a short clip under GitHub's 10 MB video limit.
-    result = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(movie), "-vf", "scale='min(1600,iw)':-2",
-                             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", "-movflags", "+faststart", "-an",
+    vf = "fps=60,scale='min(1600,iw)':-2" if recording.get("menu_bar") else "scale='min(1600,iw)':-2"
+    crf = "16" if recording.get("menu_bar") else "28"
+    result = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(movie), "-vf", vf,
+                             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", crf, "-movflags", "+faststart", "-an",
                              str(video)], capture_output=True, text=True)
     if result.returncode:
         raise Failure(f"ffmpeg could not convert {movie}: {result.stderr.strip()}")
@@ -1352,6 +1368,8 @@ def main() -> int:
             p.add_argument("label")
         p.add_argument("--display", type=int, help="CoreGraphics display ID; the first fixture's display by default")
         p.add_argument("--settings", action="store_true", help="also show the test build's Settings window")
+        p.add_argument("--menu-bar", action="store_true",
+                       help="capture only the test build's own menu bar status item via ScreenCaptureKit")
         p.add_argument("--disposable-window", action="append", type=int, default=[], metavar="WINDOW_ID",
                        help="also show a disposable window opened during this run (refuses windows that existed at begin)")
         p.set_defaults(func=cmd_capture if name == "capture" else cmd_record)
