@@ -106,6 +106,11 @@ import QuartzCore
 
             context.saveGState()
             context.translateBy(x: pose.leftOffset, y: 0)
+            if pose.leftScale != 1 {
+                context.translateBy(x: leftCenter.x, y: leftCenter.y)
+                context.scaleBy(x: pose.leftScale, y: pose.leftScale)
+                context.translateBy(x: -leftCenter.x, y: -leftCenter.y)
+            }
 
             if pose.leftFillOpacity > 0.001 {
                 context.saveGState()

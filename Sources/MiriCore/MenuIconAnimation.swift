@@ -12,6 +12,7 @@ public enum MenuIconState: Equatable, Sendable {
 /// so the icon stays optically centered and pixel-crisp at 18x18pt while keeping a constant `1.5pt` stroke weight.
 public struct MenuIconPose: Equatable, Sendable {
     public var leftOffset: Double
+    public var leftScale: Double
     public var leftFillOpacity: Double
     public var leftFillScale: Double
     public var leftStrokeWidth: Double
@@ -21,6 +22,7 @@ public struct MenuIconPose: Equatable, Sendable {
 
     public init(
         leftOffset: Double,
+        leftScale: Double,
         leftFillOpacity: Double,
         leftFillScale: Double,
         leftStrokeWidth: Double,
@@ -29,6 +31,7 @@ public struct MenuIconPose: Equatable, Sendable {
         rightOpacity: Double
     ) {
         self.leftOffset = leftOffset
+        self.leftScale = leftScale
         self.leftFillOpacity = leftFillOpacity
         self.leftFillScale = leftFillScale
         self.leftStrokeWidth = leftStrokeWidth
@@ -42,6 +45,7 @@ public struct MenuIconPose: Equatable, Sendable {
         case .managing:
             MenuIconPose(
                 leftOffset: 0,
+                leftScale: 1,
                 leftFillOpacity: 1,
                 leftFillScale: 1,
                 leftStrokeWidth: 1.5,
@@ -52,11 +56,12 @@ public struct MenuIconPose: Equatable, Sendable {
         case .stopped:
             MenuIconPose(
                 leftOffset: reduceMotion ? 0 : -0.5,
+                leftScale: reduceMotion ? 1 : 0.94,
                 leftFillOpacity: 0,
-                leftFillScale: reduceMotion ? 1 : 0.86,
+                leftFillScale: reduceMotion ? 1 : 0.78,
                 leftStrokeWidth: 1.5,
                 rightOffset: reduceMotion ? 0 : 0.5,
-                rightScale: reduceMotion ? 1 : 0.92,
+                rightScale: reduceMotion ? 1 : 0.88,
                 rightOpacity: 0.30
             )
         }
@@ -85,7 +90,7 @@ struct SpringChannel: Equatable, Sendable {
             x = (x0 + c2 * dt) * decay
             v = (v0 - omega * c2 * dt) * decay
         } else {
-            // Underdamped: subtle organic magnetic settle.
+            // Underdamped: lively physical spring overshoot and settle.
             let omegaD = omega * sqrt(1 - dampingRatio * dampingRatio)
             let decay = exp(-dampingRatio * omega * dt)
             let a = x0
@@ -115,15 +120,15 @@ struct SpringChannel: Equatable, Sendable {
 
 /// Velocity-preserving spring simulation for Miri's menu bar icon.
 ///
-/// Stopping uses a critically damped spring (`dampingRatio = 1.0`) for a calm release.
-/// Starting uses a gently underdamped spring (`dampingRatio = 0.88`) on pane position and scale so the two panes
-/// seat into place with a subtle magnetic settle, while opacity stays critically damped.
+/// Both Stop and Start use underdamped springs on pane position and scale so the uncouple and lock feel
+/// physically springy at 18x18pt, while opacity remains critically damped.
 public struct MenuIconSpringSimulation: Equatable, Sendable {
     public private(set) var target: MenuIconState
     public private(set) var reduceMotion: Bool
     public private(set) var isSettled: Bool
 
     private var leftOffset: SpringChannel
+    private var leftScale: SpringChannel
     private var leftFillOpacity: SpringChannel
     private var leftFillScale: SpringChannel
     private var rightOffset: SpringChannel
@@ -137,6 +142,7 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
         self.isSettled = true
         let pose = MenuIconPose.resting(for: initialState, reduceMotion: reduceMotion)
         self.leftOffset = SpringChannel(value: pose.leftOffset)
+        self.leftScale = SpringChannel(value: pose.leftScale)
         self.leftFillOpacity = SpringChannel(value: pose.leftFillOpacity)
         self.leftFillScale = SpringChannel(value: pose.leftFillScale)
         self.rightOffset = SpringChannel(value: pose.rightOffset)
@@ -147,6 +153,7 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
     public var pose: MenuIconPose {
         MenuIconPose(
             leftOffset: leftOffset.value,
+            leftScale: leftScale.value,
             leftFillOpacity: min(max(leftFillOpacity.value, 0), 1),
             leftFillScale: leftFillScale.value,
             leftStrokeWidth: 1.5,
@@ -166,6 +173,7 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
         rightStaggerRemaining = reduceMotion ? 0 : (state == .stopped ? 0.025 : 0.030)
         if reduceMotion {
             leftOffset = SpringChannel(value: 0)
+            leftScale = SpringChannel(value: 1)
             leftFillScale = SpringChannel(value: 1)
             rightOffset = SpringChannel(value: 0)
             rightScale = SpringChannel(value: 1)
@@ -192,13 +200,17 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
         }
 
         let isStopping = target == .stopped
-        let moveResponse = isStopping ? 0.26 : 0.30
-        let moveDamping = isStopping ? 1.0 : 0.88
+        let moveResponse = isStopping ? 0.34 : 0.36
+        let moveDamping = isStopping ? 0.58 : 0.52
+        let fillScaleResponse = isStopping ? 0.30 : 0.34
+        let fillScaleDamping = isStopping ? 0.60 : 0.55
         let fadeResponse = isStopping ? 0.20 : 0.24
 
         let s1 = leftOffset.step(to: goal.leftOffset, dt: dt, response: moveResponse, dampingRatio: moveDamping)
-        let s2 = leftFillOpacity.step(to: goal.leftFillOpacity, dt: dt, response: fadeResponse, dampingRatio: 1.0)
-        let s3 = leftFillScale.step(to: goal.leftFillScale, dt: dt, response: moveResponse, dampingRatio: 1.0)
+        let s2 = leftScale.step(to: goal.leftScale, dt: dt, response: moveResponse, dampingRatio: moveDamping)
+        let s3 = leftFillOpacity.step(to: goal.leftFillOpacity, dt: dt, response: fadeResponse, dampingRatio: 1.0)
+        let s4 = leftFillScale.step(
+            to: goal.leftFillScale, dt: dt, response: fillScaleResponse, dampingRatio: fillScaleDamping)
 
         let rightDt: Double
         if rightStaggerRemaining > 0 {
@@ -213,20 +225,21 @@ public struct MenuIconSpringSimulation: Equatable, Sendable {
             rightDt = dt
         }
 
-        let s4: Bool
         let s5: Bool
         let s6: Bool
+        let s7: Bool
         if rightDt > 0 {
-            s4 = rightOffset.step(to: goal.rightOffset, dt: rightDt, response: moveResponse, dampingRatio: moveDamping)
-            s5 = rightScale.step(to: goal.rightScale, dt: rightDt, response: moveResponse, dampingRatio: moveDamping)
-            s6 = rightOpacity.step(to: goal.rightOpacity, dt: rightDt, response: fadeResponse, dampingRatio: 1.0)
+            s5 = rightOffset.step(to: goal.rightOffset, dt: rightDt, response: moveResponse, dampingRatio: moveDamping)
+            s6 = rightScale.step(
+                to: goal.rightScale, dt: rightDt, response: moveResponse + 0.02, dampingRatio: moveDamping - 0.02)
+            s7 = rightOpacity.step(to: goal.rightOpacity, dt: rightDt, response: fadeResponse, dampingRatio: 1.0)
         } else {
-            s4 = false
             s5 = false
             s6 = false
+            s7 = false
         }
 
-        isSettled = s1 && s2 && s3 && s4 && s5 && s6
+        isSettled = s1 && s2 && s3 && s4 && s5 && s6 && s7
         return isSettled
     }
 }
