@@ -414,6 +414,8 @@ import SwiftUI
         panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
         panel.onDragEnded = { [weak self] pt in self?.handleChromeDragEnded(screenPoint: pt) }
         let hosting = NSHostingView(rootView: MiriDockView(controller: self))
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
         panel.contentView = hosting
         dockPanel = panel
         return panel
@@ -534,6 +536,8 @@ import SwiftUI
                 controller: self,
                 onSelect: { [weak self] windowId in self?.focusWindow(id: windowId) },
                 onHoverChange: { [weak self] inside in self?.setPointerInsideDock(inside) }))
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
         panel.contentView = hosting
         let size = hosting.fittingSize
         let screenFrame = activeScreen()?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -591,7 +595,10 @@ import SwiftUI
             panel = created
         }
         panel.setFrame(frame, display: false)
-        panel.contentView = NSHostingView(rootView: MagneticPocketsOverlay(controller: self, visibleFrame: frame))
+        let hosting = NSHostingView(rootView: MagneticPocketsOverlay(controller: self, visibleFrame: frame))
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
+        panel.contentView = hosting
         panel.orderFrontRegardless()
         // Keep the dragged dock panel above the overlay.
         dockPanel?.orderFrontRegardless()
@@ -680,17 +687,9 @@ private struct MiriDockView: View {
     private var isVertical: Bool { controller.placement.isVertical }
 
     var body: some View {
-        VStack(spacing: 6) {
-            if let tooltip = controller.hoveredTooltip, !isVertical && controller.placement == .bottom {
-                tooltipPill(tooltip)
-            }
-            dockChrome
-            if let tooltip = controller.hoveredTooltip, !isVertical && controller.placement == .topLeft {
-                tooltipPill(tooltip)
-            }
-        }
-        .padding(4)
-        .onHover { controller.setPointerInsideDock($0) }
+        dockChrome
+            .padding(4)
+            .onHover { controller.setPointerInsideDock($0) }
     }
 
     private var dockChrome: some View {
@@ -764,20 +763,6 @@ private struct MiriDockView: View {
         .animation(
             controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
             value: controller.snapshot.visibleColumnRange)
-    }
-
-    private func tooltipPill(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Palette.primaryText)
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                DockVisualEffect(material: .popover)
-                    .clipShape(Capsule())
-            )
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
     }
 }
 
@@ -873,6 +858,12 @@ private struct DockColumnSlotView: View {
                 controller.setHoveredSlot(nil)
             }
         }
+        .help(
+            group.count > 1
+                ? String(localized: "\(group.appName) (\(group.count) windows)")
+                : (group.windows.first?.title.isEmpty == false
+                    ? "\(group.appName) - \(group.windows[0].title)" : group.appName)
+        )
         .accessibilityLabel(
             group.count > 1
                 ? String(localized: "\(group.appName), \(group.count) windows")
