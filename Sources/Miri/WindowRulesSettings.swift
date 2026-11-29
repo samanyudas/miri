@@ -737,22 +737,12 @@ enum OpenWindowInspector {
                 let title: String
                 let role: String?
                 let subrole: String?
-                let focused: Bool
                 let floating: Bool
                 let column: UInt32?
             }
             let windows: [WindowEntry]
         }
         let virtualWorkspaces: [Workspace]
-    }
-
-    static func isFocusedAndTiled(windowID: UInt32, in stateData: Data) -> Bool {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let state = try? decoder.decode(EngineStateResponse.self, from: stateData) else { return false }
-        return state.virtualWorkspaces.flatMap(\.windows).contains {
-            $0.windowId == windowID && $0.focused && !$0.floating
-        }
     }
 
     static func capture(paths: EnginePaths) async -> [OpenWindowSnapshot] {

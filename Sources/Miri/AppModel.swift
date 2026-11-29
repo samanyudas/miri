@@ -247,22 +247,13 @@ import ServiceManagement
         applyWindowRule(.move(id: id, offset: offset))
     }
 
-    /// Floats one open window once without creating a rule. Verifies the target window is still open, tiled,
-    /// and focused after requesting focus so `manage` never toggles an unrelated window.
+    /// Floats one open window once by its native window ID without creating a rule.
     func floatWindowOnce(_ window: OpenWindowSnapshot) {
-        guard case .running = engineState, !window.isFloating else { return }
+        guard case .running = engineState, window.id != 0, !window.isFloating else { return }
         let paths = self.paths
         let targetID = window.id
         Task {
-            guard await paths.request(["send-cmd", "window", "focus", "id", String(targetID)]) != nil else {
-                return
-            }
-            // Brief settle for focus handoff, then confirm the target window is still tiled and focused.
-            try? await Task.sleep(for: .milliseconds(120))
-            guard let stateData = await paths.request(["query", "state", "--json"]),
-                OpenWindowInspector.isFocusedAndTiled(windowID: targetID, in: stateData)
-            else { return }
-            _ = await paths.request(["send-cmd", "window", "manage"])
+            _ = await paths.request(["send-cmd", "window", "float", "id", String(targetID)])
         }
     }
 
