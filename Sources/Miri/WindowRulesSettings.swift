@@ -314,7 +314,7 @@ private struct PickOpenWindowSheet: View {
             } else {
                 ScrollView {
                     VStack(spacing: 4) {
-                        ForEach(openWindows) { window in
+                        ForEach(Array(openWindows.enumerated()), id: \.offset) { _, window in
                             let app = InstalledApp.resolve(bundleID: window.bundleID)
                             Button {
                                 select(window)
@@ -697,7 +697,7 @@ private struct RulePreviewList: View {
                     .foregroundStyle(Palette.secondaryText)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                         HStack(spacing: 8) {
                             Text(item.window.title.isEmpty ? item.window.appName : item.window.title)
                                 .font(.detail.weight(.medium))

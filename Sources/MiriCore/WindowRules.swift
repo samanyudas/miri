@@ -51,7 +51,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             if let role, window.role != role { return false }
             if let subrole, window.subrole != subrole { return false }
             if let identifier, window.identifier != identifier { return false }
-            if isWildcardTitle { return true }
+            if titlePattern == ".*" || titlePattern.isEmpty { return true }
             return window.title.range(of: titlePattern, options: .regularExpression) != nil
         }
     }
@@ -485,9 +485,9 @@ public struct WindowRules: Sendable {
             placement: placement,
             openInBackground: openInBackground)
         if !id.hasPrefix(Self.rulePrefix) {
-            let role: String? = if case .string(let v) = entry["role"], !v.isEmpty { v } else { nil }
-            let subrole: String? = if case .string(let v) = entry["subrole"], !v.isEmpty { v } else { nil }
-            let identifier: String? = if case .string(let v) = entry["identifier"], !v.isEmpty { v } else { nil }
+            let role: String? = if case .string(let v) = entry["role"] { v } else { nil }
+            let subrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
+            let identifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }
             let titlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
             rule.rawMatch = WindowRule.RawMatch(
                 role: role, subrole: subrole, identifier: identifier, titlePattern: titlePattern)
