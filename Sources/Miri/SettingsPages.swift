@@ -352,6 +352,24 @@ struct LayoutSettings: View {
                                 (String(localized: "Always visible"), .always),
                             ])
                     }
+                    if model.settings.miriDockVisibility == .contextualPeek {
+                        SettingsRow(
+                            title: String(localized: "Hide delay"),
+                            detail: String(localized: "How long the dock stays visible after a peek.")
+                        ) {
+                            Stepper(
+                                value: model.setting(\.miriDockHideDelayMs),
+                                in: MiriSettings.dockHideDelayMsRange,
+                                step: 100
+                            ) {
+                                LiveText(formattedDockHideDelay)
+                                    .font(.rowTitle)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.primaryText)
+                            }
+                            .accessibilityLabel(String(localized: "Hide delay"))
+                        }
+                    }
                     SettingsRow(
                         title: String(localized: "Dim dock when inactive"),
                         detail: String(
@@ -401,6 +419,12 @@ struct LayoutSettings: View {
     private var formattedPresets: String {
         model.settings.widthPresets.map { $0.formatted(.number.precision(.fractionLength(0...4))) }
             .joined(separator: ", ")
+    }
+
+    private var formattedDockHideDelay: String {
+        let seconds = (Double(model.settings.miriDockHideDelayMs) / 1000.0)
+            .formatted(.number.precision(.fractionLength(1...3)))
+        return String(localized: "\(seconds) s")
     }
 
     private var motionDetail: String {

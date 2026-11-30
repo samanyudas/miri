@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Manages the native Miri dock panel, live engine state subscription, contextual peek, stack picker, and edge drag.
 @Observable final class MiriDockController {
-    private static let peekAutoHideDelay: Duration = .milliseconds(1200)
     private static let tooltipWarmupDelay: Duration = .milliseconds(350)
     private static let tooltipCooldownDelay: Duration = .milliseconds(250)
 
@@ -46,9 +45,12 @@ import SwiftUI
     @ObservationIgnored private var snapGeneration: UInt64 = 0
     @ObservationIgnored private var activeSnapGeneration: UInt64?
     @ObservationIgnored private var pendingRepositionAfterSnap = false
+    @ObservationIgnored private var measuredContentSize: CGSize?
+    @ObservationIgnored private var measuredPlacement: MiriDockPlacement?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     var visibilityMode: MiriDockVisibility { model.settings.miriDockVisibility }
+    var peekAutoHideDelay: Duration { .milliseconds(model.settings.miriDockHideDelayMs) }
     var dimInactive: Bool { model.settings.miriDockDimInactive }
     var isDockActive: Bool { isPointerInsideDock || openPickerGroup != nil || isDraggingDock }
     var shouldAnimate: Bool { model.settings.animations && !model.reduceMotion }
@@ -97,6 +99,8 @@ import SwiftUI
         snapGeneration &+= 1
         activeSnapGeneration = nil
         pendingRepositionAfterSnap = false
+        measuredContentSize = nil
+        measuredPlacement = nil
         isVisible = false
         presentationVisible = false
         dockPanel?.orderOut(nil)
@@ -446,13 +450,25 @@ import SwiftUI
 
     private func scheduleAutoHide() {
         autoHideTask?.cancel()
+        let delay = peekAutoHideDelay
         autoHideTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.peekAutoHideDelay)
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             guard self.visibilityMode == .contextualPeek, !self.isPointerInsideDock,
                 self.openPickerGroup == nil, !self.isDraggingDock
             else { return }
             self.updatePanelPresentation(show: false)
+        }
+    }
+
+    func handleContentSizeChange(_ size: CGSize) {
+        guard size.width > 0, size.height > 0, !snapshot.columns.isEmpty else { return }
+        let rounded = CGSize(width: ceil(size.width), height: ceil(size.height))
+        guard measuredContentSize != rounded || measuredPlacement != placement else { return }
+        measuredContentSize = rounded
+        measuredPlacement = placement
+        if isVisible && !isDraggingDock {
+            repositionDockPanel(animated: false)
         }
     }
 
@@ -526,9 +542,21 @@ import SwiftUI
             pendingRepositionAfterSnap = true
             return
         }
+        panel.contentView?.layoutSubtreeIfNeeded()
         let fitting = panel.contentView?.fittingSize ?? CGSize(width: 220, height: 56)
-        let size = CGSize(width: max(56, ceil(fitting.width)), height: max(56, ceil(fitting.height)))
+        let preferred: CGSize
+        if let measured = measuredContentSize, measuredPlacement == placement {
+            preferred = measured
+        } else {
+            preferred = fitting
+        }
+        let size = CGSize(
+            width: min(max(56, ceil(preferred.width)), screen.visibleFrame.width),
+            height: min(max(56, ceil(preferred.height)), screen.visibleFrame.height))
         let target = MiriDockGeometry.dockFrame(size: size, in: screen.visibleFrame, placement: placement)
+        if !animated && panel.frame == target {
+            return
+        }
         if animated {
             snapGeneration &+= 1
             let token = snapGeneration
@@ -769,6 +797,12 @@ private struct MiriDockView: View {
     var body: some View {
         dockChrome
             .padding(16)
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self) { proxy in
+                proxy.size
+            } action: { newSize in
+                controller.handleContentSizeChange(newSize)
+            }
             .scaleEffect(
                 controller.presentationVisible || !controller.shouldAnimate ? 1.0 : 0.94,
                 anchor: edgeAnchor

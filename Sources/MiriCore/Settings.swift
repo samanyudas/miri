@@ -2,6 +2,8 @@
 public struct MiriSettings: Equatable, Sendable {
     /// Provisional range in points. The engine clamps per-window padding to 50, so larger inner gaps would be lost.
     public static let gapRange = 0...32
+    /// Contextual peek auto-hide delay range in milliseconds.
+    public static let dockHideDelayMsRange = 200...3000
     static let presetRange = 0.05...1.0
     static let presetCountRange = 1...10
     /// The engine's exponential ease-out rate when animation is on. Unset in the engine means instant movement.
@@ -44,6 +46,8 @@ public struct MiriSettings: Equatable, Sendable {
     public var miriDockPlacement = MiriDockPlacement.bottom
     /// When the Miri dock appears: contextual peek (swipe, drag, or edge hover) or always visible.
     public var miriDockVisibility = MiriDockVisibility.contextualPeek
+    /// How long the Miri dock stays visible in contextual peek mode before auto-hiding, in milliseconds.
+    public var miriDockHideDelayMs = 500
     /// Dims the Miri dock chrome when inactive-window dimming is enabled, distinct from off-screen slot dimming.
     public var miriDockDimInactive = false
 
@@ -83,6 +87,12 @@ public struct MiriSettings: Equatable, Sendable {
                         localized: "miri.miri_dock_visibility must be \"contextual_peek\" or \"always\"."))
             }
             miriDockVisibility = visibility
+        }
+        if let value = document.value(at: ["miri", "miri_dock_hide_delay_ms"]) {
+            guard case .integer(let ms) = value, Self.dockHideDelayMsRange.contains(Int(clamping: ms)) else {
+                throw Self.dockHideDelayIssue
+            }
+            miriDockHideDelayMs = Int(ms)
         }
         if let value = document.value(at: ["miri", "miri_dock_dim_inactive"]) {
             miriDockDimInactive = try Self.boolean(value, key: "miri.miri_dock_dim_inactive")
@@ -171,6 +181,7 @@ public struct MiriSettings: Equatable, Sendable {
             zip(widthPresets, widthPresets.dropFirst()).allSatisfy({ $0 < $1 })
         else { throw Self.presetIssue }
         if case .count(let count) = stackLimit, count < 1 { throw Self.stackLimitIssue }
+        if !Self.dockHideDelayMsRange.contains(miriDockHideDelayMs) { throw Self.dockHideDelayIssue }
     }
 
     /// Per-window padding. Adjacent windows each contribute it, so two of them make the inner gap.
@@ -220,6 +231,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.boolean(miriDock), ["miri"], "miri_dock")
         try set(.string(miriDockPlacement.rawValue), ["miri"], "miri_dock_placement")
         try set(.string(miriDockVisibility.rawValue), ["miri"], "miri_dock_visibility")
+        try set(.integer(Int64(miriDockHideDelayMs)), ["miri"], "miri_dock_hide_delay_ms")
         try set(.boolean(miriDockDimInactive), ["miri"], "miri_dock_dim_inactive")
         try set(.string(stripGesture.rawValue), ["miri"], "strip_gesture")
         try set(.boolean(reverseSwipe), ["miri"], "reverse_swipe")
@@ -313,6 +325,14 @@ public struct MiriSettings: Equatable, Sendable {
     private static let stackLimitIssue = ConfigurationIssue.invalidValue(
         key: "options.stack_limit",
         message: String(localized: "options.stack_limit must be a whole number from 1 or \"fit\".")
+    )
+
+    private static let dockHideDelayIssue = ConfigurationIssue.invalidValue(
+        key: "miri.miri_dock_hide_delay_ms",
+        message: String(
+            localized:
+                "miri.miri_dock_hide_delay_ms must be a whole number of milliseconds from \(dockHideDelayMsRange.lowerBound) to \(dockHideDelayMsRange.upperBound)."
+        )
     )
 }
 

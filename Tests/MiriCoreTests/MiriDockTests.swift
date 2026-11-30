@@ -318,11 +318,13 @@ struct MiriDockTests {
         #expect(settings.miriDock == true)
         #expect(settings.miriDockPlacement == .bottom)
         #expect(settings.miriDockVisibility == .contextualPeek)
+        #expect(settings.miriDockHideDelayMs == 500)
         #expect(settings.miriDockDimInactive == false)
 
         settings.miriDock = false
         settings.miriDockPlacement = .left
         settings.miriDockVisibility = .always
+        settings.miriDockHideDelayMs = 800
         settings.miriDockDimInactive = true
 
         let (updated, skipped) = try settings.applying(
@@ -333,6 +335,7 @@ struct MiriDockTests {
         #expect(reloaded.miriDock == false)
         #expect(reloaded.miriDockPlacement == .left)
         #expect(reloaded.miriDockVisibility == .always)
+        #expect(reloaded.miriDockHideDelayMs == 800)
         #expect(reloaded.miriDockDimInactive == true)
         #expect(reloaded.miriDockPlacement.isVertical == true)
         #expect(MiriDockPlacement.topLeft.isVertical == false)
@@ -345,6 +348,11 @@ struct MiriDockTests {
         let badVisibility = try TOMLDocument("[miri]\nmiri_dock_visibility = \"never\"\n")
         #expect(throws: ConfigurationIssue.self) {
             _ = try MiriSettings(document: badVisibility)
+        }
+
+        let badHideDelay = try TOMLDocument("[miri]\nmiri_dock_hide_delay_ms = 50\n")
+        #expect(throws: ConfigurationIssue.self) {
+            _ = try MiriSettings(document: badHideDelay)
         }
     }
 
