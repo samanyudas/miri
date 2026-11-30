@@ -874,7 +874,7 @@ private struct MiriDockView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color.orange.opacity(0.26), Color.clear],
+                        colors: [Color.accentColor.opacity(0.26), Color.clear],
                         startPoint: isVertical ? (dir > 0 ? .bottom : .top) : (dir > 0 ? .trailing : .leading),
                         endPoint: .center)
                 )
@@ -967,7 +967,7 @@ private struct DockColumnSlotView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(
                     column.isFocused
-                        ? Color.orange.opacity(0.18)
+                        ? Color.accentColor.opacity(0.18)
                         : (hoveredGroupId != nil ? Color.primary.opacity(0.08) : Color.clear)
                 )
                 // Focused slot highlight updates in 0 ms on window change.
@@ -976,7 +976,7 @@ private struct DockColumnSlotView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(
-                    column.isFocused ? Color(red: 0.96, green: 0.62, blue: 0.04) : Color.clear,
+                    column.isFocused ? Color.accentColor : Color.clear,
                     lineWidth: 1.75
                 )
                 .transaction { $0.animation = nil }
@@ -1105,7 +1105,7 @@ private struct MiriDockStackPickerView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(item.isFocused ? Color(red: 0.96, green: 0.62, blue: 0.04) : Color.clear)
+                            .fill(item.isFocused ? Color.accentColor : Color.clear)
                             .frame(width: 6, height: 6)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.displayTitle)
