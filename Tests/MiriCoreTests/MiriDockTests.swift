@@ -352,10 +352,29 @@ struct MiriDockTests {
         let focus = MiriDockEngineEvent.parse(line: Data(#"{"event":"window_focused","window_id":42}"#.utf8))
         #expect(focus == .windowFocused(windowId: 42))
 
-        let onScreen = MiriDockEngineEvent.parse(line: Data(#"{"event":"on_screen_changed","windows":[]}"#.utf8))
-        #expect(onScreen == .onScreenChanged)
+        let onScreen = MiriDockEngineEvent.parse(
+            line: Data(
+                #"{"event":"on_screen_changed","windows":[{"window_id":10}],"active":{"focused_window_id":10}}"#.utf8)
+        )
+        #expect(onScreen == .onScreenChanged(visibleWindowIds: [10], focusedWindowId: 10))
 
         let windows = MiriDockEngineEvent.parse(line: Data(#"{"event":"windows_changed"}"#.utf8))
         #expect(windows == .layoutChanged)
+    }
+
+    @Test func appliesOnScreenEventImmediatelyAndComputesScrollDirection() throws {
+        let snapshot = try MiriDockSnapshot.project(
+            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev")
+        let next = snapshot.applyingOnScreen(visibleWindowIds: [301, 401], focusedWindowId: 401)
+
+        #expect(next.focusedWindowId == 401)
+        #expect(next.visibleColumnRange == 2...3)
+        #expect(next.columns[0].visibility == .offScreenLeft)
+        #expect(next.columns[1].visibility == .offScreenLeft)
+        #expect(next.columns[2].visibility == .visible)
+        #expect(next.columns[3].visibility == .visible)
+        #expect(next.columns[3].isFocused == true)
+        #expect(next.scrollDirection(from: snapshot) == 1)
+        #expect(snapshot.scrollDirection(from: next) == -1)
     }
 }

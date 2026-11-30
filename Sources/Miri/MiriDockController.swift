@@ -14,11 +14,15 @@ import SwiftUI
     private let model: AppModel
     private(set) var snapshot = MiriDockSnapshot.empty
     private(set) var isVisible = false
+    /// Drives the SwiftUI enter/exit transition independently of `orderOut`, matching Strip Uncouple & Lock timing.
+    private(set) var presentationVisible = false
     private(set) var isDraggingDock = false
     private(set) var isPointerInsideDock = false
     private(set) var highlightedPocket: MiriDockPlacement?
     private(set) var hoveredTooltip: String?
     private(set) var openPickerGroup: MiriDockAppGroup?
+    /// Transient directional momentum nudge (`-1` left/west, `+1` right/east, `0` resting) so strip scrolling is visible.
+    private(set) var scrollPulseDirection: Int = 0
 
     @ObservationIgnored private var openPickerWorkspaceId: UInt64?
     @ObservationIgnored private var dockPanel: DockPanel?
@@ -27,7 +31,11 @@ import SwiftUI
     @ObservationIgnored private var subscribeTask: Task<Void, Never>?
     @ObservationIgnored private var subscribeProcess: Process?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var needsAnotherRefresh = false
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
+    @ObservationIgnored private var hidePanelTask: Task<Void, Never>?
+    @ObservationIgnored private var scrollPulseTask: Task<Void, Never>?
+    @ObservationIgnored private var presentationGeneration: UInt64 = 0
     @ObservationIgnored private var tooltipWarmupTask: Task<Void, Never>?
     @ObservationIgnored private var tooltipWarm = false
     @ObservationIgnored private var globalMonitors: [Any] = []
@@ -71,8 +79,15 @@ import SwiftUI
         removeGlobalMonitors()
         refreshTask?.cancel()
         refreshTask = nil
+        needsAnotherRefresh = false
         autoHideTask?.cancel()
         autoHideTask = nil
+        hidePanelTask?.cancel()
+        hidePanelTask = nil
+        scrollPulseTask?.cancel()
+        scrollPulseTask = nil
+        scrollPulseDirection = 0
+        presentationGeneration &+= 1
         tooltipWarmupTask?.cancel()
         tooltipWarmupTask = nil
         tooltipWarm = false
@@ -83,6 +98,7 @@ import SwiftUI
         activeSnapGeneration = nil
         pendingRepositionAfterSnap = false
         isVisible = false
+        presentationVisible = false
         dockPanel?.orderOut(nil)
     }
 
@@ -280,17 +296,55 @@ import SwiftUI
                 revealPeek()
             }
             scheduleRefresh()
-        case .onScreenChanged, .layoutChanged:
-            // Refresh the projection; scheduleRefresh() reveals contextual peek only when the strip actually moved.
+        case .onScreenChanged(let visibleWindowIds, let focusedWindowId):
+            let previous = snapshot
+            let updated = snapshot.applyingOnScreen(
+                visibleWindowIds: visibleWindowIds, focusedWindowId: focusedWindowId)
+            if updated != previous {
+                snapshot = updated
+                let direction = updated.scrollDirection(from: previous)
+                if direction != 0 {
+                    triggerScrollPulse(direction: direction)
+                }
+                if visibilityMode == .contextualPeek && updated.shouldRevealPeek(from: previous) {
+                    revealPeek()
+                }
+            }
+            scheduleRefresh()
+        case .layoutChanged:
             scheduleRefresh()
         }
     }
 
+    private func triggerScrollPulse(direction: Int) {
+        guard direction != 0, shouldAnimate else { return }
+        scrollPulseTask?.cancel()
+        scrollPulseDirection = direction
+        scrollPulseTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled else { return }
+            self?.scrollPulseDirection = 0
+        }
+    }
+
+    /// Coalesces rapid refreshes without cancelling an in-flight query, so rapid window switches stay instantaneous.
     private func scheduleRefresh() {
-        refreshTask?.cancel()
+        if refreshTask != nil {
+            needsAnotherRefresh = true
+            return
+        }
+        needsAnotherRefresh = false
         let paths = model.paths
         let bundleId = Bundle.main.bundleIdentifier
         refreshTask = Task { [weak self] in
+            defer {
+                if let self {
+                    self.refreshTask = nil
+                    if self.needsAnotherRefresh && self.model.settings.miriDock && self.model.engineState.isRunning {
+                        self.scheduleRefresh()
+                    }
+                }
+            }
             guard let data = await paths.request(["query", "state", "--json"]), !Task.isCancelled else { return }
             guard let self else { return }
             let bounds = self.cgDisplayBounds(for: self.snapshot.displayId)
@@ -311,6 +365,10 @@ import SwiftUI
             }
             let previousSnapshot = self.snapshot
             self.snapshot = finalSnapshot
+            let scrollDir = finalSnapshot.scrollDirection(from: previousSnapshot)
+            if scrollDir != 0 {
+                self.triggerScrollPulse(direction: scrollDir)
+            }
             if self.visibilityMode == .contextualPeek && finalSnapshot.shouldRevealPeek(from: previousSnapshot) {
                 self.revealPeek()
             }
@@ -429,51 +487,35 @@ import SwiftUI
         let wasVisible = isVisible
         isVisible = show
         if show {
+            hidePanelTask?.cancel()
+            hidePanelTask = nil
             repositionDockPanel(animated: false)
+            panel.alphaValue = 1
+            panel.orderFrontRegardless()
             if !wasVisible {
-                if shouldAnimate {
-                    let targetFrame = panel.frame
-                    let offset = MiriDockGeometry.hiddenOffset(for: placement)
-                    panel.alphaValue = 0
-                    panel.setFrameOrigin(
-                        CGPoint(x: targetFrame.origin.x + offset.width, y: targetFrame.origin.y + offset.height))
-                    panel.orderFrontRegardless()
-                    NSAnimationContext.runAnimationGroup { context in
-                        context.duration = 0.16
-                        context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
-                        panel.animator().alphaValue = 1
-                        panel.animator().setFrameOrigin(targetFrame.origin)
-                    }
-                } else {
-                    panel.alphaValue = 1
-                    panel.orderFrontRegardless()
+                presentationGeneration &+= 1
+                // Ensure the starting hidden state is rendered before animating in, matching Strip Uncouple & Lock (240 ms).
+                presentationVisible = false
+                let token = presentationGeneration
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.presentationGeneration == token, self.isVisible else { return }
+                    self.presentationVisible = true
                 }
-            } else {
-                panel.alphaValue = 1
-                panel.orderFrontRegardless()
+            } else if !presentationVisible {
+                presentationVisible = true
             }
         } else if wasVisible {
             closePicker()
-            if shouldAnimate {
-                let offset = MiriDockGeometry.hiddenOffset(for: placement)
-                let startOrigin = panel.frame.origin
-                NSAnimationContext.runAnimationGroup(
-                    { context in
-                        context.duration = 0.14
-                        context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
-                        panel.animator().alphaValue = 0
-                        panel.animator().setFrameOrigin(
-                            CGPoint(x: startOrigin.x + offset.width, y: startOrigin.y + offset.height))
-                    },
-                    completionHandler: { [weak self, weak panel] in
-                        MainActor.assumeIsolated {
-                            guard let self, !self.isVisible else { return }
-                            panel?.orderOut(nil)
-                        }
-                    })
-            } else {
-                panel.alphaValue = 0
-                panel.orderOut(nil)
+            presentationGeneration &+= 1
+            let token = presentationGeneration
+            presentationVisible = false
+            hidePanelTask?.cancel()
+            // Asymmetric exit (190 ms with motion, 160 ms Reduce Motion crossfade), matching MenuIconTransition.
+            let exitDelay: Duration = shouldAnimate ? .milliseconds(195) : .milliseconds(165)
+            hidePanelTask = Task { [weak self, weak panel] in
+                try? await Task.sleep(for: exitDelay)
+                guard !Task.isCancelled, let self, self.presentationGeneration == token, !self.isVisible else { return }
+                panel?.orderOut(nil)
             }
         }
     }
@@ -689,9 +731,52 @@ private struct MiriDockView: View {
 
     private var isVertical: Bool { controller.placement.isVertical }
 
+    /// Anchors open/close scaling to the docked screen edge (origin-aware, never from scale(0)).
+    private var edgeAnchor: UnitPoint {
+        switch controller.placement {
+        case .bottom: .bottom
+        case .topLeft: .top
+        case .left: .leading
+        case .right: .trailing
+        }
+    }
+
+    private var presentationOffset: CGSize {
+        guard !controller.presentationVisible && controller.shouldAnimate else { return .zero }
+        switch controller.placement {
+        case .bottom: return CGSize(width: 0, height: 14)
+        case .topLeft: return CGSize(width: 0, height: -14)
+        case .left: return CGSize(width: -14, height: 0)
+        case .right: return CGSize(width: 14, height: 0)
+        }
+    }
+
+    /// Directional scroll impulse so scrolling along the strip is immediately legible inside the dock.
+    private var scrollNudgeOffset: CGSize {
+        guard controller.scrollPulseDirection != 0, controller.shouldAnimate else { return .zero }
+        let delta = CGFloat(controller.scrollPulseDirection) * -5.0
+        return isVertical ? CGSize(width: 0, height: delta) : CGSize(width: delta, height: 0)
+    }
+
+    private var presentationAnimation: Animation {
+        if !controller.shouldAnimate {
+            return .easeInOut(duration: 0.16)
+        }
+        // Asymmetric Strip Uncouple & Lock timing: 240 ms enter, 190 ms exit, cubic-bezier(0.23, 1, 0.32, 1).
+        return .timingCurve(0.23, 1, 0.32, 1, duration: controller.presentationVisible ? 0.24 : 0.19)
+    }
+
     var body: some View {
         dockChrome
-            .padding(4)
+            .padding(16)
+            .scaleEffect(
+                controller.presentationVisible || !controller.shouldAnimate ? 1.0 : 0.94,
+                anchor: edgeAnchor
+            )
+            .offset(presentationOffset)
+            .blur(radius: !controller.presentationVisible && controller.shouldAnimate ? 1.2 : 0)
+            .opacity(controller.presentationVisible ? 1.0 : 0.0)
+            .animation(presentationAnimation, value: controller.presentationVisible)
             .onHover { controller.setPointerInsideDock($0) }
     }
 
@@ -710,18 +795,29 @@ private struct MiriDockView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(
-                    controller.isDraggingDock ? Color.white.opacity(0.75) : Color.primary.opacity(0.14),
+                    controller.isDraggingDock
+                        ? Color.white.opacity(0.75)
+                        : (controller.isPointerInsideDock ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
                     lineWidth: controller.isDraggingDock ? 1.5 : 1)
         )
+        .overlay {
+            scrollEdgePulseOverlay
+        }
         .shadow(
-            color: Color.black.opacity(controller.isDraggingDock ? 0.36 : 0.22),
-            radius: controller.isDraggingDock ? 18 : 12, x: 0, y: controller.isDraggingDock ? 8 : 4
+            color: Color.black.opacity(
+                controller.isDraggingDock ? 0.36 : (controller.isPointerInsideDock ? 0.28 : 0.22)),
+            radius: controller.isDraggingDock ? 18 : (controller.isPointerInsideDock ? 15 : 12),
+            x: 0, y: controller.isDraggingDock ? 8 : 4
         )
         .scaleEffect(controller.isDraggingDock && controller.shouldAnimate ? 0.96 : 1.0)
         .opacity(controller.dimInactive && !controller.isDockActive ? 0.68 : 1.0)
         .animation(
             controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
             value: controller.dimInactive && !controller.isDockActive
+        )
+        .animation(
+            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+            value: controller.isPointerInsideDock
         )
         .animation(
             controller.shouldAnimate ? .spring(response: 0.26, dampingFraction: 0.78) : nil,
@@ -731,9 +827,32 @@ private struct MiriDockView: View {
         .accessibilityLabel(String(localized: "Miri Dock"))
     }
 
+    @ViewBuilder
+    private var scrollEdgePulseOverlay: some View {
+        let dir = controller.scrollPulseDirection
+        if dir != 0 && controller.shouldAnimate {
+            let alignment: Alignment =
+                if isVertical {
+                    dir > 0 ? .bottom : .top
+                } else {
+                    dir > 0 ? .trailing : .leading
+                }
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.orange.opacity(0.26), Color.clear],
+                        startPoint: isVertical ? (dir > 0 ? .bottom : .top) : (dir > 0 ? .trailing : .leading),
+                        endPoint: .center)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
     private var dragHandle: some View {
         RoundedRectangle(cornerRadius: 2)
-            .fill(Color.primary.opacity(0.24))
+            .fill(Color.primary.opacity(controller.isPointerInsideDock ? 0.38 : 0.24))
             .frame(width: isVertical ? 18 : 3, height: isVertical ? 3 : 18)
             .padding(isVertical ? .bottom : .trailing, 2)
             .accessibilityLabel(String(localized: "Drag to reposition Miri Dock"))
@@ -754,17 +873,23 @@ private struct MiriDockView: View {
                 .background {
                     if inLens {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.08))
+                            .fill(Color.primary.opacity(0.09))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+                                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
                             )
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
             }
         }
+        .offset(scrollNudgeOffset)
         .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+            controller.shouldAnimate ? .spring(response: 0.24, dampingFraction: 0.78) : nil,
+            value: controller.scrollPulseDirection
+        )
+        .animation(
+            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.20) : nil,
             value: controller.snapshot.visibleColumnRange)
     }
 }
@@ -775,12 +900,24 @@ private struct DockColumnSlotView: View {
     let inViewportLens: Bool
     let controller: MiriDockController
     @State private var pressedGroupId: String?
+    @State private var hoveredGroupId: String?
 
     private var slotOpacity: Double {
+        if hoveredGroupId != nil { return 1.0 }
         switch column.visibility {
-        case .visible: 1.0
-        case .partial: 0.82
-        case .offScreenLeft, .offScreenRight: 0.42
+        case .visible: return 1.0
+        case .partial: return 0.82
+        case .offScreenLeft, .offScreenRight: return 0.42
+        }
+    }
+
+    private func hoverLiftOffset(isHovered: Bool) -> CGSize {
+        guard isHovered && controller.shouldAnimate else { return .zero }
+        switch controller.placement {
+        case .bottom: return CGSize(width: 0, height: -2.5)
+        case .topLeft: return CGSize(width: 0, height: 2.5)
+        case .left: return CGSize(width: 2.5, height: 0)
+        case .right: return CGSize(width: -2.5, height: 0)
         }
     }
 
@@ -794,24 +931,42 @@ private struct DockColumnSlotView: View {
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(column.isFocused ? Color.orange.opacity(0.18) : Color.clear)
+                .fill(
+                    column.isFocused
+                        ? Color.orange.opacity(0.18)
+                        : (hoveredGroupId != nil ? Color.primary.opacity(0.08) : Color.clear)
+                )
+                // Focused slot highlight updates in 0 ms on window change.
+                .transaction { $0.animation = nil }
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(
                     column.isFocused ? Color(red: 0.96, green: 0.62, blue: 0.04) : Color.clear,
-                    lineWidth: 1.75)
+                    lineWidth: 1.75
+                )
+                .transaction { $0.animation = nil }
         )
         .opacity(slotOpacity)
-        .saturation(column.visibility.isOffScreen ? 0.55 : 1.0)
-        // Focused slot highlight updates in 0 ms on keyboard focus.
-        .transaction { transaction in
-            if !controller.shouldAnimate { transaction.animation = nil }
-        }
+        .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.55 : 1.0)
+        .animation(
+            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+            value: hoveredGroupId != nil)
     }
 
     private func appGroupButton(_ group: MiriDockAppGroup) -> some View {
         let isPressed = pressedGroupId == group.id
+        let isHovered = hoveredGroupId == group.id && !isPressed
+        let scale: CGFloat =
+            if !controller.shouldAnimate {
+                1.0
+            } else if isPressed {
+                0.96
+            } else if isHovered {
+                1.09
+            } else {
+                1.0
+            }
         return Button {
             let anchor = anchorRectForCurrentPointer()
             controller.activate(group: group, anchorRect: anchor)
@@ -832,10 +987,15 @@ private struct DockColumnSlotView: View {
                         .offset(x: 4, y: -4)
                 }
             }
-            .scaleEffect(isPressed && controller.shouldAnimate ? 0.97 : 1.0)
+            .scaleEffect(scale)
+            .offset(hoverLiftOffset(isHovered: isHovered))
             .animation(
-                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.15) : nil,
-                value: isPressed)
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: isPressed ? 0.14 : 0.16) : nil,
+                value: isPressed
+            )
+            .animation(
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                value: isHovered)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
@@ -850,6 +1010,7 @@ private struct DockColumnSlotView: View {
                 .onEnded { _ in pressedGroupId = nil }
         )
         .onHover { hovering in
+            hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
             if hovering {
                 let summary =
                     group.count > 1

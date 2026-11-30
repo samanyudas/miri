@@ -65,6 +65,65 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             columns: updated, visibleColumnRange: visibleColumnRange, leadingFrameX: leadingFrameX)
     }
 
+    /// Applies an `on_screen_changed` event's visible window IDs and active focus directly without waiting for a full query.
+    public func applyingOnScreen(visibleWindowIds: Set<Int32>, focusedWindowId nextFocusedId: Int32?)
+        -> MiriDockSnapshot
+    {
+        guard !columns.isEmpty else { return self }
+        let targetFocus = nextFocusedId ?? focusedWindowId
+        let visibleIndices = columns.indices.filter { index in
+            columns[index].allWindows.contains { visibleWindowIds.contains($0.id) }
+        }
+        let nextVisibleRange: ClosedRange<Int>? =
+            if let first = visibleIndices.first, let last = visibleIndices.last {
+                first...last
+            } else {
+                visibleColumnRange
+            }
+        let anchorIndex = nextVisibleRange?.lowerBound ?? columns.firstIndex(where: \.isFocused) ?? 0
+        let updatedColumns: [MiriDockColumn] = columns.enumerated().map { index, column in
+            let isColVisible = visibleIndices.contains(index)
+            let visibility: MiriDockColumnVisibility =
+                if isColVisible {
+                    column.visibility == .partial ? .partial : .visible
+                } else if let range = nextVisibleRange {
+                    index < range.lowerBound ? .offScreenLeft : .offScreenRight
+                } else {
+                    index < anchorIndex ? .offScreenLeft : .offScreenRight
+                }
+            let groups = column.appGroups.map { group in
+                let windows = group.windows.map { window in
+                    MiriDockWindow(
+                        id: window.id, bundleId: window.bundleId, appName: window.appName, title: window.title,
+                        row: window.row, isFocused: window.id == targetFocus,
+                        isVisible: visibleWindowIds.contains(window.id))
+                }
+                return MiriDockAppGroup(
+                    id: group.id, bundleId: group.bundleId, appName: group.appName, windows: windows,
+                    isFocused: windows.contains(where: \.isFocused))
+            }
+            return MiriDockColumn(
+                columnIndex: column.columnIndex, appGroups: groups,
+                isFocused: groups.contains(where: \.isFocused), visibility: visibility)
+        }
+        return MiriDockSnapshot(
+            displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: targetFocus,
+            columns: updatedColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
+    }
+
+    /// Returns `-1` when the strip scrolled left/west, `+1` when scrolled right/east, or `0` when unchanged.
+    public func scrollDirection(from previous: MiriDockSnapshot) -> Int {
+        if let curr = visibleColumnRange, let prev = previous.visibleColumnRange, curr != prev {
+            if curr.lowerBound != prev.lowerBound { return curr.lowerBound > prev.lowerBound ? 1 : -1 }
+            if curr.upperBound != prev.upperBound { return curr.upperBound > prev.upperBound ? 1 : -1 }
+        }
+        if let currX = leadingFrameX, let prevX = previous.leadingFrameX, abs(currX - prevX) > 2 {
+            // Strip moving left (decreasing x) means the viewport scrolled right (+1).
+            return currX < prevX ? 1 : -1
+        }
+        return 0
+    }
+
     /// Parses `miri-engine query state --json` into the active monitor's dock columns.
     /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
     /// partly visible columns clipped by the display edge from fully visible columns.
@@ -406,20 +465,31 @@ public enum MiriDockGeometry {
 /// Decoded line from `miri-engine subscribe --json`.
 public enum MiriDockEngineEvent: Equatable, Sendable {
     case windowFocused(windowId: Int32?)
-    case onScreenChanged
+    case onScreenChanged(visibleWindowIds: Set<Int32>, focusedWindowId: Int32?)
     case layoutChanged
 
     public static func parse(line: Data) -> MiriDockEngineEvent? {
+        struct WindowRef: Decodable {
+            let windowId: Int32
+        }
+        struct ActiveRef: Decodable {
+            let focusedWindowId: Int32?
+        }
         struct Envelope: Decodable {
             let event: String
             let windowId: Int32?
+            let windows: [WindowRef]?
+            let active: ActiveRef?
         }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         guard let envelope = try? decoder.decode(Envelope.self, from: line) else { return nil }
         return switch envelope.event {
         case "window_focused": .windowFocused(windowId: envelope.windowId)
-        case "on_screen_changed": .onScreenChanged
+        case "on_screen_changed":
+            .onScreenChanged(
+                visibleWindowIds: Set((envelope.windows ?? []).map(\.windowId)),
+                focusedWindowId: envelope.active?.focusedWindowId)
         default: .layoutChanged
         }
     }
