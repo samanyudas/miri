@@ -45,8 +45,6 @@ import SwiftUI
     @ObservationIgnored private var snapGeneration: UInt64 = 0
     @ObservationIgnored private var activeSnapGeneration: UInt64?
     @ObservationIgnored private var pendingRepositionAfterSnap = false
-    @ObservationIgnored private var measuredContentSize: CGSize?
-    @ObservationIgnored private var measuredPlacement: MiriDockPlacement?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     var visibilityMode: MiriDockVisibility { model.settings.miriDockVisibility }
@@ -99,8 +97,6 @@ import SwiftUI
         snapGeneration &+= 1
         activeSnapGeneration = nil
         pendingRepositionAfterSnap = false
-        measuredContentSize = nil
-        measuredPlacement = nil
         isVisible = false
         presentationVisible = false
         dockPanel?.orderOut(nil)
@@ -461,15 +457,9 @@ import SwiftUI
         }
     }
 
-    func handleContentSizeChange(_ size: CGSize) {
-        guard size.width > 0, size.height > 0, !snapshot.columns.isEmpty else { return }
-        let rounded = CGSize(width: ceil(size.width), height: ceil(size.height))
-        guard measuredContentSize != rounded || measuredPlacement != placement else { return }
-        measuredContentSize = rounded
-        measuredPlacement = placement
-        if isVisible && !isDraggingDock {
-            repositionDockPanel(animated: false)
-        }
+    func handleContentSizeChange() {
+        guard isVisible, !isDraggingDock, !snapshot.columns.isEmpty else { return }
+        repositionDockPanel(animated: false)
     }
 
     // MARK: - Panels
@@ -491,7 +481,8 @@ import SwiftUI
         panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
         panel.onDragEnded = { [weak self] pt in self?.handleChromeDragEnded(screenPoint: pt) }
         let hosting = NSHostingView(rootView: MiriDockView(controller: self))
-        hosting.sizingOptions = []
+        // `.intrinsicContentSize` keeps `fittingSize` live without adding min/max window constraints that fight drags.
+        hosting.sizingOptions = [.intrinsicContentSize]
         hosting.safeAreaRegions = []
         panel.contentView = hosting
         dockPanel = panel
@@ -543,16 +534,10 @@ import SwiftUI
             return
         }
         panel.contentView?.layoutSubtreeIfNeeded()
-        let fitting = panel.contentView?.fittingSize ?? CGSize(width: 220, height: 56)
-        let preferred: CGSize
-        if let measured = measuredContentSize, measuredPlacement == placement {
-            preferred = measured
-        } else {
-            preferred = fitting
-        }
+        guard let fitting = panel.contentView?.fittingSize, fitting.width > 0, fitting.height > 0 else { return }
         let size = CGSize(
-            width: min(max(56, ceil(preferred.width)), screen.visibleFrame.width),
-            height: min(max(56, ceil(preferred.height)), screen.visibleFrame.height))
+            width: min(max(56, ceil(fitting.width)), screen.visibleFrame.width),
+            height: min(max(56, ceil(fitting.height)), screen.visibleFrame.height))
         let target = MiriDockGeometry.dockFrame(size: size, in: screen.visibleFrame, placement: placement)
         if !animated && panel.frame == target {
             return
@@ -609,9 +594,10 @@ import SwiftUI
                 controller: self,
                 onSelect: { [weak self] windowId in self?.focusWindow(id: windowId) },
                 onHoverChange: { [weak self] inside in self?.setPointerInsideDock(inside) }))
-        hosting.sizingOptions = []
+        hosting.sizingOptions = [.intrinsicContentSize]
         hosting.safeAreaRegions = []
         panel.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
         let size = hosting.fittingSize
         let screenFrame = activeScreen()?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let origin = pickerOrigin(size: size, anchor: anchorRect, in: screenFrame)
@@ -800,8 +786,8 @@ private struct MiriDockView: View {
             .fixedSize()
             .onGeometryChange(for: CGSize.self) { proxy in
                 proxy.size
-            } action: { newSize in
-                controller.handleContentSizeChange(newSize)
+            } action: { _ in
+                controller.handleContentSizeChange()
             }
             .scaleEffect(
                 controller.presentationVisible || !controller.shouldAnimate ? 1.0 : 0.94,
