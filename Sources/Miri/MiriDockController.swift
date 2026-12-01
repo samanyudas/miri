@@ -532,7 +532,7 @@ import SwiftUI
                 }
                 NSAnimationContext.runAnimationGroup(
                     { context in
-                        context.duration = shouldAnimate ? 0.26 : 0.15
+                        context.duration = shouldAnimate ? 0.24 : 0.15
                         context.timingFunction =
                             shouldAnimate
                             ? CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
@@ -562,11 +562,11 @@ import SwiftUI
             let exitOrigin = shouldAnimate ? hiddenDockOrigin(from: currentFrame) : currentFrame.origin
             NSAnimationContext.runAnimationGroup(
                 { context in
-                    context.duration = shouldAnimate ? 0.20 : 0.15
+                    context.duration = shouldAnimate ? 0.17 : 0.15
                     context.timingFunction =
                         shouldAnimate
-                        ? CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.67, 0.0)
-                        : CAMediaTimingFunction(name: .easeIn)
+                        ? CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
+                        : CAMediaTimingFunction(name: .easeOut)
                     if shouldAnimate {
                         panel.animator().setFrame(CGRect(origin: exitOrigin, size: currentFrame.size), display: true)
                     }
@@ -812,33 +812,36 @@ private struct MiriDockView: View {
     }
 
     private var dockChrome: some View {
-        let layout = isVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        let layout = isVertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             dragHandle
             slotsContainer
         }
         .padding(.horizontal, isVertical ? 8 : 10)
         .padding(.vertical, isVertical ? 10 : 8)
+        // Outer radius = inner slot radius (10) + chrome padding (8) = 18 for concentric geometry.
         .background(
             DockVisualEffect(material: .hudWindow)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(
                     controller.isDraggingDock
                         ? Color.white.opacity(0.75)
                         : (controller.isPointerInsideDock ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
-                    lineWidth: controller.isDraggingDock ? 1.5 : 1)
+                    lineWidth: controller.isDraggingDock ? 1.5 : 0.75)
         )
         .overlay {
             scrollEdgePulseOverlay
         }
+        // Two-layer elevation: crisp contact shadow + soft ambient shadow.
+        .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
         .shadow(
             color: Color.black.opacity(
-                controller.isDraggingDock ? 0.36 : (controller.isPointerInsideDock ? 0.28 : 0.22)),
-            radius: controller.isDraggingDock ? 18 : (controller.isPointerInsideDock ? 15 : 12),
-            x: 0, y: controller.isDraggingDock ? 8 : 4
+                controller.isDraggingDock ? 0.34 : (controller.isPointerInsideDock ? 0.26 : 0.20)),
+            radius: controller.isDraggingDock ? 18 : (controller.isPointerInsideDock ? 15 : 13),
+            x: 0, y: controller.isDraggingDock ? 8 : 5
         )
         .scaleEffect(controller.isDraggingDock && controller.shouldAnimate ? 0.96 : 1.0)
         .opacity(controller.dimInactive && !controller.isDockActive ? 0.68 : 1.0)
@@ -851,8 +854,12 @@ private struct MiriDockView: View {
             value: controller.isPointerInsideDock
         )
         .animation(
-            controller.shouldAnimate ? .spring(response: 0.26, dampingFraction: 0.78) : nil,
+            controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
             value: controller.isDraggingDock
+        )
+        .animation(
+            controller.shouldAnimate ? .easeOut(duration: 0.16) : nil,
+            value: controller.scrollPulseDirection
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Miri Dock"))
@@ -868,7 +875,7 @@ private struct MiriDockView: View {
                 } else {
                     dir > 0 ? .trailing : .leading
                 }
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [Color.accentColor.opacity(0.26), Color.clear],
@@ -882,10 +889,9 @@ private struct MiriDockView: View {
     }
 
     private var dragHandle: some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(Color.primary.opacity(controller.isPointerInsideDock ? 0.38 : 0.24))
-            .frame(width: isVertical ? 18 : 3, height: isVertical ? 3 : 18)
-            .padding(isVertical ? .bottom : .trailing, 2)
+        Capsule(style: .continuous)
+            .fill(Color.primary.opacity(controller.isPointerInsideDock ? 0.42 : 0.24))
+            .frame(width: isVertical ? 18 : 3.5, height: isVertical ? 3.5 : 18)
             .accessibilityLabel(String(localized: "Drag to reposition Miri Dock"))
     }
 
@@ -915,7 +921,7 @@ private struct MiriDockView: View {
                     .offset(x: lensRect.minX, y: lensRect.minY)
                     .allowsHitTesting(false)
                     .animation(
-                        controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.22) : nil,
+                        controller.shouldAnimate ? .spring(duration: 0.28, bounce: 0) : nil,
                         value: lensRect)
             }
             layout {
@@ -995,6 +1001,19 @@ private struct DockColumnSlotView: View {
                 )
                 .transaction { $0.animation = nil }
         )
+        .overlay(alignment: isVertical ? (controller.placement == .right ? .trailing : .leading) : .bottom) {
+            if column.isFocused {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 4, height: 4)
+                    .offset(
+                        x: isVertical ? (controller.placement == .right ? 4 : -4) : 0,
+                        y: isVertical ? 0 : 4
+                    )
+                    .allowsHitTesting(false)
+                    .transaction { $0.animation = nil }
+            }
+        }
         .opacity(slotOpacity)
         .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.25 : 1.0)
         .animation(
@@ -1010,11 +1029,9 @@ private struct DockColumnSlotView: View {
         let isPressed = pressedGroupId == group.id
         let isHovered = hoveredGroupId == group.id && !isPressed
         let scale: CGFloat =
-            if !controller.shouldAnimate {
-                1.0
-            } else if isPressed {
+            if isPressed {
                 0.96
-            } else if isHovered {
+            } else if isHovered && controller.shouldAnimate {
                 1.09
             } else {
                 1.0
@@ -1029,20 +1046,26 @@ private struct DockColumnSlotView: View {
                     .interpolation(.high)
                     .frame(width: 28, height: 28)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    // Inset neutral hairline separates light/dark app icons from the frosted HUD surface.
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                    )
                 if group.count > 1 {
                     Text("\(group.count)")
                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, 4.5)
                         .padding(.vertical, 1)
-                        .background(Palette.badge, in: Capsule())
+                        .background(Color.black.opacity(0.80), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
                         .offset(x: 4, y: -4)
                 }
             }
             .scaleEffect(scale)
             .offset(hoverLiftOffset(isHovered: isHovered))
             .animation(
-                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: isPressed ? 0.14 : 0.16) : nil,
+                .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
                 value: isPressed
             )
             .animation(
@@ -1097,6 +1120,7 @@ private struct MiriDockStackPickerView: View {
     let onSelect: (Int32) -> Void
     let onHoverChange: (Bool) -> Void
     @State private var appeared = false
+    @State private var hoveredWindowId: Int32?
 
     private var anchor: UnitPoint {
         switch controller.placement {
@@ -1118,6 +1142,7 @@ private struct MiriDockStackPickerView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 2)
             ForEach(items) { item in
+                let isHovered = hoveredWindowId == item.id
                 Button {
                     onSelect(item.id)
                 } label: {
@@ -1139,11 +1164,20 @@ private struct MiriDockStackPickerView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 6)
+                    // Concentric inner radius (6) inside picker card (12) with 6 pt horizontal inset.
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isHovered ? Color.primary.opacity(0.09) : Color.clear)
+                    )
                     .contentShape(Rectangle())
                 }
+                .padding(.horizontal, 6)
                 .buttonStyle(.plain)
+                .onHover { hovering in
+                    hoveredWindowId = hovering ? item.id : (hoveredWindowId == item.id ? nil : hoveredWindowId)
+                }
                 .help(item.fullTitle)
                 .accessibilityLabel(
                     item.secondaryLabel.map { "\(item.fullTitle), \($0)" } ?? item.fullTitle)
