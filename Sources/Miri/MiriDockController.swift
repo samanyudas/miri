@@ -13,8 +13,6 @@ import SwiftUI
     private let model: AppModel
     private(set) var snapshot = MiriDockSnapshot.empty
     private(set) var isVisible = false
-    /// Drives the SwiftUI enter/exit transition independently of `orderOut`, matching Strip Uncouple & Lock timing.
-    private(set) var presentationVisible = false
     private(set) var isDraggingDock = false
     private(set) var isPointerInsideDock = false
     private(set) var highlightedPocket: MiriDockPlacement?
@@ -32,9 +30,9 @@ import SwiftUI
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherRefresh = false
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
-    @ObservationIgnored private var hidePanelTask: Task<Void, Never>?
     @ObservationIgnored private var scrollPulseTask: Task<Void, Never>?
     @ObservationIgnored private var presentationGeneration: UInt64 = 0
+    @ObservationIgnored private var activePresentationGeneration: UInt64?
     @ObservationIgnored private var tooltipWarmupTask: Task<Void, Never>?
     @ObservationIgnored private var tooltipWarm = false
     @ObservationIgnored private var globalMonitors: [Any] = []
@@ -82,12 +80,11 @@ import SwiftUI
         needsAnotherRefresh = false
         autoHideTask?.cancel()
         autoHideTask = nil
-        hidePanelTask?.cancel()
-        hidePanelTask = nil
         scrollPulseTask?.cancel()
         scrollPulseTask = nil
         scrollPulseDirection = 0
         presentationGeneration &+= 1
+        activePresentationGeneration = nil
         tooltipWarmupTask?.cancel()
         tooltipWarmupTask = nil
         tooltipWarm = false
@@ -98,7 +95,6 @@ import SwiftUI
         activeSnapGeneration = nil
         pendingRepositionAfterSnap = false
         isVisible = false
-        presentationVisible = false
         dockPanel?.orderOut(nil)
     }
 
@@ -500,56 +496,103 @@ import SwiftUI
         return panel
     }
 
+    private func targetDockFrame(for panel: DockPanel, on screen: NSScreen) -> CGRect? {
+        panel.contentView?.layoutSubtreeIfNeeded()
+        guard let fitting = panel.contentView?.fittingSize, fitting.width > 0, fitting.height > 0 else { return nil }
+        let size = CGSize(
+            width: min(max(56, ceil(fitting.width)), screen.visibleFrame.width),
+            height: min(max(56, ceil(fitting.height)), screen.visibleFrame.height))
+        return MiriDockGeometry.dockFrame(size: size, in: screen.visibleFrame, placement: placement)
+    }
+
+    private func hiddenDockOrigin(from target: CGRect) -> CGPoint {
+        let slideDistance: CGFloat = 44
+        let offset = MiriDockGeometry.hiddenOffset(for: placement, distance: slideDistance)
+        return CGPoint(x: target.origin.x + offset.width, y: target.origin.y + offset.height)
+    }
+
     private func updatePanelPresentation(show: Bool) {
         let panel = ensureDockPanel()
         let wasVisible = isVisible
         isVisible = show
         if show {
-            hidePanelTask?.cancel()
-            hidePanelTask = nil
-            repositionDockPanel(animated: false)
-            panel.alphaValue = 1
-            panel.orderFrontRegardless()
+            guard let screen = activeScreen(), let target = targetDockFrame(for: panel, on: screen) else { return }
             if !wasVisible {
                 presentationGeneration &+= 1
-                // Ensure the starting hidden state is rendered before animating in, matching Strip Uncouple & Lock (240 ms).
-                presentationVisible = false
                 let token = presentationGeneration
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.presentationGeneration == token, self.isVisible else { return }
-                    self.presentationVisible = true
+                activePresentationGeneration = token
+                let wasOrderedOut = !panel.isVisible || panel.alphaValue <= 0.02
+                if wasOrderedOut {
+                    let startOrigin = shouldAnimate ? hiddenDockOrigin(from: target) : target.origin
+                    panel.setFrame(CGRect(origin: startOrigin, size: target.size), display: false)
+                    panel.alphaValue = 0
+                    panel.orderFrontRegardless()
+                } else {
+                    panel.orderFrontRegardless()
                 }
-            } else if !presentationVisible {
-                presentationVisible = true
+                NSAnimationContext.runAnimationGroup(
+                    { context in
+                        context.duration = shouldAnimate ? 0.26 : 0.15
+                        context.timingFunction =
+                            shouldAnimate
+                            ? CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
+                            : CAMediaTimingFunction(name: .easeOut)
+                        panel.animator().setFrame(target, display: true)
+                        panel.animator().alphaValue = 1.0
+                    },
+                    completionHandler: { [weak self] in
+                        MainActor.assumeIsolated {
+                            guard let self, self.activePresentationGeneration == token else { return }
+                            self.activePresentationGeneration = nil
+                            if self.pendingRepositionAfterSnap {
+                                self.pendingRepositionAfterSnap = false
+                                self.repositionDockPanel(animated: false)
+                            }
+                        }
+                    })
+            } else {
+                repositionDockPanel(animated: false)
             }
         } else if wasVisible {
             closePicker()
             presentationGeneration &+= 1
             let token = presentationGeneration
-            presentationVisible = false
-            hidePanelTask?.cancel()
-            // Asymmetric exit (170 ms with motion, 160 ms Reduce Motion crossfade).
-            let exitDelay: Duration = shouldAnimate ? .milliseconds(175) : .milliseconds(165)
-            hidePanelTask = Task { [weak self, weak panel] in
-                try? await Task.sleep(for: exitDelay)
-                guard !Task.isCancelled, let self, self.presentationGeneration == token, !self.isVisible else { return }
-                panel?.orderOut(nil)
-            }
+            activePresentationGeneration = token
+            let currentFrame = panel.frame
+            let exitOrigin = shouldAnimate ? hiddenDockOrigin(from: currentFrame) : currentFrame.origin
+            NSAnimationContext.runAnimationGroup(
+                { context in
+                    context.duration = shouldAnimate ? 0.20 : 0.15
+                    context.timingFunction =
+                        shouldAnimate
+                        ? CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.67, 0.0)
+                        : CAMediaTimingFunction(name: .easeIn)
+                    if shouldAnimate {
+                        panel.animator().setFrameOrigin(exitOrigin)
+                    }
+                    panel.animator().alphaValue = 0.0
+                },
+                completionHandler: { [weak self, weak panel] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.presentationGeneration == token else { return }
+                        if self.activePresentationGeneration == token {
+                            self.activePresentationGeneration = nil
+                        }
+                        if !self.isVisible {
+                            panel?.orderOut(nil)
+                        }
+                    }
+                })
         }
     }
 
     private func repositionDockPanel(animated: Bool) {
         guard let panel = dockPanel, let screen = activeScreen(), !isDraggingDock else { return }
-        if !animated && activeSnapGeneration != nil {
+        if !animated && (activeSnapGeneration != nil || activePresentationGeneration != nil) {
             pendingRepositionAfterSnap = true
             return
         }
-        panel.contentView?.layoutSubtreeIfNeeded()
-        guard let fitting = panel.contentView?.fittingSize, fitting.width > 0, fitting.height > 0 else { return }
-        let size = CGSize(
-            width: min(max(56, ceil(fitting.width)), screen.visibleFrame.width),
-            height: min(max(56, ceil(fitting.height)), screen.visibleFrame.height))
-        let target = MiriDockGeometry.dockFrame(size: size, in: screen.visibleFrame, placement: placement)
+        guard let target = targetDockFrame(for: panel, on: screen) else { return }
         if !animated && panel.frame == target {
             return
         }
@@ -756,34 +799,6 @@ private struct MiriDockView: View {
 
     private var isVertical: Bool { controller.placement.isVertical }
 
-    /// Anchors open/close scaling to the docked screen edge (origin-aware, never from scale(0)).
-    private var edgeAnchor: UnitPoint {
-        switch controller.placement {
-        case .bottom: .bottom
-        case .topLeft: .top
-        case .left: .leading
-        case .right: .trailing
-        }
-    }
-
-    private var presentationOffset: CGSize {
-        guard !controller.presentationVisible && controller.shouldAnimate else { return .zero }
-        switch controller.placement {
-        case .bottom: return CGSize(width: 0, height: 12)
-        case .topLeft: return CGSize(width: 0, height: -12)
-        case .left: return CGSize(width: -12, height: 0)
-        case .right: return CGSize(width: 12, height: 0)
-        }
-    }
-
-    private var presentationAnimation: Animation {
-        if !controller.shouldAnimate {
-            return .easeInOut(duration: 0.16)
-        }
-        // Asymmetric ease-out (220 ms enter, 170 ms exit) on Emil's strong ease-out curve.
-        return .timingCurve(0.23, 1, 0.32, 1, duration: controller.presentationVisible ? 0.22 : 0.17)
-    }
-
     var body: some View {
         dockChrome
             .padding(16)
@@ -793,14 +808,6 @@ private struct MiriDockView: View {
             } action: { _ in
                 controller.handleContentSizeChange()
             }
-            .scaleEffect(
-                controller.presentationVisible || !controller.shouldAnimate ? 1.0 : 0.95,
-                anchor: edgeAnchor
-            )
-            .offset(presentationOffset)
-            .blur(radius: !controller.presentationVisible && controller.shouldAnimate ? 1.2 : 0)
-            .opacity(controller.presentationVisible ? 1.0 : 0.0)
-            .animation(presentationAnimation, value: controller.presentationVisible)
             .onHover { controller.setPointerInsideDock($0) }
     }
 
@@ -947,9 +954,8 @@ private struct DockColumnSlotView: View {
     private var slotOpacity: Double {
         if hoveredGroupId != nil { return 1.0 }
         switch column.visibility {
-        case .visible: return 1.0
-        case .partial: return 0.82
-        case .offScreenLeft, .offScreenRight: return 0.42
+        case .visible, .partial: return 1.0
+        case .offScreenLeft, .offScreenRight: return 0.22
         }
     }
 
@@ -990,10 +996,14 @@ private struct DockColumnSlotView: View {
                 .transaction { $0.animation = nil }
         )
         .opacity(slotOpacity)
-        .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.55 : 1.0)
+        .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.25 : 1.0)
         .animation(
             controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-            value: hoveredGroupId != nil)
+            value: hoveredGroupId != nil
+        )
+        .animation(
+            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+            value: column.visibility)
     }
 
     private func appGroupButton(_ group: MiriDockAppGroup) -> some View {
