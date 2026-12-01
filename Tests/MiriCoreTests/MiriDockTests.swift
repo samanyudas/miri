@@ -385,4 +385,45 @@ struct MiriDockTests {
         #expect(next.scrollDirection(from: snapshot) == 1)
         #expect(snapshot.scrollDirection(from: next) == -1)
     }
+
+    @Test func treatsEdgeParkedWindowsAsOffScreenEvenWhenEngineReportsVisibleTrue() throws {
+        let json = Data(
+            """
+            {
+              "active": { "display_id": 2, "native_workspace_id": 36, "focused_window_id": 200 },
+              "virtual_workspaces": [
+                {
+                  "native_workspace_id": 36,
+                  "active": true,
+                  "shown": true,
+                  "windows": [
+                    {
+                      "window_id": 100, "bundle_id": "com.ardia.app", "app_name": "Ardia", "title": "Left",
+                      "focused": false, "floating": false, "visible": true, "column": 0, "row": 0,
+                      "frame": { "x": -578, "y": -1046, "width": 649, "height": 1042 }
+                    },
+                    {
+                      "window_id": 200, "bundle_id": "com.notion.id", "app_name": "Notion", "title": "Center",
+                      "focused": true, "floating": false, "visible": true, "column": 1, "row": 0,
+                      "frame": { "x": 66, "y": -1046, "width": 1912, "height": 1042 }
+                    },
+                    {
+                      "window_id": 300, "bundle_id": "com.helium.app", "app_name": "Helium", "title": "Right",
+                      "focused": false, "floating": false, "visible": true, "column": 2, "row": 0,
+                      "frame": { "x": 1973, "y": -1046, "width": 726, "height": 1042 }
+                    }
+                  ]
+                }
+              ]
+            }
+            """.utf8)
+        let bounds = CGRect(x: 62, y: -1080, width: 1920, height: 1080)
+        let snapshot = try MiriDockSnapshot.project(
+            json: json, excludingBundle: "io.github.samanyudas.miri.dev", displayBounds: bounds)
+        #expect(snapshot.columns.count == 3)
+        #expect(snapshot.columns[0].visibility == .offScreenLeft)
+        #expect(snapshot.columns[1].visibility == .visible)
+        #expect(snapshot.columns[2].visibility == .offScreenRight)
+        #expect(snapshot.visibleColumnRange == 1...1)
+    }
 }

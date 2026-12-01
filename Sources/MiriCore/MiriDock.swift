@@ -205,12 +205,22 @@ public struct MiriDockSnapshot: Equatable, Sendable {
                     isFocused: windows.contains(where: \.isFocused))
             }
 
-            let anyVisible = sortedWindows.contains(where: \.visible)
+            let anyVisible = sortedWindows.contains { window in
+                guard window.visible else { return false }
+                guard let bounds = displayBounds, let frame = window.frame else { return true }
+                let rect = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+                let overlap = rect.intersection(bounds)
+                // Paneru parks off-screen windows at the display edge with a small sliver (~5-15 pt) while keeping
+                // `visible = true`; require > 24 pt of horizontal overlap before treating a column as on-screen.
+                return !overlap.isNull && overlap.width > 24
+            }
             let anyClipped: Bool =
                 if let bounds = displayBounds, anyVisible {
                     sortedWindows.contains { window in
                         guard window.visible, let frame = window.frame else { return false }
                         let rect = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+                        let overlap = rect.intersection(bounds)
+                        guard !overlap.isNull && overlap.width > 24 else { return false }
                         // A tolerance of 2 pt avoids rounding noise from screen padding.
                         return rect.minX < bounds.minX - 2 || rect.maxX > bounds.maxX + 2
                     }

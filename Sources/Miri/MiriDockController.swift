@@ -568,7 +568,7 @@ import SwiftUI
                         ? CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.67, 0.0)
                         : CAMediaTimingFunction(name: .easeIn)
                     if shouldAnimate {
-                        panel.animator().setFrameOrigin(exitOrigin)
+                        panel.animator().setFrame(CGRect(origin: exitOrigin, size: currentFrame.size), display: true)
                     }
                     panel.animator().alphaValue = 0.0
                 },
