@@ -220,14 +220,25 @@ import SwiftUI
         highlightedPocket = nil
         dismissMagneticOverlay()
         if wasDragging {
+            let previousPlacement = placement
             let target = screenFrame.flatMap { MiriDockGeometry.magneticPocket(for: screenPoint, in: $0) }
             // Keep isDraggingDock true while writing the placement so the synchronous Settings didSet sync
             // does not jump the panel before the snap animation starts.
             if let target, target != placement {
                 model.update { $0.miriDockPlacement = target }
             }
+            let orientationChanged = target.map { $0.isVertical != previousPlacement.isVertical } ?? false
             isDraggingDock = false
-            repositionDockPanel(animated: shouldAnimate)
+            if orientationChanged {
+                // Wait one runloop turn for SwiftUI to commit the horizontal<->vertical layout flip before sizing
+                // the panel, avoiding an AppKit frame animation that cross-clips old height with new width.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.isVisible, !self.isDraggingDock else { return }
+                    self.repositionDockPanel(animated: false)
+                }
+            } else {
+                repositionDockPanel(animated: shouldAnimate)
+            }
         } else {
             isDraggingDock = false
         }
@@ -517,8 +528,8 @@ import SwiftUI
             let token = presentationGeneration
             presentationVisible = false
             hidePanelTask?.cancel()
-            // Asymmetric exit (190 ms with motion, 160 ms Reduce Motion crossfade), matching MenuIconTransition.
-            let exitDelay: Duration = shouldAnimate ? .milliseconds(195) : .milliseconds(165)
+            // Asymmetric exit (170 ms with motion, 160 ms Reduce Motion crossfade).
+            let exitDelay: Duration = shouldAnimate ? .milliseconds(175) : .milliseconds(165)
             hidePanelTask = Task { [weak self, weak panel] in
                 try? await Task.sleep(for: exitDelay)
                 guard !Task.isCancelled, let self, self.presentationGeneration == token, !self.isVisible else { return }
@@ -741,7 +752,7 @@ import SwiftUI
 
 private struct MiriDockView: View {
     let controller: MiriDockController
-    @Namespace private var viewportLensSpace
+    @State private var slotFrames: [Int: CGRect] = [:]
 
     private var isVertical: Bool { controller.placement.isVertical }
 
@@ -758,26 +769,19 @@ private struct MiriDockView: View {
     private var presentationOffset: CGSize {
         guard !controller.presentationVisible && controller.shouldAnimate else { return .zero }
         switch controller.placement {
-        case .bottom: return CGSize(width: 0, height: 14)
-        case .topLeft: return CGSize(width: 0, height: -14)
-        case .left: return CGSize(width: -14, height: 0)
-        case .right: return CGSize(width: 14, height: 0)
+        case .bottom: return CGSize(width: 0, height: 12)
+        case .topLeft: return CGSize(width: 0, height: -12)
+        case .left: return CGSize(width: -12, height: 0)
+        case .right: return CGSize(width: 12, height: 0)
         }
-    }
-
-    /// Directional scroll impulse so scrolling along the strip is immediately legible inside the dock.
-    private var scrollNudgeOffset: CGSize {
-        guard controller.scrollPulseDirection != 0, controller.shouldAnimate else { return .zero }
-        let delta = CGFloat(controller.scrollPulseDirection) * -5.0
-        return isVertical ? CGSize(width: 0, height: delta) : CGSize(width: delta, height: 0)
     }
 
     private var presentationAnimation: Animation {
         if !controller.shouldAnimate {
             return .easeInOut(duration: 0.16)
         }
-        // Asymmetric Strip Uncouple & Lock timing: 240 ms enter, 190 ms exit, cubic-bezier(0.23, 1, 0.32, 1).
-        return .timingCurve(0.23, 1, 0.32, 1, duration: controller.presentationVisible ? 0.24 : 0.19)
+        // Asymmetric ease-out (220 ms enter, 170 ms exit) on Emil's strong ease-out curve.
+        return .timingCurve(0.23, 1, 0.32, 1, duration: controller.presentationVisible ? 0.22 : 0.17)
     }
 
     var body: some View {
@@ -790,7 +794,7 @@ private struct MiriDockView: View {
                 controller.handleContentSizeChange()
             }
             .scaleEffect(
-                controller.presentationVisible || !controller.shouldAnimate ? 1.0 : 0.94,
+                controller.presentationVisible || !controller.shouldAnimate ? 1.0 : 0.95,
                 anchor: edgeAnchor
             )
             .offset(presentationOffset)
@@ -878,39 +882,57 @@ private struct MiriDockView: View {
             .accessibilityLabel(String(localized: "Drag to reposition Miri Dock"))
     }
 
+    private var liquidViewportLensRect: CGRect? {
+        guard let visibleRange = controller.snapshot.visibleColumnRange,
+            let first = slotFrames[visibleRange.lowerBound],
+            let last = slotFrames[visibleRange.upperBound]
+        else { return nil }
+        return first.union(last)
+    }
+
     private var slotsContainer: some View {
         let columns = controller.snapshot.columns
         let visibleRange = controller.snapshot.visibleColumnRange
         let layout = isVertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
 
-        return layout {
-            ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
-                let inLens = visibleRange?.contains(index) ?? false
-                DockColumnSlotView(
-                    column: column, isVertical: isVertical, inViewportLens: inLens,
-                    controller: controller
-                )
-                .background {
-                    if inLens {
+        return ZStack(alignment: .topLeading) {
+            // Liquid Viewport Lens: one continuous frosted capsule that glides and morphs across visible columns.
+            if let lensRect = liquidViewportLensRect, lensRect.width > 0, lensRect.height > 0 {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.09))
+                    .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.09))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-                            )
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                            .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.75)
+                    )
+                    .frame(width: lensRect.width, height: lensRect.height)
+                    .offset(x: lensRect.minX, y: lensRect.minY)
+                    .allowsHitTesting(false)
+                    .animation(
+                        controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.22) : nil,
+                        value: lensRect)
+            }
+            layout {
+                ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
+                    let inLens = visibleRange?.contains(index) ?? false
+                    DockColumnSlotView(
+                        column: column, isVertical: isVertical, inViewportLens: inLens,
+                        controller: controller
+                    )
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .named("dockSlots"))
+                    } action: { rect in
+                        slotFrames[index] = rect
                     }
                 }
             }
         }
-        .offset(scrollNudgeOffset)
-        .animation(
-            controller.shouldAnimate ? .spring(response: 0.24, dampingFraction: 0.78) : nil,
-            value: controller.scrollPulseDirection
-        )
-        .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.20) : nil,
-            value: controller.snapshot.visibleColumnRange)
+        .coordinateSpace(name: "dockSlots")
+        .onChange(of: columns.count) { _, newCount in
+            slotFrames = slotFrames.filter { $0.key < newCount }
+        }
+        .onChange(of: isVertical) {
+            slotFrames.removeAll()
+        }
     }
 }
 
