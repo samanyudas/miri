@@ -316,6 +316,14 @@ struct MiriDockTests {
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 1040, y: 450), in: screen) == .right)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 380, y: 680), in: screen) == .topLeft)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 450), in: screen) == nil)
+
+        // Magnetic pull starts at 0% on the 35% zone boundary (zero jump) and tugs smoothly toward the pocket.
+        let boundaryPt = CGPoint(x: 1440 * 0.35, y: 450)
+        let boundaryPulled = MiriDockGeometry.magneticPullCenter(for: boundaryPt, pocket: .left, in: screen)
+        #expect(abs(boundaryPulled.x - boundaryPt.x) < 0.01)
+        let nearLeftPt = CGPoint(x: 144, y: 450)
+        let nearLeftPulled = MiriDockGeometry.magneticPullCenter(for: nearLeftPt, pocket: .left, in: screen)
+        #expect(nearLeftPulled.x < nearLeftPt.x)
     }
 
     @Test func settingsPersistAndValidateDockOptions() throws {

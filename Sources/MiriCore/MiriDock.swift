@@ -517,6 +517,31 @@ public enum MiriDockGeometry {
         }
         return bestFallback?.placement
     }
+
+    /// Smoothly blends `point` toward `pocket`'s center (0% at the 35% zone boundary up to `maxPull` at the edge)
+    /// so entering a magnetic zone feels like a gentle physical tug with zero sudden jump.
+    public static func magneticPullCenter(
+        for point: CGPoint, pocket: MiriDockPlacement, in visibleFrame: CGRect, maxPull: CGFloat = 0.18
+    ) -> CGPoint {
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return point }
+        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
+        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
+        let edgeFraction: CGFloat = 0.35
+        let depth: CGFloat =
+            switch pocket {
+            case .left: max(0, min(1, (edgeFraction - nx) / edgeFraction))
+            case .right: max(0, min(1, (nx - (1 - edgeFraction)) / edgeFraction))
+            case .bottom: max(0, min(1, (edgeFraction - ny) / edgeFraction))
+            case .topLeft:
+                max(0, min(1, min((edgeFraction - nx) / edgeFraction, (ny - (1 - edgeFraction)) / edgeFraction)))
+            }
+        let eased = depth * depth * (3 - 2 * depth)
+        let pull = maxPull * eased
+        let target = pocketFrame(for: pocket, in: visibleFrame)
+        return CGPoint(
+            x: point.x + (target.midX - point.x) * pull,
+            y: point.y + (target.midY - point.y) * pull)
+    }
 }
 
 /// Decoded line from `miri-engine subscribe --json`.

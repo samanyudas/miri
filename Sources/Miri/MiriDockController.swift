@@ -35,6 +35,7 @@ import SwiftUI
     @ObservationIgnored private var globalMonitors: [Any] = []
     @ObservationIgnored private var iconCache: [String: NSImage] = [:]
     @ObservationIgnored private var dragStartScreenPoint: CGPoint?
+    @ObservationIgnored private var dragLastScreenPoint: CGPoint?
     @ObservationIgnored private var dragOriginPanelOrigin: CGPoint?
     @ObservationIgnored private var dragActiveScreenFrame: CGRect?
     @ObservationIgnored private var snapGeneration: UInt64 = 0
@@ -45,6 +46,10 @@ import SwiftUI
     @ObservationIgnored private var lastScrollStepTime: ContinuousClock.Instant?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
+    /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
+    var effectivePlacement: MiriDockPlacement {
+        (isDraggingDock && shouldAnimate) ? (highlightedPocket ?? placement) : placement
+    }
     var visibilityMode: MiriDockVisibility { model.settings.miriDockVisibility }
     var peekAutoHideDelay: Duration { .milliseconds(model.settings.miriDockHideDelayMs) }
     var dimInactive: Bool { model.settings.miriDockDimInactive }
@@ -236,6 +241,7 @@ import SwiftUI
 
     func handleChromeDragBegan(screenPoint: CGPoint) {
         dragStartScreenPoint = screenPoint
+        dragLastScreenPoint = screenPoint
         dragOriginPanelOrigin = dockPanel?.frame.origin
         dragActiveScreenFrame = activeScreen()?.visibleFrame
     }
@@ -252,38 +258,65 @@ import SwiftUI
             autoHideTask?.cancel()
             showMagneticOverlay()
         }
-        // Center the dragged dock smoothly on the pointer so it tracks 1:1 like the reference recording.
-        let panelSize = panel.frame.size
-        let nextOrigin = CGPoint(
-            x: screenPoint.x - panelSize.width / 2,
-            y: screenPoint.y - panelSize.height / 2)
-        panel.setFrameOrigin(nextOrigin)
+        dragLastScreenPoint = screenPoint
+        let wasVertical = effectivePlacement.isVertical
         if let screenFrame = dragActiveScreenFrame {
             highlightedPocket = MiriDockGeometry.magneticPocket(for: screenPoint, in: screenFrame)
         }
+        let orientationFlipped = effectivePlacement.isVertical != wasVertical
+        let center = dragCenter(for: screenPoint)
+        let panelSize = panel.frame.size
+        panel.setFrameOrigin(CGPoint(x: center.x - panelSize.width / 2, y: center.y - panelSize.height / 2))
+        if orientationFlipped {
+            // Resize panel around the pointer once SwiftUI commits the pre-morphed horizontal <-> vertical layout.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isDraggingDock, let panel = self.dockPanel,
+                    let latestPoint = self.dragLastScreenPoint
+                else { return }
+                panel.contentView?.layoutSubtreeIfNeeded()
+                guard let fitting = panel.contentView?.fittingSize, fitting.width > 0, fitting.height > 0 else {
+                    return
+                }
+                let size = CGSize(width: max(56, ceil(fitting.width)), height: max(56, ceil(fitting.height)))
+                let latestCenter = self.dragCenter(for: latestPoint)
+                panel.setFrame(
+                    CGRect(
+                        x: latestCenter.x - size.width / 2, y: latestCenter.y - size.height / 2, width: size.width,
+                        height: size.height),
+                    display: true)
+            }
+        }
+    }
+
+    private func dragCenter(for screenPoint: CGPoint) -> CGPoint {
+        guard shouldAnimate, let pocket = highlightedPocket, let screenFrame = dragActiveScreenFrame else {
+            return screenPoint
+        }
+        return MiriDockGeometry.magneticPullCenter(for: screenPoint, pocket: pocket, in: screenFrame)
     }
 
     func handleChromeDragEnded(screenPoint: CGPoint) {
         let wasDragging = isDraggingDock
         let screenFrame = dragActiveScreenFrame
+        let morphedVertical = effectivePlacement.isVertical
         dragStartScreenPoint = nil
+        dragLastScreenPoint = nil
         dragOriginPanelOrigin = nil
         dragActiveScreenFrame = nil
         highlightedPocket = nil
         dismissMagneticOverlay()
         if wasDragging {
-            let previousPlacement = placement
             let target = screenFrame.flatMap { MiriDockGeometry.magneticPocket(for: screenPoint, in: $0) }
+            let finalPlacement = target ?? placement
             // Keep isDraggingDock true while writing the placement so the synchronous Settings didSet sync
             // does not jump the panel before the snap animation starts.
             if let target, target != placement {
                 model.update { $0.miriDockPlacement = target }
             }
-            let orientationChanged = target.map { $0.isVertical != previousPlacement.isVertical } ?? false
+            let orientationNeedsCommit = finalPlacement.isVertical != morphedVertical
             isDraggingDock = false
-            if orientationChanged {
-                // Wait one runloop turn for SwiftUI to commit the horizontal<->vertical layout flip before sizing
-                // the panel, avoiding an AppKit frame animation that cross-clips old height with new width.
+            if orientationNeedsCommit {
+                // Wait one runloop turn for SwiftUI to commit the layout flip before animating the snap.
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.isVisible, !self.isDraggingDock else { return }
                     self.repositionDockPanel(animated: false)
@@ -643,8 +676,8 @@ import SwiftUI
             pendingRepositionAfterSnap = false
             NSAnimationContext.runAnimationGroup(
                 { context in
-                    context.duration = 0.26
-                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                    context.duration = 0.24
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
                     panel.animator().setFrame(target, display: true)
                 },
                 completionHandler: { [weak self] in
@@ -843,14 +876,15 @@ private struct MiriDockView: View {
     @State private var slotFrames: [Int: CGRect] = [:]
     @State private var isHoveringHandle = false
 
-    private var isVertical: Bool { controller.placement.isVertical }
+    private var activePlacement: MiriDockPlacement { controller.effectivePlacement }
+    private var isVertical: Bool { activePlacement.isVertical }
 
     var body: some View {
         dockChrome
-            .padding(.top, controller.placement == .topLeft ? 4 : 16)
-            .padding(.bottom, controller.placement == .bottom ? 4 : 16)
-            .padding(.leading, controller.placement == .left ? 4 : 16)
-            .padding(.trailing, controller.placement == .right ? 4 : 16)
+            .padding(.top, activePlacement == .topLeft ? 4 : 16)
+            .padding(.bottom, activePlacement == .bottom ? 4 : 16)
+            .padding(.leading, activePlacement == .left ? 4 : 16)
+            .padding(.trailing, activePlacement == .right ? 4 : 16)
             .fixedSize()
             .onGeometryChange(for: CGSize.self) { proxy in
                 proxy.size
@@ -965,7 +999,7 @@ private struct MiriDockView: View {
     }
 
     private func focusRailOffset(for rect: CGRect) -> CGSize {
-        switch controller.placement {
+        switch activePlacement {
         case .bottom:
             CGSize(width: rect.midX - 9, height: rect.maxY + 2.5)
         case .topLeft:
@@ -1339,7 +1373,9 @@ private struct MagneticPocketsOverlay: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black.opacity(appeared ? 0.42 : 0)
-                .animation(controller.shouldAnimate ? .easeOut(duration: 0.18) : nil, value: appeared)
+                .animation(
+                    controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+                    value: appeared)
             ForEach(MiriDockPlacement.allCases, id: \.self) { edge in
                 let pocket = MiriDockGeometry.pocketFrame(for: edge, in: visibleFrame)
                 let isActive = controller.highlightedPocket == edge
@@ -1366,13 +1402,16 @@ private struct MagneticPocketsOverlay: View {
                     .frame(width: pocket.width, height: pocket.height)
                     .scaleEffect(
                         !appeared && controller.shouldAnimate
-                            ? 0.92 : (isActive && controller.shouldAnimate ? 1.12 : 1.0)
+                            ? 0.94 : (isActive && controller.shouldAnimate ? 1.10 : 1.0)
                     )
                     .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
                     .offset(x: localX, y: localY)
-                    .animation(controller.shouldAnimate ? .easeOut(duration: 0.16) : nil, value: appeared)
                     .animation(
-                        controller.shouldAnimate ? .spring(response: 0.26, dampingFraction: 0.72) : nil,
+                        controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+                        value: appeared
+                    )
+                    .animation(
+                        controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
                         value: isActive)
             }
         }
