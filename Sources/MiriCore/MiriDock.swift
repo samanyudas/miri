@@ -473,22 +473,49 @@ public enum MiriDockGeometry {
         }
     }
 
-    /// Returns the magnetic drop pocket capturing `point`, or `nil` when dropped outside all pockets (spring back).
+    /// Returns the magnetic drop pocket capturing `point`, or `nil` when dropped in the central cancel zone (spring back).
+    /// Uses generous screen-proportional edge zones (35% from each edge) so nudging the dock partway toward
+    /// bottom, left, right, or top-left snaps cleanly into that edge instead of bouncing back.
     public static func magneticPocket(
         for point: CGPoint, in visibleFrame: CGRect, radius: CGFloat = pocketMagneticRadius
     ) -> MiriDockPlacement? {
-        var best: (placement: MiriDockPlacement, distance: CGFloat)?
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return nil }
+        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
+        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
+        let edgeFraction: CGFloat = 0.35
+
+        // Collect every edge zone whose 35% band contains the pointer, ranked by normalized distance to its edge.
+        var candidates: [(placement: MiriDockPlacement, score: CGFloat)] = []
+        if nx <= edgeFraction && ny >= 1 - edgeFraction {
+            candidates.append((.topLeft, hypot(nx, 1 - ny)))
+        }
+        if nx <= edgeFraction && ny < 1 - edgeFraction {
+            candidates.append((.left, nx))
+        }
+        if nx >= 1 - edgeFraction {
+            candidates.append((.right, 1 - nx))
+        }
+        if ny <= edgeFraction {
+            candidates.append((.bottom, ny))
+        }
+
+        if let best = candidates.min(by: { $0.score < $1.score }) {
+            return best.placement
+        }
+
+        // Fallback to direct capsule radius for very small displays.
+        var bestFallback: (placement: MiriDockPlacement, distance: CGFloat)?
         for placement in MiriDockPlacement.allCases {
             let pocket = pocketFrame(for: placement, in: visibleFrame)
             let dx = max(pocket.minX - point.x, 0, point.x - pocket.maxX)
             let dy = max(pocket.minY - point.y, 0, point.y - pocket.maxY)
             let distance = hypot(dx, dy)
             guard distance <= radius else { continue }
-            if best == nil || distance < best!.distance {
-                best = (placement, distance)
+            if bestFallback == nil || distance < bestFallback!.distance {
+                bestFallback = (placement, distance)
             }
         }
-        return best?.placement
+        return bestFallback?.placement
     }
 }
 

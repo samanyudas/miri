@@ -310,6 +310,11 @@ struct MiriDockTests {
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 80, y: 870), in: screen) == .topLeft)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 30, y: 450), in: screen) == .left)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 1410, y: 450), in: screen) == .right)
+        // Generous edge-zone magnetism: moving partway toward an edge snaps to it instead of bouncing back.
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 260), in: screen) == .bottom)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 400, y: 450), in: screen) == .left)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 1040, y: 450), in: screen) == .right)
+        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 380, y: 680), in: screen) == .topLeft)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 450), in: screen) == nil)
     }
 
