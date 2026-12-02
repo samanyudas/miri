@@ -9,6 +9,10 @@ import SwiftUI
 @Observable final class MiriDockController {
     private static let tooltipWarmupDelay: Duration = .milliseconds(350)
     private static let tooltipCooldownDelay: Duration = .milliseconds(250)
+    /// Above third-party bottom-edge HUDs (e.g. Wispr Flow at layer 1000) so middle dock slots never lose clicks.
+    private static let dockWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
+    private static let dockAuxiliaryWindowLevel = NSWindow.Level(
+        rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 2)
 
     private let model: AppModel
     private(set) var snapshot = MiriDockSnapshot.empty
@@ -48,6 +52,9 @@ import SwiftUI
     @ObservationIgnored private var scrollAccumX: CGFloat = 0
     @ObservationIgnored private var scrollAccumY: CGFloat = 0
     @ObservationIgnored private var lastScrollStepTime: ContinuousClock.Instant?
+    /// Exact window-space hit rects (SwiftUI `.global`, top-left origin) for reliable non-key panel clicking.
+    @ObservationIgnored private var dockSlotHitFrames: [String: (group: MiriDockAppGroup, rect: CGRect)] = [:]
+    @ObservationIgnored private var pickerRowHitFrames: [Int32: CGRect] = [:]
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -216,6 +223,40 @@ import SwiftUI
         } else {
             showPicker(for: group, anchorRect: anchorRect)
         }
+    }
+
+    func setSlotHitFrame(_ rect: CGRect, for group: MiriDockAppGroup) {
+        guard rect.width > 0, rect.height > 0 else { return }
+        dockSlotHitFrames[group.id] = (group: group, rect: rect)
+    }
+
+    func clearStaleSlotHitFrames(validIds: Set<String>) {
+        dockSlotHitFrames = dockSlotHitFrames.filter { validIds.contains($0.key) }
+    }
+
+    func setPickerRowHitFrame(_ rect: CGRect, for windowId: Int32) {
+        guard rect.width > 0, rect.height > 0 else { return }
+        pickerRowHitFrames[windowId] = rect
+    }
+
+    /// Handles a non-drag click directly from AppKit so clicks work reliably even when the non-activating panel is not key.
+    @discardableResult
+    func handleDockClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+        let pt = CGPoint(x: windowPoint.x, y: contentHeight - windowPoint.y)
+        let hits = dockSlotHitFrames.values.filter { $0.rect.contains(pt) }
+        guard let target = hits.first(where: { $0.group.isFocused }) ?? hits.first else { return false }
+        let mousePt = NSEvent.mouseLocation
+        let anchor = CGRect(x: mousePt.x - 16, y: mousePt.y - 16, width: 32, height: 32)
+        activate(group: target.group, anchorRect: anchor)
+        return true
+    }
+
+    @discardableResult
+    func handlePickerClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+        let pt = CGPoint(x: windowPoint.x, y: contentHeight - windowPoint.y)
+        guard let hit = pickerRowHitFrames.first(where: { $0.value.contains(pt) }) else { return false }
+        focusWindow(id: hit.key)
+        return true
     }
 
     func focusWindow(id: Int32) {
@@ -631,7 +672,7 @@ import SwiftUI
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .floating
+        panel.level = Self.dockWindowLevel
         panel.becomesKeyOnlyIfNeeded = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
@@ -639,6 +680,10 @@ import SwiftUI
         panel.onDragBegan = { [weak self] pt in self?.handleChromeDragBegan(screenPoint: pt) }
         panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
         panel.onDragEnded = { [weak self] pt in self?.handleChromeDragEnded(screenPoint: pt) }
+        panel.onClick = { [weak self, weak panel] windowPt in
+            guard let self, let height = panel?.contentView?.bounds.height else { return false }
+            return self.handleDockClick(windowPoint: windowPt, contentHeight: height)
+        }
         panel.onScrollWheel = { [weak self] dx, dy, precise in
             self?.handleScrollWheel(deltaX: dx, deltaY: dy, hasPreciseDeltas: precise)
         }
@@ -792,7 +837,7 @@ import SwiftUI
             created.backgroundColor = .clear
             created.hasShadow = false
             created.ignoresMouseEvents = true
-            created.level = .popUpMenu
+            created.level = Self.dockAuxiliaryWindowLevel
             created.becomesKeyOnlyIfNeeded = true
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             created.hidesOnDeactivate = false
@@ -820,6 +865,7 @@ import SwiftUI
 
     private func showPicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
         hideTooltip()
+        pickerRowHitFrames.removeAll()
         openPickerGroup = group
         openPickerWorkspaceId = snapshot.nativeWorkspaceId
         let panel: DockPanel
@@ -833,11 +879,15 @@ import SwiftUI
             created.isOpaque = false
             created.backgroundColor = .clear
             created.hasShadow = true
-            created.level = .popUpMenu
+            created.level = Self.dockAuxiliaryWindowLevel
             created.becomesKeyOnlyIfNeeded = true
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             created.hidesOnDeactivate = false
             created.isReleasedWhenClosed = false
+            created.onClick = { [weak self, weak created] windowPt in
+                guard let self, let height = created?.contentView?.bounds.height else { return false }
+                return self.handlePickerClick(windowPoint: windowPt, contentHeight: height)
+            }
             pickerPanel = created
             panel = created
         }
@@ -880,6 +930,7 @@ import SwiftUI
         pickerDismissTask?.cancel()
         pickerDismissTask = nil
         isPointerInsidePicker = false
+        pickerRowHitFrames.removeAll()
         openPickerGroup = nil
         openPickerWorkspaceId = nil
         pickerPanel?.orderOut(nil)
@@ -901,7 +952,7 @@ import SwiftUI
             created.backgroundColor = .clear
             created.hasShadow = false
             created.ignoresMouseEvents = true
-            created.level = .floating
+            created.level = Self.dockWindowLevel
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             created.hidesOnDeactivate = false
             created.isReleasedWhenClosed = false
@@ -952,6 +1003,7 @@ import SwiftUI
         var onDragBegan: ((CGPoint) -> Void)?
         var onDragChanged: ((CGPoint) -> Void)?
         var onDragEnded: ((CGPoint) -> Void)?
+        var onClick: ((CGPoint) -> Bool)?
         var onScrollWheel: ((CGFloat, CGFloat, Bool) -> Void)?
         private var trackingMouseDownPoint: CGPoint?
         private var isForwardingDrag = false
@@ -964,7 +1016,7 @@ import SwiftUI
                 onScrollWheel(event.scrollingDeltaX, event.scrollingDeltaY, event.hasPreciseScrollingDeltas)
                 return
             }
-            if onDragChanged != nil {
+            if onDragChanged != nil || onClick != nil {
                 switch event.type {
                 case .leftMouseDown:
                     let screenPt = NSEvent.mouseLocation
@@ -975,7 +1027,8 @@ import SwiftUI
                     return
                 case .leftMouseDragged:
                     let screenPt = NSEvent.mouseLocation
-                    if let start = trackingMouseDownPoint,
+                    if onDragChanged != nil,
+                        let start = trackingMouseDownPoint,
                         isForwardingDrag || MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPt)
                     {
                         isForwardingDrag = true
@@ -992,6 +1045,10 @@ import SwiftUI
                         return
                     } else {
                         onDragEnded?(screenPt)
+                        // Dispatch non-drag clicks directly so non-key panels never drop SwiftUI Button clicks.
+                        if onClick?(event.locationInWindow) == true {
+                            return
+                        }
                     }
                 default:
                     break
@@ -1221,9 +1278,11 @@ private struct MiriDockView: View {
         .coordinateSpace(name: "dockSlots")
         .onChange(of: columns.count) { _, newCount in
             slotFrames = slotFrames.filter { $0.key < newCount }
+            controller.clearStaleSlotHitFrames(validIds: Set(columns.flatMap(\.appGroups).map(\.id)))
         }
         .onChange(of: isVertical) {
             slotFrames.removeAll()
+            controller.clearStaleSlotHitFrames(validIds: [])
         }
     }
 }
@@ -1405,6 +1464,11 @@ private struct DockColumnSlotView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DockSlotButtonStyle())
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { rect in
+            controller.setSlotHitFrame(rect, for: group)
+        }
         .onHover { hovering in
             hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
             if hovering {
@@ -1562,6 +1626,11 @@ private struct MiriDockStackPickerView: View {
                 }
                 .padding(.horizontal, 6)
                 .buttonStyle(.plain)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { rect in
+                    controller.setPickerRowHitFrame(rect, for: item.id)
+                }
                 .onHover { hovering in
                     hoveredWindowId = hovering ? item.id : (hoveredWindowId == item.id ? nil : hoveredWindowId)
                 }
