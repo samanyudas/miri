@@ -1364,86 +1364,60 @@ private struct DockColumnSlotView: View {
     private func appGroupButton(_ group: MiriDockAppGroup, isMultiAppStack: Bool, stackIndex: Int) -> some View {
         let cardLimit = isMultiAppStack ? 2 : 3
         let stackWindows = displayedStackWindows(for: group, limit: cardLimit)
-        if stackWindows.count > 1 {
-            // Each visible card in a same-app stack is individually clickable to focus that specific window in 1 click.
-            HStack(spacing: -14) {
-                ForEach(Array(stackWindows.enumerated()), id: \.element.id) { idx, window in
-                    let isFront = idx == stackWindows.count - 1
-                    let cardKey = "\(group.id):\(window.id)"
-                    let isHovered = hoveredGroupId == cardKey
-                    let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
-                    let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
-                    Button {
-                        if window.isFocused {
-                            controller.togglePicker(for: group, anchorRect: anchorRectForCurrentPointer())
-                        } else {
-                            controller.focusWindow(id: window.id)
-                        }
-                    } label: {
-                        iconTile(
-                            for: group.bundleId,
-                            recessed: (!isFront && !isHovered) || isRecessedInMultiApp,
-                            castShadow: isFront || idx > 0 || isHovered
-                        )
-                        .scaleEffect(hoverScale)
-                        .offset(hoverLiftOffset(isHovered: isHovered))
-                        .animation(
-                            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-                            value: isHovered
-                        )
-                        .padding(.vertical, 5)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(DockSlotButtonStyle())
-                    .zIndex(isHovered ? 3 : Double(idx))
-                    .onHover { hovering in
-                        hoveredGroupId = hovering ? cardKey : (hoveredGroupId == cardKey ? nil : hoveredGroupId)
-                        if hovering {
-                            controller.setHoveredSlot(tooltipSummary(for: group), group: group)
-                        } else {
-                            controller.setHoveredSlot(nil)
+        let isHovered = hoveredGroupId == group.id
+        let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
+        let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
+        let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
+        Button {
+            let anchor = anchorRectForCurrentPointer()
+            controller.activate(group: group, anchorRect: anchor)
+        } label: {
+            Group {
+                if stackWindows.count > 1 {
+                    // Single unified button over overlapping icon cards so clicks never drop in negative-spacing stacks.
+                    HStack(spacing: -14) {
+                        ForEach(Array(stackWindows.enumerated()), id: \.element.id) { idx, _ in
+                            let isFront = idx == stackWindows.count - 1
+                            iconTile(
+                                for: group.bundleId,
+                                recessed: !isFront || isRecessedInMultiApp,
+                                castShadow: isFront || idx > 0
+                            )
+                            .zIndex(Double(idx))
                         }
                     }
-                    .accessibilityLabel(
-                        String(localized: "\(group.appName), window \(window.row + 1) of \(group.count)"))
-                }
-            }
-        } else {
-            let isHovered = hoveredGroupId == group.id
-            let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
-            let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
-            let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
-            Button {
-                let anchor = anchorRectForCurrentPointer()
-                controller.activate(group: group, anchorRect: anchor)
-            } label: {
-                iconTile(
-                    for: group.bundleId,
-                    recessed: isRecessedInMultiApp,
-                    castShadow: castsOverlapShadow
-                )
-                .scaleEffect(hoverScale)
-                .offset(hoverLiftOffset(isHovered: isHovered))
-                .animation(
-                    controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-                    value: isHovered
-                )
-                // Full-height Fitts's Law hit target while preserving tight horizontal icon overlap.
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(DockSlotButtonStyle())
-            .onHover { hovering in
-                hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
-                if hovering {
-                    controller.setHoveredSlot(tooltipSummary(for: group), group: group)
                 } else {
-                    controller.setHoveredSlot(nil)
+                    iconTile(
+                        for: group.bundleId,
+                        recessed: isRecessedInMultiApp,
+                        castShadow: castsOverlapShadow
+                    )
                 }
             }
-            .help(tooltipSummary(for: group))
-            .accessibilityLabel(group.appName)
+            .scaleEffect(hoverScale)
+            .offset(hoverLiftOffset(isHovered: isHovered))
+            .animation(
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                value: isHovered
+            )
+            // Full-height Fitts's Law hit target while preserving tight horizontal icon overlap.
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(DockSlotButtonStyle())
+        .onHover { hovering in
+            hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
+            if hovering {
+                controller.setHoveredSlot(tooltipSummary(for: group), group: group)
+            } else {
+                controller.setHoveredSlot(nil)
+            }
+        }
+        .help(tooltipSummary(for: group))
+        .accessibilityLabel(
+            group.count > 1
+                ? String(localized: "\(group.appName), \(group.count) windows")
+                : group.appName)
     }
 
     private func tooltipSummary(for group: MiriDockAppGroup) -> String {
