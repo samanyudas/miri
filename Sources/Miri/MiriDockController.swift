@@ -641,7 +641,7 @@ import SwiftUI
         panel.onScrollWheel = { [weak self] dx, dy, precise in
             self?.handleScrollWheel(deltaX: dx, deltaY: dy, hasPreciseDeltas: precise)
         }
-        let hosting = NSHostingView(rootView: MiriDockView(controller: self))
+        let hosting = FirstMouseHostingView(rootView: MiriDockView(controller: self))
         // `.intrinsicContentSize` keeps `fittingSize` live without adding min/max window constraints that fight drags.
         hosting.sizingOptions = [.intrinsicContentSize]
         hosting.safeAreaRegions = []
@@ -838,7 +838,7 @@ import SwiftUI
             pickerPanel = created
             panel = created
         }
-        let hosting = NSHostingView(
+        let hosting = FirstMouseHostingView(
             rootView: MiriDockStackPickerView(
                 controller: self,
                 onSelect: { [weak self] windowId in self?.focusWindow(id: windowId) },
@@ -938,6 +938,11 @@ import SwiftUI
         guard let displayId else { return nil }
         let bounds = CGDisplayBounds(displayId)
         return bounds.isEmpty ? nil : bounds
+    }
+
+    private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
     }
 
     private final class DockPanel: NSPanel {
@@ -1220,13 +1225,20 @@ private struct MiriDockView: View {
     }
 }
 
+private struct DockSlotButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.15), value: configuration.isPressed)
+    }
+}
+
 private struct DockColumnSlotView: View {
     let column: MiriDockColumn
     let isVertical: Bool
     let inViewportLens: Bool
     let controller: MiriDockController
     @Environment(\.colorScheme) private var colorScheme
-    @State private var pressedGroupId: String?
     @State private var hoveredGroupId: String?
 
     private var focusedSurfaceFill: Color {
@@ -1355,17 +1367,9 @@ private struct DockColumnSlotView: View {
                 ForEach(Array(stackWindows.enumerated()), id: \.element.id) { idx, window in
                     let isFront = idx == stackWindows.count - 1
                     let cardKey = "\(group.id):\(window.id)"
-                    let isPressed = pressedGroupId == cardKey
-                    let isHovered = hoveredGroupId == cardKey && !isPressed
+                    let isHovered = hoveredGroupId == cardKey
                     let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
-                    let scale: CGFloat =
-                        if isPressed {
-                            0.96
-                        } else if isHovered && controller.shouldAnimate {
-                            1.09
-                        } else {
-                            1.0
-                        }
+                    let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
                     Button {
                         if window.isFocused {
                             controller.togglePicker(for: group, anchorRect: anchorRectForCurrentPointer())
@@ -1378,12 +1382,8 @@ private struct DockColumnSlotView: View {
                             recessed: (!isFront && !isHovered) || isRecessedInMultiApp,
                             castShadow: isFront || idx > 0 || isHovered
                         )
-                        .scaleEffect(scale)
+                        .scaleEffect(hoverScale)
                         .offset(hoverLiftOffset(isHovered: isHovered))
-                        .animation(
-                            .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
-                            value: isPressed
-                        )
                         .animation(
                             controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
                             value: isHovered
@@ -1391,21 +1391,8 @@ private struct DockColumnSlotView: View {
                         .padding(.vertical, 5)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(DockSlotButtonStyle())
                     .zIndex(isHovered ? 3 : Double(idx))
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                if hypot(value.translation.width, value.translation.height)
-                                    < MiriDockGeometry.dragThreshold
-                                {
-                                    pressedGroupId = cardKey
-                                } else {
-                                    pressedGroupId = nil
-                                }
-                            }
-                            .onEnded { _ in pressedGroupId = nil }
-                    )
                     .onHover { hovering in
                         hoveredGroupId = hovering ? cardKey : (hoveredGroupId == cardKey ? nil : hoveredGroupId)
                         if hovering {
@@ -1419,18 +1406,10 @@ private struct DockColumnSlotView: View {
                 }
             }
         } else {
-            let isPressed = pressedGroupId == group.id
-            let isHovered = hoveredGroupId == group.id && !isPressed
+            let isHovered = hoveredGroupId == group.id
             let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
             let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
-            let scale: CGFloat =
-                if isPressed {
-                    0.96
-                } else if isHovered && controller.shouldAnimate {
-                    1.09
-                } else {
-                    1.0
-                }
+            let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
             Button {
                 let anchor = anchorRectForCurrentPointer()
                 controller.activate(group: group, anchorRect: anchor)
@@ -1440,12 +1419,8 @@ private struct DockColumnSlotView: View {
                     recessed: isRecessedInMultiApp,
                     castShadow: castsOverlapShadow
                 )
-                .scaleEffect(scale)
+                .scaleEffect(hoverScale)
                 .offset(hoverLiftOffset(isHovered: isHovered))
-                .animation(
-                    .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
-                    value: isPressed
-                )
                 .animation(
                     controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
                     value: isHovered
@@ -1454,18 +1429,7 @@ private struct DockColumnSlotView: View {
                 .padding(.vertical, 5)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if hypot(value.translation.width, value.translation.height) < MiriDockGeometry.dragThreshold {
-                            pressedGroupId = group.id
-                        } else {
-                            pressedGroupId = nil
-                        }
-                    }
-                    .onEnded { _ in pressedGroupId = nil }
-            )
+            .buttonStyle(DockSlotButtonStyle())
             .onHover { hovering in
                 hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
                 if hovering {
