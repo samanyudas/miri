@@ -22,6 +22,7 @@ import SwiftUI
     @ObservationIgnored private var openPickerWorkspaceId: UInt64?
     @ObservationIgnored private var dockPanel: DockPanel?
     @ObservationIgnored private var pickerPanel: DockPanel?
+    @ObservationIgnored private var tooltipPanel: DockPanel?
     @ObservationIgnored private var overlayPanel: DockPanel?
     @ObservationIgnored private var subscribeTask: Task<Void, Never>?
     @ObservationIgnored private var subscribeProcess: Process?
@@ -31,6 +32,7 @@ import SwiftUI
     @ObservationIgnored private var presentationGeneration: UInt64 = 0
     @ObservationIgnored private var activePresentationGeneration: UInt64?
     @ObservationIgnored private var tooltipWarmupTask: Task<Void, Never>?
+    @ObservationIgnored private var pickerHoverTask: Task<Void, Never>?
     @ObservationIgnored private var tooltipWarm = false
     @ObservationIgnored private var globalMonitors: [Any] = []
     @ObservationIgnored private var iconCache: [String: NSImage] = [:]
@@ -96,8 +98,10 @@ import SwiftUI
         activePresentationGeneration = nil
         tooltipWarmupTask?.cancel()
         tooltipWarmupTask = nil
+        pickerHoverTask?.cancel()
+        pickerHoverTask = nil
         tooltipWarm = false
-        hoveredTooltip = nil
+        hideTooltip()
         closePicker()
         dismissMagneticOverlay()
         snapGeneration &+= 1
@@ -210,11 +214,13 @@ import SwiftUI
         }
     }
 
-    func setHoveredSlot(_ label: String?) {
+    func setHoveredSlot(_ label: String?, group: MiriDockAppGroup? = nil, anchorRect: CGRect? = nil) {
         tooltipWarmupTask?.cancel()
         tooltipWarmupTask = nil
-        guard let label else {
-            hoveredTooltip = nil
+        pickerHoverTask?.cancel()
+        pickerHoverTask = nil
+        guard let label, !isDraggingDock else {
+            hideTooltip()
             tooltipWarmupTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.tooltipCooldownDelay)
                 guard !Task.isCancelled else { return }
@@ -222,15 +228,46 @@ import SwiftUI
             }
             return
         }
+        let anchor = anchorRect ?? dockAnchoredRectForPointer()
+        // Same-app stacks open the Stack Picker on deliberate hover (350 ms) in addition to 2nd click.
+        if let group, group.count > 1 {
+            hideTooltip()
+            if openPickerGroup?.id != group.id {
+                pickerHoverTask = Task { [weak self] in
+                    try? await Task.sleep(for: Self.tooltipWarmupDelay)
+                    guard !Task.isCancelled, let self, !self.isDraggingDock, self.isPointerInsideDock else { return }
+                    self.showPicker(for: group, anchorRect: anchor)
+                }
+            }
+            return
+        }
+        guard openPickerGroup == nil else {
+            hideTooltip()
+            return
+        }
         if tooltipWarm {
-            hoveredTooltip = label
+            showTooltip(label, anchorRect: anchor)
         } else {
             tooltipWarmupTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.tooltipWarmupDelay)
-                guard !Task.isCancelled else { return }
-                self?.tooltipWarm = true
-                self?.hoveredTooltip = label
+                guard !Task.isCancelled, let self, !self.isDraggingDock, self.openPickerGroup == nil else { return }
+                self.tooltipWarm = true
+                self.showTooltip(label, anchorRect: anchor)
             }
+        }
+    }
+
+    private func dockAnchoredRectForPointer() -> CGRect {
+        let pt = NSEvent.mouseLocation
+        guard let dockFrame = dockPanel?.frame else {
+            return CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
+        }
+        // Anchor directly on the dock chrome edge aligned to the pointer so tooltips/pickers never cover icons.
+        return switch placement {
+        case .bottom, .topLeft:
+            CGRect(x: pt.x - 16, y: dockFrame.minY + 4, width: 32, height: max(32, dockFrame.height - 20))
+        case .left, .right:
+            CGRect(x: dockFrame.minX + 4, y: pt.y - 16, width: max(32, dockFrame.width - 20), height: 32)
         }
     }
 
@@ -261,6 +298,7 @@ import SwiftUI
         if !isDraggingDock {
             guard MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPoint) else { return }
             isDraggingDock = true
+            hideTooltip()
             closePicker()
             autoHideTask?.cancel()
             showMagneticOverlay()
@@ -634,6 +672,7 @@ import SwiftUI
                 repositionDockPanel(animated: false)
             }
         } else if wasVisible {
+            hideTooltip()
             closePicker()
             presentationGeneration &+= 1
             let token = presentationGeneration
@@ -702,7 +741,47 @@ import SwiftUI
         }
     }
 
+    private func showTooltip(_ text: String, anchorRect: CGRect) {
+        hoveredTooltip = text
+        let panel: DockPanel
+        if let existing = tooltipPanel {
+            panel = existing
+        } else {
+            let created = DockPanel(
+                contentRect: NSRect(x: 0, y: 0, width: 180, height: 28),
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered, defer: false)
+            created.isOpaque = false
+            created.backgroundColor = .clear
+            created.hasShadow = false
+            created.ignoresMouseEvents = true
+            created.level = .popUpMenu
+            created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+            created.hidesOnDeactivate = false
+            created.isReleasedWhenClosed = false
+            tooltipPanel = created
+            panel = created
+        }
+        let hosting = NSHostingView(rootView: MiriDockTooltipView(text: text))
+        hosting.sizingOptions = [.intrinsicContentSize]
+        hosting.safeAreaRegions = []
+        panel.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        let size = hosting.fittingSize
+        guard size.width > 0, size.height > 0 else { return }
+        let screenFrame = activeScreen()?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let origin = pickerOrigin(size: size, anchor: anchorRect, in: screenFrame)
+        panel.setFrame(CGRect(origin: origin, size: size), display: true)
+        panel.orderFrontRegardless()
+    }
+
+    private func hideTooltip() {
+        hoveredTooltip = nil
+        tooltipPanel?.orderOut(nil)
+    }
+
     private func showPicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
+        hideTooltip()
         openPickerGroup = group
         openPickerWorkspaceId = snapshot.nativeWorkspaceId
         let panel: DockPanel
@@ -1286,7 +1365,7 @@ private struct DockColumnSlotView: View {
         .onHover { hovering in
             hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
             if hovering {
-                controller.setHoveredSlot(tooltipSummary(for: group))
+                controller.setHoveredSlot(tooltipSummary(for: group), group: group)
             } else {
                 controller.setHoveredSlot(nil)
             }
@@ -1309,6 +1388,31 @@ private struct DockColumnSlotView: View {
     private func anchorRectForCurrentPointer() -> CGRect {
         let pt = NSEvent.mouseLocation
         return CGRect(x: pt.x - 16, y: pt.y - 16, width: 32, height: 32)
+    }
+}
+
+private struct MiriDockTooltipView: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(Palette.primaryText)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: 320, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                DockVisualEffect(material: .hudWindow)
+                    .clipShape(Capsule(style: .continuous))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 5, x: 0, y: 2)
+            .padding(6)
     }
 }
 
