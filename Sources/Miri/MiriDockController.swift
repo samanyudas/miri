@@ -787,65 +787,89 @@ private struct MiriDockView: View {
     }
 
     private var dockChrome: some View {
-        let layout = isVertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            dragHandle
+        let horizontalPadding: CGFloat = isVertical ? 0 : 14
+        let verticalPadding: CGFloat = isVertical ? 14 : 0
+        return
             slotsContainer
-        }
-        .padding(.horizontal, isVertical ? 8 : 10)
-        .padding(.vertical, isVertical ? 10 : 8)
-        // Outer radius = inner slot radius (10) + chrome padding (8) = 18 for concentric geometry.
-        .background(
-            DockVisualEffect(material: .hudWindow)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(
-                    controller.isDraggingDock
-                        ? Color.white.opacity(0.75)
-                        : (controller.isPointerInsideDock ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
-                    lineWidth: controller.isDraggingDock ? 1.5 : 0.75)
-        )
-        // Two-layer elevation: crisp contact shadow + soft ambient shadow.
-        .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
-        .shadow(
-            color: Color.black.opacity(
-                controller.isDraggingDock ? 0.34 : (controller.isPointerInsideDock ? 0.26 : 0.20)),
-            radius: controller.isDraggingDock ? 18 : (controller.isPointerInsideDock ? 15 : 13),
-            x: 0, y: controller.isDraggingDock ? 8 : 5
-        )
-        .scaleEffect(controller.isDraggingDock && controller.shouldAnimate ? 0.96 : 1.0)
-        .opacity(controller.dimInactive && !controller.isDockActive ? 0.68 : 1.0)
-        .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-            value: controller.dimInactive && !controller.isDockActive
-        )
-        .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-            value: controller.isPointerInsideDock
-        )
-        .animation(
-            controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
-            value: controller.isDraggingDock
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(String(localized: "Miri Dock"))
+            .padding(.leading, isVertical ? (controller.placement == .left ? 12 : 7) : horizontalPadding)
+            .padding(.trailing, isVertical ? (controller.placement == .right ? 12 : 7) : horizontalPadding)
+            .padding(.top, isVertical ? verticalPadding : (controller.placement == .topLeft ? 12 : 7))
+            .padding(.bottom, isVertical ? verticalPadding : (controller.placement == .bottom ? 12 : 7))
+            // Progressive disclosure: drag handle lives in the symmetric leading/top margin and fades in on hover with zero layout shift.
+            .overlay(alignment: isVertical ? .top : .leading) {
+                dragHandle
+                    .padding(isVertical ? .top : .leading, 5.25)
+            }
+            // Outer radius = inner slot radius (10) + chrome padding (8) = 18 for concentric geometry.
+            .background(
+                DockVisualEffect(material: .hudWindow)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        controller.isDraggingDock
+                            ? Color.white.opacity(0.75)
+                            : (controller.isPointerInsideDock
+                                ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
+                        lineWidth: controller.isDraggingDock ? 1.5 : 0.75)
+            )
+            // Two-layer elevation: crisp contact shadow + soft ambient shadow.
+            .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
+            .shadow(
+                color: Color.black.opacity(
+                    controller.isDraggingDock ? 0.34 : (controller.isPointerInsideDock ? 0.26 : 0.20)),
+                radius: controller.isDraggingDock ? 18 : (controller.isPointerInsideDock ? 15 : 13),
+                x: 0, y: controller.isDraggingDock ? 8 : 5
+            )
+            .scaleEffect(controller.isDraggingDock && controller.shouldAnimate ? 0.96 : 1.0)
+            .opacity(controller.dimInactive && !controller.isDockActive ? 0.68 : 1.0)
+            .animation(
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                value: controller.dimInactive && !controller.isDockActive
+            )
+            .animation(
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                value: controller.isPointerInsideDock
+            )
+            .animation(
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                value: controller.isDockActive
+            )
+            .animation(
+                controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
+                value: controller.isDraggingDock
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(String(localized: "Miri Dock"))
     }
 
     private var dragHandle: some View {
         Capsule(style: .continuous)
-            .fill(Color.primary.opacity(controller.isPointerInsideDock ? 0.42 : 0.24))
+            .fill(Color.primary.opacity(0.38))
             .frame(width: isVertical ? 18 : 3.5, height: isVertical ? 3.5 : 18)
+            .opacity(controller.isDockActive ? 1.0 : 0.0)
+            .allowsHitTesting(false)
             .accessibilityLabel(String(localized: "Drag to reposition Miri Dock"))
     }
 
-    private var liquidViewportLensRect: CGRect? {
+    private var stripSpanRect: CGRect? {
+        let count = controller.snapshot.columns.count
+        guard count > 0,
+            let first = slotFrames[0],
+            let last = slotFrames[count - 1]
+        else { return nil }
+        let union = first.union(last)
+        return union.width > 0 && union.height > 0 ? union : nil
+    }
+
+    private var visibleSpanRect: CGRect? {
         guard let visibleRange = controller.snapshot.visibleColumnRange,
             let first = slotFrames[visibleRange.lowerBound],
             let last = slotFrames[visibleRange.upperBound]
         else { return nil }
-        return first.union(last)
+        let union = first.union(last)
+        return union.width > 0 && union.height > 0 ? union : nil
     }
 
     private var focusedSlotRect: CGRect? {
@@ -856,65 +880,84 @@ private struct MiriDockView: View {
         return rect
     }
 
-    private func focusRailOffset(for rect: CGRect) -> CGSize {
+    private func trackFrame(for span: CGRect, inset: CGFloat) -> CGRect {
+        let thickness: CGFloat = 3
         switch controller.placement {
         case .bottom:
-            CGSize(width: rect.midX - 9, height: rect.maxY + 2.5)
+            let width = max(thickness, span.width - inset * 2)
+            return CGRect(x: span.minX + inset, y: span.maxY + 4, width: width, height: thickness)
         case .topLeft:
-            CGSize(width: rect.midX - 9, height: rect.minY - 5.5)
+            let width = max(thickness, span.width - inset * 2)
+            return CGRect(x: span.minX + inset, y: span.minY - 4 - thickness, width: width, height: thickness)
         case .left:
-            CGSize(width: rect.minX - 5.5, height: rect.midY - 9)
+            let height = max(thickness, span.height - inset * 2)
+            return CGRect(x: span.minX - 4 - thickness, y: span.minY + inset, width: thickness, height: height)
         case .right:
-            CGSize(width: rect.maxX + 2.5, height: rect.midY - 9)
+            let height = max(thickness, span.height - inset * 2)
+            return CGRect(x: span.maxX + 4, y: span.minY + inset, width: thickness, height: height)
+        }
+    }
+
+    private func focusPillFrame(for rect: CGRect) -> CGRect {
+        let thickness: CGFloat = 3
+        let length: CGFloat = 24
+        switch controller.placement {
+        case .bottom:
+            return CGRect(x: rect.midX - length / 2, y: rect.maxY + 4, width: length, height: thickness)
+        case .topLeft:
+            return CGRect(x: rect.midX - length / 2, y: rect.minY - 4 - thickness, width: length, height: thickness)
+        case .left:
+            return CGRect(x: rect.minX - 4 - thickness, y: rect.midY - length / 2, width: thickness, height: length)
+        case .right:
+            return CGRect(x: rect.maxX + 4, y: rect.midY - length / 2, width: thickness, height: length)
         }
     }
 
     private var slotsContainer: some View {
         let columns = controller.snapshot.columns
-        let visibleRange = controller.snapshot.visibleColumnRange
         let layout = isVertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
 
         return ZStack(alignment: .topLeading) {
-            // Liquid Viewport Lens: one continuous frosted capsule that glides and morphs across visible columns.
-            if let lensRect = liquidViewportLensRect, lensRect.width > 0, lensRect.height > 0 {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.09))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.75)
-                    )
-                    .frame(width: lensRect.width, height: lensRect.height)
-                    .offset(x: lensRect.minX, y: lensRect.minY)
-                    .allowsHitTesting(false)
-                    .animation(
-                        controller.shouldAnimate ? .spring(duration: 0.28, bounce: 0) : nil,
-                        value: lensRect)
-            }
             layout {
                 ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
-                    let inLens = visibleRange?.contains(index) ?? false
-                    DockColumnSlotView(
-                        column: column, isVertical: isVertical, inViewportLens: inLens,
-                        controller: controller
-                    )
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named("dockSlots"))
-                    } action: { rect in
-                        slotFrames[index] = rect
-                    }
+                    DockColumnSlotView(column: column, controller: controller)
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .named("dockSlots"))
+                        } action: { rect in
+                            slotFrames[index] = rect
+                        }
                 }
             }
-            // Gliding accent rail tucked in the outer chrome margin: critically damped, interruptible, no stretch.
+            // Unified 3pt edge track: full strip groove + on-screen viewport span + focused window accent pill.
+            if let stripRect = stripSpanRect {
+                let groove = trackFrame(for: stripRect, inset: 4)
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(width: groove.width, height: groove.height)
+                    .offset(x: groove.minX, y: groove.minY)
+                    .allowsHitTesting(false)
+            }
+            if let visibleRect = visibleSpanRect {
+                let thumb = trackFrame(for: visibleRect, inset: 4)
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.28))
+                    .frame(width: thumb.width, height: thumb.height)
+                    .offset(x: thumb.minX, y: thumb.minY)
+                    .allowsHitTesting(false)
+                    .animation(
+                        controller.shouldAnimate ? .spring(duration: 0.26, bounce: 0) : nil,
+                        value: thumb)
+            }
             if let focusedRect = focusedSlotRect {
-                let offset = focusRailOffset(for: focusedRect)
+                let pill = focusPillFrame(for: focusedRect)
                 Capsule(style: .continuous)
                     .fill(Color.accentColor)
-                    .frame(width: isVertical ? 3 : 18, height: isVertical ? 18 : 3)
-                    .offset(x: offset.width, y: offset.height)
+                    .frame(width: pill.width, height: pill.height)
+                    .offset(x: pill.minX, y: pill.minY)
                     .allowsHitTesting(false)
                     .animation(
                         controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
-                        value: focusedRect)
+                        value: pill)
             }
         }
         .coordinateSpace(name: "dockSlots")
@@ -929,24 +972,9 @@ private struct MiriDockView: View {
 
 private struct DockColumnSlotView: View {
     let column: MiriDockColumn
-    let isVertical: Bool
-    let inViewportLens: Bool
     let controller: MiriDockController
-    @Environment(\.colorScheme) private var colorScheme
     @State private var pressedGroupId: String?
     @State private var hoveredGroupId: String?
-
-    private var focusedSurfaceFill: Color {
-        colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.86)
-    }
-
-    private var focusedSurfaceStroke: Color {
-        colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08)
-    }
-
-    private var focusedSurfaceShadow: Color {
-        colorScheme == .dark ? Color.black.opacity(0.28) : Color.black.opacity(0.12)
-    }
 
     private var slotOpacity: Double {
         if hoveredGroupId != nil { return 1.0 }
@@ -976,27 +1004,7 @@ private struct DockColumnSlotView: View {
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(
-                    column.isFocused
-                        ? focusedSurfaceFill
-                        : (hoveredGroupId != nil ? Color.primary.opacity(0.08) : Color.clear)
-                )
-                .shadow(
-                    color: column.isFocused ? focusedSurfaceShadow : .clear,
-                    radius: column.isFocused ? 2 : 0,
-                    x: 0,
-                    y: column.isFocused ? 1 : 0
-                )
-                // Focused elevated surface updates in 0 ms on window change.
-                .transaction { $0.animation = nil }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    column.isFocused ? focusedSurfaceStroke : Color.clear,
-                    lineWidth: 0.75
-                )
-                .transaction { $0.animation = nil }
+                .fill(hoveredGroupId != nil ? Color.primary.opacity(0.08) : Color.clear)
         )
         .opacity(slotOpacity)
         .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.25 : 1.0)
@@ -1044,6 +1052,11 @@ private struct DockColumnSlotView: View {
                         .background(Color.black.opacity(0.80), in: Capsule())
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
                         .offset(x: 4, y: -4)
+                        // Progressive disclosure: hide stack count badges during keyboard glance, reveal on pointer hover.
+                        .opacity(controller.isDockActive ? 1.0 : 0.0)
+                        .animation(
+                            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                            value: controller.isDockActive)
                 }
             }
             .scaleEffect(scale)
