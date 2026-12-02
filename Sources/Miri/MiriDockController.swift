@@ -50,6 +50,13 @@ import SwiftUI
     var effectivePlacement: MiriDockPlacement {
         (isDraggingDock && shouldAnimate) ? (highlightedPocket ?? placement) : placement
     }
+
+    /// Maximum content span for the dock's slot strip (~82% of the active display) before switching to a scroll view.
+    var maxStripSpan: CGFloat {
+        guard let screen = activeScreen() else { return 1100 }
+        let span = effectivePlacement.isVertical ? screen.visibleFrame.height : screen.visibleFrame.width
+        return max(240, floor(span * 0.82))
+    }
     var visibilityMode: MiriDockVisibility { model.settings.miriDockVisibility }
     var peekAutoHideDelay: Duration { .milliseconds(model.settings.miriDockHideDelayMs) }
     var dimInactive: Bool { model.settings.miriDockDimInactive }
@@ -905,9 +912,34 @@ private struct MiriDockView: View {
 
     private var dockChrome: some View {
         let layout = isVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        let estimatedSlotSpan = CGFloat(controller.snapshot.columns.count) * 46
+        let needsScroll = estimatedSlotSpan > controller.maxStripSpan
         return layout {
             dragHandle
-            slotsContainer
+            if needsScroll {
+                ScrollViewReader { proxy in
+                    ScrollView(isVertical ? .vertical : .horizontal, showsIndicators: false) {
+                        slotsContainer
+                    }
+                    .frame(
+                        maxWidth: isVertical ? nil : controller.maxStripSpan,
+                        maxHeight: isVertical ? controller.maxStripSpan : nil
+                    )
+                    .onChange(of: controller.snapshot.focusedWindowId) { _, _ in
+                        if let focusedCol = controller.snapshot.columns.first(where: \.isFocused) {
+                            if controller.shouldAnimate {
+                                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18)) {
+                                    proxy.scrollTo(focusedCol.id, anchor: .center)
+                                }
+                            } else {
+                                proxy.scrollTo(focusedCol.id, anchor: .center)
+                            }
+                        }
+                    }
+                }
+            } else {
+                slotsContainer
+            }
         }
         .padding(.horizontal, isVertical ? 8 : 10)
         .padding(.vertical, isVertical ? 10 : 8)
@@ -1039,6 +1071,7 @@ private struct MiriDockView: View {
                         column: column, isVertical: isVertical, inViewportLens: inLens,
                         controller: controller
                     )
+                    .id(column.id)
                     .onGeometryChange(for: CGRect.self) { proxy in
                         proxy.frame(in: .named("dockSlots"))
                     } action: { rect in
@@ -1108,10 +1141,21 @@ private struct DockColumnSlotView: View {
         }
     }
 
+    /// Caps overlapping multi-app icons per column to 3 (always keeping the focused app visible) so vertical docks stay compact.
+    private var visibleAppGroups: [MiriDockAppGroup] {
+        guard column.appGroups.count > 3 else { return column.appGroups }
+        if let focused = column.appGroups.first(where: \.isFocused) {
+            let others = column.appGroups.filter { $0.id != focused.id }.prefix(2)
+            return Array(others) + [focused]
+        }
+        return Array(column.appGroups.prefix(3))
+    }
+
     var body: some View {
-        let isMultiAppStack = column.appGroups.count > 1
+        let groups = visibleAppGroups
+        let isMultiAppStack = groups.count > 1
         HStack(spacing: isMultiAppStack ? -10 : 0) {
-            ForEach(Array(column.appGroups.enumerated()), id: \.element.id) { index, group in
+            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                 appGroupButton(group, isMultiAppStack: isMultiAppStack, stackIndex: index)
                     .zIndex(group.isFocused ? 2 : (hoveredGroupId == group.id ? 1.5 : Double(index) * 0.1))
             }
@@ -1242,26 +1286,24 @@ private struct DockColumnSlotView: View {
         .onHover { hovering in
             hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
             if hovering {
-                let summary =
-                    group.count > 1
-                    ? String(localized: "\(group.appName) (\(group.count) windows)")
-                    : (group.windows.first?.title.isEmpty == false
-                        ? "\(group.appName) - \(group.windows[0].title)" : group.appName)
-                controller.setHoveredSlot(summary)
+                controller.setHoveredSlot(tooltipSummary(for: group))
             } else {
                 controller.setHoveredSlot(nil)
             }
         }
-        .help(
-            group.count > 1
-                ? String(localized: "\(group.appName) (\(group.count) windows)")
-                : (group.windows.first?.title.isEmpty == false
-                    ? "\(group.appName) - \(group.windows[0].title)" : group.appName)
-        )
+        .help(tooltipSummary(for: group))
         .accessibilityLabel(
             group.count > 1
                 ? String(localized: "\(group.appName), \(group.count) windows")
                 : group.appName)
+    }
+
+    private func tooltipSummary(for group: MiriDockAppGroup) -> String {
+        if group.count > 1 {
+            return String(localized: "\(group.appName) (\(group.count) windows)")
+        }
+        let cleaned = group.windows.first.map { MiriDockPickerItem.normalizedTitle($0.title) } ?? ""
+        return cleaned.isEmpty ? group.appName : "\(group.appName) - \(cleaned)"
     }
 
     private func anchorRectForCurrentPointer() -> CGRect {
@@ -1289,13 +1331,56 @@ private struct MiriDockStackPickerView: View {
     var body: some View {
         let group = controller.openPickerGroup
         let items = group.map { MiriDockPickerItem.items(for: $0.windows) } ?? []
+        let headerTitle = (group?.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 2) {
-            Text(group?.appName ?? "")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.secondaryText)
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
-                .padding(.bottom, 2)
+            if !headerTitle.isEmpty {
+                Text(headerTitle)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+            }
+            if items.count > 9 {
+                ScrollView(.vertical, showsIndicators: true) {
+                    pickerRows(items)
+                }
+                .frame(height: 340)
+            } else {
+                pickerRows(items)
+            }
+        }
+        .padding(.top, headerTitle.isEmpty ? 6 : 0)
+        .padding(.bottom, 6)
+        .frame(width: 260)
+        .background(
+            DockVisualEffect(material: .popover)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+        )
+        // Invisible pointer bridge so diagonal pointer travel from the slot does not dismiss the picker.
+        .padding(8)
+        .scaleEffect(appeared || !controller.shouldAnimate ? 1.0 : 0.95, anchor: anchor)
+        .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
+        .onAppear {
+            if controller.shouldAnimate {
+                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)) {
+                    appeared = true
+                }
+            } else {
+                appeared = true
+            }
+        }
+        .onHover(perform: onHoverChange)
+    }
+
+    private func pickerRows(_ items: [MiriDockPickerItem]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             ForEach(items) { item in
                 let isHovered = hoveredWindowId == item.id
                 Button {
@@ -1338,30 +1423,6 @@ private struct MiriDockStackPickerView: View {
                     item.secondaryLabel.map { "\(item.fullTitle), \($0)" } ?? item.fullTitle)
             }
         }
-        .padding(.bottom, 6)
-        .frame(width: 260)
-        .background(
-            DockVisualEffect(material: .popover)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-        )
-        // Invisible pointer bridge so diagonal pointer travel from the slot does not dismiss the picker.
-        .padding(8)
-        .scaleEffect(appeared || !controller.shouldAnimate ? 1.0 : 0.95, anchor: anchor)
-        .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
-        .onAppear {
-            if controller.shouldAnimate {
-                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)) {
-                    appeared = true
-                }
-            } else {
-                appeared = true
-            }
-        }
-        .onHover(perform: onHoverChange)
     }
 }
 

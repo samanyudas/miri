@@ -275,6 +275,10 @@ struct MiriDockTests {
         #expect(untitledItems[0].secondaryLabel != nil)
         #expect(untitledItems[1].secondaryLabel != nil)
         #expect(untitledItems[0].secondaryLabel != untitledItems[1].secondaryLabel)
+
+        // Embedded newlines collapse to spaces and whitespace-only titles normalize to empty.
+        #expect(MiriDockPickerItem.normalizedTitle("PR #592\nReview comments") == "PR #592 Review comments")
+        #expect(MiriDockPickerItem.normalizedTitle("   \n  ") == "")
     }
 
     @Test func geometryAnchorsHoverBandsDragThresholdAndMagneticPockets() {

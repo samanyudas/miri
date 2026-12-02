@@ -368,8 +368,16 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
     public let secondaryLabel: String?
     public let isFocused: Bool
 
+    /// Collapses embedded newlines into spaces and trims outer whitespace so single-line titles never clip early.
+    public static func normalizedTitle(_ raw: String) -> String {
+        raw.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
     public static func items(for windows: [MiriDockWindow], maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
-        let trimmedTitles = windows.map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let trimmedTitles = windows.map { normalizedTitle($0.title) }
         let displayTitles = trimmedTitles.map { trimmed in
             trimmed.isEmpty ? String(localized: "Untitled window") : middleTruncated(trimmed, limit: maxTitleLength)
         }
