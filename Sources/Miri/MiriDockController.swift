@@ -846,61 +846,27 @@ private struct MiriDockView: View {
     private var isVertical: Bool { controller.placement.isVertical }
 
     var body: some View {
-        let duplicateLabel = controller.snapshot.focusedDuplicateWindowLabel
-        VStack(spacing: 6) {
-            if let duplicateLabel, controller.placement != .topLeft {
-                duplicateContextPill(duplicateLabel)
+        dockChrome
+            .padding(.top, controller.placement == .topLeft ? 4 : 16)
+            .padding(.bottom, controller.placement == .bottom ? 4 : 16)
+            .padding(.leading, controller.placement == .left ? 4 : 16)
+            .padding(.trailing, controller.placement == .right ? 4 : 16)
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self) { proxy in
+                proxy.size
+            } action: { _ in
+                controller.handleContentSizeChange()
             }
-            dockChrome
-            if let duplicateLabel, controller.placement == .topLeft {
-                duplicateContextPill(duplicateLabel)
+            .onHover { controller.setPointerInsideDock($0) }
+            .onChange(of: controller.isDraggingDock) { _, dragging in
+                if dragging {
+                    NSCursor.closedHand.set()
+                } else if isHoveringHandle {
+                    NSCursor.openHand.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
             }
-        }
-        .padding(.top, controller.placement == .topLeft ? 4 : 16)
-        .padding(.bottom, controller.placement == .bottom ? 4 : 16)
-        .padding(.leading, controller.placement == .left ? 4 : 16)
-        .padding(.trailing, controller.placement == .right ? 4 : 16)
-        .fixedSize()
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { _ in
-            controller.handleContentSizeChange()
-        }
-        .onHover { controller.setPointerInsideDock($0) }
-        .onChange(of: controller.isDraggingDock) { _, dragging in
-            if dragging {
-                NSCursor.closedHand.set()
-            } else if isHoveringHandle {
-                NSCursor.openHand.set()
-            } else {
-                NSCursor.arrow.set()
-            }
-        }
-    }
-
-    private func duplicateContextPill(_ label: String) -> some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(Color.accentColor)
-                .frame(width: 5, height: 5)
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.86))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-        .background(
-            DockVisualEffect(material: .hudWindow)
-                .clipShape(Capsule(style: .continuous))
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-        )
-        .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
-        .allowsHitTesting(false)
-        .transition(.opacity)
     }
 
     private var dockChrome: some View {
