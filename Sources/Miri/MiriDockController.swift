@@ -632,6 +632,7 @@ import SwiftUI
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.level = .floating
+        panel.becomesKeyOnlyIfNeeded = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
@@ -792,6 +793,7 @@ import SwiftUI
             created.hasShadow = false
             created.ignoresMouseEvents = true
             created.level = .popUpMenu
+            created.becomesKeyOnlyIfNeeded = true
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             created.hidesOnDeactivate = false
             created.isReleasedWhenClosed = false
@@ -832,6 +834,7 @@ import SwiftUI
             created.backgroundColor = .clear
             created.hasShadow = true
             created.level = .popUpMenu
+            created.becomesKeyOnlyIfNeeded = true
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             created.hidesOnDeactivate = false
             created.isReleasedWhenClosed = false
@@ -953,7 +956,7 @@ import SwiftUI
         private var trackingMouseDownPoint: CGPoint?
         private var isForwardingDrag = false
 
-        override var canBecomeKey: Bool { false }
+        override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { false }
 
         override func sendEvent(_ event: NSEvent) {
