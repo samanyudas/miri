@@ -312,6 +312,75 @@ struct LayoutSettings: View {
                         ])
                 }
             }
+            SettingsSection(String(localized: "Miri dock")) {
+                SettingsRow(
+                    title: String(localized: "Show Miri dock"),
+                    detail: String(
+                        localized:
+                            "Shows the active monitor's columns, stacks, and off-screen windows without Screen Recording."
+                    )
+                ) {
+                    RowSwitch(label: String(localized: "Show Miri dock"), isOn: model.setting(\.miriDock))
+                }
+                if model.settings.miriDock {
+                    SettingsRow(
+                        title: String(localized: "Dock placement"),
+                        detail: String(localized: "Drag the dock's handle to any screen edge to move it directly.")
+                    ) {
+                        SegmentedChoice(
+                            label: String(localized: "Dock placement"),
+                            selection: model.setting(\.miriDockPlacement),
+                            options: [
+                                (String(localized: "Top left"), .topLeft),
+                                (String(localized: "Left"), .left),
+                                (String(localized: "Right"), .right),
+                                (String(localized: "Bottom"), .bottom),
+                            ])
+                    }
+                    SettingsRow(
+                        title: String(localized: "Dock visibility"),
+                        detail: String(
+                            localized:
+                                "Contextual peek stays hidden while typing and appears during swipes, drags, or edge hover."
+                        )
+                    ) {
+                        SegmentedChoice(
+                            label: String(localized: "Dock visibility"),
+                            selection: model.setting(\.miriDockVisibility),
+                            options: [
+                                (String(localized: "Contextual peek"), .contextualPeek),
+                                (String(localized: "Always visible"), .always),
+                            ])
+                    }
+                    if model.settings.miriDockVisibility == .contextualPeek {
+                        SettingsRow(
+                            title: String(localized: "Hide delay"),
+                            detail: String(localized: "How long the dock stays visible after a peek.")
+                        ) {
+                            Stepper(
+                                value: model.setting(\.miriDockHideDelayMs),
+                                in: MiriSettings.dockHideDelayMsRange,
+                                step: 100
+                            ) {
+                                LiveText(formattedDockHideDelay)
+                                    .font(.rowTitle)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.primaryText)
+                            }
+                            .accessibilityLabel(String(localized: "Hide delay"))
+                        }
+                    }
+                    SettingsRow(
+                        title: String(localized: "Dim dock when inactive"),
+                        detail: String(
+                            localized: "Dims the Miri dock chrome separately from off-screen column slots.")
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Dim dock when inactive"),
+                            isOn: model.setting(\.miriDockDimInactive))
+                    }
+                }
+            }
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
                     title: String(localized: "Show window contents on edges next to another display"),
@@ -350,6 +419,12 @@ struct LayoutSettings: View {
     private var formattedPresets: String {
         model.settings.widthPresets.map { $0.formatted(.number.precision(.fractionLength(0...4))) }
             .joined(separator: ", ")
+    }
+
+    private var formattedDockHideDelay: String {
+        let seconds = (Double(model.settings.miriDockHideDelayMs) / 1000.0)
+            .formatted(.number.precision(.fractionLength(1...3)))
+        return String(localized: "\(seconds) s")
     }
 
     private var motionDetail: String {

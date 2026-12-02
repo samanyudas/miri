@@ -1,0 +1,628 @@
+import CoreGraphics
+import Foundation
+
+/// Projection of the active monitor's scrolling strip for the Miri dock.
+public struct MiriDockSnapshot: Equatable, Sendable {
+    public let displayId: UInt32?
+    public let nativeWorkspaceId: UInt64?
+    public let focusedWindowId: Int32?
+    public let columns: [MiriDockColumn]
+    /// Contiguous index range inside `columns` covered by the visible viewport lens.
+    public let visibleColumnRange: ClosedRange<Int>?
+    /// Horizontal origin of the strip's leading column, used to detect mid-swipe scrolling without flashing on title changes.
+    public let leadingFrameX: Int?
+
+    public init(
+        displayId: UInt32?, nativeWorkspaceId: UInt64?, focusedWindowId: Int32?,
+        columns: [MiriDockColumn], visibleColumnRange: ClosedRange<Int>?, leadingFrameX: Int? = nil
+    ) {
+        self.displayId = displayId
+        self.nativeWorkspaceId = nativeWorkspaceId
+        self.focusedWindowId = focusedWindowId
+        self.columns = columns
+        self.visibleColumnRange = visibleColumnRange
+        self.leadingFrameX = leadingFrameX
+    }
+
+    public static let empty = MiriDockSnapshot(
+        displayId: nil, nativeWorkspaceId: nil, focusedWindowId: nil, columns: [], visibleColumnRange: nil,
+        leadingFrameX: nil)
+
+    /// Whether transitioning from `previous` represents real strip movement (trackpad swipe, viewport scroll,
+    /// column reorder, or workspace/display switch) that should reveal the contextual peek dock, rather than
+    /// a bare keyboard focus tap or title edit.
+    public func shouldRevealPeek(from previous: MiriDockSnapshot) -> Bool {
+        guard !previous.columns.isEmpty, !columns.isEmpty else { return false }
+        if visibleColumnRange != previous.visibleColumnRange { return true }
+        if displayId != previous.displayId || nativeWorkspaceId != previous.nativeWorkspaceId { return true }
+        if columns.map(\.columnIndex) != previous.columns.map(\.columnIndex) { return true }
+        if let currentX = leadingFrameX, let previousX = previous.leadingFrameX, abs(currentX - previousX) > 2 {
+            return true
+        }
+        return false
+    }
+
+    /// Returns a copy with only the focused window updated, for 0 ms keyboard focus highlights.
+    public func updatingFocus(windowId: Int32?) -> MiriDockSnapshot {
+        guard windowId != focusedWindowId else { return self }
+        let updated = columns.map { column in
+            let groups = column.appGroups.map { group in
+                let windows = group.windows.map { window in
+                    MiriDockWindow(
+                        id: window.id, bundleId: window.bundleId, appName: window.appName, title: window.title,
+                        row: window.row, isFocused: window.id == windowId, isVisible: window.isVisible)
+                }
+                return MiriDockAppGroup(
+                    id: group.id, bundleId: group.bundleId, appName: group.appName, windows: windows,
+                    isFocused: windows.contains(where: \.isFocused))
+            }
+            return MiriDockColumn(
+                columnIndex: column.columnIndex, appGroups: groups,
+                isFocused: groups.contains(where: \.isFocused), visibility: column.visibility)
+        }
+        return MiriDockSnapshot(
+            displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: windowId,
+            columns: updated, visibleColumnRange: visibleColumnRange, leadingFrameX: leadingFrameX)
+    }
+
+    /// Applies an `on_screen_changed` event's visible window IDs and active focus directly without waiting for a full query.
+    public func applyingOnScreen(visibleWindowIds: Set<Int32>, focusedWindowId nextFocusedId: Int32?)
+        -> MiriDockSnapshot
+    {
+        guard !columns.isEmpty else { return self }
+        let targetFocus = nextFocusedId ?? focusedWindowId
+        let visibleIndices = columns.indices.filter { index in
+            columns[index].allWindows.contains { visibleWindowIds.contains($0.id) }
+        }
+        let nextVisibleRange: ClosedRange<Int>? =
+            if let first = visibleIndices.first, let last = visibleIndices.last {
+                first...last
+            } else {
+                visibleColumnRange
+            }
+        let anchorIndex = nextVisibleRange?.lowerBound ?? columns.firstIndex(where: \.isFocused) ?? 0
+        let updatedColumns: [MiriDockColumn] = columns.enumerated().map { index, column in
+            let isColVisible = visibleIndices.contains(index)
+            let visibility: MiriDockColumnVisibility =
+                if isColVisible {
+                    column.visibility == .partial ? .partial : .visible
+                } else if let range = nextVisibleRange {
+                    index < range.lowerBound ? .offScreenLeft : .offScreenRight
+                } else {
+                    index < anchorIndex ? .offScreenLeft : .offScreenRight
+                }
+            let groups = column.appGroups.map { group in
+                let windows = group.windows.map { window in
+                    MiriDockWindow(
+                        id: window.id, bundleId: window.bundleId, appName: window.appName, title: window.title,
+                        row: window.row, isFocused: window.id == targetFocus,
+                        isVisible: visibleWindowIds.contains(window.id))
+                }
+                return MiriDockAppGroup(
+                    id: group.id, bundleId: group.bundleId, appName: group.appName, windows: windows,
+                    isFocused: windows.contains(where: \.isFocused))
+            }
+            return MiriDockColumn(
+                columnIndex: column.columnIndex, appGroups: groups,
+                isFocused: groups.contains(where: \.isFocused), visibility: visibility)
+        }
+        return MiriDockSnapshot(
+            displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: targetFocus,
+            columns: updatedColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
+    }
+
+    /// Returns `-1` when the strip scrolled left/west, `+1` when scrolled right/east, or `0` when unchanged.
+    public func scrollDirection(from previous: MiriDockSnapshot) -> Int {
+        if let curr = visibleColumnRange, let prev = previous.visibleColumnRange, curr != prev {
+            if curr.lowerBound != prev.lowerBound { return curr.lowerBound > prev.lowerBound ? 1 : -1 }
+            if curr.upperBound != prev.upperBound { return curr.upperBound > prev.upperBound ? 1 : -1 }
+        }
+        if let currX = leadingFrameX, let prevX = previous.leadingFrameX, abs(currX - prevX) > 2 {
+            // Strip moving left (decreasing x) means the viewport scrolled right (+1).
+            return currX < prevX ? 1 : -1
+        }
+        return 0
+    }
+
+    /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
+    public func adjacentColumnWindowId(step: Int) -> Int32? {
+        guard step != 0, !columns.isEmpty else { return nil }
+        let currentIndex = columns.firstIndex(where: \.isFocused) ?? visibleColumnRange?.lowerBound ?? 0
+        let nextIndex = min(max(0, currentIndex + step), columns.count - 1)
+        guard nextIndex != currentIndex else { return nil }
+        return columns[nextIndex].primaryWindow?.id
+    }
+
+    /// Target window ID when stepping `step` rows (`-1` up, `+1` down) inside the focused stacked column.
+    public func adjacentStackWindowId(step: Int) -> Int32? {
+        guard step != 0, let focusedColumn = columns.first(where: \.isFocused) else { return nil }
+        let windows = focusedColumn.allWindows.sorted { lhs, rhs in
+            if lhs.row != rhs.row { return lhs.row < rhs.row }
+            return lhs.id < rhs.id
+        }
+        guard windows.count > 1 else { return nil }
+        let currentIndex = windows.firstIndex(where: \.isFocused) ?? 0
+        let nextIndex = min(max(0, currentIndex + step), windows.count - 1)
+        guard nextIndex != currentIndex else { return nil }
+        return windows[nextIndex].id
+    }
+
+    /// Parses `miri-engine query state --json` into the active monitor's dock columns.
+    /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
+    /// partly visible columns clipped by the display edge from fully visible columns.
+    public static func project(
+        json: Data, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
+    ) throws -> MiriDockSnapshot {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let raw = try decoder.decode(RawQueryState.self, from: json)
+        return project(raw: raw, excludingBundle: bundleId, displayBounds: displayBounds)
+    }
+
+    private static func project(
+        raw: RawQueryState, excludingBundle bundleId: String?, displayBounds: CGRect?
+    ) -> MiriDockSnapshot {
+        let workspace =
+            raw.virtualWorkspaces.first(where: \.active)
+            ?? raw.virtualWorkspaces.first(where: {
+                raw.active.nativeWorkspaceId != nil && $0.nativeWorkspaceId == raw.active.nativeWorkspaceId && $0.shown
+            })
+        guard let workspace else {
+            return MiriDockSnapshot(
+                displayId: raw.active.displayId, nativeWorkspaceId: raw.active.nativeWorkspaceId,
+                focusedWindowId: raw.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+        }
+
+        let tiled = workspace.windows.filter { window in
+            window.column != nil && !window.floating && window.bundleId != bundleId
+        }
+        guard !tiled.isEmpty else {
+            return MiriDockSnapshot(
+                displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
+                focusedWindowId: raw.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+        }
+
+        let groupedByColumn = Dictionary(grouping: tiled) { $0.column ?? 0 }
+        let sortedColumnKeys = groupedByColumn.keys.sorted()
+
+        struct PreliminaryColumn {
+            let columnIndex: UInt32
+            let appGroups: [MiriDockAppGroup]
+            let isFocused: Bool
+            let anyVisible: Bool
+            let anyClipped: Bool
+        }
+
+        let focusedId = raw.active.focusedWindowId
+        let preliminary: [PreliminaryColumn] = sortedColumnKeys.map { columnIndex in
+            let sortedWindows = (groupedByColumn[columnIndex] ?? []).sorted { lhs, rhs in
+                let lhsRow = lhs.row ?? 0
+                let rhsRow = rhs.row ?? 0
+                if lhsRow != rhsRow { return lhsRow < rhsRow }
+                return lhs.windowId < rhs.windowId
+            }
+
+            var groupOrder: [String] = []
+            var groupWindows: [String: [MiriDockWindow]] = [:]
+            var groupAppName: [String: String] = [:]
+
+            for rawWindow in sortedWindows {
+                let key = rawWindow.bundleId.isEmpty ? rawWindow.appName : rawWindow.bundleId
+                if groupWindows[key] == nil {
+                    groupOrder.append(key)
+                    groupAppName[key] = rawWindow.appName
+                }
+                let isFocused = rawWindow.focused || (focusedId != nil && rawWindow.windowId == focusedId)
+                let entry = MiriDockWindow(
+                    id: rawWindow.windowId, bundleId: rawWindow.bundleId, appName: rawWindow.appName,
+                    title: rawWindow.title, row: Int(rawWindow.row ?? 0), isFocused: isFocused,
+                    isVisible: rawWindow.visible)
+                groupWindows[key, default: []].append(entry)
+            }
+
+            let appGroups = groupOrder.map { key -> MiriDockAppGroup in
+                let windows = groupWindows[key] ?? []
+                return MiriDockAppGroup(
+                    id: "\(columnIndex):\(key)", bundleId: windows.first?.bundleId ?? "",
+                    appName: groupAppName[key] ?? "", windows: windows,
+                    isFocused: windows.contains(where: \.isFocused))
+            }
+
+            let anyVisible = sortedWindows.contains { window in
+                guard window.visible else { return false }
+                guard let bounds = displayBounds, let frame = window.frame else { return true }
+                let rect = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+                let overlap = rect.intersection(bounds)
+                // Paneru parks off-screen windows at the display edge with a small sliver (~5-15 pt) while keeping
+                // `visible = true`; require > 24 pt of horizontal overlap before treating a column as on-screen.
+                return !overlap.isNull && overlap.width > 24
+            }
+            let anyClipped: Bool =
+                if let bounds = displayBounds, anyVisible {
+                    sortedWindows.contains { window in
+                        guard window.visible, let frame = window.frame else { return false }
+                        let rect = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+                        let overlap = rect.intersection(bounds)
+                        guard !overlap.isNull && overlap.width > 24 else { return false }
+                        // A tolerance of 2 pt avoids rounding noise from screen padding.
+                        return rect.minX < bounds.minX - 2 || rect.maxX > bounds.maxX + 2
+                    }
+                } else {
+                    false
+                }
+
+            return PreliminaryColumn(
+                columnIndex: columnIndex, appGroups: appGroups,
+                isFocused: appGroups.contains(where: \.isFocused), anyVisible: anyVisible, anyClipped: anyClipped)
+        }
+
+        let visibleIndices = preliminary.indices.filter { preliminary[$0].anyVisible }
+        let visibleRange: ClosedRange<Int>? =
+            if let first = visibleIndices.first, let last = visibleIndices.last {
+                first...last
+            } else {
+                nil
+            }
+        let anchorIndex = visibleRange?.lowerBound ?? preliminary.firstIndex(where: \.isFocused) ?? 0
+
+        let columns: [MiriDockColumn] = preliminary.enumerated().map { index, item in
+            let visibility: MiriDockColumnVisibility =
+                if item.anyVisible {
+                    item.anyClipped ? .partial : .visible
+                } else if let range = visibleRange {
+                    index < range.lowerBound ? .offScreenLeft : .offScreenRight
+                } else {
+                    index < anchorIndex ? .offScreenLeft : .offScreenRight
+                }
+            return MiriDockColumn(
+                columnIndex: item.columnIndex, appGroups: item.appGroups, isFocused: item.isFocused,
+                visibility: visibility)
+        }
+
+        let leadingFrameX = sortedColumnKeys.first.flatMap { firstColumn in
+            groupedByColumn[firstColumn]?.compactMap(\.frame?.x).min()
+        }
+
+        return MiriDockSnapshot(
+            displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
+            focusedWindowId: raw.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
+            leadingFrameX: leadingFrameX)
+    }
+}
+
+public enum MiriDockColumnVisibility: Equatable, Sendable {
+    case visible
+    case partial
+    case offScreenLeft
+    case offScreenRight
+
+    public var isOffScreen: Bool { self == .offScreenLeft || self == .offScreenRight }
+}
+
+public struct MiriDockColumn: Equatable, Identifiable, Sendable {
+    public let columnIndex: UInt32
+    public let appGroups: [MiriDockAppGroup]
+    public let isFocused: Bool
+    public let visibility: MiriDockColumnVisibility
+
+    public var id: UInt32 { columnIndex }
+
+    public var allWindows: [MiriDockWindow] { appGroups.flatMap(\.windows) }
+
+    public var primaryWindow: MiriDockWindow? {
+        allWindows.first(where: \.isFocused) ?? allWindows.first
+    }
+
+    public init(
+        columnIndex: UInt32, appGroups: [MiriDockAppGroup], isFocused: Bool, visibility: MiriDockColumnVisibility
+    ) {
+        self.columnIndex = columnIndex
+        self.appGroups = appGroups
+        self.isFocused = isFocused
+        self.visibility = visibility
+    }
+}
+
+public struct MiriDockAppGroup: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let bundleId: String
+    public let appName: String
+    public let windows: [MiriDockWindow]
+    public let isFocused: Bool
+
+    public var count: Int { windows.count }
+
+    public init(id: String, bundleId: String, appName: String, windows: [MiriDockWindow], isFocused: Bool) {
+        self.id = id
+        self.bundleId = bundleId
+        self.appName = appName
+        self.windows = windows
+        self.isFocused = isFocused
+    }
+}
+
+public struct MiriDockWindow: Equatable, Identifiable, Sendable {
+    public let id: Int32
+    public let bundleId: String
+    public let appName: String
+    public let title: String
+    public let row: Int
+    public let isFocused: Bool
+    public let isVisible: Bool
+
+    public init(
+        id: Int32, bundleId: String, appName: String, title: String, row: Int, isFocused: Bool, isVisible: Bool
+    ) {
+        self.id = id
+        self.bundleId = bundleId
+        self.appName = appName
+        self.title = title
+        self.row = row
+        self.isFocused = isFocused
+        self.isVisible = isVisible
+    }
+}
+
+/// Formatted picker row for a same-app stack, preserving distinguishable titles even when long, duplicate, or empty.
+public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
+    public let id: Int32
+    public let displayTitle: String
+    public let fullTitle: String
+    public let secondaryLabel: String?
+    public let isFocused: Bool
+
+    /// Collapses embedded newlines into spaces and trims outer whitespace so single-line titles never clip early.
+    public static func normalizedTitle(_ raw: String) -> String {
+        raw.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    public static func items(for windows: [MiriDockWindow], maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
+        let trimmedTitles = windows.map { normalizedTitle($0.title) }
+        let displayTitles = trimmedTitles.map { trimmed in
+            trimmed.isEmpty ? String(localized: "Untitled window") : middleTruncated(trimmed, limit: maxTitleLength)
+        }
+        var renderedCounts: [String: Int] = [:]
+        for display in displayTitles {
+            renderedCounts[display, default: 0] += 1
+        }
+        return windows.enumerated().map { index, window in
+            let trimmed = trimmedTitles[index]
+            let display = displayTitles[index]
+            let isEmpty = trimmed.isEmpty
+            let full = isEmpty ? String(localized: "Untitled window") : trimmed
+            let needsPosition = isEmpty || (renderedCounts[display] ?? 0) > 1
+            let secondary = needsPosition ? String(localized: "Window \(index + 1) in stack") : nil
+            return MiriDockPickerItem(
+                id: window.id, displayTitle: display, fullTitle: full, secondaryLabel: secondary,
+                isFocused: window.isFocused)
+        }
+    }
+
+    /// Truncates long titles in the middle so both the leading context and trailing filename stay visible.
+    public static func middleTruncated(_ text: String, limit: Int) -> String {
+        guard limit >= 5, text.count > limit else { return text }
+        let ellipsis = " … "
+        let remaining = limit - ellipsis.count
+        guard remaining >= 2 else { return String(text.prefix(limit)) }
+        let leadingCount = remaining / 2
+        let trailingCount = remaining - leadingCount
+        return "\(text.prefix(leadingCount))\(ellipsis)\(text.suffix(trailingCount))"
+    }
+}
+
+/// Pure geometry for dock anchoring, edge-hover reveal, and magnetic edge-drag pockets (AppKit bottom-left coordinates).
+public enum MiriDockGeometry {
+    public static let edgeInset: CGFloat = 14
+    public static let hoverBandThickness: CGFloat = 14
+    public static let dragThreshold: CGFloat = 7
+    public static let pocketMagneticRadius: CGFloat = 160
+
+    public static func dockFrame(
+        size: CGSize, in visibleFrame: CGRect, placement: MiriDockPlacement, inset: CGFloat = edgeInset
+    ) -> CGRect {
+        let origin: CGPoint =
+            switch placement {
+            case .bottom:
+                CGPoint(x: visibleFrame.midX - size.width / 2, y: visibleFrame.minY + inset)
+            case .topLeft:
+                CGPoint(x: visibleFrame.minX + inset, y: visibleFrame.maxY - size.height - inset)
+            case .left:
+                CGPoint(x: visibleFrame.minX + inset, y: visibleFrame.midY - size.height / 2)
+            case .right:
+                CGPoint(x: visibleFrame.maxX - size.width - inset, y: visibleFrame.midY - size.height / 2)
+            }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// Offset applied while the dock is hidden before animating in (8 pt off the docked edge).
+    public static func hiddenOffset(for placement: MiriDockPlacement, distance: CGFloat = 8) -> CGSize {
+        switch placement {
+        case .bottom: CGSize(width: 0, height: -distance)
+        case .topLeft: CGSize(width: 0, height: distance)
+        case .left: CGSize(width: -distance, height: 0)
+        case .right: CGSize(width: distance, height: 0)
+        }
+    }
+
+    public static func exceedsDragThreshold(from start: CGPoint, to current: CGPoint) -> Bool {
+        hypot(current.x - start.x, current.y - start.y) >= dragThreshold
+    }
+
+    /// Whether the pointer is inside the thin edge-hover trigger zone for `placement`.
+    /// When `screenFrame` is provided, hovering the physical display edge behind a visible macOS Dock still triggers.
+    public static func isPointerInHoverBand(
+        _ point: CGPoint, in visibleFrame: CGRect, screenFrame: CGRect? = nil, placement: MiriDockPlacement,
+        thickness: CGFloat = hoverBandThickness
+    ) -> Bool {
+        let outer = (screenFrame ?? visibleFrame).insetBy(dx: -2, dy: -2)
+        guard outer.contains(point) else { return false }
+        switch placement {
+        case .bottom:
+            return point.y <= visibleFrame.minY + thickness
+        case .topLeft:
+            let topBand = point.y >= visibleFrame.maxY - thickness
+            let leftSpan = point.x <= visibleFrame.minX + min(visibleFrame.width * 0.45, 480)
+            return topBand && leftSpan
+        case .left:
+            return point.x <= visibleFrame.minX + thickness
+        case .right:
+            return point.x >= visibleFrame.maxX - thickness
+        }
+    }
+
+    /// Visual frame of each frosted capsule magnetic drop pocket on the screen overlay.
+    public static func pocketFrame(for placement: MiriDockPlacement, in visibleFrame: CGRect) -> CGRect {
+        let horizontalSize = CGSize(width: 108, height: 44)
+        let verticalSize = CGSize(width: 44, height: 108)
+        return switch placement {
+        case .topLeft: dockFrame(size: horizontalSize, in: visibleFrame, placement: .topLeft)
+        case .bottom: dockFrame(size: horizontalSize, in: visibleFrame, placement: .bottom)
+        case .left: dockFrame(size: verticalSize, in: visibleFrame, placement: .left)
+        case .right: dockFrame(size: verticalSize, in: visibleFrame, placement: .right)
+        }
+    }
+
+    /// Returns the magnetic drop pocket capturing `point`, or `nil` when dropped in the central cancel zone (spring back).
+    /// Uses generous screen-proportional edge zones (35% from each edge) so nudging the dock partway toward
+    /// bottom, left, right, or top-left snaps cleanly into that edge instead of bouncing back.
+    public static func magneticPocket(
+        for point: CGPoint, in visibleFrame: CGRect, radius: CGFloat = pocketMagneticRadius
+    ) -> MiriDockPlacement? {
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return nil }
+        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
+        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
+        let edgeFraction: CGFloat = 0.35
+
+        // Collect every edge zone whose 35% band contains the pointer, ranked by normalized distance to its edge.
+        var candidates: [(placement: MiriDockPlacement, score: CGFloat)] = []
+        if nx <= edgeFraction && ny >= 1 - edgeFraction {
+            candidates.append((.topLeft, hypot(nx, 1 - ny)))
+        }
+        if nx <= edgeFraction && ny < 1 - edgeFraction {
+            candidates.append((.left, nx))
+        }
+        if nx >= 1 - edgeFraction {
+            candidates.append((.right, 1 - nx))
+        }
+        if ny <= edgeFraction {
+            candidates.append((.bottom, ny))
+        }
+
+        if let best = candidates.min(by: { $0.score < $1.score }) {
+            return best.placement
+        }
+
+        // Fallback to direct capsule radius for very small displays.
+        var bestFallback: (placement: MiriDockPlacement, distance: CGFloat)?
+        for placement in MiriDockPlacement.allCases {
+            let pocket = pocketFrame(for: placement, in: visibleFrame)
+            let dx = max(pocket.minX - point.x, 0, point.x - pocket.maxX)
+            let dy = max(pocket.minY - point.y, 0, point.y - pocket.maxY)
+            let distance = hypot(dx, dy)
+            guard distance <= radius else { continue }
+            if bestFallback == nil || distance < bestFallback!.distance {
+                bestFallback = (placement, distance)
+            }
+        }
+        return bestFallback?.placement
+    }
+
+    /// Smoothly blends `point` toward `pocket`'s center (0% at the 35% zone boundary up to `maxPull` at the edge)
+    /// so entering a magnetic zone feels like a gentle physical tug with zero sudden jump.
+    public static func magneticPullCenter(
+        for point: CGPoint, pocket: MiriDockPlacement, in visibleFrame: CGRect, maxPull: CGFloat = 0.18
+    ) -> CGPoint {
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return point }
+        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
+        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
+        let edgeFraction: CGFloat = 0.35
+        let depth: CGFloat =
+            switch pocket {
+            case .left: max(0, min(1, (edgeFraction - nx) / edgeFraction))
+            case .right: max(0, min(1, (nx - (1 - edgeFraction)) / edgeFraction))
+            case .bottom: max(0, min(1, (edgeFraction - ny) / edgeFraction))
+            case .topLeft:
+                max(0, min(1, min((edgeFraction - nx) / edgeFraction, (ny - (1 - edgeFraction)) / edgeFraction)))
+            }
+        let eased = depth * depth * (3 - 2 * depth)
+        let pull = maxPull * eased
+        let target = pocketFrame(for: pocket, in: visibleFrame)
+        return CGPoint(
+            x: point.x + (target.midX - point.x) * pull,
+            y: point.y + (target.midY - point.y) * pull)
+    }
+}
+
+/// Decoded line from `miri-engine subscribe --json`.
+public enum MiriDockEngineEvent: Equatable, Sendable {
+    case windowFocused(windowId: Int32?)
+    case onScreenChanged(visibleWindowIds: Set<Int32>, focusedWindowId: Int32?)
+    case layoutChanged
+
+    public static func parse(line: Data) -> MiriDockEngineEvent? {
+        struct WindowRef: Decodable {
+            let windowId: Int32
+        }
+        struct ActiveRef: Decodable {
+            let focusedWindowId: Int32?
+        }
+        struct Envelope: Decodable {
+            let event: String
+            let windowId: Int32?
+            let windows: [WindowRef]?
+            let active: ActiveRef?
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let envelope = try? decoder.decode(Envelope.self, from: line) else { return nil }
+        return switch envelope.event {
+        case "window_focused": .windowFocused(windowId: envelope.windowId)
+        case "on_screen_changed":
+            .onScreenChanged(
+                visibleWindowIds: Set((envelope.windows ?? []).map(\.windowId)),
+                focusedWindowId: envelope.active?.focusedWindowId)
+        default: .layoutChanged
+        }
+    }
+}
+
+private struct RawQueryState: Decodable {
+    struct Active: Decodable {
+        let displayId: UInt32?
+        let nativeWorkspaceId: UInt64?
+        let focusedWindowId: Int32?
+    }
+
+    struct Workspace: Decodable {
+        let nativeWorkspaceId: UInt64
+        let active: Bool
+        let shown: Bool
+        let windows: [Window]
+    }
+
+    struct Frame: Decodable {
+        let x: Int
+        let y: Int
+        let width: Int
+        let height: Int
+    }
+
+    struct Window: Decodable {
+        let windowId: Int32
+        let bundleId: String
+        let appName: String
+        let title: String
+        let focused: Bool
+        let floating: Bool
+        let frame: Frame?
+        let visible: Bool
+        let column: UInt32?
+        let row: UInt32?
+    }
+
+    let active: Active
+    let virtualWorkspaces: [Workspace]
+}

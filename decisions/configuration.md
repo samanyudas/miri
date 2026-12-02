@@ -108,9 +108,13 @@ Its opacity remains unresolved.
 ## Miri dock
 
 V2 includes a custom Miri dock with an enable or disable control.
-The Miri dock is enabled by default.
-When inactive-window dimming is enabled, the Miri dock dims too.
-The dock's configuration key remains unresolved.
+The Miri dock is enabled by default (`[miri].miri_dock = true`) and can be turned off or back on in Settings > Layout without moving or resizing managed windows.
+Dock placement (`[miri].miri_dock_placement`) supports `"top_left"`, `"left"`, `"right"`, and `"bottom"` (default `"bottom"`).
+Horizontal placements render as a strip pill, while vertical placements pivot into a vertical side rail.
+Dragging the dock's handle past the drag threshold reveals magnetic drop pockets on all four edges, snaps into the chosen edge on release, updates Settings immediately, and springs back if dropped outside every pocket.
+Dock visibility (`[miri].miri_dock_visibility`) supports `"contextual_peek"` (default) and `"always"`.
+Contextual peek stays hidden at rest and while typing, and appears during keyboard or trackpad strip navigation, window drags, and edge hover.
+When inactive-window dimming is enabled for the dock (`[miri].miri_dock_dim_inactive = true`, default `false`), the dock chrome dims while keeping the focused ring and viewport lens distinguishable from dimmed off-screen slots.
 The [Miri dock plan](v2-roadmap.md#miri-dock) defines stack representation and the handling of several windows from the same app.
 
 ## Gesture controls

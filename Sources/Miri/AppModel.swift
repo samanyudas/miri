@@ -28,11 +28,17 @@ import ServiceManagement
     let log: RotatingLog
     let menuIconAnimator: MenuIconAnimator
     private(set) var engineState: EngineState = .stopped {
-        didSet { syncMenuIcon() }
+        didSet {
+            syncMenuIcon()
+            miriDock?.sync()
+        }
     }
     /// The Dock icon follows every new value, from launch, a file edit, or Settings, so a login launch follows it too.
     private(set) var settings = MiriSettings() {
-        didSet { showDockIcon(settings.showInDock) }
+        didSet {
+            showDockIcon(settings.showInDock)
+            miriDock?.sync()
+        }
     }
     var settingsPage: SettingsView.Page {
         didSet { defaults.set(settingsPage.rawValue, forKey: SettingsView.pageKey) }
@@ -64,6 +70,7 @@ import ServiceManagement
     @ObservationIgnored private var setupPoll: Task<Void, Never>?
     @ObservationIgnored private var gesturePoll: Task<Void, Never>?
     @ObservationIgnored private let applicationShortcuts = ApplicationShortcuts()
+    @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored private var findWindow: () -> Void = {}
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -122,6 +129,7 @@ import ServiceManagement
 
     func launch(findWindow: @escaping () -> Void) {
         self.findWindow = findWindow
+        miriDock = MiriDockController(model: self)
         stopOrphanedEngines()
         // The first write of the file needs the gesture settings and conflicts, so the swipe stays on across launches.
         refreshSetup()
@@ -134,6 +142,7 @@ import ServiceManagement
                 guard let self else { return }
                 self.reloadConfiguration()
                 self.menuIconAnimator.syncReduceMotion(self.reduceMotion)
+                self.miriDock?.sync()
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -141,7 +150,12 @@ import ServiceManagement
         ) { [weak self] _ in MainActor.assumeIsolated { self?.registerApplicationShortcuts() } }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.screenNames = NSScreen.screens.map(\.localizedName) } }
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.screenNames = NSScreen.screens.map(\.localizedName)
+                self?.miriDock?.sync()
+            }
+        }
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil,
             queue: .main
@@ -528,6 +542,7 @@ import ServiceManagement
 
     /// Stops the engine and recovers windows before the app exits. It does not change the saved stopped state.
     func prepareToQuit(completion: @escaping () -> Void) {
+        miriDock?.teardown()
         gesturePoll?.cancel()
         gesturePoll = nil
         cancelSetupPoll()

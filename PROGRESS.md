@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-30 on branch `feat/menubar-strip-uncouple-lock`, based on `main` at `1fa53992`
+Updated: 2026-11-30 on branch `feat/585-587-miri-dock`, based on `main` at `eaa77f9e`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **30 Nov 2026 (Miri dock):** Implemented [#585](https://github.com/samanyudas/miri/issues/585) and [#587](https://github.com/samanyudas/miri/issues/587) with active-monitor strip projection (`MiriDockSnapshot`), Viewport-Frame Strip lens, focused amber highlight (`0 ms` keyboard focus updates), dimmed off-screen and softened partly visible slots, mixed-app overlapping icons, same-app count badges and origin-aware stack picker with middle-truncated and stack-position-disambiguated titles, Settings > Layout controls (`miri_dock`, `miri_dock_placement`, `miri_dock_visibility`, `miri_dock_dim_inactive`), contextual peek visibility, magnetic edge-drag repositioning across **Top left**, **Left**, **Right**, and **Bottom**, inactive dock dimming, Reduce Motion support, and 22-language translations.
+  Verified with `sol-loop` (5 rounds with `gpt-6.2-sol`, approved), `make check`, and live `verify-miri` runs `20261130-025215`, `20261130-030301`, and `20261130-034952`.
 - **30 Nov 2026 (Menu bar Strip Uncouple & Lock animation):** Switched the menu bar icon animation back to the initial ease-out **Strip Uncouple & Lock** transition (`cubic-bezier(0.23, 1, 0.32, 1)`, 190 ms Stop / 240 ms Start, `-0.55pt` / `+0.85pt` pane uncouple, `0.93` right-pane scale, `0.6pt` fill blur bridge) while keeping `CADisplayLink` frame delivery, immediate mid-flight reversal without re-stagger, and fixed-stroke Reduce Motion opacity crossfade.
 - **30 Nov 2026 (Keep selected stack window in front):** Implemented [#84](https://github.com/samanyudas/miri/issues/84) ([engine PR #223](https://github.com/samanyudas/paneru/pull/223), `7218727`) so each overlapping stack keeps its most recently explicitly selected window raised in front of its stack mates after focus leaves, with stationary frames, startup-snapshot exclusion, column-move retention, and pruning on close/unstack/float/maximize, verified with `sol-loop` (2 rounds with `gpt-6.2-sol`, approved) and live `verify-miri` runs `20261130-000103` and `20261130-000257`.
 
@@ -55,6 +57,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **30 Nov 2026 (`feat/585-587-miri-dock`):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test` (254 tests in 30 suites), `make build`, `make e2e` (`observed-granted`, `recovered`), and `make package`.
+  Live `verify-miri` runs `20261130-025215`, `20261130-030301`, and `20261130-034952` verified `cutoff` (`0 cut off on 6 pages at 880x640`), **Always visible** bottom dock and vertical left side rail, mixed-app overlapping icons, **Dim dock when inactive**, **Top left** placement, restart persistence across `relaunch`, contextual peek reveal on strip navigation and clean auto-hide, turning **Show Miri dock** off without stranding managed fixtures, and clean session restores.
 - **30 Nov 2026 (`feat/menubar-strip-uncouple-lock`, base `1fa53992`):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test`, `make build`, `make e2e` (`observed-ungranted`, `recovered`), and `make package` (`Miri-Developer-1fa53992.dmg`, 20M).
   Live `verify-miri` runs `20261130-024601` (Before, `main`) and `20261130-024623` (After, Strip Uncouple & Lock) recorded clean `--menu-bar` videos across **Stop Window Management** and **Start Window Management**, restored the session, and released the live-test lock.
 - **29 Nov 2026 (`feat/menubar-icon-animation`, [#581](https://github.com/samanyudas/miri/pull/581)):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test` (245 tests in 29 suites), `make build`, `make e2e` (`observed-granted`, `recovered`), and `make package` (`Miri-Developer-8b7c018c.dmg`, 20M).
