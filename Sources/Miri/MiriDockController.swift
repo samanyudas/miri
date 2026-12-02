@@ -18,8 +18,6 @@ import SwiftUI
     private(set) var highlightedPocket: MiriDockPlacement?
     private(set) var hoveredTooltip: String?
     private(set) var openPickerGroup: MiriDockAppGroup?
-    /// Transient directional momentum nudge (`-1` left/west, `+1` right/east, `0` resting) so strip scrolling is visible.
-    private(set) var scrollPulseDirection: Int = 0
 
     @ObservationIgnored private var openPickerWorkspaceId: UInt64?
     @ObservationIgnored private var dockPanel: DockPanel?
@@ -30,7 +28,6 @@ import SwiftUI
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherRefresh = false
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
-    @ObservationIgnored private var scrollPulseTask: Task<Void, Never>?
     @ObservationIgnored private var presentationGeneration: UInt64 = 0
     @ObservationIgnored private var activePresentationGeneration: UInt64?
     @ObservationIgnored private var tooltipWarmupTask: Task<Void, Never>?
@@ -80,9 +77,6 @@ import SwiftUI
         needsAnotherRefresh = false
         autoHideTask?.cancel()
         autoHideTask = nil
-        scrollPulseTask?.cancel()
-        scrollPulseTask = nil
-        scrollPulseDirection = 0
         presentationGeneration &+= 1
         activePresentationGeneration = nil
         tooltipWarmupTask?.cancel()
@@ -309,10 +303,6 @@ import SwiftUI
                 visibleWindowIds: visibleWindowIds, focusedWindowId: focusedWindowId)
             if updated != previous {
                 snapshot = updated
-                let direction = updated.scrollDirection(from: previous)
-                if direction != 0 {
-                    triggerScrollPulse(direction: direction)
-                }
                 if visibilityMode == .contextualPeek && updated.shouldRevealPeek(from: previous) {
                     revealPeek()
                 }
@@ -320,17 +310,6 @@ import SwiftUI
             scheduleRefresh()
         case .layoutChanged:
             scheduleRefresh()
-        }
-    }
-
-    private func triggerScrollPulse(direction: Int) {
-        guard direction != 0, shouldAnimate else { return }
-        scrollPulseTask?.cancel()
-        scrollPulseDirection = direction
-        scrollPulseTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(160))
-            guard !Task.isCancelled else { return }
-            self?.scrollPulseDirection = 0
         }
     }
 
@@ -372,10 +351,6 @@ import SwiftUI
             }
             let previousSnapshot = self.snapshot
             self.snapshot = finalSnapshot
-            let scrollDir = finalSnapshot.scrollDirection(from: previousSnapshot)
-            if scrollDir != 0 {
-                self.triggerScrollPulse(direction: scrollDir)
-            }
             if self.visibilityMode == .contextualPeek && finalSnapshot.shouldRevealPeek(from: previousSnapshot) {
                 self.revealPeek()
             }
@@ -832,9 +807,6 @@ private struct MiriDockView: View {
                         : (controller.isPointerInsideDock ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
                     lineWidth: controller.isDraggingDock ? 1.5 : 0.75)
         )
-        .overlay {
-            scrollEdgePulseOverlay
-        }
         // Two-layer elevation: crisp contact shadow + soft ambient shadow.
         .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
         .shadow(
@@ -857,35 +829,8 @@ private struct MiriDockView: View {
             controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
             value: controller.isDraggingDock
         )
-        .animation(
-            controller.shouldAnimate ? .easeOut(duration: 0.16) : nil,
-            value: controller.scrollPulseDirection
-        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Miri Dock"))
-    }
-
-    @ViewBuilder
-    private var scrollEdgePulseOverlay: some View {
-        let dir = controller.scrollPulseDirection
-        if dir != 0 && controller.shouldAnimate {
-            let alignment: Alignment =
-                if isVertical {
-                    dir > 0 ? .bottom : .top
-                } else {
-                    dir > 0 ? .trailing : .leading
-                }
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color.accentColor.opacity(0.26), Color.clear],
-                        startPoint: isVertical ? (dir > 0 ? .bottom : .top) : (dir > 0 ? .trailing : .leading),
-                        endPoint: .center)
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-        }
     }
 
     private var dragHandle: some View {
@@ -901,6 +846,27 @@ private struct MiriDockView: View {
             let last = slotFrames[visibleRange.upperBound]
         else { return nil }
         return first.union(last)
+    }
+
+    private var focusedSlotRect: CGRect? {
+        guard let index = controller.snapshot.columns.firstIndex(where: \.isFocused),
+            let rect = slotFrames[index],
+            rect.width > 0, rect.height > 0
+        else { return nil }
+        return rect
+    }
+
+    private func focusRailOffset(for rect: CGRect) -> CGSize {
+        switch controller.placement {
+        case .bottom:
+            CGSize(width: rect.midX - 9, height: rect.maxY + 2.5)
+        case .topLeft:
+            CGSize(width: rect.midX - 9, height: rect.minY - 5.5)
+        case .left:
+            CGSize(width: rect.minX - 5.5, height: rect.midY - 9)
+        case .right:
+            CGSize(width: rect.maxX + 2.5, height: rect.midY - 9)
+        }
     }
 
     private var slotsContainer: some View {
@@ -938,6 +904,18 @@ private struct MiriDockView: View {
                     }
                 }
             }
+            // Gliding accent rail tucked in the outer chrome margin: critically damped, interruptible, no stretch.
+            if let focusedRect = focusedSlotRect {
+                let offset = focusRailOffset(for: focusedRect)
+                Capsule(style: .continuous)
+                    .fill(Color.accentColor)
+                    .frame(width: isVertical ? 3 : 18, height: isVertical ? 18 : 3)
+                    .offset(x: offset.width, y: offset.height)
+                    .allowsHitTesting(false)
+                    .animation(
+                        controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
+                        value: focusedRect)
+            }
         }
         .coordinateSpace(name: "dockSlots")
         .onChange(of: columns.count) { _, newCount in
@@ -954,8 +932,21 @@ private struct DockColumnSlotView: View {
     let isVertical: Bool
     let inViewportLens: Bool
     let controller: MiriDockController
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pressedGroupId: String?
     @State private var hoveredGroupId: String?
+
+    private var focusedSurfaceFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.86)
+    }
+
+    private var focusedSurfaceStroke: Color {
+        colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08)
+    }
+
+    private var focusedSurfaceShadow: Color {
+        colorScheme == .dark ? Color.black.opacity(0.28) : Color.black.opacity(0.12)
+    }
 
     private var slotOpacity: Double {
         if hoveredGroupId != nil { return 1.0 }
@@ -987,33 +978,26 @@ private struct DockColumnSlotView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(
                     column.isFocused
-                        ? Color.accentColor.opacity(0.18)
+                        ? focusedSurfaceFill
                         : (hoveredGroupId != nil ? Color.primary.opacity(0.08) : Color.clear)
                 )
-                // Focused slot highlight updates in 0 ms on window change.
+                .shadow(
+                    color: column.isFocused ? focusedSurfaceShadow : .clear,
+                    radius: column.isFocused ? 2 : 0,
+                    x: 0,
+                    y: column.isFocused ? 1 : 0
+                )
+                // Focused elevated surface updates in 0 ms on window change.
                 .transaction { $0.animation = nil }
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(
-                    column.isFocused ? Color.accentColor : Color.clear,
-                    lineWidth: 1.75
+                    column.isFocused ? focusedSurfaceStroke : Color.clear,
+                    lineWidth: 0.75
                 )
                 .transaction { $0.animation = nil }
         )
-        .overlay(alignment: isVertical ? (controller.placement == .right ? .trailing : .leading) : .bottom) {
-            if column.isFocused {
-                Circle()
-                    .fill(Color.accentColor)
-                    .frame(width: 4, height: 4)
-                    .offset(
-                        x: isVertical ? (controller.placement == .right ? 4 : -4) : 0,
-                        y: isVertical ? 0 : 4
-                    )
-                    .allowsHitTesting(false)
-                    .transaction { $0.animation = nil }
-            }
-        }
         .opacity(slotOpacity)
         .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.25 : 1.0)
         .animation(
