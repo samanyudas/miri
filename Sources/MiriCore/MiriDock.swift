@@ -124,6 +124,44 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return 0
     }
 
+    /// Concise title label for the focused window when multiple windows of the same app exist on the strip;
+    /// `nil` when the focused app is unique so the dock stays clutter-free.
+    public var focusedDuplicateWindowLabel: String? {
+        let allWindows = columns.flatMap(\.allWindows)
+        guard let focused = allWindows.first(where: \.isFocused) else { return nil }
+        let key = focused.bundleId.isEmpty ? focused.appName : focused.bundleId
+        let sameAppCount = allWindows.count { ($0.bundleId.isEmpty ? $0.appName : $0.bundleId) == key }
+        guard sameAppCount > 1 else { return nil }
+        let trimmed = focused.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != focused.appName else { return focused.appName }
+        let maxTitleLength = 34
+        let shortTitle =
+            trimmed.count > maxTitleLength
+            ? String(trimmed.prefix(maxTitleLength - 1)).trimmingCharacters(in: .whitespaces) + "…"
+            : trimmed
+        return "\(focused.appName) - \(shortTitle)"
+    }
+
+    /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
+    public func adjacentColumnWindowId(step: Int) -> Int32? {
+        guard step != 0, !columns.isEmpty else { return nil }
+        let currentIndex = columns.firstIndex(where: \.isFocused) ?? visibleColumnRange?.lowerBound ?? 0
+        let nextIndex = min(max(0, currentIndex + step), columns.count - 1)
+        guard nextIndex != currentIndex else { return nil }
+        return columns[nextIndex].primaryWindow?.id
+    }
+
+    /// Target window ID when stepping `step` rows (`-1` up, `+1` down) inside the focused stacked column.
+    public func adjacentStackWindowId(step: Int) -> Int32? {
+        guard step != 0, let focusedColumn = columns.first(where: \.isFocused) else { return nil }
+        let windows = focusedColumn.allWindows
+        guard windows.count > 1 else { return nil }
+        let currentIndex = windows.firstIndex(where: \.isFocused) ?? 0
+        let nextIndex = min(max(0, currentIndex + step), windows.count - 1)
+        guard nextIndex != currentIndex else { return nil }
+        return windows[nextIndex].id
+    }
+
     /// Parses `miri-engine query state --json` into the active monitor's dock columns.
     /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
     /// partly visible columns clipped by the display edge from fully visible columns.

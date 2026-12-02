@@ -426,4 +426,22 @@ struct MiriDockTests {
         #expect(snapshot.columns[2].visibility == .offScreenRight)
         #expect(snapshot.visibleColumnRange == 1...1)
     }
+
+    @Test func duplicateWindowLabelAndScrollNavigationHelpers() throws {
+        let snapshot = try MiriDockSnapshot.project(
+            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev")
+        // Column 1 has stacked Safari (201, 202 focused) and Terminal (203).
+        #expect(snapshot.focusedDuplicateWindowLabel == "Safari - Docs")
+        #expect(snapshot.adjacentStackWindowId(step: -1) == 201)
+        #expect(snapshot.adjacentStackWindowId(step: 1) == 203)
+        #expect(snapshot.adjacentColumnWindowId(step: -1) == 101)
+        #expect(snapshot.adjacentColumnWindowId(step: 1) == 301)
+
+        // Focusing a unique app (Notes 401) hides the duplicate-app label and returns nil for stack stepping.
+        let unique = snapshot.updatingFocus(windowId: 401)
+        #expect(unique.focusedDuplicateWindowLabel == nil)
+        #expect(unique.adjacentStackWindowId(step: 1) == nil)
+        #expect(unique.adjacentColumnWindowId(step: 1) == nil)
+        #expect(unique.adjacentColumnWindowId(step: -1) == 301)
+    }
 }

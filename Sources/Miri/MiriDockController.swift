@@ -40,6 +40,9 @@ import SwiftUI
     @ObservationIgnored private var snapGeneration: UInt64 = 0
     @ObservationIgnored private var activeSnapGeneration: UInt64?
     @ObservationIgnored private var pendingRepositionAfterSnap = false
+    @ObservationIgnored private var scrollAccumX: CGFloat = 0
+    @ObservationIgnored private var scrollAccumY: CGFloat = 0
+    @ObservationIgnored private var lastScrollStepTime: ContinuousClock.Instant?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     var visibilityMode: MiriDockVisibility { model.settings.miriDockVisibility }
@@ -120,11 +123,70 @@ import SwiftUI
             if let window = group.windows.first {
                 focusWindow(id: window.id)
             }
+        } else if !group.isFocused {
+            // 1st click on an unfocused stacked column immediately focuses it (1 click instead of 2).
+            closePicker()
+            if let window = group.windows.first(where: \.isFocused) ?? group.windows.first {
+                focusWindow(id: window.id)
+            }
         } else if openPickerGroup?.id == group.id {
             closePicker()
         } else {
+            // 2nd click while already focused opens the stack picker to choose another window in the stack.
             showPicker(for: group, anchorRect: anchorRect)
         }
+    }
+
+    func handleScrollWheel(deltaX: CGFloat, deltaY: CGFloat, hasPreciseDeltas: Bool) {
+        guard !snapshot.columns.isEmpty else { return }
+        let now = ContinuousClock.now
+        if let last = lastScrollStepTime, now - last < .milliseconds(120) {
+            return
+        }
+        if hasPreciseDeltas {
+            scrollAccumX += deltaX
+            scrollAccumY += deltaY
+            let threshold: CGFloat = 22
+            if abs(scrollAccumX) >= threshold || abs(scrollAccumY) >= threshold {
+                let horizontal = abs(scrollAccumX) >= abs(scrollAccumY)
+                let delta = horizontal ? scrollAccumX : scrollAccumY
+                scrollAccumX = 0
+                scrollAccumY = 0
+                lastScrollStepTime = now
+                // Natural trackpad scroll: swiping left (delta < 0) advances forward (+1).
+                let step = delta < 0 ? 1 : -1
+                if horizontal {
+                    stepFocusColumn(by: step)
+                } else if !stepFocusStack(by: step) {
+                    stepFocusColumn(by: step)
+                }
+            }
+        } else {
+            let horizontal = abs(deltaX) > abs(deltaY)
+            let delta = horizontal ? deltaX : deltaY
+            guard abs(delta) >= 0.1 else { return }
+            lastScrollStepTime = now
+            let step = delta < 0 ? 1 : -1
+            if horizontal {
+                stepFocusColumn(by: step)
+            } else if !stepFocusStack(by: step) {
+                stepFocusColumn(by: step)
+            }
+        }
+    }
+
+    private func stepFocusColumn(by step: Int) {
+        guard let targetId = snapshot.adjacentColumnWindowId(step: step) else { return }
+        snapshot = snapshot.updatingFocus(windowId: targetId)
+        focusWindow(id: targetId)
+    }
+
+    @discardableResult
+    private func stepFocusStack(by step: Int) -> Bool {
+        guard let targetId = snapshot.adjacentStackWindowId(step: step) else { return false }
+        snapshot = snapshot.updatingFocus(windowId: targetId)
+        focusWindow(id: targetId)
+        return true
     }
 
     func focusWindow(id: Int32) {
@@ -462,6 +524,9 @@ import SwiftUI
         panel.onDragBegan = { [weak self] pt in self?.handleChromeDragBegan(screenPoint: pt) }
         panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
         panel.onDragEnded = { [weak self] pt in self?.handleChromeDragEnded(screenPoint: pt) }
+        panel.onScrollWheel = { [weak self] dx, dy, precise in
+            self?.handleScrollWheel(deltaX: dx, deltaY: dy, hasPreciseDeltas: precise)
+        }
         let hosting = NSHostingView(rootView: MiriDockView(controller: self))
         // `.intrinsicContentSize` keeps `fittingSize` live without adding min/max window constraints that fight drags.
         hosting.sizingOptions = [.intrinsicContentSize]
@@ -721,6 +786,7 @@ import SwiftUI
         var onDragBegan: ((CGPoint) -> Void)?
         var onDragChanged: ((CGPoint) -> Void)?
         var onDragEnded: ((CGPoint) -> Void)?
+        var onScrollWheel: ((CGFloat, CGFloat, Bool) -> Void)?
         private var trackingMouseDownPoint: CGPoint?
         private var isForwardingDrag = false
 
@@ -728,6 +794,10 @@ import SwiftUI
         override var canBecomeMain: Bool { false }
 
         override func sendEvent(_ event: NSEvent) {
+            if event.type == .scrollWheel, let onScrollWheel {
+                onScrollWheel(event.scrollingDeltaX, event.scrollingDeltaY, event.hasPreciseScrollingDeltas)
+                return
+            }
             if onDragChanged != nil {
                 switch event.type {
                 case .leftMouseDown:
@@ -771,23 +841,70 @@ import SwiftUI
 private struct MiriDockView: View {
     let controller: MiriDockController
     @State private var slotFrames: [Int: CGRect] = [:]
+    @State private var isHoveringHandle = false
 
     private var isVertical: Bool { controller.placement.isVertical }
 
     var body: some View {
-        dockChrome
-            .padding(16)
-            .fixedSize()
-            .onGeometryChange(for: CGSize.self) { proxy in
-                proxy.size
-            } action: { _ in
-                controller.handleContentSizeChange()
+        let duplicateLabel = controller.snapshot.focusedDuplicateWindowLabel
+        VStack(spacing: 6) {
+            if let duplicateLabel, controller.placement != .topLeft {
+                duplicateContextPill(duplicateLabel)
             }
-            .onHover { controller.setPointerInsideDock($0) }
+            dockChrome
+            if let duplicateLabel, controller.placement == .topLeft {
+                duplicateContextPill(duplicateLabel)
+            }
+        }
+        .padding(.top, controller.placement == .topLeft ? 4 : 16)
+        .padding(.bottom, controller.placement == .bottom ? 4 : 16)
+        .padding(.leading, controller.placement == .left ? 4 : 16)
+        .padding(.trailing, controller.placement == .right ? 4 : 16)
+        .fixedSize()
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { _ in
+            controller.handleContentSizeChange()
+        }
+        .onHover { controller.setPointerInsideDock($0) }
+        .onChange(of: controller.isDraggingDock) { _, dragging in
+            if dragging {
+                NSCursor.closedHand.set()
+            } else if isHoveringHandle {
+                NSCursor.openHand.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+    }
+
+    private func duplicateContextPill(_ label: String) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 5, height: 5)
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.primary.opacity(0.86))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background(
+            DockVisualEffect(material: .hudWindow)
+                .clipShape(Capsule(style: .continuous))
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
+        .allowsHitTesting(false)
+        .transition(.opacity)
     }
 
     private var dockChrome: some View {
-        let layout = isVertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let layout = isVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
         return layout {
             dragHandle
             slotsContainer
@@ -834,10 +951,35 @@ private struct MiriDockView: View {
     }
 
     private var dragHandle: some View {
-        Capsule(style: .continuous)
-            .fill(Color.primary.opacity(controller.isPointerInsideDock ? 0.42 : 0.24))
-            .frame(width: isVertical ? 18 : 3.5, height: isVertical ? 3.5 : 18)
-            .accessibilityLabel(String(localized: "Drag to reposition Miri Dock"))
+        ZStack {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(
+                    controller.isDraggingDock
+                        ? Color.accentColor.opacity(0.16)
+                        : (isHoveringHandle ? Color.primary.opacity(0.08) : Color.clear)
+                )
+            Capsule(style: .continuous)
+                .fill(
+                    controller.isDraggingDock
+                        ? Color.accentColor
+                        : Color.primary.opacity(
+                            isHoveringHandle ? 0.52 : (controller.isPointerInsideDock ? 0.38 : 0.24))
+                )
+                .frame(width: isVertical ? 18 : 3.5, height: isVertical ? 3.5 : 18)
+        }
+        .frame(width: isVertical ? 30 : 10, height: isVertical ? 10 : 30)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            isHoveringHandle = hovering
+            if controller.isDraggingDock {
+                NSCursor.closedHand.set()
+            } else if hovering {
+                NSCursor.openHand.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+        .accessibilityLabel(String(localized: "Drag to reposition Miri Dock"))
     }
 
     private var liquidViewportLensRect: CGRect? {
@@ -875,13 +1017,13 @@ private struct MiriDockView: View {
         let layout = isVertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
 
         return ZStack(alignment: .topLeading) {
-            // Liquid Viewport Lens: one continuous frosted capsule that glides and morphs across visible columns.
+            // Liquid Viewport Lens: crisp 1pt screen frame that glides and morphs across visible columns.
             if let lensRect = liquidViewportLensRect, lensRect.width > 0, lensRect.height > 0 {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.09))
+                    .fill(Color.primary.opacity(0.095))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.75)
+                            .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.0)
                     )
                     .frame(width: lensRect.width, height: lensRect.height)
                     .offset(x: lensRect.minX, y: lensRect.minY)
@@ -972,8 +1114,6 @@ private struct DockColumnSlotView: View {
                 appGroupButton(group)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(
@@ -1012,6 +1152,7 @@ private struct DockColumnSlotView: View {
     private func appGroupButton(_ group: MiriDockAppGroup) -> some View {
         let isPressed = pressedGroupId == group.id
         let isHovered = hoveredGroupId == group.id && !isPressed
+        let isStacked = group.count > 1
         let scale: CGFloat =
             if isPressed {
                 0.96
@@ -1024,7 +1165,7 @@ private struct DockColumnSlotView: View {
             let anchor = anchorRectForCurrentPointer()
             controller.activate(group: group, anchorRect: anchor)
         } label: {
-            ZStack(alignment: .topTrailing) {
+            ZStack(alignment: .trailing) {
                 Image(nsImage: controller.icon(for: group.bundleId))
                     .resizable()
                     .interpolation(.high)
@@ -1035,26 +1176,34 @@ private struct DockColumnSlotView: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
                     )
-                if group.count > 1 {
-                    Text("\(group.count)")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 1)
-                        .background(Color.black.opacity(0.80), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
-                        .offset(x: 4, y: -4)
+                    .offset(x: isStacked ? -1.5 : 0)
+                    .scaleEffect(scale)
+                    .offset(hoverLiftOffset(isHovered: isHovered))
+                    .animation(
+                        .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
+                        value: isPressed
+                    )
+                    .animation(
+                        controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                        value: isHovered)
+                if isStacked {
+                    let visibleRows = Array(group.windows.prefix(5))
+                    VStack(spacing: 2.5) {
+                        ForEach(visibleRows) { window in
+                            let isActiveRow = group.isFocused && window.isFocused
+                            Capsule(style: .continuous)
+                                .fill(isActiveRow ? Color.accentColor : Color.primary.opacity(0.26))
+                                .frame(width: 3, height: isActiveRow ? 10 : 6)
+                        }
+                    }
+                    .offset(x: 4)
+                    .allowsHitTesting(false)
                 }
             }
-            .scaleEffect(scale)
-            .offset(hoverLiftOffset(isHovered: isHovered))
-            .animation(
-                .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
-                value: isPressed
-            )
-            .animation(
-                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-                value: isHovered)
+            // Full-slot Fitts's Law hit target: padding lives inside the button with a solid rectangular hit shape.
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .simultaneousGesture(
