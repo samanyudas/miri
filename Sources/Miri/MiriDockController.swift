@@ -901,7 +901,7 @@ import SwiftUI
                 backing: .buffered, defer: false)
             created.isOpaque = false
             created.backgroundColor = .clear
-            created.hasShadow = true
+            created.hasShadow = false
             created.level = Self.dockAuxiliaryWindowLevel
             created.becomesKeyOnlyIfNeeded = true
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -1402,7 +1402,7 @@ private struct DockColumnSlotView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(
-                    column.isFocused ? focusedSurfaceStroke : Color.clear,
+                    column.isFocused && !inViewportLens ? focusedSurfaceStroke : Color.clear,
                     lineWidth: 0.75
                 )
                 .transaction { $0.animation = nil }
@@ -1423,12 +1423,6 @@ private struct DockColumnSlotView: View {
             .resizable()
             .interpolation(.high)
             .frame(width: 28, height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            // Inset neutral hairline separates light/dark app icons from the frosted HUD surface.
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
-            )
             .scaleEffect(recessed ? 0.94 : 1.0)
             .opacity(recessed ? 0.82 : 1.0)
             .shadow(
@@ -1557,8 +1551,13 @@ private struct MiriDockStackPickerView: View {
     let controller: MiriDockController
     let onSelect: (Int32) -> Void
     let onHoverChange: (Bool) -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @State private var appeared = false
     @State private var hoveredWindowId: Int32?
+
+    private var surfaceBorderColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+    }
 
     private var anchor: UnitPoint {
         switch controller.placement {
@@ -1580,8 +1579,13 @@ private struct MiriDockStackPickerView: View {
                     .foregroundStyle(Palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, 5)
+                Rectangle()
+                    .fill(surfaceBorderColor)
+                    .frame(height: 0.5)
+                    .padding(.horizontal, 6)
                     .padding(.bottom, 2)
             }
             if items.count > 9 {
@@ -1602,16 +1606,20 @@ private struct MiriDockStackPickerView: View {
         .padding(.top, headerTitle.isEmpty ? 6 : 0)
         .padding(.bottom, 6)
         .frame(width: 260)
+        // Concentric outer radius = inner row radius (6) + horizontal inset (6) + border (0.75) -> 13.
         .background(
-            DockVisualEffect(material: .popover)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            DockVisualEffect(material: .hudWindow)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(surfaceBorderColor, lineWidth: 0.75)
         )
-        // Invisible pointer bridge so diagonal pointer travel from the slot does not dismiss the picker.
-        .padding(8)
+        // Two-layer HUD elevation matching MiriDockView.
+        .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 4)
+        // Invisible pointer bridge + shadow clearance so diagonal travel does not dismiss or clip.
+        .padding(12)
         .scaleEffect(appeared || !controller.shouldAnimate ? 1.0 : 0.95, anchor: anchor)
         .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
         .onAppear {
@@ -1633,10 +1641,11 @@ private struct MiriDockStackPickerView: View {
                 Button {
                     onSelect(item.id)
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
                         Circle()
                             .fill(item.isFocused ? Color.accentColor : Color.clear)
                             .frame(width: 6, height: 6)
+                            .padding(.top, 5)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.displayTitle)
                                 .font(.callout)
@@ -1653,7 +1662,7 @@ private struct MiriDockStackPickerView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    // Concentric inner radius (6) inside picker card (12) with 6 pt horizontal inset.
+                    // Concentric inner radius (6) inside picker card (13) with 6 pt horizontal inset.
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(isHovered ? Color.primary.opacity(0.09) : Color.clear)
