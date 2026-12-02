@@ -5,6 +5,30 @@ import Observation
 import QuartzCore
 import SwiftUI
 
+private enum DockMotion {
+    static let tooltipEnterDuration: Double = 0.12
+    static let pickerExitDuration: Double = 0.11
+    static let pressDuration: Double = 0.15
+    static let reducedFadeDuration: Double = 0.15
+    static let quickDuration: Double = 0.16
+    static let dockExitDuration: Double = 0.17
+    static let visibilityDuration: Double = 0.18
+    static let settleDuration: Double = 0.24
+    static let lensDuration: Double = 0.28
+
+    static var caEaseOut: CAMediaTimingFunction {
+        CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
+    }
+
+    static func easeOut(_ duration: Double = quickDuration) -> Animation {
+        .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+    }
+
+    static func spring(_ duration: Double = settleDuration) -> Animation {
+        .spring(duration: duration, bounce: 0)
+    }
+}
+
 /// Manages the native Miri dock panel, live engine state subscription, contextual peek, stack picker, and edge drag.
 @Observable final class MiriDockController {
     private static let tooltipWarmupDelay: Duration = .milliseconds(350)
@@ -23,6 +47,7 @@ import SwiftUI
     private(set) var highlightedPocket: MiriDockPlacement?
     private(set) var hoveredTooltip: String?
     private(set) var openPickerGroup: MiriDockAppGroup?
+    private(set) var pressedGroupId: String?
 
     @ObservationIgnored private var openPickerWorkspaceId: UInt64?
     @ObservationIgnored private var dockPanel: DockPanel?
@@ -36,6 +61,8 @@ import SwiftUI
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
     @ObservationIgnored private var presentationGeneration: UInt64 = 0
     @ObservationIgnored private var activePresentationGeneration: UInt64?
+    @ObservationIgnored private var pickerPresentationGeneration: UInt64 = 0
+    @ObservationIgnored private var overlayPresentationGeneration: UInt64 = 0
     @ObservationIgnored private var tooltipWarmupTask: Task<Void, Never>?
     @ObservationIgnored private var pickerHoverTask: Task<Void, Never>?
     @ObservationIgnored private var pickerDismissTask: Task<Void, Never>?
@@ -115,9 +142,10 @@ import SwiftUI
         pickerDismissTask = nil
         isPointerInsidePicker = false
         tooltipWarm = false
+        pressedGroupId = nil
         hideTooltip()
-        closePicker()
-        dismissMagneticOverlay()
+        closePicker(animated: false)
+        dismissMagneticOverlay(animated: false)
         snapGeneration &+= 1
         activeSnapGeneration = nil
         pendingRepositionAfterSnap = false
@@ -249,12 +277,10 @@ import SwiftUI
         pickerScrollClipFrame = rect
     }
 
-    /// Handles a non-drag click directly from AppKit so clicks work reliably even when the non-activating panel is not key.
-    @discardableResult
-    func handleDockClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+    private func hitDockGroup(windowPoint: CGPoint, contentHeight: CGFloat) -> MiriDockAppGroup? {
         let pt = CGPoint(x: windowPoint.x, y: contentHeight - windowPoint.y)
         if let clip = dockScrollClipFrame, !clip.contains(pt) {
-            return false
+            return nil
         }
         let liveGroups = Dictionary(
             uniqueKeysWithValues: snapshot.columns.flatMap(\.appGroups).map { ($0.id, $0) })
@@ -262,7 +288,21 @@ import SwiftUI
             guard rect.contains(pt), let group = liveGroups[groupId] else { return nil }
             return group
         }
-        guard let target = hits.first(where: \.isFocused) ?? hits.first else { return false }
+        return hits.first(where: \.isFocused) ?? hits.first
+    }
+
+    func handleDockMouseDown(windowPoint: CGPoint, contentHeight: CGFloat) {
+        pressedGroupId = hitDockGroup(windowPoint: windowPoint, contentHeight: contentHeight)?.id
+    }
+
+    func clearDockPress() {
+        pressedGroupId = nil
+    }
+
+    /// Handles a non-drag click directly from AppKit so clicks work reliably even when the non-activating panel is not key.
+    @discardableResult
+    func handleDockClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+        guard let target = hitDockGroup(windowPoint: windowPoint, contentHeight: contentHeight) else { return false }
         let mousePt = NSEvent.mouseLocation
         let anchor = CGRect(x: mousePt.x - 16, y: mousePt.y - 16, width: 32, height: 32)
         activate(group: target, anchorRect: anchor)
@@ -322,13 +362,13 @@ import SwiftUI
             return
         }
         if tooltipWarm {
-            showTooltip(label, anchorRect: anchor)
+            showTooltip(label, anchorRect: anchor, animateEntrance: false)
         } else {
             tooltipWarmupTask = Task { [weak self] in
                 try? await Task.sleep(for: Self.tooltipWarmupDelay)
                 guard !Task.isCancelled, let self, !self.isDraggingDock, self.openPickerGroup == nil else { return }
                 self.tooltipWarm = true
-                self.showTooltip(label, anchorRect: anchor)
+                self.showTooltip(label, anchorRect: anchor, animateEntrance: true)
             }
         }
     }
@@ -396,8 +436,9 @@ import SwiftUI
         if !isDraggingDock {
             guard MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPoint) else { return }
             isDraggingDock = true
+            pressedGroupId = nil
             hideTooltip()
-            closePicker()
+            closePicker(animated: false)
             autoHideTask?.cancel()
             showMagneticOverlay()
         }
@@ -462,7 +503,7 @@ import SwiftUI
                 // Wait one runloop turn for SwiftUI to commit the layout flip before animating the snap.
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.isVisible, !self.isDraggingDock else { return }
-                    self.repositionDockPanel(animated: false)
+                    self.repositionDockPanel(animated: self.shouldAnimate)
                 }
             } else {
                 repositionDockPanel(animated: shouldAnimate)
@@ -701,6 +742,13 @@ import SwiftUI
         panel.onDragBegan = { [weak self] pt in self?.handleChromeDragBegan(screenPoint: pt) }
         panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
         panel.onDragEnded = { [weak self] pt in self?.handleChromeDragEnded(screenPoint: pt) }
+        panel.onMouseDown = { [weak self, weak panel] windowPt in
+            guard let self, let height = panel?.contentView?.bounds.height else { return }
+            self.handleDockMouseDown(windowPoint: windowPt, contentHeight: height)
+        }
+        panel.onMouseUp = { [weak self] in
+            self?.clearDockPress()
+        }
         panel.onClick = { [weak self, weak panel] windowPt in
             guard let self, let height = panel?.contentView?.bounds.height else { return false }
             return self.handleDockClick(windowPoint: windowPt, contentHeight: height)
@@ -753,11 +801,9 @@ import SwiftUI
                 }
                 NSAnimationContext.runAnimationGroup(
                     { context in
-                        context.duration = shouldAnimate ? 0.24 : 0.15
+                        context.duration = shouldAnimate ? DockMotion.settleDuration : DockMotion.reducedFadeDuration
                         context.timingFunction =
-                            shouldAnimate
-                            ? CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
-                            : CAMediaTimingFunction(name: .easeOut)
+                            shouldAnimate ? DockMotion.caEaseOut : CAMediaTimingFunction(name: .easeOut)
                         panel.animator().setFrame(target, display: true)
                         panel.animator().alphaValue = 1.0
                     },
@@ -784,11 +830,9 @@ import SwiftUI
             let exitOrigin = shouldAnimate ? hiddenDockOrigin(from: currentFrame) : currentFrame.origin
             NSAnimationContext.runAnimationGroup(
                 { context in
-                    context.duration = shouldAnimate ? 0.17 : 0.15
+                    context.duration = shouldAnimate ? DockMotion.dockExitDuration : DockMotion.reducedFadeDuration
                     context.timingFunction =
-                        shouldAnimate
-                        ? CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
-                        : CAMediaTimingFunction(name: .easeOut)
+                        shouldAnimate ? DockMotion.caEaseOut : CAMediaTimingFunction(name: .easeOut)
                     if shouldAnimate {
                         panel.animator().setFrame(CGRect(origin: exitOrigin, size: currentFrame.size), display: true)
                     }
@@ -825,8 +869,8 @@ import SwiftUI
             pendingRepositionAfterSnap = false
             NSAnimationContext.runAnimationGroup(
                 { context in
-                    context.duration = 0.24
-                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1.0, 0.32, 1.0)
+                    context.duration = DockMotion.settleDuration
+                    context.timingFunction = DockMotion.caEaseOut
                     panel.animator().setFrame(target, display: true)
                 },
                 completionHandler: { [weak self] in
@@ -844,7 +888,7 @@ import SwiftUI
         }
     }
 
-    private func showTooltip(_ text: String, anchorRect: CGRect) {
+    private func showTooltip(_ text: String, anchorRect: CGRect, animateEntrance: Bool = false) {
         hoveredTooltip = text
         let panel: DockPanel
         if let existing = tooltipPanel {
@@ -866,7 +910,9 @@ import SwiftUI
             tooltipPanel = created
             panel = created
         }
-        let hosting = NSHostingView(rootView: MiriDockTooltipView(text: text))
+        let hosting = NSHostingView(
+            rootView: MiriDockTooltipView(
+                text: text, placement: placement, shouldAnimate: shouldAnimate, animateEntrance: animateEntrance))
         hosting.sizingOptions = [.intrinsicContentSize]
         hosting.safeAreaRegions = []
         panel.contentView = hosting
@@ -887,6 +933,7 @@ import SwiftUI
 
     private func showPicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
         hideTooltip()
+        pickerPresentationGeneration &+= 1
         pickerRowHitFrames.removeAll()
         pickerScrollClipFrame = nil
         openPickerGroup = group
@@ -914,6 +961,7 @@ import SwiftUI
             pickerPanel = created
             panel = created
         }
+        panel.alphaValue = 1.0
         let hosting = FirstMouseHostingView(
             rootView: MiriDockStackPickerView(
                 controller: self,
@@ -948,7 +996,7 @@ import SwiftUI
         return origin
     }
 
-    func closePicker() {
+    func closePicker(animated: Bool = true) {
         let wasOpen = openPickerGroup != nil
         pickerDismissTask?.cancel()
         pickerDismissTask = nil
@@ -957,7 +1005,29 @@ import SwiftUI
         pickerScrollClipFrame = nil
         openPickerGroup = nil
         openPickerWorkspaceId = nil
-        pickerPanel?.orderOut(nil)
+        pickerPresentationGeneration &+= 1
+        let token = pickerPresentationGeneration
+        if wasOpen, animated, let panel = pickerPanel, panel.isVisible {
+            NSAnimationContext.runAnimationGroup(
+                { context in
+                    context.duration = shouldAnimate ? DockMotion.pickerExitDuration : DockMotion.reducedFadeDuration
+                    context.timingFunction =
+                        shouldAnimate ? DockMotion.caEaseOut : CAMediaTimingFunction(name: .easeOut)
+                    panel.animator().alphaValue = 0.0
+                },
+                completionHandler: { [weak self, weak panel] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.pickerPresentationGeneration == token, self.openPickerGroup == nil else {
+                            return
+                        }
+                        panel?.orderOut(nil)
+                        panel?.alphaValue = 1.0
+                    }
+                })
+        } else {
+            pickerPanel?.orderOut(nil)
+            pickerPanel?.alphaValue = 1.0
+        }
         if wasOpen && visibilityMode == .contextualPeek && isVisible && !isPointerInsideDock && !isDraggingDock {
             scheduleAutoHide()
         }
@@ -965,6 +1035,7 @@ import SwiftUI
 
     private func showMagneticOverlay() {
         guard let screen = activeScreen() else { return }
+        overlayPresentationGeneration &+= 1
         let frame = screen.visibleFrame
         let panel: DockPanel
         if let existing = overlayPanel {
@@ -983,6 +1054,7 @@ import SwiftUI
             overlayPanel = created
             panel = created
         }
+        panel.alphaValue = 1.0
         panel.setFrame(frame, display: false)
         let hosting = NSHostingView(rootView: MagneticPocketsOverlay(controller: self, visibleFrame: frame))
         hosting.sizingOptions = []
@@ -993,8 +1065,28 @@ import SwiftUI
         dockPanel?.orderFrontRegardless()
     }
 
-    private func dismissMagneticOverlay() {
-        overlayPanel?.orderOut(nil)
+    private func dismissMagneticOverlay(animated: Bool = true) {
+        overlayPresentationGeneration &+= 1
+        let token = overlayPresentationGeneration
+        if animated, let panel = overlayPanel, panel.isVisible {
+            NSAnimationContext.runAnimationGroup(
+                { context in
+                    context.duration = shouldAnimate ? DockMotion.quickDuration : DockMotion.reducedFadeDuration
+                    context.timingFunction =
+                        shouldAnimate ? DockMotion.caEaseOut : CAMediaTimingFunction(name: .easeOut)
+                    panel.animator().alphaValue = 0.0
+                },
+                completionHandler: { [weak self, weak panel] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.overlayPresentationGeneration == token else { return }
+                        panel?.orderOut(nil)
+                        panel?.alphaValue = 1.0
+                    }
+                })
+        } else {
+            overlayPanel?.orderOut(nil)
+            overlayPanel?.alphaValue = 1.0
+        }
     }
 
     // MARK: - Screen helpers
@@ -1027,6 +1119,8 @@ import SwiftUI
         var onDragBegan: ((CGPoint) -> Void)?
         var onDragChanged: ((CGPoint) -> Void)?
         var onDragEnded: ((CGPoint) -> Void)?
+        var onMouseDown: ((CGPoint) -> Void)?
+        var onMouseUp: (() -> Void)?
         var onClick: ((CGPoint) -> Bool)?
         var onScrollWheel: ((CGFloat, CGFloat, Bool) -> Void)?
         private var trackingMouseDownPoint: CGPoint?
@@ -1046,8 +1140,12 @@ import SwiftUI
                     let screenPt = NSEvent.mouseLocation
                     trackingMouseDownPoint = screenPt
                     isForwardingDrag = false
+                    onMouseDown?(event.locationInWindow)
                     onDragBegan?(screenPt)
-                    super.sendEvent(event)
+                    // Avoid forwarding mouseDown to SwiftUI Buttons when onClick owns clicks so press tracking never sticks.
+                    if onClick == nil {
+                        super.sendEvent(event)
+                    }
                     return
                 case .leftMouseDragged:
                     let screenPt = NSEvent.mouseLocation
@@ -1064,6 +1162,7 @@ import SwiftUI
                     let wasDragging = isForwardingDrag
                     trackingMouseDownPoint = nil
                     isForwardingDrag = false
+                    onMouseUp?()
                     if wasDragging {
                         onDragEnded?(screenPt)
                         return
@@ -1140,7 +1239,7 @@ private struct MiriDockView: View {
                     .onChange(of: controller.snapshot.focusedWindowId) { _, _ in
                         if let focusedCol = controller.snapshot.columns.first(where: \.isFocused) {
                             if controller.shouldAnimate {
-                                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18)) {
+                                withAnimation(DockMotion.easeOut(DockMotion.visibilityDuration)) {
                                     proxy.scrollTo(focusedCol.id, anchor: .center)
                                 }
                             } else {
@@ -1180,15 +1279,15 @@ private struct MiriDockView: View {
         .scaleEffect(controller.isDraggingDock && controller.shouldAnimate ? 0.96 : 1.0)
         .opacity(controller.dimInactive && !controller.isDockActive ? 0.68 : 1.0)
         .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+            controller.shouldAnimate ? DockMotion.easeOut() : nil,
             value: controller.dimInactive && !controller.isDockActive
         )
         .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+            controller.shouldAnimate ? DockMotion.easeOut() : nil,
             value: controller.isPointerInsideDock
         )
         .animation(
-            controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
+            controller.shouldAnimate ? DockMotion.spring() : nil,
             value: controller.isDraggingDock
         )
         .accessibilityElement(children: .contain)
@@ -1274,7 +1373,7 @@ private struct MiriDockView: View {
                     .offset(x: lensRect.minX, y: lensRect.minY)
                     .allowsHitTesting(false)
                     .animation(
-                        controller.shouldAnimate ? .spring(duration: 0.28, bounce: 0) : nil,
+                        controller.shouldAnimate ? DockMotion.spring(DockMotion.lensDuration) : nil,
                         value: lensRect)
             }
             layout {
@@ -1301,7 +1400,7 @@ private struct MiriDockView: View {
                     .offset(x: offset.width, y: offset.height)
                     .allowsHitTesting(false)
                     .animation(
-                        controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
+                        controller.shouldAnimate ? DockMotion.spring() : nil,
                         value: focusedRect)
             }
         }
@@ -1314,14 +1413,6 @@ private struct MiriDockView: View {
             slotFrames.removeAll()
             controller.clearStaleSlotHitFrames(validIds: [])
         }
-    }
-}
-
-private struct DockSlotButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -1410,11 +1501,11 @@ private struct DockColumnSlotView: View {
         .opacity(slotOpacity)
         .saturation(column.visibility.isOffScreen && hoveredGroupId == nil ? 0.25 : 1.0)
         .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+            controller.shouldAnimate ? DockMotion.easeOut() : nil,
             value: hoveredGroupId != nil
         )
         .animation(
-            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+            controller.shouldAnimate ? DockMotion.easeOut(DockMotion.visibilityDuration) : nil,
             value: column.visibility)
     }
 
@@ -1448,9 +1539,11 @@ private struct DockColumnSlotView: View {
         let cardLimit = isMultiAppStack ? 2 : 3
         let stackWindows = displayedStackWindows(for: group, limit: cardLimit)
         let isHovered = hoveredGroupId == group.id
+        let isPressed = controller.pressedGroupId == group.id
         let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
         let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
         let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
+        let tileScale: CGFloat = isPressed ? 0.96 : hoverScale
         Button {
             let anchor = anchorRectForCurrentPointer()
             controller.activate(group: group, anchorRect: anchor)
@@ -1477,17 +1570,21 @@ private struct DockColumnSlotView: View {
                     )
                 }
             }
-            .scaleEffect(hoverScale)
-            .offset(hoverLiftOffset(isHovered: isHovered))
+            .scaleEffect(tileScale)
+            .offset(hoverLiftOffset(isHovered: isHovered && !isPressed))
             .animation(
-                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                DockMotion.easeOut(DockMotion.pressDuration),
+                value: isPressed
+            )
+            .animation(
+                controller.shouldAnimate ? DockMotion.easeOut() : nil,
                 value: isHovered
             )
             // Full-height Fitts's Law hit target while preserving tight horizontal icon overlap.
             .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
-        .buttonStyle(DockSlotButtonStyle())
+        .buttonStyle(.plain)
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { rect in
@@ -1524,6 +1621,27 @@ private struct DockColumnSlotView: View {
 
 private struct MiriDockTooltipView: View {
     let text: String
+    let placement: MiriDockPlacement
+    let shouldAnimate: Bool
+    let animateEntrance: Bool
+    @State private var appeared: Bool
+
+    init(text: String, placement: MiriDockPlacement, shouldAnimate: Bool, animateEntrance: Bool) {
+        self.text = text
+        self.placement = placement
+        self.shouldAnimate = shouldAnimate
+        self.animateEntrance = animateEntrance
+        _appeared = State(initialValue: !animateEntrance)
+    }
+
+    private var anchor: UnitPoint {
+        switch placement {
+        case .bottom: .bottom
+        case .topLeft: .top
+        case .left: .leading
+        case .right: .trailing
+        }
+    }
 
     var body: some View {
         Text(text)
@@ -1544,6 +1662,15 @@ private struct MiriDockTooltipView: View {
             )
             .shadow(color: Color.black.opacity(0.14), radius: 5, x: 0, y: 2)
             .padding(6)
+            .scaleEffect(appeared || !shouldAnimate ? 1.0 : 0.97, anchor: anchor)
+            .opacity(appeared ? 1.0 : 0.0)
+            .onAppear {
+                guard animateEntrance, !appeared else { return }
+                let duration = shouldAnimate ? DockMotion.tooltipEnterDuration : DockMotion.reducedFadeDuration
+                withAnimation(DockMotion.easeOut(duration)) {
+                    appeared = true
+                }
+            }
     }
 }
 
@@ -1621,13 +1748,10 @@ private struct MiriDockStackPickerView: View {
         // Invisible pointer bridge + shadow clearance so diagonal travel does not dismiss or clip.
         .padding(12)
         .scaleEffect(appeared || !controller.shouldAnimate ? 1.0 : 0.95, anchor: anchor)
-        .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
+        .opacity(appeared ? 1.0 : 0.0)
         .onAppear {
-            if controller.shouldAnimate {
-                withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)) {
-                    appeared = true
-                }
-            } else {
+            let duration = controller.shouldAnimate ? DockMotion.quickDuration : DockMotion.reducedFadeDuration
+            withAnimation(DockMotion.easeOut(duration)) {
                 appeared = true
             }
         }
@@ -1696,7 +1820,7 @@ private struct MagneticPocketsOverlay: View {
         ZStack(alignment: .topLeading) {
             Color.black.opacity(appeared ? 0.42 : 0)
                 .animation(
-                    controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+                    controller.shouldAnimate ? DockMotion.easeOut(DockMotion.visibilityDuration) : nil,
                     value: appeared)
             ForEach(MiriDockPlacement.allCases, id: \.self) { edge in
                 let pocket = MiriDockGeometry.pocketFrame(for: edge, in: visibleFrame)
@@ -1729,11 +1853,11 @@ private struct MagneticPocketsOverlay: View {
                     .opacity(appeared || !controller.shouldAnimate ? 1.0 : 0.0)
                     .offset(x: localX, y: localY)
                     .animation(
-                        controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.18) : nil,
+                        controller.shouldAnimate ? DockMotion.easeOut(DockMotion.visibilityDuration) : nil,
                         value: appeared
                     )
                     .animation(
-                        controller.shouldAnimate ? .spring(duration: 0.24, bounce: 0) : nil,
+                        controller.shouldAnimate ? DockMotion.spring() : nil,
                         value: isActive)
             }
         }
