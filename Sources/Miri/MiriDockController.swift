@@ -53,8 +53,10 @@ import SwiftUI
     @ObservationIgnored private var scrollAccumY: CGFloat = 0
     @ObservationIgnored private var lastScrollStepTime: ContinuousClock.Instant?
     /// Exact window-space hit rects (SwiftUI `.global`, top-left origin) for reliable non-key panel clicking.
-    @ObservationIgnored private var dockSlotHitFrames: [String: (group: MiriDockAppGroup, rect: CGRect)] = [:]
+    @ObservationIgnored private var dockSlotHitFrames: [String: CGRect] = [:]
+    @ObservationIgnored private var dockScrollClipFrame: CGRect?
     @ObservationIgnored private var pickerRowHitFrames: [Int32: CGRect] = [:]
+    @ObservationIgnored private var pickerScrollClipFrame: CGRect?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -225,9 +227,13 @@ import SwiftUI
         }
     }
 
-    func setSlotHitFrame(_ rect: CGRect, for group: MiriDockAppGroup) {
+    func setSlotHitFrame(_ rect: CGRect, for groupId: String) {
         guard rect.width > 0, rect.height > 0 else { return }
-        dockSlotHitFrames[group.id] = (group: group, rect: rect)
+        dockSlotHitFrames[groupId] = rect
+    }
+
+    func setDockScrollClipFrame(_ rect: CGRect?) {
+        dockScrollClipFrame = rect
     }
 
     func clearStaleSlotHitFrames(validIds: Set<String>) {
@@ -239,21 +245,36 @@ import SwiftUI
         pickerRowHitFrames[windowId] = rect
     }
 
+    func setPickerScrollClipFrame(_ rect: CGRect?) {
+        pickerScrollClipFrame = rect
+    }
+
     /// Handles a non-drag click directly from AppKit so clicks work reliably even when the non-activating panel is not key.
     @discardableResult
     func handleDockClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
         let pt = CGPoint(x: windowPoint.x, y: contentHeight - windowPoint.y)
-        let hits = dockSlotHitFrames.values.filter { $0.rect.contains(pt) }
-        guard let target = hits.first(where: { $0.group.isFocused }) ?? hits.first else { return false }
+        if let clip = dockScrollClipFrame, !clip.contains(pt) {
+            return false
+        }
+        let liveGroups = Dictionary(
+            uniqueKeysWithValues: snapshot.columns.flatMap(\.appGroups).map { ($0.id, $0) })
+        let hits: [MiriDockAppGroup] = dockSlotHitFrames.compactMap { groupId, rect in
+            guard rect.contains(pt), let group = liveGroups[groupId] else { return nil }
+            return group
+        }
+        guard let target = hits.first(where: \.isFocused) ?? hits.first else { return false }
         let mousePt = NSEvent.mouseLocation
         let anchor = CGRect(x: mousePt.x - 16, y: mousePt.y - 16, width: 32, height: 32)
-        activate(group: target.group, anchorRect: anchor)
+        activate(group: target, anchorRect: anchor)
         return true
     }
 
     @discardableResult
     func handlePickerClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
         let pt = CGPoint(x: windowPoint.x, y: contentHeight - windowPoint.y)
+        if let clip = pickerScrollClipFrame, !clip.contains(pt) {
+            return false
+        }
         guard let hit = pickerRowHitFrames.first(where: { $0.value.contains(pt) }) else { return false }
         focusWindow(id: hit.key)
         return true
@@ -850,7 +871,8 @@ import SwiftUI
         hosting.safeAreaRegions = []
         panel.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
-        let size = hosting.fittingSize
+        let fitting = hosting.fittingSize
+        let size = CGSize(width: min(ceil(fitting.width), 332), height: ceil(fitting.height))
         guard size.width > 0, size.height > 0 else { return }
         let screenFrame = activeScreen()?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let origin = pickerOrigin(size: size, anchor: anchorRect, in: screenFrame)
@@ -866,6 +888,7 @@ import SwiftUI
     private func showPicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
         hideTooltip()
         pickerRowHitFrames.removeAll()
+        pickerScrollClipFrame = nil
         openPickerGroup = group
         openPickerWorkspaceId = snapshot.nativeWorkspaceId
         let panel: DockPanel
@@ -931,6 +954,7 @@ import SwiftUI
         pickerDismissTask = nil
         isPointerInsidePicker = false
         pickerRowHitFrames.removeAll()
+        pickerScrollClipFrame = nil
         openPickerGroup = nil
         openPickerWorkspaceId = nil
         pickerPanel?.orderOut(nil)
@@ -1108,6 +1132,11 @@ private struct MiriDockView: View {
                         maxWidth: isVertical ? nil : controller.maxStripSpan,
                         maxHeight: isVertical ? controller.maxStripSpan : nil
                     )
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .global)
+                    } action: { rect in
+                        controller.setDockScrollClipFrame(rect)
+                    }
                     .onChange(of: controller.snapshot.focusedWindowId) { _, _ in
                         if let focusedCol = controller.snapshot.columns.first(where: \.isFocused) {
                             if controller.shouldAnimate {
@@ -1122,6 +1151,7 @@ private struct MiriDockView: View {
                 }
             } else {
                 slotsContainer
+                    .onAppear { controller.setDockScrollClipFrame(nil) }
             }
         }
         .padding(.horizontal, isVertical ? 8 : 10)
@@ -1467,7 +1497,7 @@ private struct DockColumnSlotView: View {
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { rect in
-            controller.setSlotHitFrame(rect, for: group)
+            controller.setSlotHitFrame(rect, for: group.id)
         }
         .onHover { hovering in
             hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
@@ -1507,7 +1537,7 @@ private struct MiriDockTooltipView: View {
             .foregroundStyle(Palette.primaryText)
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(maxWidth: 320, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: true)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
@@ -1559,8 +1589,14 @@ private struct MiriDockStackPickerView: View {
                     pickerRows(items)
                 }
                 .frame(height: 340)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { rect in
+                    controller.setPickerScrollClipFrame(rect)
+                }
             } else {
                 pickerRows(items)
+                    .onAppear { controller.setPickerScrollClipFrame(nil) }
             }
         }
         .padding(.top, headerTitle.isEmpty ? 6 : 0)
