@@ -15,6 +15,7 @@ import SwiftUI
     private(set) var isVisible = false
     private(set) var isDraggingDock = false
     private(set) var isPointerInsideDock = false
+    private(set) var isPointerInsidePicker = false
     private(set) var highlightedPocket: MiriDockPlacement?
     private(set) var hoveredTooltip: String?
     private(set) var openPickerGroup: MiriDockAppGroup?
@@ -33,6 +34,7 @@ import SwiftUI
     @ObservationIgnored private var activePresentationGeneration: UInt64?
     @ObservationIgnored private var tooltipWarmupTask: Task<Void, Never>?
     @ObservationIgnored private var pickerHoverTask: Task<Void, Never>?
+    @ObservationIgnored private var pickerDismissTask: Task<Void, Never>?
     @ObservationIgnored private var tooltipWarm = false
     @ObservationIgnored private var globalMonitors: [Any] = []
     @ObservationIgnored private var iconCache: [String: NSImage] = [:]
@@ -62,7 +64,7 @@ import SwiftUI
     var visibilityMode: MiriDockVisibility { model.settings.miriDockVisibility }
     var peekAutoHideDelay: Duration { .milliseconds(model.settings.miriDockHideDelayMs) }
     var dimInactive: Bool { model.settings.miriDockDimInactive }
-    var isDockActive: Bool { isPointerInsideDock || openPickerGroup != nil || isDraggingDock }
+    var isDockActive: Bool { isPointerInsideDock || isPointerInsidePicker || openPickerGroup != nil || isDraggingDock }
     var shouldAnimate: Bool { model.settings.animations && !model.reduceMotion }
 
     init(model: AppModel) {
@@ -100,6 +102,9 @@ import SwiftUI
         tooltipWarmupTask = nil
         pickerHoverTask?.cancel()
         pickerHoverTask = nil
+        pickerDismissTask?.cancel()
+        pickerDismissTask = nil
+        isPointerInsidePicker = false
         tooltipWarm = false
         hideTooltip()
         closePicker()
@@ -205,8 +210,17 @@ import SwiftUI
         return true
     }
 
+    func togglePicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
+        if openPickerGroup?.id == group.id {
+            closePicker()
+        } else {
+            showPicker(for: group, anchorRect: anchorRect)
+        }
+    }
+
     func focusWindow(id: Int32) {
         closePicker()
+        snapshot = snapshot.updatingFocus(windowId: id)
         guard model.engineState.isRunning else { return }
         let paths = model.paths
         Task {
@@ -273,9 +287,31 @@ import SwiftUI
 
     func setPointerInsideDock(_ inside: Bool) {
         isPointerInsideDock = inside
-        if inside {
+        updatePointerHoverLifecycle()
+    }
+
+    func setPointerInsidePicker(_ inside: Bool) {
+        isPointerInsidePicker = inside
+        updatePointerHoverLifecycle()
+    }
+
+    private func updatePointerHoverLifecycle() {
+        if isPointerInsideDock || isPointerInsidePicker {
             autoHideTask?.cancel()
             autoHideTask = nil
+            pickerDismissTask?.cancel()
+            pickerDismissTask = nil
+            return
+        }
+        if openPickerGroup != nil && !isDraggingDock {
+            pickerDismissTask?.cancel()
+            pickerDismissTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled, let self,
+                    !self.isPointerInsideDock, !self.isPointerInsidePicker, !self.isDraggingDock
+                else { return }
+                self.closePicker()
+            }
         } else if visibilityMode == .contextualPeek && openPickerGroup == nil && !isDraggingDock {
             scheduleAutoHide()
         }
@@ -806,7 +842,7 @@ import SwiftUI
             rootView: MiriDockStackPickerView(
                 controller: self,
                 onSelect: { [weak self] windowId in self?.focusWindow(id: windowId) },
-                onHoverChange: { [weak self] inside in self?.setPointerInsideDock(inside) }))
+                onHoverChange: { [weak self] inside in self?.setPointerInsidePicker(inside) }))
         hosting.sizingOptions = [.intrinsicContentSize]
         hosting.safeAreaRegions = []
         panel.contentView = hosting
@@ -838,6 +874,9 @@ import SwiftUI
 
     func closePicker() {
         let wasOpen = openPickerGroup != nil
+        pickerDismissTask?.cancel()
+        pickerDismissTask = nil
+        isPointerInsidePicker = false
         openPickerGroup = nil
         openPickerWorkspaceId = nil
         pickerPanel?.orderOut(nil)
@@ -1296,85 +1335,148 @@ private struct DockColumnSlotView: View {
             )
     }
 
+    /// Selects up to `limit` windows from a same-app stack, keeping the focused window last (front-most).
+    private func displayedStackWindows(for group: MiriDockAppGroup, limit: Int) -> [MiriDockWindow] {
+        guard group.windows.count > 1 else { return group.windows }
+        if let focused = group.windows.first(where: \.isFocused) {
+            let others = group.windows.filter { $0.id != focused.id }.prefix(max(0, limit - 1))
+            return Array(others) + [focused]
+        }
+        return Array(group.windows.prefix(limit))
+    }
+
+    @ViewBuilder
     private func appGroupButton(_ group: MiriDockAppGroup, isMultiAppStack: Bool, stackIndex: Int) -> some View {
-        let isPressed = pressedGroupId == group.id
-        let isHovered = hoveredGroupId == group.id && !isPressed
-        let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
-        let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
-        let cardCount = min(group.count, isMultiAppStack ? 2 : 3)
-        let scale: CGFloat =
-            if isPressed {
-                0.96
-            } else if isHovered && controller.shouldAnimate {
-                1.09
-            } else {
-                1.0
-            }
-        return Button {
-            let anchor = anchorRectForCurrentPointer()
-            controller.activate(group: group, anchorRect: anchor)
-        } label: {
-            Group {
-                if cardCount > 1 {
-                    // Unified overlapping-card metaphor for same-app stacks (up to 3 tucked cards).
-                    HStack(spacing: -14) {
-                        ForEach(0..<cardCount, id: \.self) { idx in
-                            let isFront = idx == cardCount - 1
-                            iconTile(
-                                for: group.bundleId,
-                                recessed: !isFront || isRecessedInMultiApp,
-                                castShadow: isFront || idx > 0
-                            )
-                            .zIndex(Double(idx))
+        let cardLimit = isMultiAppStack ? 2 : 3
+        let stackWindows = displayedStackWindows(for: group, limit: cardLimit)
+        if stackWindows.count > 1 {
+            // Each visible card in a same-app stack is individually clickable to focus that specific window in 1 click.
+            HStack(spacing: -14) {
+                ForEach(Array(stackWindows.enumerated()), id: \.element.id) { idx, window in
+                    let isFront = idx == stackWindows.count - 1
+                    let cardKey = "\(group.id):\(window.id)"
+                    let isPressed = pressedGroupId == cardKey
+                    let isHovered = hoveredGroupId == cardKey && !isPressed
+                    let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
+                    let scale: CGFloat =
+                        if isPressed {
+                            0.96
+                        } else if isHovered && controller.shouldAnimate {
+                            1.09
+                        } else {
+                            1.0
+                        }
+                    Button {
+                        if window.isFocused {
+                            controller.togglePicker(for: group, anchorRect: anchorRectForCurrentPointer())
+                        } else {
+                            controller.focusWindow(id: window.id)
+                        }
+                    } label: {
+                        iconTile(
+                            for: group.bundleId,
+                            recessed: (!isFront && !isHovered) || isRecessedInMultiApp,
+                            castShadow: isFront || idx > 0 || isHovered
+                        )
+                        .scaleEffect(scale)
+                        .offset(hoverLiftOffset(isHovered: isHovered))
+                        .animation(
+                            .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
+                            value: isPressed
+                        )
+                        .animation(
+                            controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                            value: isHovered
+                        )
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .zIndex(isHovered ? 3 : Double(idx))
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                if hypot(value.translation.width, value.translation.height)
+                                    < MiriDockGeometry.dragThreshold
+                                {
+                                    pressedGroupId = cardKey
+                                } else {
+                                    pressedGroupId = nil
+                                }
+                            }
+                            .onEnded { _ in pressedGroupId = nil }
+                    )
+                    .onHover { hovering in
+                        hoveredGroupId = hovering ? cardKey : (hoveredGroupId == cardKey ? nil : hoveredGroupId)
+                        if hovering {
+                            controller.setHoveredSlot(tooltipSummary(for: group), group: group)
+                        } else {
+                            controller.setHoveredSlot(nil)
                         }
                     }
+                    .accessibilityLabel(
+                        String(localized: "\(group.appName), window \(window.row + 1) of \(group.count)"))
+                }
+            }
+        } else {
+            let isPressed = pressedGroupId == group.id
+            let isHovered = hoveredGroupId == group.id && !isPressed
+            let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
+            let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
+            let scale: CGFloat =
+                if isPressed {
+                    0.96
+                } else if isHovered && controller.shouldAnimate {
+                    1.09
                 } else {
-                    iconTile(
-                        for: group.bundleId,
-                        recessed: isRecessedInMultiApp,
-                        castShadow: castsOverlapShadow
-                    )
+                    1.0
                 }
+            Button {
+                let anchor = anchorRectForCurrentPointer()
+                controller.activate(group: group, anchorRect: anchor)
+            } label: {
+                iconTile(
+                    for: group.bundleId,
+                    recessed: isRecessedInMultiApp,
+                    castShadow: castsOverlapShadow
+                )
+                .scaleEffect(scale)
+                .offset(hoverLiftOffset(isHovered: isHovered))
+                .animation(
+                    .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
+                    value: isPressed
+                )
+                .animation(
+                    controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                    value: isHovered
+                )
+                // Full-height Fitts's Law hit target while preserving tight horizontal icon overlap.
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
             }
-            .scaleEffect(scale)
-            .offset(hoverLiftOffset(isHovered: isHovered))
-            .animation(
-                .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
-                value: isPressed
-            )
-            .animation(
-                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-                value: isHovered
-            )
-            // Full-height Fitts's Law hit target while preserving tight horizontal icon overlap.
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if hypot(value.translation.width, value.translation.height) < MiriDockGeometry.dragThreshold {
-                        pressedGroupId = group.id
-                    } else {
-                        pressedGroupId = nil
+            .buttonStyle(.plain)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if hypot(value.translation.width, value.translation.height) < MiriDockGeometry.dragThreshold {
+                            pressedGroupId = group.id
+                        } else {
+                            pressedGroupId = nil
+                        }
                     }
+                    .onEnded { _ in pressedGroupId = nil }
+            )
+            .onHover { hovering in
+                hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
+                if hovering {
+                    controller.setHoveredSlot(tooltipSummary(for: group), group: group)
+                } else {
+                    controller.setHoveredSlot(nil)
                 }
-                .onEnded { _ in pressedGroupId = nil }
-        )
-        .onHover { hovering in
-            hoveredGroupId = hovering ? group.id : (hoveredGroupId == group.id ? nil : hoveredGroupId)
-            if hovering {
-                controller.setHoveredSlot(tooltipSummary(for: group), group: group)
-            } else {
-                controller.setHoveredSlot(nil)
             }
+            .help(tooltipSummary(for: group))
+            .accessibilityLabel(group.appName)
         }
-        .help(tooltipSummary(for: group))
-        .accessibilityLabel(
-            group.count > 1
-                ? String(localized: "\(group.appName), \(group.count) windows")
-                : group.appName)
     }
 
     private func tooltipSummary(for group: MiriDockAppGroup) -> String {
