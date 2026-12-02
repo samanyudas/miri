@@ -71,11 +71,13 @@ private enum DockMotion {
     @ObservationIgnored private var iconCache: [String: NSImage] = [:]
     @ObservationIgnored private var dragStartScreenPoint: CGPoint?
     @ObservationIgnored private var dragLastScreenPoint: CGPoint?
-    @ObservationIgnored private var dragOriginPanelOrigin: CGPoint?
     @ObservationIgnored private var dragActiveScreenFrame: CGRect?
     @ObservationIgnored private var snapGeneration: UInt64 = 0
     @ObservationIgnored private var activeSnapGeneration: UInt64?
     @ObservationIgnored private var pendingRepositionAfterSnap = false
+    @ObservationIgnored private var hasLoadedSnapshot = false
+    @ObservationIgnored private var initialRetryTask: Task<Void, Never>?
+    @ObservationIgnored private var lastVisibilityMode: MiriDockVisibility?
     @ObservationIgnored private var scrollAccumX: CGFloat = 0
     @ObservationIgnored private var scrollAccumY: CGFloat = 0
     @ObservationIgnored private var lastScrollStepTime: ContinuousClock.Instant?
@@ -84,6 +86,7 @@ private enum DockMotion {
     @ObservationIgnored private var dockScrollClipFrame: CGRect?
     @ObservationIgnored private var pickerRowHitFrames: [Int32: CGRect] = [:]
     @ObservationIgnored private var pickerScrollClipFrame: CGRect?
+    @ObservationIgnored private var pressedPickerWindowId: Int32?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -114,10 +117,15 @@ private enum DockMotion {
         }
         startSubscriptionIfNeeded()
         installGlobalMonitorsIfNeeded()
+        let enteredContextualPeek = lastVisibilityMode == .always && visibilityMode == .contextualPeek
+        lastVisibilityMode = visibilityMode
         if visibilityMode == .always {
             autoHideTask?.cancel()
             autoHideTask = nil
             updatePanelPresentation(show: !snapshot.columns.isEmpty)
+        } else if enteredContextualPeek {
+            let active = isPointerInsideDock || isPointerInsidePicker || openPickerGroup != nil || isDraggingDock
+            updatePanelPresentation(show: isVisible && active && !snapshot.columns.isEmpty)
         } else {
             updatePanelPresentation(show: isVisible && !snapshot.columns.isEmpty)
         }
@@ -129,6 +137,10 @@ private enum DockMotion {
         removeGlobalMonitors()
         refreshTask?.cancel()
         refreshTask = nil
+        initialRetryTask?.cancel()
+        initialRetryTask = nil
+        hasLoadedSnapshot = false
+        lastVisibilityMode = nil
         needsAnotherRefresh = false
         autoHideTask?.cancel()
         autoHideTask = nil
@@ -143,6 +155,7 @@ private enum DockMotion {
         isPointerInsidePicker = false
         tooltipWarm = false
         pressedGroupId = nil
+        pressedPickerWindowId = nil
         hideTooltip()
         closePicker(animated: false)
         dismissMagneticOverlay(animated: false)
@@ -309,14 +322,34 @@ private enum DockMotion {
         return true
     }
 
-    @discardableResult
-    func handlePickerClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+    private func hitPickerWindowId(windowPoint: CGPoint, contentHeight: CGFloat) -> Int32? {
         let pt = CGPoint(x: windowPoint.x, y: contentHeight - windowPoint.y)
         if let clip = pickerScrollClipFrame, !clip.contains(pt) {
+            return nil
+        }
+        return pickerRowHitFrames.first(where: { $0.value.contains(pt) })?.key
+    }
+
+    func handlePickerMouseDown(windowPoint: CGPoint, contentHeight: CGFloat) {
+        pressedPickerWindowId = hitPickerWindowId(windowPoint: windowPoint, contentHeight: contentHeight)
+    }
+
+    func clearPickerPress() {
+        pressedPickerWindowId = nil
+    }
+
+    @discardableResult
+    func handlePickerClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+        guard let hitId = hitPickerWindowId(windowPoint: windowPoint, contentHeight: contentHeight) else {
             return false
         }
-        guard let hit = pickerRowHitFrames.first(where: { $0.value.contains(pt) }) else { return false }
-        focusWindow(id: hit.key)
+        // Require the mouse-up row to match the mouse-down row and still exist in the live picker group so a closing
+        // window or a drag from the picker header never focuses a substitute row.
+        guard let pressedId = pressedPickerWindowId, pressedId == hitId else {
+            return false
+        }
+        guard openPickerGroup?.windows.contains(where: { $0.id == hitId }) == true else { return false }
+        focusWindow(id: hitId)
         return true
     }
 
@@ -422,17 +455,20 @@ private enum DockMotion {
     // MARK: - Magnetic edge-drag repositioning
 
     func handleChromeDragBegan(screenPoint: CGPoint) {
+        // Only start reposition drag tracking when the press begins on the outer chrome or drag handle, never on an app slot.
+        guard pressedGroupId == nil else {
+            dragStartScreenPoint = nil
+            dragLastScreenPoint = nil
+            dragActiveScreenFrame = nil
+            return
+        }
         dragStartScreenPoint = screenPoint
         dragLastScreenPoint = screenPoint
-        dragOriginPanelOrigin = dockPanel?.frame.origin
         dragActiveScreenFrame = activeScreen()?.visibleFrame
     }
 
     func handleChromeDragChanged(screenPoint: CGPoint) {
-        if dragStartScreenPoint == nil {
-            handleChromeDragBegan(screenPoint: screenPoint)
-        }
-        guard let start = dragStartScreenPoint, let panel = dockPanel else { return }
+        guard pressedGroupId == nil, let start = dragStartScreenPoint, let panel = dockPanel else { return }
         if !isDraggingDock {
             guard MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPoint) else { return }
             isDraggingDock = true
@@ -485,7 +521,6 @@ private enum DockMotion {
         let morphedVertical = effectivePlacement.isVertical
         dragStartScreenPoint = nil
         dragLastScreenPoint = nil
-        dragOriginPanelOrigin = nil
         dragActiveScreenFrame = nil
         highlightedPocket = nil
         dismissMagneticOverlay()
@@ -570,11 +605,8 @@ private enum DockMotion {
         guard let event else { return }
         switch event {
         case .windowFocused(let windowId):
-            let changed = windowId != nil && windowId != snapshot.focusedWindowId && !snapshot.columns.isEmpty
+            // Update the focused highlight immediately in 0 ms; a single keyboard focus tap never flashes a hidden dock open.
             snapshot = snapshot.updatingFocus(windowId: windowId)
-            if changed && visibilityMode == .contextualPeek {
-                revealPeek()
-            }
             scheduleRefresh()
         case .onScreenChanged(let visibleWindowIds, let focusedWindowId):
             let previous = snapshot
@@ -610,13 +642,22 @@ private enum DockMotion {
                     }
                 }
             }
-            guard let data = await paths.request(["query", "state", "--json"]), !Task.isCancelled else { return }
+            guard let data = await paths.request(["query", "state", "--json"]), !Task.isCancelled else {
+                // Retry initial snapshot queries if the engine socket is still starting up.
+                if let self, !self.hasLoadedSnapshot, self.model.settings.miriDock, self.model.engineState.isRunning {
+                    self.scheduleInitialRetry()
+                }
+                return
+            }
             guard let self else { return }
             let bounds = self.cgDisplayBounds(for: self.snapshot.displayId)
             guard
                 let projected = try? MiriDockSnapshot.project(
                     json: data, excludingBundle: bundleId, displayBounds: bounds)
             else { return }
+            self.hasLoadedSnapshot = true
+            self.initialRetryTask?.cancel()
+            self.initialRetryTask = nil
             // Re-project with the exact display bounds if the active display changed.
             let finalSnapshot: MiriDockSnapshot
             if projected.displayId != self.snapshot.displayId,
@@ -648,6 +689,19 @@ private enum DockMotion {
                 self.visibilityMode == .always
                 ? !finalSnapshot.columns.isEmpty : (self.isVisible && !finalSnapshot.columns.isEmpty)
             self.updatePanelPresentation(show: shouldShow)
+        }
+    }
+
+    private func scheduleInitialRetry() {
+        guard initialRetryTask == nil else { return }
+        initialRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self else { return }
+            self.initialRetryTask = nil
+            guard !self.hasLoadedSnapshot, self.model.settings.miriDock, self.model.engineState.isRunning else {
+                return
+            }
+            self.scheduleRefresh()
         }
     }
 
@@ -954,6 +1008,13 @@ private enum DockMotion {
             created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
             created.hidesOnDeactivate = false
             created.isReleasedWhenClosed = false
+            created.onMouseDown = { [weak self, weak created] windowPt in
+                guard let self, let height = created?.contentView?.bounds.height else { return }
+                self.handlePickerMouseDown(windowPoint: windowPt, contentHeight: height)
+            }
+            created.onMouseUp = { [weak self] in
+                self?.clearPickerPress()
+            }
             created.onClick = { [weak self, weak created] windowPt in
                 guard let self, let height = created?.contentView?.bounds.height else { return false }
                 return self.handlePickerClick(windowPoint: windowPt, contentHeight: height)
@@ -1003,6 +1064,7 @@ private enum DockMotion {
         isPointerInsidePicker = false
         pickerRowHitFrames.removeAll()
         pickerScrollClipFrame = nil
+        pressedPickerWindowId = nil
         openPickerGroup = nil
         openPickerWorkspaceId = nil
         pickerPresentationGeneration &+= 1
@@ -1162,7 +1224,7 @@ private enum DockMotion {
                     let wasDragging = isForwardingDrag
                     trackingMouseDownPoint = nil
                     isForwardingDrag = false
-                    onMouseUp?()
+                    defer { onMouseUp?() }
                     if wasDragging {
                         onDragEnded?(screenPt)
                         return
@@ -1439,7 +1501,8 @@ private struct DockColumnSlotView: View {
     private var slotOpacity: Double {
         if hoveredGroupId != nil { return 1.0 }
         switch column.visibility {
-        case .visible, .partial: return 1.0
+        case .visible: return 1.0
+        case .partial: return 0.78
         case .offScreenLeft, .offScreenRight: return 0.22
         }
     }
@@ -1543,7 +1606,7 @@ private struct DockColumnSlotView: View {
         let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
         let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
         let hoverScale: CGFloat = isHovered && controller.shouldAnimate ? 1.09 : 1.0
-        let tileScale: CGFloat = isPressed ? 0.96 : hoverScale
+        let tileScale: CGFloat = isPressed && controller.shouldAnimate ? 0.96 : hoverScale
         Button {
             let anchor = anchorRectForCurrentPointer()
             controller.activate(group: group, anchorRect: anchor)
@@ -1573,7 +1636,7 @@ private struct DockColumnSlotView: View {
             .scaleEffect(tileScale)
             .offset(hoverLiftOffset(isHovered: isHovered && !isPressed))
             .animation(
-                DockMotion.easeOut(DockMotion.pressDuration),
+                controller.shouldAnimate ? DockMotion.easeOut(DockMotion.pressDuration) : nil,
                 value: isPressed
             )
             .animation(

@@ -194,7 +194,8 @@ struct MiriDockTests {
         #expect(shifted.focusedWindowId == 301)
         #expect(shifted.columns[1].isFocused == false)
         #expect(shifted.columns[2].isFocused == true)
-        #expect(shifted.shouldRevealPeek(from: snapshot) == true)
+        // A bare keyboard focus tap updates highlight without flashing a hidden contextual peek dock open.
+        #expect(shifted.shouldRevealPeek(from: snapshot) == false)
         #expect(snapshot.shouldRevealPeek(from: snapshot) == false)
         #expect(snapshot.shouldRevealPeek(from: .empty) == false)
 
@@ -279,6 +280,19 @@ struct MiriDockTests {
         // Embedded newlines collapse to spaces and whitespace-only titles normalize to empty.
         #expect(MiriDockPickerItem.normalizedTitle("PR #592\nReview comments") == "PR #592 Review comments")
         #expect(MiriDockPickerItem.normalizedTitle("   \n  ") == "")
+
+        // Tabbed columns share row == 0 in Paneru; disambiguators still stay unique by item position.
+        let sameRowTabs = [
+            MiriDockWindow(
+                id: 30, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0, isFocused: true,
+                isVisible: true),
+            MiriDockWindow(
+                id: 31, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0, isFocused: false,
+                isVisible: true),
+        ]
+        let sameRowItems = MiriDockPickerItem.items(for: sameRowTabs)
+        #expect(sameRowItems[0].secondaryLabel == String(localized: "Window 1 in stack"))
+        #expect(sameRowItems[1].secondaryLabel == String(localized: "Window 2 in stack"))
     }
 
     @Test func geometryAnchorsHoverBandsDragThresholdAndMagneticPockets() {
@@ -458,5 +472,39 @@ struct MiriDockTests {
         #expect(unique.adjacentStackWindowId(step: 1) == nil)
         #expect(unique.adjacentColumnWindowId(step: 1) == nil)
         #expect(unique.adjacentColumnWindowId(step: -1) == 301)
+
+        // Interleaved app rows (Safari row 0, Terminal row 1, Safari row 2) step in engine row order, not app-group order.
+        let interleaved = MiriDockSnapshot(
+            displayId: 1, nativeWorkspaceId: 1, focusedWindowId: 10,
+            columns: [
+                MiriDockColumn(
+                    columnIndex: 0,
+                    appGroups: [
+                        MiriDockAppGroup(
+                            id: "0:safari", bundleId: "com.apple.Safari", appName: "Safari",
+                            windows: [
+                                MiriDockWindow(
+                                    id: 10, bundleId: "com.apple.Safari", appName: "Safari", title: "Top", row: 0,
+                                    isFocused: true, isVisible: true),
+                                MiriDockWindow(
+                                    id: 12, bundleId: "com.apple.Safari", appName: "Safari", title: "Bottom", row: 2,
+                                    isFocused: false, isVisible: true),
+                            ],
+                            isFocused: true),
+                        MiriDockAppGroup(
+                            id: "0:terminal", bundleId: "com.apple.Terminal", appName: "Terminal",
+                            windows: [
+                                MiriDockWindow(
+                                    id: 11, bundleId: "com.apple.Terminal", appName: "Terminal", title: "Mid", row: 1,
+                                    isFocused: false, isVisible: true)
+                            ],
+                            isFocused: false),
+                    ],
+                    isFocused: true, visibility: .visible)
+            ],
+            visibleColumnRange: 0...0)
+        #expect(interleaved.adjacentStackWindowId(step: 1) == 11)
+        #expect(interleaved.updatingFocus(windowId: 11).adjacentStackWindowId(step: 1) == 12)
+        #expect(interleaved.updatingFocus(windowId: 12).adjacentStackWindowId(step: -1) == 11)
     }
 }

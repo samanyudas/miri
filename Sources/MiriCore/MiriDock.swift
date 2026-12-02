@@ -28,11 +28,11 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         displayId: nil, nativeWorkspaceId: nil, focusedWindowId: nil, columns: [], visibleColumnRange: nil,
         leadingFrameX: nil)
 
-    /// Whether transitioning from `previous` represents real strip navigation (keyboard focus, trackpad swipe,
-    /// column reorder, or workspace switch) that should reveal the contextual peek dock, rather than a bare title edit.
+    /// Whether transitioning from `previous` represents real strip movement (trackpad swipe, viewport scroll,
+    /// column reorder, or workspace/display switch) that should reveal the contextual peek dock, rather than
+    /// a bare keyboard focus tap or title edit.
     public func shouldRevealPeek(from previous: MiriDockSnapshot) -> Bool {
         guard !previous.columns.isEmpty, !columns.isEmpty else { return false }
-        if focusedWindowId != previous.focusedWindowId { return true }
         if visibleColumnRange != previous.visibleColumnRange { return true }
         if displayId != previous.displayId || nativeWorkspaceId != previous.nativeWorkspaceId { return true }
         if columns.map(\.columnIndex) != previous.columns.map(\.columnIndex) { return true }
@@ -136,7 +136,10 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     /// Target window ID when stepping `step` rows (`-1` up, `+1` down) inside the focused stacked column.
     public func adjacentStackWindowId(step: Int) -> Int32? {
         guard step != 0, let focusedColumn = columns.first(where: \.isFocused) else { return nil }
-        let windows = focusedColumn.allWindows
+        let windows = focusedColumn.allWindows.sorted { lhs, rhs in
+            if lhs.row != rhs.row { return lhs.row < rhs.row }
+            return lhs.id < rhs.id
+        }
         guard windows.count > 1 else { return nil }
         let currentIndex = windows.firstIndex(where: \.isFocused) ?? 0
         let nextIndex = min(max(0, currentIndex + step), windows.count - 1)
@@ -385,12 +388,13 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
         for display in displayTitles {
             renderedCounts[display, default: 0] += 1
         }
-        return zip(windows, zip(trimmedTitles, displayTitles)).map { window, pair in
-            let (trimmed, display) = pair
+        return windows.enumerated().map { index, window in
+            let trimmed = trimmedTitles[index]
+            let display = displayTitles[index]
             let isEmpty = trimmed.isEmpty
             let full = isEmpty ? String(localized: "Untitled window") : trimmed
             let needsPosition = isEmpty || (renderedCounts[display] ?? 0) > 1
-            let secondary = needsPosition ? String(localized: "Window \(window.row + 1) in stack") : nil
+            let secondary = needsPosition ? String(localized: "Window \(index + 1) in stack") : nil
             return MiriDockPickerItem(
                 id: window.id, displayTitle: display, fullTitle: full, secondaryLabel: secondary,
                 isFocused: window.isFocused)
