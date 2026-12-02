@@ -1075,11 +1075,14 @@ private struct DockColumnSlotView: View {
     }
 
     var body: some View {
-        HStack(spacing: -8) {
-            ForEach(column.appGroups) { group in
-                appGroupButton(group)
+        let isMultiAppStack = column.appGroups.count > 1
+        HStack(spacing: isMultiAppStack ? -10 : 0) {
+            ForEach(Array(column.appGroups.enumerated()), id: \.element.id) { index, group in
+                appGroupButton(group, isMultiAppStack: isMultiAppStack, stackIndex: index)
+                    .zIndex(group.isFocused ? 2 : (hoveredGroupId == group.id ? 1.5 : Double(index) * 0.1))
             }
         }
+        .padding(.horizontal, 6)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(
@@ -1115,10 +1118,33 @@ private struct DockColumnSlotView: View {
             value: column.visibility)
     }
 
-    private func appGroupButton(_ group: MiriDockAppGroup) -> some View {
+    private func iconTile(for bundleId: String, recessed: Bool, castShadow: Bool) -> some View {
+        Image(nsImage: controller.icon(for: bundleId))
+            .resizable()
+            .interpolation(.high)
+            .frame(width: 28, height: 28)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            // Inset neutral hairline separates light/dark app icons from the frosted HUD surface.
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+            )
+            .scaleEffect(recessed ? 0.94 : 1.0)
+            .opacity(recessed ? 0.82 : 1.0)
+            .shadow(
+                color: castShadow ? Color.black.opacity(0.28) : .clear,
+                radius: castShadow ? 3 : 0,
+                x: castShadow ? -1.5 : 0,
+                y: castShadow ? 1 : 0
+            )
+    }
+
+    private func appGroupButton(_ group: MiriDockAppGroup, isMultiAppStack: Bool, stackIndex: Int) -> some View {
         let isPressed = pressedGroupId == group.id
         let isHovered = hoveredGroupId == group.id && !isPressed
-        let isStacked = group.count > 1
+        let isRecessedInMultiApp = isMultiAppStack && column.isFocused && !group.isFocused && !isHovered
+        let castsOverlapShadow = isMultiAppStack && (group.isFocused || stackIndex > 0)
+        let cardCount = min(group.count, isMultiAppStack ? 2 : 3)
         let scale: CGFloat =
             if isPressed {
                 0.96
@@ -1131,43 +1157,39 @@ private struct DockColumnSlotView: View {
             let anchor = anchorRectForCurrentPointer()
             controller.activate(group: group, anchorRect: anchor)
         } label: {
-            ZStack(alignment: .trailing) {
-                Image(nsImage: controller.icon(for: group.bundleId))
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 28, height: 28)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    // Inset neutral hairline separates light/dark app icons from the frosted HUD surface.
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
-                    )
-                    .offset(x: isStacked ? -1.5 : 0)
-                    .scaleEffect(scale)
-                    .offset(hoverLiftOffset(isHovered: isHovered))
-                    .animation(
-                        .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
-                        value: isPressed
-                    )
-                    .animation(
-                        controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
-                        value: isHovered)
-                if isStacked {
-                    let visibleRows = Array(group.windows.prefix(5))
-                    VStack(spacing: 2.5) {
-                        ForEach(visibleRows) { window in
-                            let isActiveRow = group.isFocused && window.isFocused
-                            Capsule(style: .continuous)
-                                .fill(isActiveRow ? Color.accentColor : Color.primary.opacity(0.26))
-                                .frame(width: 3, height: isActiveRow ? 10 : 6)
+            Group {
+                if cardCount > 1 {
+                    // Unified overlapping-card metaphor for same-app stacks (up to 3 tucked cards).
+                    HStack(spacing: -14) {
+                        ForEach(0..<cardCount, id: \.self) { idx in
+                            let isFront = idx == cardCount - 1
+                            iconTile(
+                                for: group.bundleId,
+                                recessed: !isFront || isRecessedInMultiApp,
+                                castShadow: isFront || idx > 0
+                            )
+                            .zIndex(Double(idx))
                         }
                     }
-                    .offset(x: 4)
-                    .allowsHitTesting(false)
+                } else {
+                    iconTile(
+                        for: group.bundleId,
+                        recessed: isRecessedInMultiApp,
+                        castShadow: castsOverlapShadow
+                    )
                 }
             }
-            // Full-slot Fitts's Law hit target: padding lives inside the button with a solid rectangular hit shape.
-            .padding(.horizontal, 6)
+            .scaleEffect(scale)
+            .offset(hoverLiftOffset(isHovered: isHovered))
+            .animation(
+                .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
+                value: isPressed
+            )
+            .animation(
+                controller.shouldAnimate ? .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) : nil,
+                value: isHovered
+            )
+            // Full-height Fitts's Law hit target while preserving tight horizontal icon overlap.
             .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
