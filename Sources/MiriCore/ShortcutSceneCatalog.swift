@@ -48,6 +48,16 @@ private enum Scenes {
             return scene(
                 StripSketch([Display(three)], focused: "c"), StripSketch([Display(three)], focused: "a"),
                 String(localized: "Focus returns to the previous window. Press again to switch back."))
+        case "window_focus_back":
+            return scene(
+                StripSketch([Display(three)], focused: "c"), StripSketch([Display(three)], focused: "b"),
+                String(
+                    localized: "Focus steps back to the window focused before this one. Press again to go further back."
+                ))
+        case "window_focus_forward":
+            return scene(
+                StripSketch([Display(three)], focused: "a"), StripSketch([Display(three)], focused: "b"),
+                String(localized: "Focus steps forward again after you step back. Press again to go further forward."))
         case "window_focus_west":
             return scene(
                 StripSketch([Display(three)], focused: "b"), StripSketch([Display(three)], focused: "a"),

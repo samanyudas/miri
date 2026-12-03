@@ -36,7 +36,7 @@ enum EngineCommand {
         switch verb {
         case "focus":
             guard let argument else { return nil }
-            if ["unmanaged", "managed", "previous"].contains(argument) { return [verb, argument] }
+            if ["unmanaged", "managed", "previous", "back", "forward"].contains(argument) { return [verb, argument] }
             if argument == "id", words.count > 2,
                 let id = number(words[2], max: UInt64(Int32.max)), id > 0
             {

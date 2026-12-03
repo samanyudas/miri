@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-11-30 on branch `feat/585-587-miri-dock`, based on `main` at `eaa77f9e`
+Updated: 2026-12-03 on branch `feat/588-focus-back-forward`, based on `main` at `34eb2971`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **3 Dec 2026 (Focus back and forward):** Implemented [#588](https://github.com/samanyudas/miri/issues/588) with **Focus back** (`window_focus_back`) and **Focus forward** (`window_focus_forward`) in Settings > Shortcuts, backed by a 100-visit focus history in the engine (engine branch `feat/588-focus-back-forward`, not yet pushed).
+  Live `verify-miri` run `20261203-152424` bound both actions in Settings, stepped A, B, C back to A and forward to C with engine and macOS focus agreeing, checked the end no-op and forward discard, and unbound both.
 - **30 Nov 2026 (Miri dock):** Implemented [#585](https://github.com/samanyudas/miri/issues/585) and [#587](https://github.com/samanyudas/miri/issues/587) with active-monitor strip projection (`MiriDockSnapshot`), Viewport-Frame Strip lens, focused amber highlight (`0 ms` keyboard focus updates), dimmed off-screen and softened partly visible slots, mixed-app overlapping icons, same-app count badges and origin-aware stack picker with middle-truncated and stack-position-disambiguated titles, Settings > Layout controls (`miri_dock`, `miri_dock_placement`, `miri_dock_visibility`, `miri_dock_dim_inactive`), contextual peek visibility, magnetic edge-drag repositioning across **Top left**, **Left**, **Right**, and **Bottom**, inactive dock dimming, Reduce Motion support, and 22-language translations.
   Verified with `sol-loop` (5 rounds with `gpt-6.2-sol`, approved), `make check`, and live `verify-miri` runs `20261130-025215`, `20261130-030301`, and `20261130-034952`.
 - **30 Nov 2026 (Menu bar Strip Uncouple & Lock animation):** Switched the menu bar icon animation back to the initial ease-out **Strip Uncouple & Lock** transition (`cubic-bezier(0.23, 1, 0.32, 1)`, 190 ms Stop / 240 ms Start, `-0.55pt` / `+0.85pt` pane uncouple, `0.93` right-pane scale, `0.6pt` fill blur bridge) while keeping `CADisplayLink` frame delivery, immediate mid-flight reversal without re-stagger, and fixed-stroke Reduce Motion opacity crossfade.

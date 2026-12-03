@@ -23760,6 +23760,136 @@
         }
       }
     },
+    "Focus back": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التركيز للخلف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus zurück"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activar ventana anterior del historial"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Revenir à la fenêtre précédente de l’historique"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़ोकस पीछे"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus mundur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Attiva la finestra precedente nella cronologia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フォーカスを戻る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초점 뒤로"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focus terug"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Uaktywnij wstecz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar para trás"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar para trás"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус назад"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus bakåt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสย้อนกลับ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Odakta geri git"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус назад"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lùi tiêu điểm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦后退"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦後退"
+          }
+        }
+      }
+    },
     "Focus column left": {
       "localizations": {
         "ar": {
@@ -24666,6 +24796,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "聚焦第一欄"
+          }
+        }
+      }
+    },
+    "Focus forward": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التركيز للأمام"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus vorwärts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activar ventana siguiente del historial"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Passer à la fenêtre suivante de l’historique"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़ोकस आगे"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus maju"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Attiva la finestra successiva nella cronologia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フォーカスを進む"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초점 앞으로"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focus vooruit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Uaktywnij dalej"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar para a frente"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar para a frente"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус вперёд"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus framåt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสไปข้างหน้า"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Odakta ileri git"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус уперед"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tiến tiêu điểm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦前进"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦前進"
           }
         }
       }
@@ -26746,6 +27006,266 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "焦點快速鍵、聚焦顯示器和切換空間會將指標移到視窗中央。按一下和Cmd-Tab不會移動指標。"
+          }
+        }
+      }
+    },
+    "Focus steps back to the window focused before this one. Press again to go further back.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يعود التركيز خطوة إلى النافذة التي كانت مُركَّزًا عليها قبل هذه. اضغط مجددًا للرجوع أكثر."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Fokus springt zum Fenster zurück, das davor fokussiert war. Drücke erneut, um weiter zurückzugehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se activa la ventana que estaba activa antes de esta. Pulsa de nuevo para retroceder más."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La fenêtre active avant celle-ci redevient active. Appuyez de nouveau pour reculer encore."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़ोकस उस विंडो पर लौटता है जिस पर इससे पहले फ़ोकस था। और पीछे जाने के लिए फिर दबाएँ।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus mundur ke jendela yang difokuskan sebelum jendela ini. Tekan lagi untuk mundur lebih jauh."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Torna attiva la finestra che lo era prima di questa. Premi di nuovo per tornare ancora indietro."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このウインドウの前にフォーカスしていたウインドウに戻ります。もう一度押すとさらに戻ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 윈도우 전에 초점이 있던 윈도우로 돌아갑니다. 다시 누르면 더 뒤로 갑니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De focus gaat terug naar het venster dat daarvoor focus had. Druk nogmaals om verder terug te gaan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktywne staje się okno, które było aktywne przed tym. Naciśnij ponownie, aby cofnąć się dalej."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco volta para a janela focada antes desta. Pressione novamente para voltar mais."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco regressa à janela focada antes desta. Prima novamente para recuar mais."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус возвращается к окну, которое было в фокусе до текущего. Нажмите ещё раз, чтобы вернуться дальше."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus går tillbaka till fönstret som hade fokus före det här. Tryck igen för att gå längre bakåt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสย้อนกลับไปที่หน้าต่างที่โฟกัสก่อนหน้านี้ กดอีกครั้งเพื่อย้อนกลับต่อ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Odak, bundan önce odaklanılan pencereye geri döner. Daha geri gitmek için tekrar basın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус повертається до вікна, яке було у фокусі перед поточним. Натисніть ще раз, щоб повернутися далі."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tiêu điểm lùi về cửa sổ được chọn trước cửa sổ này. Nhấn lần nữa để lùi thêm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦点退回到此前聚焦的窗口。再次按下可继续后退。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦點退回到先前聚焦的視窗。再次按下可繼續後退。"
+          }
+        }
+      }
+    },
+    "Focus steps forward again after you step back. Press again to go further forward.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يتقدّم التركيز خطوة بعد الرجوع. اضغط مجددًا للتقدّم أكثر."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Fokus geht wieder vorwärts, nachdem du zurückgegangen bist. Drücke erneut, um weiter vorwärtszugehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se vuelve a avanzar después de retroceder. Pulsa de nuevo para avanzar más."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Après un retour en arrière, la fenêtre suivante redevient active. Appuyez de nouveau pour avancer encore."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "पीछे जाने के बाद फ़ोकस फिर आगे बढ़ता है। और आगे जाने के लिए फिर दबाएँ।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus maju lagi setelah Anda mundur. Tekan lagi untuk maju lebih jauh."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dopo essere tornato indietro, si va di nuovo avanti. Premi di nuovo per andare ancora avanti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "戻ったあとに、もう一度先へ進みます。もう一度押すとさらに進みます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "뒤로 간 뒤 다시 앞으로 갑니다. 다시 누르면 더 앞으로 갑니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De focus gaat weer vooruit nadat je terug bent gegaan. Druk nogmaals om verder vooruit te gaan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Po cofnięciu aktywne staje się znów następne okno. Naciśnij ponownie, aby przejść dalej."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco avança de novo depois que você volta. Pressione novamente para avançar mais."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco avança de novo depois de recuar. Prima novamente para avançar mais."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "После шага назад фокус снова идёт вперёд. Нажмите ещё раз, чтобы пройти дальше."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus går framåt igen efter att du har gått bakåt. Tryck igen för att gå längre framåt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสไปข้างหน้าอีกครั้งหลังจากย้อนกลับ กดอีกครั้งเพื่อไปข้างหน้าต่อ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Geri gittikten sonra odak yeniden ileri gider. Daha ileri gitmek için tekrar basın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Після кроку назад фокус знову йде вперед. Натисніть ще раз, щоб пройти далі."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tiêu điểm tiến lại sau khi bạn lùi. Nhấn lần nữa để tiến thêm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "后退之后，焦点再次前进。再次按下可继续前进。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "後退之後，焦點再次前進。再次按下可繼續前進。"
           }
         }
       }
