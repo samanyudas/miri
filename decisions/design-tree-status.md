@@ -175,7 +175,8 @@ The endurance requirement that engine memory stays stable has no measurable pass
 
 ## Deferred branches
 
-Tabbed columns, the minimap, inactive-window dimming, advanced rules, and portable display layouts remain outside v1.
+Tabbed columns, the minimap, advanced rules, and portable display layouts remain outside v1.
+Inactive-window dimming moved into v1 on 3 December 2026.
 Virtual workspaces are dropped, not deferred, as the [v2 roadmap](v2-roadmap.md#dropped-ideas) records.
 Dragging windows into columns, to new columns, and between displays is v1 work.
 Focus borders, display exclusions, fixed-pixel presets, and animation tuning are also excluded from v1.

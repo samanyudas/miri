@@ -106,7 +106,7 @@ enum WindowRestorer {
         let setBrightness = unsafeBitCast(setBrightnessSym, to: SetBrightnessFn.self)
         guard
             let list = CGWindowListCopyWindowInfo(
-                [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+                [.optionAll, .excludeDesktopElements], kCGNullWindowID
             ) as? [[String: Any]]
         else { return }
         let windowIDs: [UInt32] = list.compactMap { entry in

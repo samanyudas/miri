@@ -86,6 +86,14 @@ Sam chose this rule, niri's, on 7 November 2026 in [#339](https://github.com/sam
 Settings > General offers the key as the switch **Move the pointer to windows that Miri focuses**, which is off by default.
 Sam moved this switch into v1 on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
 
+Inactive-window dimming moved into v1 on 3 December 2026 via WindowServer per-window brightness.
+
+| Key | Default | Behavior |
+| --- | --- | --- |
+| `[miri].dim_inactive_windows` | `false` | Darken unfocused windows across all displays. |
+| `[miri].dim_inactive_percent` | `25` | Dimming strength (`10` to `80`). |
+| `[decorations.inactive.dim].dim_floating` | `false` | Whether floating and Picture-in-Picture windows dim when unfocused. |
+
 Focus borders are deferred to v2.
 The following option names and defaults remain proposals for that future work, pending verification against the pinned engine.
 
@@ -95,15 +103,11 @@ The following option names and defaults remain proposals for that future work, p
 | `focus_border_width` | Unresolved | Border width. |
 | `focus_border_color` | Unresolved | Color in `#RRGGBB` or `#RRGGBBAA` format. |
 | `focus_border_radius` | Unresolved | Border corner radius. |
-| `dim_inactive` | `false` | Dim the area behind the focused window. |
-| `dim_inactive_opacity` | Unresolved | Dimming strength. |
 
 Keep pointer movement opt-in.
 
 A focus border is excluded from v1.
 Its width, color, and corner radius need defaults and validation rules before implementation.
-Inactive-window dimming is deferred to v2.
-Its opacity remains unresolved.
 
 ## Miri dock
 

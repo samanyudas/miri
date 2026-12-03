@@ -262,6 +262,7 @@ final class ConfigurationStoreTests {
         #expect(enabled.value(at: ["miri", "dim_inactive_windows"]) == .boolean(true))
         #expect(enabled.value(at: ["miri", "dim_inactive_percent"]) == .integer(40))
         #expect(enabled.value(at: ["decorations", "inactive", "dim", "opacity"]) == .float(-0.4))
+        #expect(enabled.value(at: ["decorations", "inactive", "dim", "opacity_night"]) == nil)
         #expect(enabled.value(at: ["decorations", "inactive", "dim", "dim_floating"]) == .boolean(true))
         #expect(enabled.value(at: ["decorations", "inactive", "dim", "color"]) == nil)
 
@@ -273,6 +274,38 @@ final class ConfigurationStoreTests {
         #expect(disabled.value(at: ["miri", "dim_inactive_percent"]) == .integer(40))
         #expect(disabled.value(at: ["decorations", "inactive", "dim", "opacity"]) == nil)
         #expect(disabled.value(at: ["decorations", "inactive", "dim", "dim_floating"]) == .boolean(true))
+    }
+
+    @Test func loadingExistingNativeDimConfigPreservesKeysWhenMiriDimIsOff() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try """
+        [decorations.inactive.dim]
+        opacity = -0.15
+        opacity_night = -0.25
+        """.write(to: url, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.settings.dimInactiveWindows == false)
+        let saved = try TOMLDocument(contents())
+        #expect(saved.value(at: ["decorations", "inactive", "dim", "opacity"]) == .float(-0.15))
+        #expect(saved.value(at: ["decorations", "inactive", "dim", "opacity_night"]) == .float(-0.25))
+    }
+
+    @Test func loadingExistingCutoutDimConfigPreservesColorAndOpacityWhenMiriDimIsOff() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try """
+        [decorations.inactive.dim]
+        color = "#000000"
+        opacity = 0.3
+        """.write(to: url, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.settings.dimInactiveWindows == false)
+        let saved = try TOMLDocument(contents())
+        #expect(saved.value(at: ["decorations", "inactive", "dim", "color"]) == .string("#000000"))
+        #expect(saved.value(at: ["decorations", "inactive", "dim", "opacity"]) == .float(0.3))
     }
 }
 

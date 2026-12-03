@@ -255,14 +255,16 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.string(miriDockVisibility.rawValue), ["miri"], "miri_dock_visibility")
         try set(.integer(Int64(miriDockHideDelayMs)), ["miri"], "miri_dock_hide_delay_ms")
         try set(.boolean(miriDockDimInactive), ["miri"], "miri_dock_dim_inactive")
+        let wasMiriDimEnabled = result.value(at: ["miri", "dim_inactive_windows"]) == .boolean(true)
         try set(.boolean(dimInactiveWindows), ["miri"], "dim_inactive_windows")
         try set(.integer(Int64(dimInactivePercent)), ["miri"], "dim_inactive_percent")
         try set(.boolean(dimFloatingWindows), ["decorations", "inactive", "dim"], "dim_floating")
         if dimInactiveWindows {
             try set(.float(-Double(dimInactivePercent) / 100.0), ["decorations", "inactive", "dim"], "opacity")
+            try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "opacity_night") }
             try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "color") }
             try edit(nil) { try result.removing(table: ["options"], key: "dim_inactive_color") }
-        } else {
+        } else if wasMiriDimEnabled {
             try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "opacity") }
             try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "opacity_night") }
             try edit(nil) { try result.removing(table: ["options"], key: "dim_inactive_windows") }
