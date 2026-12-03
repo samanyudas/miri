@@ -277,6 +277,44 @@ struct LayoutSettings: View {
                             (String(localized: "Right"), .right),
                         ])
                 }
+                SettingsRow(
+                    title: String(localized: "Dim unfocused windows"),
+                    detail: String(
+                        localized: "Darkens unfocused windows across all displays so the focused window stands out.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Dim unfocused windows"),
+                        isOn: model.setting(\.dimInactiveWindows))
+                }
+                if model.settings.dimInactiveWindows {
+                    SettingsRow(
+                        title: String(localized: "Dim amount"),
+                        detail: String(localized: "How much to darken unfocused windows.")
+                    ) {
+                        Stepper(
+                            value: model.setting(\.dimInactivePercent),
+                            in: MiriSettings.dimInactivePercentRange,
+                            step: 5
+                        ) {
+                            LiveText(String(localized: "\(model.settings.dimInactivePercent)%"))
+                                .font(.rowTitle)
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.primaryText)
+                        }
+                        .accessibilityLabel(String(localized: "Dim amount"))
+                    }
+                    SettingsRow(
+                        title: String(localized: "Dim floating and Picture-in-Picture windows"),
+                        detail: String(
+                            localized:
+                                "Off keeps floating windows, Miri Settings, and Picture-in-Picture at full brightness."
+                        )
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Dim floating and Picture-in-Picture windows"),
+                            isOn: model.setting(\.dimFloatingWindows))
+                    }
+                }
             }
             SettingsSection(String(localized: "Stacks")) {
                 SettingsRow(

@@ -45,3 +45,16 @@ It refreshes them one at a time in the background: the focused window every seco
 It takes no picture while a cover shows, while animation is off, or while macOS Reduce Motion is on.
 It keeps the pictures in memory only, sends nothing off the Mac, and drops them all when the switch turns off or the permission goes away.
 A picture freezes the window's contents for the length of a slide, about a quarter of a second.
+
+## SkyLight window brightness for inactive-window dimming
+
+Sam approved per-window inactive dimming via `SLSSetWindowListBrightness` for v1 on 3 December 2026 after comparing it side by side with Paneru's cutout overlay on macOS 27.
+`SLSSetWindowListBrightness` is an undocumented private SkyLight API that darkens individual window backing surfaces inside WindowServer without additional permissions or SIP changes.
+Compared with an `NSFloatingWindowLevel` cutout overlay, it avoids scroll and swipe flicker, preserves rounded corners and shadows, and avoids z-order collisions with floating windows and popovers.
+
+The **Dim unfocused windows** switch in Settings > Layout controls this use.
+It is off by default, writes `[miri].dim_inactive_windows` and `[decorations.inactive.dim].opacity`, and pairs with a **Dim floating and Picture-in-Picture windows** switch (`[decorations.inactive.dim].dim_floating`, off by default).
+
+Fallback and crash recovery:
+- If `SLSSetWindowListBrightness` fails or is unavailable on a future macOS release, the engine logs the failure at debug level and windows stay at normal brightness while all window management continues unchanged.
+- Because WindowServer retains a window's brightness level across an abrupt `SIGKILL` of the engine helper, the engine resets brightness to `0.0` on clean exit and on startup when dimming is off, and `Miri.app` dynamically calls `SLSSetWindowListBrightness(..., 0.0)` inside `WindowRestorer.recover()` whenever the engine stops or crashes.

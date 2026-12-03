@@ -27,9 +27,10 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   A separate setting would control whether layouts transfer to different physical monitors.
   This work depends on a Paneru interface that moves a strip to a chosen display.
   Display changes require one rule for any monitor count, not separate rules for each transition.
-- Tabbed columns, the minimap, inactive-window dimming, and advanced window rules are deferred from v1.
+- Tabbed columns, the minimap, and advanced window rules are deferred from v1.
   Dragging a window into a stack moved into v1 on 19 October 2026.
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
+  Inactive-window dimming moved into v1 on 3 December 2026.
 - A guided tutorial could teach the strip and essential shortcuts on first run.
 - On 29 November 2026 Sam moved two features that upstream Paneru added after `v0.5.3` into v2 ([#574](https://github.com/samanyudas/miri/issues/574)).
   The overview zooms out to show every window in the strip as a card.
