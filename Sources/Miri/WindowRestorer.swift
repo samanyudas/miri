@@ -18,6 +18,7 @@ enum WindowRestorer {
     /// Recovers every stranded standard window of ordinary apps. `processes` limits recovery to those processes.
     @discardableResult
     static func recover(processes: Set<pid_t>? = nil) -> Summary {
+        if processes == nil { resetBrightness() }
         guard AXIsProcessTrusted() else { return Summary() }
         let displays = displayFrames()
         var summary = Summary()
@@ -86,6 +87,40 @@ enum WindowRestorer {
     private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
+    /// Resets WindowServer brightness on all onscreen windows to normal (`0.0`) so an abrupt engine exit or crash
+    /// never leaves windows stuck dimmed. Fails silently if SkyLight is unavailable.
+    static func resetBrightness() {
+        typealias MainConnectionFn = @convention(c) () -> Int32
+        typealias SetBrightnessFn = @convention(c) (Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int) -> Int32
+        let path = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"  // Not interface text
+        guard let handle = dlopen(path, RTLD_LAZY) else {
+            return
+        }
+        defer { dlclose(handle) }
+        guard let mainConnSym = dlsym(handle, "SLSMainConnectionID"),  // Not interface text
+            let setBrightnessSym = dlsym(handle, "SLSSetWindowListBrightness")  // Not interface text
+        else { return }
+        let mainConnection = unsafeBitCast(mainConnSym, to: MainConnectionFn.self)
+        let setBrightness = unsafeBitCast(setBrightnessSym, to: SetBrightnessFn.self)
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+            ) as? [[String: Any]]
+        else { return }
+        let windowIDs: [UInt32] = list.compactMap { entry in
+            entry[kCGWindowNumber as String] as? UInt32
+        }
+        guard !windowIDs.isEmpty else { return }
+        let levels = [Float](repeating: 0.0, count: windowIDs.count)
+        let cid = mainConnection()
+        windowIDs.withUnsafeBufferPointer { idsPtr in
+            levels.withUnsafeBufferPointer { levelsPtr in
+                guard let idsBase = idsPtr.baseAddress, let levelsBase = levelsPtr.baseAddress else { return }
+                _ = setBrightness(cid, idsBase, levelsBase, windowIDs.count)
+            }
+        }
     }
 }
 

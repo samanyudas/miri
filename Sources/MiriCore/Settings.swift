@@ -2,6 +2,8 @@
 public struct MiriSettings: Equatable, Sendable {
     /// Provisional range in points. The engine clamps per-window padding to 50, so larger inner gaps would be lost.
     public static let gapRange = 0...32
+    /// Inactive-window dimming strength range as a percentage (`10` to `80`).
+    public static let dimInactivePercentRange = 10...80
     /// Contextual peek auto-hide delay range in milliseconds.
     public static let dockHideDelayMsRange = 200...3000
     static let presetRange = 0.05...1.0
@@ -40,6 +42,12 @@ public struct MiriSettings: Equatable, Sendable {
     /// Moves the pointer to the centre of a window that a Miri command focuses. A click, Cmd-Tab, or an app that
     /// brings its own window forward leaves the pointer in place.
     public var mouseFollowsFocus = false
+    /// Darkens unfocused windows across all displays so the focused window stands out.
+    public var dimInactiveWindows = false
+    /// How much to darken unfocused windows, as a percentage (`10` to `80`).
+    public var dimInactivePercent = 25
+    /// Whether floating and Picture-in-Picture windows also dim when unfocused.
+    public var dimFloatingWindows = false
     /// Shows Miri's strip dock on the active monitor. Enabled by default.
     public var miriDock = true
     /// Which display edge holds the Miri dock. Horizontal edges render a strip pill; vertical edges pivot into a rail.
@@ -96,6 +104,19 @@ public struct MiriSettings: Equatable, Sendable {
         }
         if let value = document.value(at: ["miri", "miri_dock_dim_inactive"]) {
             miriDockDimInactive = try Self.boolean(value, key: "miri.miri_dock_dim_inactive")
+        }
+        if let value = document.value(at: ["miri", "dim_inactive_windows"]) {
+            dimInactiveWindows = try Self.boolean(value, key: "miri.dim_inactive_windows")
+        }
+        if let value = document.value(at: ["miri", "dim_inactive_percent"]) {
+            guard case .integer(let percent) = value, Self.dimInactivePercentRange.contains(Int(clamping: percent))
+            else {
+                throw Self.dimInactivePercentIssue
+            }
+            dimInactivePercent = Int(percent)
+        }
+        if let value = document.value(at: ["decorations", "inactive", "dim", "dim_floating"]) {
+            dimFloatingWindows = try Self.boolean(value, key: "decorations.inactive.dim.dim_floating")
         }
         if let value = document.value(at: ["miri", "strip_gesture"]) {
             guard case .string(let name) = value, let gesture = StripGesture(rawValue: name) else {
@@ -182,6 +203,7 @@ public struct MiriSettings: Equatable, Sendable {
         else { throw Self.presetIssue }
         if case .count(let count) = stackLimit, count < 1 { throw Self.stackLimitIssue }
         if !Self.dockHideDelayMsRange.contains(miriDockHideDelayMs) { throw Self.dockHideDelayIssue }
+        if !Self.dimInactivePercentRange.contains(dimInactivePercent) { throw Self.dimInactivePercentIssue }
     }
 
     /// Per-window padding. Adjacent windows each contribute it, so two of them make the inner gap.
@@ -233,6 +255,18 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.string(miriDockVisibility.rawValue), ["miri"], "miri_dock_visibility")
         try set(.integer(Int64(miriDockHideDelayMs)), ["miri"], "miri_dock_hide_delay_ms")
         try set(.boolean(miriDockDimInactive), ["miri"], "miri_dock_dim_inactive")
+        try set(.boolean(dimInactiveWindows), ["miri"], "dim_inactive_windows")
+        try set(.integer(Int64(dimInactivePercent)), ["miri"], "dim_inactive_percent")
+        try set(.boolean(dimFloatingWindows), ["decorations", "inactive", "dim"], "dim_floating")
+        if dimInactiveWindows {
+            try set(.float(-Double(dimInactivePercent) / 100.0), ["decorations", "inactive", "dim"], "opacity")
+            try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "color") }
+            try edit(nil) { try result.removing(table: ["options"], key: "dim_inactive_color") }
+        } else {
+            try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "opacity") }
+            try edit(nil) { try result.removing(table: ["decorations", "inactive", "dim"], key: "opacity_night") }
+            try edit(nil) { try result.removing(table: ["options"], key: "dim_inactive_windows") }
+        }
         try set(.string(stripGesture.rawValue), ["miri"], "strip_gesture")
         try set(.boolean(reverseSwipe), ["miri"], "reverse_swipe")
         try set(.string(stripScrolling.rawValue), ["miri"], "strip_scrolling")
@@ -332,6 +366,14 @@ public struct MiriSettings: Equatable, Sendable {
         message: String(
             localized:
                 "miri.miri_dock_hide_delay_ms must be a whole number of milliseconds from \(dockHideDelayMsRange.lowerBound) to \(dockHideDelayMsRange.upperBound)."
+        )
+    )
+
+    private static let dimInactivePercentIssue = ConfigurationIssue.invalidValue(
+        key: "miri.dim_inactive_percent",
+        message: String(
+            localized:
+                "miri.dim_inactive_percent must be a whole number from \(dimInactivePercentRange.lowerBound) to \(dimInactivePercentRange.upperBound)."
         )
     )
 }

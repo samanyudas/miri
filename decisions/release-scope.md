@@ -279,11 +279,12 @@ Adding Shift with Left Arrow or Right Arrow moves the focused column to the firs
 Each direction also accepts H, J, K, and L, and W, A, S, and D.
 [Keybinding reference](keybinding%20reference.md) records these bindings.
 Shortcut recording follows [Binding customization](keybinding%20reference.md#binding-customization).
-Tabbed columns, the minimap, inactive-window dimming, and advanced window rules are deferred to v2.
+Tabbed columns, the minimap, and advanced window rules are deferred to v2.
 Focus borders, display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
 Recording Hyper key chords is v1 work, as Sam decided on 5 November 2026 in [#302](https://github.com/samanyudas/miri/issues/302).
 The switch that moves the pointer to windows that Miri focuses is v1 work, as Sam decided on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
 The switch that focuses the window under the pointer is v1 work, as Sam decided on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
+Inactive-window dimming across all displays, with a Settings option to include or exclude floating and Picture-in-Picture windows, is v1 work, as Sam decided on 3 December 2026.
 Deferral excludes these proposals from v1 without committing to their inclusion in v2.
 
 Miri uses the GNU General Public License version 3 or any later version at the recipient's option.

@@ -230,6 +230,11 @@ final class ConfigurationStoreTests {
         ("options", "shared_edge_slices", "\"yes\"", "options.shared_edge_slices must be true or false."),
         ("options", "focus_follows_mouse", "1", "options.focus_follows_mouse must be true or false."),
         ("options", "mouse_follows_focus", "1", "options.mouse_follows_focus must be true or false."),
+        ("miri", "dim_inactive_windows", "1", "miri.dim_inactive_windows must be true or false."),
+        (
+            "miri", "dim_inactive_percent", "95",
+            "miri.dim_inactive_percent must be a whole number from 10 to 80."
+        ),
     ])
     func rejectsInvalidSingleKeyValues(section: String, key: String, raw: String, message: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -239,6 +244,35 @@ final class ConfigurationStoreTests {
         store.load(reduceMotion: false)
         #expect(store.issue == .invalidValue(key: "\(section).\(key)", message: message))
         #expect(try contents() == text)
+    }
+
+    @Test func dimInactiveWindowsRoundTripsAndWritesEngineKeys() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.settings.dimInactiveWindows == false)
+        #expect(store.settings.dimInactivePercent == 25)
+        #expect(store.settings.dimFloatingWindows == false)
+
+        try store.update(reduceMotion: false) {
+            $0.dimInactiveWindows = true
+            $0.dimInactivePercent = 40
+            $0.dimFloatingWindows = true
+        }
+        let enabled = try TOMLDocument(contents())
+        #expect(enabled.value(at: ["miri", "dim_inactive_windows"]) == .boolean(true))
+        #expect(enabled.value(at: ["miri", "dim_inactive_percent"]) == .integer(40))
+        #expect(enabled.value(at: ["decorations", "inactive", "dim", "opacity"]) == .float(-0.4))
+        #expect(enabled.value(at: ["decorations", "inactive", "dim", "dim_floating"]) == .boolean(true))
+        #expect(enabled.value(at: ["decorations", "inactive", "dim", "color"]) == nil)
+
+        try store.update(reduceMotion: false) {
+            $0.dimInactiveWindows = false
+        }
+        let disabled = try TOMLDocument(contents())
+        #expect(disabled.value(at: ["miri", "dim_inactive_windows"]) == .boolean(false))
+        #expect(disabled.value(at: ["miri", "dim_inactive_percent"]) == .integer(40))
+        #expect(disabled.value(at: ["decorations", "inactive", "dim", "opacity"]) == nil)
+        #expect(disabled.value(at: ["decorations", "inactive", "dim", "dim_floating"]) == .boolean(true))
     }
 }
 
