@@ -242,12 +242,10 @@ struct MiriCorePropertyTests {
         }
     }
 
-    @Test @MainActor func keyLayoutRoundTripAndConflictEquivalence() {
-        let layouts = [
-            KeyLayout.positional,
-            KeyLayout(inputSourceID: "com.apple.keylayout.US"),
-            KeyLayout(inputSourceID: "com.apple.keylayout.French"),
-        ].compactMap { $0 }
+    @Test @MainActor func keyLayoutRoundTripAndConflictEquivalence() throws {
+        let usLayout = try #require(KeyLayout(inputSourceID: "com.apple.keylayout.US"))
+        let azerty = try #require(KeyLayout(inputSourceID: "com.apple.keylayout.French"))
+        let layouts = [KeyLayout.positional, usLayout, azerty]
 
         var rng = SplitMix64(seed: 0x4B45_5900_0001)
         let modifierSets: [Set<ChordModifier>] = [
@@ -255,14 +253,10 @@ struct MiriCorePropertyTests {
         ]
 
         // Fixed layout-specific physical-key conflict checks (not satisfied by string equality alone).
-        if let usLayout = KeyLayout(inputSourceID: "com.apple.keylayout.US") {
-            #expect(usLayout.conflicts(Chord([.control, .option], "="), Chord([.control, .option], "equal")))
-            #expect(!usLayout.conflicts(Chord([.control, .option], "-"), Chord([.control, .option], "equal")))
-        }
-        if let azerty = KeyLayout(inputSourceID: "com.apple.keylayout.French") {
-            #expect(azerty.conflicts(Chord([.control, .option], "-"), Chord([.control, .option], "equal")))
-            #expect(!azerty.conflicts(Chord([.control, .option], "="), Chord([.control, .option], "equal")))
-        }
+        #expect(usLayout.conflicts(Chord([.control, .option], "="), Chord([.control, .option], "equal")))
+        #expect(!usLayout.conflicts(Chord([.control, .option], "-"), Chord([.control, .option], "equal")))
+        #expect(azerty.conflicts(Chord([.control, .option], "-"), Chord([.control, .option], "equal")))
+        #expect(!azerty.conflicts(Chord([.control, .option], "="), Chord([.control, .option], "equal")))
 
         for layout in layouts {
             let allCodes = EngineKey.layoutKeys.map(\.code) + EngineKey.literalKeys.map(\.code)
@@ -311,6 +305,8 @@ struct MiriCorePropertyTests {
             "ctrl+shift-f1", "ctrl+shift-f2", "ctrl+shift-f3", "ctrl+shift-f4",
         ]
         let commands = DefaultBinding.table.map(\.command)
+        let raiseFloatingVersion = try #require(
+            DefaultBinding.table.first { $0.command == "window_raise_floating" }?.version)
 
         for iteration in 0..<50 {
             var doc = try TOMLDocument("")
@@ -346,9 +342,11 @@ struct MiriCorePropertyTests {
                         == .integer(Int64(DefaultBinding.currentVersion)),
                     "iteration \(iteration): version was not bumped to \(DefaultBinding.currentVersion)")
                 let shortcuts = Shortcuts(document: once, layout: layout)
-                #expect(
-                    !shortcuts.chords(for: .engine(command: "window_raise_floating")).isEmpty,
-                    "iteration \(iteration): latest-version eligible default binding was not added")
+                if versionChoice < raiseFloatingVersion {
+                    #expect(
+                        !shortcuts.chords(for: .engine(command: "window_raise_floating")).isEmpty,
+                        "iteration \(iteration): eligible default binding was not added")
+                }
                 if versionChoice == 0 {
                     #expect(
                         !shortcuts.chords(for: .engine(command: "window_focus_west")).isEmpty,
@@ -539,6 +537,36 @@ struct MiriCorePropertyTests {
                 }
                 // Idempotence: a recovered window is already reachable.
                 #expect(WindowRecovery.target(for: recovered, displays: displays) == nil)
+            }
+
+            // A window with only a narrow sliver (< 50%) on the secondary display (and no overlap with main)
+            // must recover onto the secondary display rather than falling back to main.
+            let sliverWidth = rng.double(in: 20...120).rounded()
+            let winWidth = rng.double(in: 400...900).rounded()
+            let winHeight = rng.double(in: 200...600).rounded()
+            let secondaryX =
+                secondary.minX > main.minX
+                ? secondary.maxX - sliverWidth
+                : secondary.minX - winWidth + sliverWidth
+            let secondaryStranded = CGRect(
+                x: secondaryX,
+                y: secondary.minY + rng.double(in: 0...300).rounded(),
+                width: winWidth,
+                height: winHeight)
+            let secondaryRecovered = WindowRecovery.target(for: secondaryStranded, displays: [main, secondary])
+            #expect(secondaryRecovered != nil, "secondary-sliver window \(secondaryStranded) was not recovered")
+            if let secondaryRecovered {
+                #expect(
+                    secondaryRecovered.minX >= secondary.minX - 1 && secondaryRecovered.maxX <= secondary.maxX + 1
+                        && secondaryRecovered.minY >= secondary.minY - 1
+                        && secondaryRecovered.maxY <= secondary.maxY + 1,
+                    "secondary-sliver recovery \(secondaryRecovered) did not land on secondary \(secondary)")
+                #expect(
+                    secondaryRecovered.width <= (secondary.width * WindowRecovery.maximumFraction).rounded(.down) + eps)
+                #expect(
+                    secondaryRecovered.height
+                        <= (secondary.height * WindowRecovery.maximumFraction).rounded(.down) + eps)
+                #expect(WindowRecovery.target(for: secondaryRecovered, displays: [main, secondary]) == nil)
             }
 
             let reachable = CGRect(
