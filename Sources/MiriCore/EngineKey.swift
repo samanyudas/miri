@@ -64,8 +64,19 @@ enum EngineKey {
     }
 
     static func code(for name: String) -> UInt16? {
-        layoutKeys.first { $0.name == name }?.code ?? literalKeys.first { $0.name == name }?.code
+        layoutCodeByName[name] ?? literalCodeByName[name]
     }
+
+    static let layoutCodeByName: [String: UInt16] = Dictionary(
+        layoutKeys.map { ($0.name, $0.code) }, uniquingKeysWith: { first, _ in first })
+    static let layoutNameByCode: [UInt16: String] = Dictionary(
+        layoutKeys.map { ($0.code, $0.name) }, uniquingKeysWith: { first, _ in first })
+    static let literalCodeByName: [String: UInt16] = Dictionary(
+        literalKeys.map { ($0.name, $0.code) }, uniquingKeysWith: { first, _ in first })
+    static let literalNameByCode: [UInt16: String] = Dictionary(
+        literalKeys.map { ($0.code, $0.name) }, uniquingKeysWith: { first, _ in first })
+    static let keypadCodes: Set<UInt16> = Set(
+        layoutKeys.compactMap { $0.name.hasPrefix("keypad") ? $0.code : nil })
 
     static func isFunctionKey(_ name: String) -> Bool {
         name.count >= 2 && name.first == "f" && Int(name.dropFirst()).map { (1...20).contains($0) } == true
@@ -93,7 +104,7 @@ enum EngineKey {
 
     /// `is_keypad`: whether a key code is on the numeric keypad.
     static func isKeypad(_ code: UInt16) -> Bool {
-        layoutKeys.contains { $0.code == code && $0.name.hasPrefix("keypad") }
+        keypadCodes.contains(code)
     }
 
     /// `literal_keycode`: keys that every layout places in the same position.

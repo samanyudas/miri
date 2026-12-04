@@ -153,10 +153,17 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     public static func project(
         json: Data, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
     ) throws -> MiriDockSnapshot {
+        try project(json: json, excludingBundle: bundleId, displayBoundsFor: { _ in displayBounds })
+    }
+
+    /// Parses `miri-engine query state --json` once and resolves display bounds from the decoded active display ID.
+    public static func project(
+        json: Data, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
+    ) throws -> MiriDockSnapshot {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let raw = try decoder.decode(RawQueryState.self, from: json)
-        return project(raw: raw, excludingBundle: bundleId, displayBounds: displayBounds)
+        return project(raw: raw, excludingBundle: bundleId, displayBounds: displayBoundsFor(raw.active.displayId))
     }
 
     private static func project(

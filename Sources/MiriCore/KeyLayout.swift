@@ -14,9 +14,34 @@ public struct KeyLayout: Equatable, Sendable {
 
     /// The unshifted character of each translatable key, in the engine's table order.
     let keys: [Key]
+    /// Pre-indexed UTF-8 byte keys for O(1) resolution matching Rust's byte comparison (first table entry wins).
+    private let mainByUTF8: [[UInt8]: UInt16]
+    private let keypadByUTF8: [[UInt8]: UInt16]
+    private let characterByCode: [UInt16: String]
 
     init(keys: [Key]) {
         self.keys = keys
+        var main: [[UInt8]: UInt16] = [:]
+        var keypad: [[UInt8]: UInt16] = [:]
+        var byCode: [UInt16: String] = [:]
+        main.reserveCapacity(keys.count)
+        byCode.reserveCapacity(keys.count)
+        for key in keys {
+            let bytes = Array(key.character.utf8)
+            if EngineKey.isKeypad(key.code) {
+                if keypad[bytes] == nil { keypad[bytes] = key.code }
+            } else {
+                if main[bytes] == nil { main[bytes] = key.code }
+            }
+            if byCode[key.code] == nil { byCode[key.code] = key.character }
+        }
+        self.mainByUTF8 = main
+        self.keypadByUTF8 = keypad
+        self.characterByCode = byCode
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.keys == rhs.keys
     }
 
     /// Names keys only by their US position and fixed names, as the engine does when it cannot read the layout.
@@ -31,13 +56,27 @@ public struct KeyLayout: Equatable, Sendable {
         return KeyLayout(source: source) ?? positional
     }
 
+    /// Installed keyboard layouts are static for the lifetime of the process; caching avoids repeated
+    /// synchronous Carbon HIToolbox IPC (`TISCreateInputSourceList`) on `@MainActor`.
+    @MainActor private static var installedCache: [String: KeyLayout?] = [:]
+
     /// An installed layout, such as `com.apple.keylayout.French`, whether or not the user enabled it.
     @MainActor init?(inputSourceID: String) {
+        if let cached = Self.installedCache[inputSourceID] {
+            guard let layout = cached else { return nil }
+            self = layout
+            return
+        }
         let filter = [kTISPropertyInputSourceID as String: inputSourceID] as CFDictionary
         guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource],
-            let source = list.first
-        else { return nil }
-        self.init(source: source)
+            let source = list.first,
+            let resolved = KeyLayout(source: source)
+        else {
+            Self.installedCache[inputSourceID] = .some(nil)
+            return nil
+        }
+        Self.installedCache[inputSourceID] = resolved
+        self = resolved
     }
 
     @MainActor private init?(source: TISInputSource) {
@@ -65,30 +104,28 @@ public struct KeyLayout: Equatable, Sendable {
     /// names the top-row key.
     public func keyCode(for name: String) -> UInt16? {
         // Rust compares UTF-8 bytes, whereas Swift String equality also accepts canonical Unicode equivalents.
-        func typed(onKeypad: Bool) -> UInt16? {
-            keys.first { $0.character.utf8.elementsEqual(name.utf8) && EngineKey.isKeypad($0.code) == onKeypad }?.code
-        }
-        return typed(onKeypad: false)
-            ?? EngineKey.layoutKeys.first { $0.name == name }?.code
-            ?? typed(onKeypad: true)
-            ?? EngineKey.literalKeys.first { $0.name == name }?.code
+        let bytes = Array(name.utf8)
+        return mainByUTF8[bytes]
+            ?? EngineKey.layoutCodeByName[name]
+            ?? keypadByUTF8[bytes]
+            ?? EngineKey.literalCodeByName[name]
     }
 
     /// The name Miri writes for a pressed key, which the engine reads back as the same key. Returns `nil` for a key
     /// no name reaches, such as one whose only character is shadowed by an earlier key.
     public func name(for keyCode: UInt16) -> String? {
-        if let literal = EngineKey.literalKeys.first(where: { $0.code == keyCode }) { return literal.name }
+        if let literal = EngineKey.literalNameByCode[keyCode] { return literal }
         // A dash would split the chord text, and the engine trims whitespace from the key name.
-        if let character = keys.first(where: { $0.code == keyCode })?.character, character.count == 1,
+        if let character = characterByCode[keyCode], character.count == 1,
             character == character.lowercased(), character != "-", Self.isPrintable(character),
             self.keyCode(for: character) == keyCode
         {
             return character
         }
-        if let position = EngineKey.layoutKeys.first(where: { $0.code == keyCode }),
-            self.keyCode(for: position.name) == keyCode
+        if let position = EngineKey.layoutNameByCode[keyCode],
+            self.keyCode(for: position) == keyCode
         {
-            return position.name
+            return position
         }
         return nil
     }
@@ -129,7 +166,7 @@ public struct KeyLayout: Equatable, Sendable {
     private func keyLabel(_ name: String) -> String {
         if let symbol = Self.keySymbols[name] { return symbol }
         if EngineKey.isFunctionKey(name) { return name.uppercased() }
-        if let code = keyCode(for: name), let character = keys.first(where: { $0.code == code })?.character,
+        if let code = keyCode(for: name), let character = characterByCode[code],
             Self.isPrintable(character)
         {
             return (EngineKey.isKeypad(code) ? String(localized: "Keypad ") : "") + character.uppercased()

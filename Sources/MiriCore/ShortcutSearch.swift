@@ -395,7 +395,7 @@ public struct ShortcutSearch: Sendable {
         var bestDistance: Int?
         for wordChars in title.wordCharacters {
             if abs(wordChars.count - tokenChars.count) <= maxEdits,
-                let distance = damerauLevenshtein(tokenChars, wordChars, maxDistance: maxEdits)
+                let distance = damerauLevenshtein(tokenChars[...], wordChars[...], maxDistance: maxEdits)
             {
                 bestDistance = min(bestDistance ?? Int.max, distance)
             }
@@ -408,7 +408,7 @@ public struct ShortcutSearch: Sendable {
                     let upperLen = min(maxLen, wordChars.count - start)
                     for len in minLen...upperLen {
                         if let distance = damerauLevenshtein(
-                            tokenChars, Array(wordChars[start..<(start + len)]), maxDistance: maxEdits)
+                            tokenChars[...], wordChars[start..<(start + len)], maxDistance: maxEdits)
                         {
                             bestDistance = min(bestDistance ?? Int.max, distance)
                         }
@@ -444,38 +444,47 @@ public struct ShortcutSearch: Sendable {
         return false
     }
 
-    private static func damerauLevenshtein(_ first: [Character], _ second: [Character], maxDistance: Int) -> Int? {
+    private static func damerauLevenshtein(
+        _ first: ArraySlice<Character>, _ second: ArraySlice<Character>, maxDistance: Int
+    ) -> Int? {
         let m = first.count
         let n = second.count
         if abs(m - n) > maxDistance { return nil }
         if m == 0 { return n <= maxDistance ? n : nil }
         if n == 0 { return m <= maxDistance ? m : nil }
 
-        let width = n + 1
-        var matrix = [Int](repeating: 0, count: (m + 1) * width)
-        for i in 0...m { matrix[i * width] = i }
-        for j in 0...n { matrix[j] = j }
+        let fBase = first.startIndex
+        let sBase = second.startIndex
+        var prev2 = [Int](repeating: 0, count: n + 1)
+        var prev1 = Array(0...n)
+        var curr = [Int](repeating: 0, count: n + 1)
 
         for i in 1...m {
-            var rowMin = Int.max
+            curr[0] = i
+            var rowMin = i
+            let fi = first[fBase + i - 1]
+            let fPrev = i > 1 ? first[fBase + i - 2] : fi
             for j in 1...n {
-                let cost = first[i - 1] == second[j - 1] ? 0 : 1
+                let sj = second[sBase + j - 1]
+                let cost = fi == sj ? 0 : 1
                 var value = min(
-                    matrix[(i - 1) * width + j] + 1,
-                    matrix[i * width + (j - 1)] + 1,
-                    matrix[(i - 1) * width + (j - 1)] + cost
+                    prev1[j] + 1,
+                    curr[j - 1] + 1,
+                    prev1[j - 1] + cost
                 )
-                if i > 1 && j > 1 && first[i - 1] == second[j - 2] && first[i - 2] == second[j - 1] {
-                    value = min(value, matrix[(i - 2) * width + (j - 2)] + 1)
+                if i > 1 && j > 1 && fi == second[sBase + j - 2] && fPrev == sj {
+                    value = min(value, prev2[j - 2] + 1)
                 }
-                matrix[i * width + j] = value
-                rowMin = min(rowMin, value)
+                curr[j] = value
+                if value < rowMin { rowMin = value }
             }
             if rowMin > maxDistance {
                 return nil
             }
+            swap(&prev2, &prev1)
+            swap(&prev1, &curr)
         }
-        let distance = matrix[m * width + n]
+        let distance = prev1[n]
         return distance <= maxDistance ? distance : nil
     }
 }
