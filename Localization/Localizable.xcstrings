@@ -39156,6 +39156,266 @@
         }
       }
     },
+    "Miri is still set to start at login in System Settings > General > Login Items.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "لا يزال Miri مضبوطاً ليبدأ عند تسجيل الدخول في إعدادات النظام > عام > عناصر تسجيل الدخول."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ist unter Systemeinstellungen > Allgemein > Anmeldeobjekte weiterhin für den Start beim Anmelden aktiviert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri sigue configurado para abrirse al iniciar sesión en Ajustes del Sistema > General > Ítems de inicio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri est toujours configuré pour s’ouvrir à la connexion dans Réglages Système > Général > Ouverture."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "सिस्टम सेटिंग > सामान्य > लॉगिन आइटम में Miri अभी भी लॉगिन पर खुलने के लिए सेट है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri masih diatur untuk dibuka saat masuk di Pengaturan Sistem > Umum > Item Masuk."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri è ancora impostato per aprirsi al login in Impostazioni di Sistema > Generali > Elementi login."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "システム設定 > 一般 > ログイン項目で、Miri はログイン時に起動する設定のままになっています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템 설정 > 일반 > 로그인 항목에서 Miri가 여전히 로그인 시 실행되도록 설정되어 있습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri staat in Systeeminstellingen > Algemeen > Inloggen nog steeds ingesteld om bij inloggen te openen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri jest nadal ustawione do uruchamiania podczas logowania w Ustawienia systemowe > Ogólne > Logowanie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri ainda está configurado para abrir ao iniciar sessão em Ajustes do Sistema > Geral > Itens de Início."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri ainda está definido para abrir ao iniciar sessão em Definições do Sistema > Geral > Elementos de início."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri по-прежнему настроен на запуск при входе в Системные настройки > Основные > Объекты входа."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri är fortfarande inställt på att starta vid inloggning i Systeminställningar > Allmänt > Inloggningsobjekt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ยังคงตั้งค่าให้เปิดเมื่อเข้าสู่ระบบในการตั้งค่าระบบ > ทั่วไป > รายการเข้าสู่ระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri, Sistem Ayarları > Genel > Giriş Öğeleri bölümünde hâlâ girişte başlayacak şekilde ayarlı."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri все ще налаштовано на запуск під час входу в Системні параметри > Загальні > Елементи входу."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri vẫn được đặt để mở khi đăng nhập trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在系统设置 > 通用 > 登录项中，Miri 仍设置为在登录时启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在系統設定 > 一般 > 登入項目中，Miri 仍設為在登入時啟動。"
+          }
+        }
+      }
+    },
+    "Miri is still set to start at login in System Settings > General > Login Items. %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "لا يزال Miri مضبوطاً ليبدأ عند تسجيل الدخول في إعدادات النظام > عام > عناصر تسجيل الدخول. %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ist unter Systemeinstellungen > Allgemein > Anmeldeobjekte weiterhin für den Start beim Anmelden aktiviert. %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri sigue configurado para abrirse al iniciar sesión en Ajustes del Sistema > General > Ítems de inicio. %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri est toujours configuré pour s’ouvrir à la connexion dans Réglages Système > Général > Ouverture. %@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "सिस्टम सेटिंग > सामान्य > लॉगिन आइटम में Miri अभी भी लॉगिन पर खुलने के लिए सेट है। %@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri masih diatur untuk dibuka saat masuk di Pengaturan Sistem > Umum > Item Masuk. %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri è ancora impostato per aprirsi al login in Impostazioni di Sistema > Generali > Elementi login. %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "システム設定 > 一般 > ログイン項目で、Miri はログイン時に起動する設定のままになっています。%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템 설정 > 일반 > 로그인 항목에서 Miri가 여전히 로그인 시 실행되도록 설정되어 있습니다. %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri staat in Systeeminstellingen > Algemeen > Inloggen nog steeds ingesteld om bij inloggen te openen. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri jest nadal ustawione do uruchamiania podczas logowania w Ustawienia systemowe > Ogólne > Logowanie. %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri ainda está configurado para abrir ao iniciar sessão em Ajustes do Sistema > Geral > Itens de Início. %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri ainda está definido para abrir ao iniciar sessão em Definições do Sistema > Geral > Elementos de início. %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri по-прежнему настроен на запуск при входе в Системные настройки > Основные > Объекты входа. %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri är fortfarande inställt på att starta vid inloggning i Systeminställningar > Allmänt > Inloggningsobjekt. %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ยังคงตั้งค่าให้เปิดเมื่อเข้าสู่ระบบในการตั้งค่าระบบ > ทั่วไป > รายการเข้าสู่ระบบ %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri, Sistem Ayarları > Genel > Giriş Öğeleri bölümünde hâlâ girişte başlayacak şekilde ayarlı. %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri все ще налаштовано на запуск під час входу в Системні параметри > Загальні > Елементи входу. %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri vẫn được đặt để mở khi đăng nhập trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在系统设置 > 通用 > 登录项中，Miri 仍设置为在登录时启动。%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在系統設定 > 一般 > 登入項目中，Miri 仍設為在登入時啟動。%@"
+          }
+        }
+      }
+    },
     "Miri kept %@.": {
       "localizations": {
         "ar": {
@@ -40198,6 +40458,396 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Miri受信任狀態：%1$@。AX讀取：%2$d。角色：%3$@。"
+          }
+        }
+      }
+    },
+    "Miri will not start at login until you allow it in System Settings > General > Login Items.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "لن يبدأ Miri عند تسجيل الدخول حتى تسمح له في إعدادات النظام > عام > عناصر تسجيل الدخول."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri startet nicht beim Anmelden, bis du es unter Systemeinstellungen > Allgemein > Anmeldeobjekte erlaubst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri no se abrirá al iniciar sesión hasta que lo permitas en Ajustes del Sistema > General > Ítems de inicio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ne s’ouvrira pas à la connexion tant que vous ne l’autorisez pas dans Réglages Système > Général > Ouverture."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "जब तक आप सिस्टम सेटिंग > सामान्य > लॉगिन आइटम में अनुमति नहीं देते, Miri लॉगिन पर नहीं खुलेगा।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri tidak akan dibuka saat masuk hingga Anda mengizinkannya di Pengaturan Sistem > Umum > Item Masuk."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri non si aprirà al login finché non lo consenti in Impostazioni di Sistema > Generali > Elementi login."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "システム設定 > 一般 > ログイン項目で許可するまで、Miri はログイン時に起動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템 설정 > 일반 > 로그인 항목에서 허용할 때까지 Miri가 로그인 시 실행되지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri wordt niet geopend bij inloggen totdat je dit toestaat in Systeeminstellingen > Algemeen > Inloggen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri nie uruchomi się podczas logowania, dopóki nie zezwolisz na to w Ustawienia systemowe > Ogólne > Logowanie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri não será aberto ao iniciar sessão até que você permita em Ajustes do Sistema > Geral > Itens de Início."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri não será aberto ao iniciar sessão até que o permita em Definições do Sistema > Geral > Elementos de início."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri не будет запускаться при входе, пока вы не разрешите его в Системные настройки > Основные > Объекты входа."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri startar inte vid inloggning förrän du tillåter det i Systeminställningar > Allmänt > Inloggningsobjekt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri จะไม่เปิดเมื่อเข้าสู่ระบบจนกว่าคุณจะอนุญาตในการตั้งค่าระบบ > ทั่วไป > รายการเข้าสู่ระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sistem Ayarları > Genel > Giriş Öğeleri bölümünden izin verene kadar Miri girişte başlamayacaktır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri не запускатиметься під час входу в систему, доки ви не дозволите це в Системні параметри > Загальні > Елементи входу."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri sẽ không mở khi đăng nhập cho đến khi bạn cho phép trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在系统设置 > 通用 > 登录项中允许之前，Miri 不会在登录时启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在系統設定 > 一般 > 登入項目中允許之前，Miri 不會在登入時啟動。"
+          }
+        }
+      }
+    },
+    "Miri will not start at login. Check Miri in System Settings > General > Login Items.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "لن يبدأ Miri عند تسجيل الدخول. تحقق من Miri في إعدادات النظام > عام > عناصر تسجيل الدخول."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri startet nicht beim Anmelden. Prüfe Miri unter Systemeinstellungen > Allgemein > Anmeldeobjekte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri no se abrirá al iniciar sesión. Comprueba Miri en Ajustes del Sistema > General > Ítems de inicio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ne s’ouvrira pas à la connexion. Vérifiez Miri dans Réglages Système > Général > Ouverture."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri लॉगिन पर नहीं खुलेगा। सिस्टम सेटिंग > सामान्य > लॉगिन आइटम में Miri जांचें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri tidak akan dibuka saat masuk. Periksa Miri di Pengaturan Sistem > Umum > Item Masuk."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri non si aprirà al login. Controlla Miri in Impostazioni di Sistema > Generali > Elementi login."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri はログイン時に起動しません。システム設定 > 一般 > ログイン項目で Miri を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri가 로그인 시 실행되지 않습니다. 시스템 설정 > 일반 > 로그인 항목에서 Miri를 확인하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri wordt niet geopend bij inloggen. Controleer Miri in Systeeminstellingen > Algemeen > Inloggen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri nie uruchomi się podczas logowania. Sprawdź Miri w Ustawienia systemowe > Ogólne > Logowanie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri não será aberto ao iniciar sessão. Verifique o Miri em Ajustes do Sistema > Geral > Itens de Início."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri não será aberto ao iniciar sessão. Verifique o Miri em Definições do Sistema > Geral > Elementos de início."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri не будет запускаться при входе. Проверьте Miri в Системные настройки > Основные > Объекты входа."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri startar inte vid inloggning. Kontrollera Miri i Systeminställningar > Allmänt > Inloggningsobjekt."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri จะไม่เปิดเมื่อเข้าสู่ระบบ ตรวจสอบ Miri ในการตั้งค่าระบบ > ทั่วไป > รายการเข้าสู่ระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri girişte başlamayacaktır. Sistem Ayarları > Genel > Giriş Öğeleri bölümünden Miri’yi kontrol edin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri не запускатиметься під час входу в систему. Перевірте Miri в Системні параметри > Загальні > Елементи входу."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri sẽ không mở khi đăng nhập. Hãy kiểm tra Miri trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri 不会在登录时启动。请在系统设置 > 通用 > 登录项中检查 Miri。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri 不會在登入時啟動。請在系統設定 > 一般 > 登入項目中檢查 Miri。"
+          }
+        }
+      }
+    },
+    "Miri will not start at login. Check Miri in System Settings > General > Login Items. %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "لن يبدأ Miri عند تسجيل الدخول. تحقق من Miri في إعدادات النظام > عام > عناصر تسجيل الدخول. %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri startet nicht beim Anmelden. Prüfe Miri unter Systemeinstellungen > Allgemein > Anmeldeobjekte. %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri no se abrirá al iniciar sesión. Comprueba Miri en Ajustes del Sistema > General > Ítems de inicio. %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ne s’ouvrira pas à la connexion. Vérifiez Miri dans Réglages Système > Général > Ouverture. %@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri लॉगिन पर नहीं खुलेगा। सिस्टम सेटिंग > सामान्य > लॉगिन आइटम में Miri जांचें। %@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri tidak akan dibuka saat masuk. Periksa Miri di Pengaturan Sistem > Umum > Item Masuk. %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri non si aprirà al login. Controlla Miri in Impostazioni di Sistema > Generali > Elementi login. %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri はログイン時に起動しません。システム設定 > 一般 > ログイン項目で Miri を確認してください。%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri가 로그인 시 실행되지 않습니다. 시스템 설정 > 일반 > 로그인 항목에서 Miri를 확인하세요. %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri wordt niet geopend bij inloggen. Controleer Miri in Systeeminstellingen > Algemeen > Inloggen. %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri nie uruchomi się podczas logowania. Sprawdź Miri w Ustawienia systemowe > Ogólne > Logowanie. %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri não será aberto ao iniciar sessão. Verifique o Miri em Ajustes do Sistema > Geral > Itens de Início. %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O Miri não será aberto ao iniciar sessão. Verifique o Miri em Definições do Sistema > Geral > Elementos de início. %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri не будет запускаться при входе. Проверьте Miri в Системные настройки > Основные > Объекты входа. %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri startar inte vid inloggning. Kontrollera Miri i Systeminställningar > Allmänt > Inloggningsobjekt. %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri จะไม่เปิดเมื่อเข้าสู่ระบบ ตรวจสอบ Miri ในการตั้งค่าระบบ > ทั่วไป > รายการเข้าสู่ระบบ %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri girişte başlamayacaktır. Sistem Ayarları > Genel > Giriş Öğeleri bölümünden Miri’yi kontrol edin. %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri не запускатиметься під час входу в систему. Перевірте Miri в Системні параметри > Загальні > Елементи входу. %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri sẽ không mở khi đăng nhập. Hãy kiểm tra Miri trong Cài đặt hệ thống > Cài đặt chung > Mục đăng nhập. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri 不会在登录时启动。请在系统设置 > 通用 > 登录项中检查 Miri。%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri 不會在登入時啟動。請在系統設定 > 一般 > 登入項目中檢查 Miri。%@"
           }
         }
       }
@@ -47224,6 +47874,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "打開「手勢」"
+          }
+        }
+      }
+    },
+    "Open Login Items": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "فتح عناصر تسجيل الدخول"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Anmeldeobjekte öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abrir Ítems de inicio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ouvrir Ouverture"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "लॉगिन आइटम खोलें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Buka Item Masuk"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apri Elementi login"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ログイン項目を開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "로그인 항목 열기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Open Inloggen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Otwórz Logowanie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abrir Itens de Início"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abrir Elementos de início"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Открыть Объекты входа"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öppna Inloggningsobjekt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เปิดรายการเข้าสู่ระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Giriş Öğelerini Aç"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Відкрити Елементи входу"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mở Mục đăng nhập"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打开登录项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開登入項目"
           }
         }
       }

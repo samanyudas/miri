@@ -41,12 +41,19 @@ struct GeneralSettings: View {
                         label: String(localized: "Launch at login"),
                         isOn: Binding(get: { model.settings.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                 }
-                if let error = model.loginItemError {
-                    NoticeRow(kind: .warning, text: error) {
-                        if !AppModel.isInApplicationsFolder {
+                if let notice = model.loginItemNotice {
+                    NoticeRow(kind: .warning, text: notice.message) {
+                        switch notice {
+                        case .notInApplications:
                             Button("Show Miri in Finder") {
                                 SetupProbe.revealInFinder(Bundle.main.bundleURL)
                             }
+                        case .needsLoginItems:
+                            Button("Open Login Items") {
+                                model.openLoginItemsSettings()
+                            }
+                        case .failed:
+                            EmptyView()
                         }
                     }
                 }
@@ -92,6 +99,7 @@ struct GeneralSettings: View {
                 }
             }
         }
+        .onAppear { model.refreshLoginItemStatus() }
     }
 
     @ViewBuilder private var status: some View {
