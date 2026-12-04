@@ -87,6 +87,9 @@ private enum DockMotion {
     @ObservationIgnored private var pickerRowHitFrames: [Int32: CGRect] = [:]
     @ObservationIgnored private var pickerScrollClipFrame: CGRect?
     @ObservationIgnored private var pressedPickerWindowId: Int32?
+    /// Cached `(displayId, screen)` matched by display ID so 120-1000 Hz global mouse-move events never bridge `NSScreen.screens`.
+    @ObservationIgnored private var cachedHoverScreen: (displayId: UInt32, screen: NSScreen)?
+    @ObservationIgnored private var screenParamsObserver: NSObjectProtocol?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -650,25 +653,14 @@ private enum DockMotion {
                 return
             }
             guard let self else { return }
-            let bounds = self.cgDisplayBounds(for: self.snapshot.displayId)
             guard
-                let projected = try? MiriDockSnapshot.project(
-                    json: data, excludingBundle: bundleId, displayBounds: bounds)
+                let finalSnapshot = try? MiriDockSnapshot.project(
+                    json: data, excludingBundle: bundleId,
+                    displayBoundsFor: { self.cgDisplayBounds(for: $0) })
             else { return }
             self.hasLoadedSnapshot = true
             self.initialRetryTask?.cancel()
             self.initialRetryTask = nil
-            // Re-project with the exact display bounds if the active display changed.
-            let finalSnapshot: MiriDockSnapshot
-            if projected.displayId != self.snapshot.displayId,
-                let updatedBounds = self.cgDisplayBounds(for: projected.displayId),
-                let exact = try? MiriDockSnapshot.project(
-                    json: data, excludingBundle: bundleId, displayBounds: updatedBounds)
-            {
-                finalSnapshot = exact
-            } else {
-                finalSnapshot = projected
-            }
             let previousSnapshot = self.snapshot
             self.snapshot = finalSnapshot
             if self.visibilityMode == .contextualPeek && finalSnapshot.shouldRevealPeek(from: previousSnapshot) {
@@ -709,6 +701,15 @@ private enum DockMotion {
 
     private func installGlobalMonitorsIfNeeded() {
         guard globalMonitors.isEmpty else { return }
+        if screenParamsObserver == nil {
+            screenParamsObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cachedHoverScreen = nil }
+            }
+        }
         if let moveMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved],
             handler: { [weak self] _ in
@@ -732,11 +733,31 @@ private enum DockMotion {
             NSEvent.removeMonitor(monitor)
         }
         globalMonitors.removeAll()
+        if let observer = screenParamsObserver {
+            NotificationCenter.default.removeObserver(observer)
+            screenParamsObserver = nil
+        }
+        cachedHoverScreen = nil
     }
 
     private func handlePointerMoved(_ location: CGPoint) {
         guard visibilityMode == .contextualPeek, !snapshot.columns.isEmpty else { return }
-        if let screen = activeScreen(),
+        let screen: NSScreen?
+        if let displayId = snapshot.displayId {
+            if let current = cachedHoverScreen, current.displayId == displayId {
+                screen = current.screen
+            } else if let matched = NSScreen.screens.first(where: { screenDisplayId($0) == displayId }) {
+                cachedHoverScreen = (displayId, matched)
+                screen = matched
+            } else {
+                cachedHoverScreen = nil
+                screen = NSScreen.main ?? NSScreen.screens.first
+            }
+        } else {
+            cachedHoverScreen = nil
+            screen = NSScreen.main ?? NSScreen.screens.first
+        }
+        if let screen,
             MiriDockGeometry.isPointerInHoverBand(
                 location, in: screen.visibleFrame, screenFrame: screen.frame, placement: placement)
         {

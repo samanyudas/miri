@@ -311,7 +311,11 @@ public struct Shortcuts: Sendable {
 }
 
 extension DefaultBinding {
+    private static let rowsByCanonicalCommand: [String: DefaultBinding] = Dictionary(
+        table.compactMap { row in EngineCommand.canonical(row.command).map { ($0, row) } },
+        uniquingKeysWith: { first, _ in first })
+
     static func row(for command: String) -> DefaultBinding? {
-        table.first { EngineCommand.canonical($0.command) == command }
+        rowsByCanonicalCommand[command]
     }
 }

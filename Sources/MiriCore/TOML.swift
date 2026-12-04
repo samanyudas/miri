@@ -647,22 +647,114 @@ struct TOMLParser {
         case "nan", "+nan", "-nan": return .float(.nan)
         default: break
         }
-        if let match = token.wholeMatch(of: /0([xob])([0-9A-Fa-f]+(?:_[0-9A-Fa-f]+)*)/) {
-            let radix =
-                switch match.1 {
-                case "x": 16
-                case "o": 8
-                default: 2
+        let bytes = Array(token.utf8)
+        guard !bytes.isEmpty else { return nil }
+
+        // Prefixed base integers: 0x..., 0o..., 0b...
+        if bytes.count >= 3, bytes[0] == 0x30 {
+            let radix: Int? =
+                switch bytes[1] {
+                case 0x78: 16  // 'x'
+                case 0x6F: 8  // 'o'
+                case 0x62: 2  // 'b'
+                default: nil
                 }
-            return Int64(match.2.replacing("_", with: ""), radix: radix).map(TOMLValue.integer)
+            if let radix {
+                guard Self.isValidDigitRun(bytes[2...], base: radix) else { return nil }
+                let digits = String(decoding: bytes[2...].filter { $0 != 0x5F }, as: UTF8.self)
+                return Int64(digits, radix: radix).map(TOMLValue.integer)
+            }
         }
-        if token.wholeMatch(of: /[+-]?(?:0|[1-9](?:_?\d)*)/) != nil {
-            return Int64(token.replacing("_", with: "")).map(TOMLValue.integer)
+
+        // Decimal integer or float: [+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?
+        var i = 0
+        if bytes[i] == 0x2B || bytes[i] == 0x2D { i += 1 }
+        guard i < bytes.count else { return nil }
+
+        if bytes[i] == 0x30 {
+            i += 1
+        } else if bytes[i] >= 0x31 && bytes[i] <= 0x39 {
+            i += 1
+            while i < bytes.count {
+                if bytes[i] >= 0x30 && bytes[i] <= 0x39 {
+                    i += 1
+                } else if bytes[i] == 0x5F {
+                    guard i + 1 < bytes.count, bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39 else { return nil }
+                    i += 2
+                } else {
+                    break
+                }
+            }
+        } else {
+            return nil
         }
-        let float = /[+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?/
-        // Not interface text
-        guard token.wholeMatch(of: float) != nil, token.contains(where: { ".eE".contains($0) }) else { return nil }
-        return Double(token.replacing("_", with: "")).map(TOMLValue.float)
+
+        if i == bytes.count {
+            let clean = bytes.contains(0x5F) ? String(decoding: bytes.filter { $0 != 0x5F }, as: UTF8.self) : token
+            return Int64(clean).map(TOMLValue.integer)
+        }
+
+        var isFloat = false
+        if bytes[i] == 0x2E {  // '.'
+            isFloat = true
+            i += 1
+            guard i < bytes.count, bytes[i] >= 0x30 && bytes[i] <= 0x39 else { return nil }
+            i += 1
+            while i < bytes.count {
+                if bytes[i] >= 0x30 && bytes[i] <= 0x39 {
+                    i += 1
+                } else if bytes[i] == 0x5F {
+                    guard i + 1 < bytes.count, bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39 else { return nil }
+                    i += 2
+                } else {
+                    break
+                }
+            }
+        }
+        if i < bytes.count && (bytes[i] == 0x65 || bytes[i] == 0x45) {  // 'e' / 'E'
+            isFloat = true
+            i += 1
+            if i < bytes.count && (bytes[i] == 0x2B || bytes[i] == 0x2D) { i += 1 }
+            guard i < bytes.count, bytes[i] >= 0x30 && bytes[i] <= 0x39 else { return nil }
+            i += 1
+            while i < bytes.count {
+                if bytes[i] >= 0x30 && bytes[i] <= 0x39 {
+                    i += 1
+                } else if bytes[i] == 0x5F {
+                    guard i + 1 < bytes.count, bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39 else { return nil }
+                    i += 2
+                } else {
+                    break
+                }
+            }
+        }
+        guard isFloat, i == bytes.count else { return nil }
+        let clean = bytes.contains(0x5F) ? String(decoding: bytes.filter { $0 != 0x5F }, as: UTF8.self) : token
+        return Double(clean).map(TOMLValue.float)
+    }
+
+    private static func isValidDigitRun(_ slice: ArraySlice<UInt8>, base: Int) -> Bool {
+        func isDigit(_ b: UInt8) -> Bool {
+            switch base {
+            case 2: b == 0x30 || b == 0x31
+            case 8: b >= 0x30 && b <= 0x37
+            default:
+                (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
+            }
+        }
+        guard let first = slice.first, isDigit(first) else { return false }
+        var prevUnderscore = false
+        for b in slice.dropFirst() {
+            if b == 0x5F {
+                if prevUnderscore { return false }
+                prevUnderscore = true
+            } else if isDigit(b) {
+                prevUnderscore = false
+            } else {
+                return false
+            }
+        }
+        return !prevUnderscore
     }
 
     /// Accepts RFC 3339 dates and times with the field ranges TOML 1.0 requires, including seconds.

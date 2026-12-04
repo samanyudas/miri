@@ -25,7 +25,7 @@ import Testing
 
     /// Compiles `Localization/Localizable.xcstrings` into a temporary bundle so tests exercise the real catalog
     /// across all shipped languages.
-    private func withCompiledCatalogBundle(_ body: (Bundle) throws -> Void) throws {
+    private func withCompiledCatalogBundle(_ body: (Bundle) throws -> Void) async throws {
         let repoRoot = URL(filePath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -36,12 +36,15 @@ import Testing
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/xcrun")
-        process.arguments = ["xcstringstool", "compile", catalog.path(), "--output-directory", tempDir.path()]
-        try process.run()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0)
+        let status = try await Task.detached {
+            let process = Process()
+            process.executableURL = URL(filePath: "/usr/bin/xcrun")
+            process.arguments = ["xcstringstool", "compile", catalog.path(), "--output-directory", tempDir.path()]
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }.value
+        #expect(status == 0)
 
         let bundle = try #require(Bundle(url: tempDir))
         try body(bundle)
@@ -91,8 +94,8 @@ import Testing
         #expect(index.filterOthers(query: "nonexistent", shortcuts: shortcuts).isEmpty)
     }
 
-    @Test func searchesAcrossAllShippedLanguagesFromCompiledCatalog() throws {
-        try withCompiledCatalogBundle { bundle in
+    @Test func searchesAcrossAllShippedLanguagesFromCompiledCatalog() async throws {
+        try await withCompiledCatalogBundle { bundle in
             let index = ShortcutSearch(bundle: bundle)
             // Verify every single shipped language finds Focus column left, interpolated Jump to column 3, and Stop.
             let queriesByLanguage: [(String, String, ShortcutAction)] = [

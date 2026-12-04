@@ -4,3 +4,8 @@
 # The engine crate itself stays unoptimized, so its own code keeps full debugging.
 [profile.dev.package."*"]
 opt-level = 1
+
+# Optimize the paneru crate itself during `cargo test` (hundreds of Bevy frames across ~1,765 tests)
+# while keeping `cargo build` (dev) unoptimized for fast incremental app builds and debugging.
+[profile.test]
+opt-level = 1
