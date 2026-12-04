@@ -326,5 +326,15 @@ struct WindowRulesTests {
         #expect(
             WindowRule.DisplayTarget.displayLabel(for: "uuid-builtin", among: displays) == "Built-in Retina Display")
         #expect(WindowRule.DisplayTarget.displayLabel(for: "OFFLINE-UUID", among: displays) == "OFFLINE-UUID")
+
+        // When one twin monitor is unplugged, a rule storing the remaining monitor's UUID
+        // reuses that connected display's row rather than creating a duplicate model-name row.
+        let solo = [displays[0], displays[1]]
+        let soloOptions = WindowRule.DisplayTarget.connectedOptions(from: solo, preserving: .named("UUID-RIGHT"))
+        #expect(
+            soloOptions == [
+                DisplayTargetOption(target: .named("Built-in Retina Display"), label: "Built-in Retina Display"),
+                DisplayTargetOption(target: .named("UUID-RIGHT"), label: "LG 27UK850"),
+            ])
     }
 }

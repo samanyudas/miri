@@ -315,17 +315,7 @@ private struct DisplayTargetPicker: View {
             DisplayTargetOption(target: .external, label: String(localized: "External display")),
             DisplayTargetOption(target: .main, label: String(localized: "Main display")),
         ]
-        for option in WindowRule.DisplayTarget.connectedOptions(from: displays) {
-            if let saved,
-                case .named(let savedValue) = saved,
-                case .named(let optionValue) = option.target,
-                savedValue.caseInsensitiveCompare(optionValue) == .orderedSame
-            {
-                options.append(DisplayTargetOption(target: saved, label: option.label))
-            } else {
-                options.append(option)
-            }
-        }
+        options.append(contentsOf: WindowRule.DisplayTarget.connectedOptions(from: displays, preserving: saved))
         if let saved, !options.contains(where: { $0.target == saved }) {
             options.append(DisplayTargetOption(target: saved, label: label(for: saved, displays: displays)))
         }

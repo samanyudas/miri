@@ -66,8 +66,13 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
 
         /// Builds selectable display options from connected displays, ordered left to right.
         /// Displays with a unique name use that name; displays sharing a model name get
-        /// numbered labels and save their UUID so Paneru can distinguish them.
-        public static func connectedOptions(from displays: [ConnectedDisplay]) -> [DisplayTargetOption] {
+        /// numbered labels and save their UUID so Paneru can distinguish them. When `preserving`
+        /// already matches a connected display by UUID or name (case-insensitively), that row
+        /// keeps `preserving` as its target so unplugging a twin monitor never creates duplicate rows.
+        public static func connectedOptions(
+            from displays: [ConnectedDisplay],
+            preserving saved: WindowRule.DisplayTarget? = nil
+        ) -> [DisplayTargetOption] {
             let sorted = displays.sorted { lhs, rhs in
                 if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
                 if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
@@ -77,22 +82,38 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             for display in sorted {
                 counts[display.name.lowercased(), default: 0] += 1
             }
+            let savedName: String? =
+                if case .named(let value) = saved { value } else { nil }
             var seenIndex: [String: Int] = [:]
             var options: [DisplayTargetOption] = []
             for display in sorted {
                 let key = display.name.lowercased()
                 let isDuplicate = (counts[key] ?? 0) > 1
+                let label: String
                 if isDuplicate {
                     let ordinal = seenIndex[key, default: 0] + 1
                     seenIndex[key] = ordinal
-                    let label = "\(display.name) (\(ordinal))"
+                    label = "\(display.name) (\(ordinal))"
+                } else {
+                    label = display.name
+                }
+                let matchesSavedUUID =
+                    savedName.flatMap { savedVal in
+                        display.uuid?.caseInsensitiveCompare(savedVal) == .orderedSame
+                    } ?? false
+                let matchesSavedName =
+                    !isDuplicate
+                    && (savedName.map { display.name.caseInsensitiveCompare($0) == .orderedSame } ?? false)
+                if let saved, matchesSavedUUID || matchesSavedName {
+                    options.append(DisplayTargetOption(target: saved, label: label))
+                } else if isDuplicate {
                     if let uuid = display.uuid?.trimmingCharacters(in: .whitespacesAndNewlines), !uuid.isEmpty {
                         options.append(DisplayTargetOption(target: .named(uuid), label: label))
                     } else if !options.contains(where: { $0.target == .named(display.name) }) {
                         options.append(DisplayTargetOption(target: .named(display.name), label: display.name))
                     }
                 } else {
-                    options.append(DisplayTargetOption(target: .named(display.name), label: display.name))
+                    options.append(DisplayTargetOption(target: .named(display.name), label: label))
                 }
             }
             return options
