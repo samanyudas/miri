@@ -63,6 +63,71 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             case .named(let name): name
             }
         }
+
+        /// Builds selectable display options from connected displays, ordered left to right.
+        /// Displays with a unique name use that name; displays sharing a model name get
+        /// numbered labels and save their UUID so Paneru can distinguish them.
+        public static func connectedOptions(from displays: [ConnectedDisplay]) -> [DisplayTargetOption] {
+            let sorted = displays.sorted { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
+                return lhs.id < rhs.id
+            }
+            var counts: [String: Int] = [:]
+            for display in sorted {
+                counts[display.name.lowercased(), default: 0] += 1
+            }
+            var seenIndex: [String: Int] = [:]
+            var options: [DisplayTargetOption] = []
+            for display in sorted {
+                let key = display.name.lowercased()
+                let isDuplicate = (counts[key] ?? 0) > 1
+                if isDuplicate {
+                    let ordinal = seenIndex[key, default: 0] + 1
+                    seenIndex[key] = ordinal
+                    let label = "\(display.name) (\(ordinal))"
+                    if let uuid = display.uuid?.trimmingCharacters(in: .whitespacesAndNewlines), !uuid.isEmpty {
+                        options.append(DisplayTargetOption(target: .named(uuid), label: label))
+                    } else if !options.contains(where: { $0.target == .named(display.name) }) {
+                        options.append(DisplayTargetOption(target: .named(display.name), label: display.name))
+                    }
+                } else {
+                    options.append(DisplayTargetOption(target: .named(display.name), label: display.name))
+                }
+            }
+            return options
+        }
+
+        /// Returns a human-readable label for a saved `.named` target, resolving a connected display's UUID
+        /// back to its display name (with ordinal when several displays share a model name).
+        public static func displayLabel(for saved: String, among displays: [ConnectedDisplay]) -> String {
+            let sorted = displays.sorted { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
+                return lhs.id < rhs.id
+            }
+            var counts: [String: Int] = [:]
+            for display in sorted {
+                counts[display.name.lowercased(), default: 0] += 1
+            }
+            var seenIndex: [String: Int] = [:]
+            for display in sorted {
+                let key = display.name.lowercased()
+                let isDuplicate = (counts[key] ?? 0) > 1
+                let label: String
+                if isDuplicate {
+                    let ordinal = seenIndex[key, default: 0] + 1
+                    seenIndex[key] = ordinal
+                    label = "\(display.name) (\(ordinal))"
+                } else {
+                    label = display.name
+                }
+                if let uuid = display.uuid, uuid.caseInsensitiveCompare(saved) == .orderedSame {
+                    return label
+                }
+            }
+            return saved
+        }
     }
 
     /// Full matcher fields preserved for hand-written `[windows.*]` rules so preview matches Paneru's exact semantics.
@@ -173,6 +238,34 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
         if escaped { result.append("\\") }
         return result
+    }
+}
+
+/// A connected physical display as Settings inspects it for window display rules.
+public struct ConnectedDisplay: Equatable, Sendable {
+    public let name: String
+    public let uuid: String?
+    public let minX: Double
+    public let minY: Double
+    public let id: UInt32
+
+    public init(name: String, uuid: String?, minX: Double = 0, minY: Double = 0, id: UInt32 = 0) {
+        self.name = name
+        self.uuid = uuid
+        self.minX = minX
+        self.minY = minY
+        self.id = id
+    }
+}
+
+/// One selectable display option in Settings > Window Rules.
+public struct DisplayTargetOption: Equatable, Hashable, Sendable {
+    public let target: WindowRule.DisplayTarget
+    public let label: String
+
+    public init(target: WindowRule.DisplayTarget, label: String) {
+        self.target = target
+        self.label = label
     }
 }
 

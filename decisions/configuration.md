@@ -208,7 +208,8 @@ One policy covers any number of monitors.
 - `"restore"`, the default, keeps the v1 behavior in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
   Each display gets its columns and stacks back when it reconnects.
 - `"keep"` leaves windows where macOS puts them and remembers no layout.
-- `"rules"` applies the `[windows]` rules again to every open window after the display change settles, including each rule's `display`.
+- `"rules"` applies the `[windows]` rules again to open windows after the display change settles, including each rule's `display`.
+  It skips native full-screen windows and defers placement for hidden or minimized windows until they become visible.
 
 **Transfer layout to different monitors** writes `[options].portable_display_transfer`, which is off by default.
 It applies only under `"restore"`.
@@ -228,7 +229,7 @@ Matching ignores case and surrounding spaces, and the engine rejects an empty va
 The engine places a matching window on that display when the window opens, and again after a display change under `"rules"`.
 It does this only when the display is connected, so a rule never strands a window.
 The **Display** picker in the Window Rules editor writes the key.
-It offers **Any display**, the three kinds, each connected display by name, and a saved display name that is not connected.
+It offers **Any display**, the three kinds, each connected display (saving a UUID with numbered labels when multiple connected displays share a model name), and a saved display that is not connected.
 A rule whose only effect is a display is valid.
 The engine keeps a sliver of each hidden column at a free display edge, as [Setup](setup.md#arrange-and-select-displays) describes.
 

@@ -308,4 +308,23 @@ struct WindowRulesTests {
         #expect(saved.value(at: ["windows", "miri-rule-1", "dont_focus"]) == .boolean(true))
         #expect(saved.value(at: ["windows", "miri-rule-1", "width"]) == .float(0.5))
     }
+
+    @Test func duplicateModelDisplaysProduceDistinctUUIDOptionsAndLabels() {
+        let displays = [
+            ConnectedDisplay(name: "LG 27UK850", uuid: "UUID-RIGHT", minX: 2560, minY: 0, id: 3),
+            ConnectedDisplay(name: "Built-in Retina Display", uuid: "UUID-BUILTIN", minX: -1440, minY: 0, id: 1),
+            ConnectedDisplay(name: "LG 27UK850", uuid: "UUID-LEFT", minX: 0, minY: 0, id: 2),
+        ]
+        let options = WindowRule.DisplayTarget.connectedOptions(from: displays)
+        #expect(
+            options == [
+                DisplayTargetOption(target: .named("Built-in Retina Display"), label: "Built-in Retina Display"),
+                DisplayTargetOption(target: .named("UUID-LEFT"), label: "LG 27UK850 (1)"),
+                DisplayTargetOption(target: .named("UUID-RIGHT"), label: "LG 27UK850 (2)"),
+            ])
+        #expect(WindowRule.DisplayTarget.displayLabel(for: "uuid-right", among: displays) == "LG 27UK850 (2)")
+        #expect(
+            WindowRule.DisplayTarget.displayLabel(for: "uuid-builtin", among: displays) == "Built-in Retina Display")
+        #expect(WindowRule.DisplayTarget.displayLabel(for: "OFFLINE-UUID", among: displays) == "OFFLINE-UUID")
+    }
 }

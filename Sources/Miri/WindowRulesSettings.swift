@@ -7,6 +7,10 @@ import SwiftUI
 @_silgen_name("_AXUIElementGetWindow")
 private func axUIElementGetWindow(_ element: AXUIElement, _ out: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+// Not interface text
+@_silgen_name("CGDisplayCreateUUIDFromDisplayID")
+private func cgDisplayCreateUUIDFromDisplayID(_ display: CGDirectDisplayID) -> Unmanaged<CFUUID>?
+
 struct WindowRulesSettings: View {
     private enum ActiveSheet: Identifiable {
         case pickWindow([OpenWindowSnapshot])
@@ -240,11 +244,12 @@ struct WindowRulesSettings: View {
     }
 }
 
-/// Chooses the display a rule sends its windows to: any display, a display kind, or a connected display by name.
+/// Chooses the display a rule sends its windows to: any display, a display kind, or a connected display.
 private struct DisplayTargetPicker: View {
     @Binding var selection: WindowRule.DisplayTarget?
 
     var body: some View {
+        let displays = Self.connectedDisplays()
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Display")
@@ -252,8 +257,8 @@ private struct DisplayTargetPicker: View {
                 Spacer()
                 Picker("Display", selection: $selection) {
                     Text("Any display").tag(WindowRule.DisplayTarget?.none)
-                    ForEach(Self.choices(saved: selection), id: \.self) { target in
-                        Text(Self.label(for: target)).tag(Optional(target))
+                    ForEach(Self.options(saved: selection, displays: displays), id: \.target) { option in
+                        Text(option.label).tag(Optional(option.target))
                     }
                 }
                 .labelsHidden()
@@ -269,24 +274,62 @@ private struct DisplayTargetPicker: View {
     }
 
     static func label(for target: WindowRule.DisplayTarget) -> String {
+        label(for: target, displays: connectedDisplays())
+    }
+
+    private static func label(for target: WindowRule.DisplayTarget, displays: [ConnectedDisplay]) -> String {
         switch target {
         case .builtIn: String(localized: "Built-in display")
         case .external: String(localized: "External display")
         case .main: String(localized: "Main display")
-        case .named(let name): name
+        case .named(let name): WindowRule.DisplayTarget.displayLabel(for: name, among: displays)
         }
     }
 
-    /// The display kinds, then each connected display by name, then the saved display if it is not connected.
-    private static func choices(saved: WindowRule.DisplayTarget?) -> [WindowRule.DisplayTarget] {
-        var choices: [WindowRule.DisplayTarget] = [.builtIn, .external, .main]
-        for name in NSScreen.screens.map(\.localizedName) where !choices.contains(.named(name)) {
-            choices.append(.named(name))
+    private static func connectedDisplays() -> [ConnectedDisplay] {
+        NSScreen.screens.map { screen in
+            // Not interface text
+            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            let id = number.map { CGDirectDisplayID($0.uint32Value) } ?? 0
+            let uuid: String? =
+                if id != 0, let cfUUID = cgDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
+                    CFUUIDCreateString(nil, cfUUID) as String
+                } else {
+                    nil
+                }
+            return ConnectedDisplay(
+                name: screen.localizedName,
+                uuid: uuid,
+                minX: screen.frame.minX,
+                minY: screen.frame.minY,
+                id: id)
         }
-        if let saved, !choices.contains(saved) {
-            choices.append(saved)
+    }
+
+    /// The display kinds, then each connected display (by UUID when multiple share a model name),
+    /// then the saved display if it is not among the connected options.
+    private static func options(saved: WindowRule.DisplayTarget?, displays: [ConnectedDisplay]) -> [DisplayTargetOption]
+    {
+        var options: [DisplayTargetOption] = [
+            DisplayTargetOption(target: .builtIn, label: String(localized: "Built-in display")),
+            DisplayTargetOption(target: .external, label: String(localized: "External display")),
+            DisplayTargetOption(target: .main, label: String(localized: "Main display")),
+        ]
+        for option in WindowRule.DisplayTarget.connectedOptions(from: displays) {
+            if let saved,
+                case .named(let savedValue) = saved,
+                case .named(let optionValue) = option.target,
+                savedValue.caseInsensitiveCompare(optionValue) == .orderedSame
+            {
+                options.append(DisplayTargetOption(target: saved, label: option.label))
+            } else {
+                options.append(option)
+            }
         }
-        return choices
+        if let saved, !options.contains(where: { $0.target == saved }) {
+            options.append(DisplayTargetOption(target: saved, label: label(for: saved, displays: displays)))
+        }
+        return options
     }
 }
 
