@@ -265,7 +265,7 @@ private struct DisplayTargetPicker: View {
                 .fixedSize()
             }
             Text(
-                "Matching windows open on this display when it is connected. With Apply window rules, they also move there after monitors change."
+                "Matching windows open on this display when it is connected. With Apply Window Rules, they also move there when displays change."
             )
             .font(.small)
             .foregroundStyle(Palette.secondaryText)

@@ -420,21 +420,21 @@ struct LayoutSettings: View {
                 }
             }
             SettingsSection(String(localized: "Display changes")) {
-                SettingsRow(title: String(localized: "When monitors change"), detail: displayLayoutPolicyDetail) {
-                    Picker("When monitors change", selection: model.setting(\.displayLayoutPolicy)) {
-                        Text("Restore prior arrangement").tag(DisplayLayoutPolicy.restore)
-                        Text("Keep current arrangement").tag(DisplayLayoutPolicy.keep)
-                        Text("Apply window rules").tag(DisplayLayoutPolicy.rules)
+                SettingsRow(title: String(localized: "When displays change"), detail: displayLayoutPolicyDetail) {
+                    Picker("When displays change", selection: model.setting(\.displayLayoutPolicy)) {
+                        Text("Restore previous layout").tag(DisplayLayoutPolicy.restore)
+                        Text("Follow macOS").tag(DisplayLayoutPolicy.keep)
+                        Text("Apply Window Rules").tag(DisplayLayoutPolicy.rules)
                     }
                     .labelsHidden()
                     .fixedSize()
                 }
                 SettingsRow(
-                    title: String(localized: "Transfer layout to different monitors"),
+                    title: String(localized: "Reuse layout on a new display"),
                     detail: portableDisplayTransferDetail
                 ) {
                     RowSwitch(
-                        label: String(localized: "Transfer layout to different monitors"),
+                        label: String(localized: "Reuse layout on a new display"),
                         isOn: model.setting(\.portableDisplayTransfer))
                 }
             }
@@ -470,11 +470,11 @@ struct LayoutSettings: View {
     private var displayLayoutPolicyDetail: String {
         switch model.settings.displayLayoutPolicy {
         case .restore:
-            String(localized: "Puts windows back in their prior columns and stacks when monitors reconnect.")
+            String(localized: "Puts windows back in their columns and stacks when a display reconnects.")
         case .keep:
             String(localized: "Leaves windows where macOS places them without moving them back.")
         case .rules:
-            String(localized: "Applies your saved window rules whenever monitors connect or disconnect.")
+            String(localized: "Places open windows using your Window Rules when displays change.")
         }
     }
 
@@ -482,11 +482,11 @@ struct LayoutSettings: View {
         model.settings.displayLayoutPolicy == .restore
             ? String(
                 localized:
-                    "When a monitor is replaced by a different physical monitor with no saved arrangement, carries over its columns and stacks."
+                    "Moves a disconnected display's layout onto a new display plugged in its place."
             )
             : String(
                 localized:
-                    "Applies when Restore prior arrangement is selected. Carries over a replaced monitor's columns and stacks to a different physical monitor with no saved arrangement."
+                    "Used with Restore previous layout. Moves a disconnected display's layout onto a new display."
             )
     }
 
