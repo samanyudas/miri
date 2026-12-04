@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-03 on branch `feat/588-focus-back-forward`, based on `main` at `34eb2971`
+Updated: 2026-12-04 on branch `feat/584-portable-display-layouts`, based on `main` at `26e04e00`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **4 Dec 2026 (Portable display layouts):** Implemented [#584](https://github.com/samanyudas/miri/issues/584) with **When monitors change** (`[options].display_layout_policy`: `restore`, `keep`, `rules`) and **Transfer layout to different monitors** (`[options].portable_display_transfer`) in Settings > Layout, optional `[windows.<rule>].display` targeting (`built-in`, `external`, `main`, display name, or UUID with numbered twin-monitor labels in Settings > Window Rules), 22-language translations, and configuration docs (engine branch `feat/584-portable-display-layouts` at `37d4fa3`, `sol-loop` approved in 4 engine rounds and 3 app rounds with `gpt-6.2-sol`).
+  Hardware monitor-swap verification (Monitor A to Monitor B with transfer on and off) remains open for Sam on real displays.
 - **3 Dec 2026 (Focus back and forward):** Implemented [#588](https://github.com/samanyudas/miri/issues/588) with **Focus back** (`window_focus_back`) and **Focus forward** (`window_focus_forward`) in Settings > Shortcuts, backed by a 100-visit focus history in the engine (engine branch `feat/588-focus-back-forward`, not yet pushed).
   Live `verify-miri` run `20261203-152424` bound both actions in Settings, stepped A, B, C back to A and forward to C with engine and macOS focus agreeing, checked the end no-op and forward discard, and unbound both.
 - **30 Nov 2026 (Miri dock):** Implemented [#585](https://github.com/samanyudas/miri/issues/585) and [#587](https://github.com/samanyudas/miri/issues/587) with active-monitor strip projection (`MiriDockSnapshot`), Viewport-Frame Strip lens, focused amber highlight (`0 ms` keyboard focus updates), dimmed off-screen and softened partly visible slots, mixed-app overlapping icons, same-app count badges and origin-aware stack picker with middle-truncated and stack-position-disambiguated titles, Settings > Layout controls (`miri_dock`, `miri_dock_placement`, `miri_dock_visibility`, `miri_dock_dim_inactive`), contextual peek visibility, magnetic edge-drag repositioning across **Top left**, **Left**, **Right**, and **Bottom**, inactive dock dimming, Reduce Motion support, and 22-language translations.
@@ -59,6 +61,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **4 Dec 2026 (`feat/584-portable-display-layouts`, engine `37d4fa3`):** Passed `make docs`, `make harness-tests` (83 tests), `make shell`, `make actions`, `make swift-lint`, `make strings` (22 languages, 0 missing), `make engine-lint`, default-feature `cargo clippy --all-targets -- -D warnings`, `make swift-test` (270 tests in 30 suites), `make engine-test` (1,788+45+1 tests `--no-default-features`), default-feature `cargo test` (1,879+60+1 tests with `lua`), `make build`, `make e2e` (`observed-granted`, `recovered`), and `make package`.
+  `make compat` awaits merging the Paneru PR into `origin/miri/v0.5.3` before pushing the Miri branch.
+  Live `verify-miri` run `20261204-075932` verified the Settings > Layout **Display changes** controls, `display_layout_policy` and `portable_display_transfer` persistence across `relaunch`, the Window Rules **Display** picker, and `cutoff` (`0 cut off on 6 pages at 880x640`), then restored all 9 windows and released the lock.
 - **30 Nov 2026 (`feat/585-587-miri-dock`):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test` (254 tests in 30 suites), `make build`, `make e2e` (`observed-granted`, `recovered`), and `make package`.
   Live `verify-miri` runs `20261130-025215`, `20261130-030301`, and `20261130-034952` verified `cutoff` (`0 cut off on 6 pages at 880x640`), **Always visible** bottom dock and vertical left side rail, mixed-app overlapping icons, **Dim dock when inactive**, **Top left** placement, restart persistence across `relaunch`, contextual peek reveal on strip navigation and clean auto-hide, turning **Show Miri dock** off without stranding managed fixtures, and clean session restores.
 - **30 Nov 2026 (`feat/menubar-strip-uncouple-lock`, base `1fa53992`):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test`, `make build`, `make e2e` (`observed-ungranted`, `recovered`), and `make package` (`Miri-Developer-1fa53992.dmg`, 20M).
