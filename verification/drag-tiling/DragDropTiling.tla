@@ -101,6 +101,7 @@ DropMouseUp ==
 
 \* Same-origin thirds snap arrives on w1 within TILED_DROP_WINDOW (drag/tiling.rs:679-684).
 ThirdsSnapArrives ==
+  /\ s.w1Alive
   /\ s.hasUndo
   /\ s.undoWin = "w1"
   /\ s.clock <= s.undoUntil
@@ -109,6 +110,7 @@ ThirdsSnapArrives ==
 
 \* macOS half/quarter snap immediately enters Holding (drag/tiling.rs).
 DirectTileSnapArrives ==
+  /\ s.w1Alive
   /\ s.hasUndo
   /\ s.undoWin = "w1"
   /\ s.clock <= s.undoUntil
