@@ -6,6 +6,7 @@ scripts/verify-engine-lifecycle.py in ~/.cache/miri/verification.
 """
 import argparse
 import concurrent.futures
+import importlib.util
 import os
 import re
 import subprocess
@@ -17,8 +18,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_tools() -> tuple[str, str]:
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location(
         "verify_engine_lifecycle", ROOT / "scripts" / "verify-engine-lifecycle.py"
     )
@@ -34,6 +33,7 @@ MODELS = {
         "invariants": [
             "FocusSingletonValid",
             "VisitHistoryWellFormed",
+            "BatchNotificationSuppressed",
             "SteppingNeverSwallowsClick",
             "HiddenAppNeverReactivated",
             "CloseFocusesVisibleSurvivor",
@@ -59,9 +59,11 @@ MODELS = {
             "UndoDoesNotCorruptActiveDrag",
             "UndoOriginMatchesStrip",
             "SnapCandidateSurvivesJitter",
-            "DeadWindowDropNoSideEffects",
         },
-        "mutants": [("fix_all", "all_hold")],
+        "mutants": [
+            ("fix_all", "all_hold"),
+            ("drop_without_home_check", "breaks:DeadWindowDropNoSideEffects"),
+        ],
     },
     "window-writer": {
         "spec": ROOT / "verification" / "window-writer" / "WindowWriter.tla",
@@ -81,6 +83,7 @@ MODELS = {
         "mutants": [
             ("fix_all", "all_hold"),
             ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
+            ("double_begin", "breaks:BeginFinishStrictlyAlternates"),
         ],
     },
 }
@@ -134,9 +137,44 @@ def short_trace(output: str) -> list[str]:
     return steps
 
 
+def full_trace(output: str) -> list[str]:
+    lines: list[str] = []
+    step: str | None = None
+    record: list[str] = []
+
+    def flush() -> None:
+        if step is not None:
+            body = " ".join(record).strip()
+            lines.append(f"{step}: {body}" if body else step)
+
+    for raw in output.splitlines():
+        m = STATE_RE.match(raw)
+        if m:
+            flush()
+            record = []
+            if m.group(2):
+                step = f"{m.group(1)}. {m.group(2)}"
+            else:
+                step = None
+                lines.append(raw.strip())
+            continue
+        if step is not None:
+            stripped = raw.strip()
+            if not stripped or re.match(r"^\d+ states generated\b", stripped) or stripped.startswith(
+                ("Finished ", "Model checking", "The depth", "The average")
+            ):
+                flush()
+                step = None
+                record = []
+            else:
+                record.append(stripped)
+    flush()
+    return lines
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--traces", action="store_true", help="print full counterexample traces")
+    parser.add_argument("--traces", action="store_true", help="print state values for every counterexample step")
     args = parser.parse_args()
 
     java, jar = load_tools()
@@ -187,8 +225,11 @@ def main() -> int:
             label = rule if mutant == "none" else f"{rule} [Mutant={mutant}]"
             print(f"{tag:<12}{label:<44}{verdict}")
             if verdict == "breaks" and (mutant == "none" or tag == "UNEXPECTED" or args.traces):
-                steps = short_trace(output)
-                print(f"            trace: {' -> '.join(steps)}")
+                if args.traces:
+                    for line in full_trace(output):
+                        print(f"            {line}")
+                else:
+                    print(f"            trace: {' -> '.join(short_trace(output))}")
             if not states_printed and verdict == "holds" and mutant == "none":
                 m = re.search(r"(\d+) distinct states found", output)
                 if m:

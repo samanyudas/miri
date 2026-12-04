@@ -5,13 +5,19 @@
 (*                                                                          *)
 (* Models the main ECS thread pushing writes/questions/external reads and   *)
 (* flushing, concurrently with the per-app writer thread taking batches,    *)
-(* handling unanswered writes, running questions, finishing, and retiring.  *)
+(* handling wholly unapplied unanswered writes, running questions,          *)
+(* finishing, and retiring.                                                 *)
+(*                                                                          *)
+(* Note: partial application (where AX position succeeds and AX size times  *)
+(* out in `window_writer.rs:207` / `windows.rs:410`) is outside this        *)
+(* single-frame abstraction; `RetryPreservesAppliedFrom` covers wholly      *)
+(* unapplied writes.                                                        *)
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none" (current code), "fix_all", or "retire_without_lock"
+CONSTANT Mutant  \* "none", "fix_all", "retire_without_lock", or "double_begin"
 
-Mutants == {"none", "fix_all", "retire_without_lock"}
+Mutants == {"none", "fix_all", "retire_without_lock", "double_begin"}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -34,7 +40,7 @@ Init ==
     pendingTo |-> "F0",
     pendingSize |-> FALSE,
     pendingQuestions |-> 0,
-    \* Writer thread execution state: "idle", "writing", "retrying", "questions"
+    \* Writer thread execution state: "idle", "writing", "questions"
     workerState |-> "idle",
     inFlight |-> FALSE,
     questionsInFlight |-> FALSE,
@@ -85,12 +91,14 @@ ExternalFrameRead(newFrame) ==
        !.fwSizeLimitedStale = IF Mutant = "fix_all" THEN FALSE ELSE s.fwSizeLimited]
 
 \* Writer thread pops next batch under lock (window_writer.rs:480-520).
+\* Checks that sink.begin() is only called when ~s.begun (Mutant "double_begin" calls it unconditionally).
 WorkerTakeBatch ==
   /\ s.writerAlive
   /\ s.workerState = "idle"
   /\ (s.pendingWrite \/ s.pendingQuestions > 0)
-  /\ LET needBegin == s.pendingWrite /\ ~s.begun IN
-     s' = [s EXCEPT
+  /\ LET callBegin == IF Mutant = "double_begin" THEN s.pendingWrite ELSE (s.pendingWrite /\ ~s.begun)
+         doubleBegin == callBegin /\ s.begun
+     IN s' = [s EXCEPT
        !.workerState = IF s.pendingWrite THEN "writing" ELSE "questions",
        !.inFlight = s.pendingWrite,
        !.questionsInFlight = (Mutant = "fix_all") /\ (s.pendingQuestions > 0),
@@ -100,9 +108,10 @@ WorkerTakeBatch ==
        !.pendingWrite = FALSE,
        !.workerQuestions = s.pendingQuestions,
        !.pendingQuestions = 0,
-       !.begun = IF needBegin THEN TRUE ELSE @]
+       !.begun = IF callBegin THEN TRUE ELSE @,
+       !.beginFinishViolation = @ \/ doubleBegin]
 
-\* Writer completes write: succeeds (optionally size-limited) OR left unanswered (window_writer.rs:593-608).
+\* Writer completes write: succeeds (optionally size-limited) (window_writer.rs:593-608).
 WorkerWriteSucceed(limited) ==
   /\ s.workerState = "writing"
   /\ s' = [s EXCEPT
@@ -113,7 +122,7 @@ WorkerWriteSucceed(limited) ==
        !.inFlight = FALSE,
        !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
 
-\* Write is left unanswered (app did NOT apply inFlightTo; OS is still at inFlightFrom).
+\* Wholly unapplied unanswered write (app did NOT apply inFlightTo; OS is still at inFlightFrom).
 \* Merges into pending write if one arrived meanwhile (window_writer.rs:612-623).
 WorkerWriteUnanswered ==
   /\ s.workerState = "writing"
@@ -144,7 +153,7 @@ WorkerFinish ==
   /\ ~s.pendingWrite
   /\ s.pendingQuestions = 0
   /\ s.begun
-  /\ s' = [s EXCEPT !.begun = FALSE]
+  /\ s' = [s EXCEPT !.begun = FALSE, !.beginFinishViolation = @ \/ ~s.begun]
 
 \* Writer retires after idle timeout (window_writer.rs:636-641, retire holds writers -> queue lock).
 WorkerRetire ==
@@ -186,13 +195,13 @@ Spec == Init /\ [][Next]_vars
 \* Retiring a writer thread never drops pending writes or questions.
 NoLostWorkOnRetire == ~s.lostWork
 
-\* begin() and finish() strictly alternate.
+\* sink.begin() and sink.finish() strictly alternate (never begin twice without finish).
 BeginFinishStrictlyAlternates == ~s.beginFinishViolation
 
 \* flush() returning true implies the writer thread is truly idle (not executing a question).
 FlushImpliesQuiescent == ~s.flushWhileBusy
 
-\* Merging an unanswered write into a newer queued write preserves the true applied `from` frame.
+\* Merging a wholly unapplied unanswered write into a newer queued write preserves applied `from`.
 RetryPreservesAppliedFrom == ~s.staleRetryFrom
 
 \* An external frame read clears stale `size_limited` before a later position-only reposition.

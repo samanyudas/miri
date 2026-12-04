@@ -6,9 +6,9 @@
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
-CONSTANT Mutant  \* "none" models current code; "fix_all" models the invariant fixes.
+CONSTANT Mutant  \* "none" (current code), "fix_all", or "drop_without_home_check"
 
-Mutants == {"none", "fix_all"}
+Mutants == {"none", "fix_all", "drop_without_home_check"}
 ASSUME Mutant \in Mutants
 
 Windows == {"w1", "w2"}
@@ -24,7 +24,7 @@ Init ==
     \* DragState: "idle" or "dragging"
     drag |-> "idle",
     dragWin |-> "none",
-    \* Whether w1 is still alive (can despawn concurrently with MouseUp)
+    \* Whether w1 is still alive (despawning removes it from its strip, triggers.rs:2839)
     w1Alive |-> TRUE,
     \* Whether destination column w2 is currently maximized
     w2Maximized |-> TRUE,
@@ -63,23 +63,24 @@ DragEdgeScroll ==
   /\ s.stripPos = 0
   /\ s' = [s EXCEPT !.stripPos = 1]
 
-\* w1 despawns mid-drag in UpdateSet::Events before drag_events processes MouseUp.
+\* w1 despawns mid-drag in UpdateSet::Events; triggers.rs:2839 removes it from its strip.
 DespawnW1MidDrag ==
   /\ s.drag = "dragging"
   /\ s.dragWin = "w1"
   /\ s.w1Alive
   /\ s' = [s EXCEPT !.w1Alive = FALSE]
 
-\* MouseUp applies drop onto column w2 (drag.rs:2088-2095, 1958-1966).
-\* Current code calls restore_joined_column (unmaximizing w2) BEFORE checking strip.contains(w1),
-\* and undo_for records PresentedOrigin (0) without saving stripPos (0 vs 1).
+\* MouseUp applies drop onto column w2 (drag.rs:1838-1850, 188, 1958-1966, 2088-2095).
+\* When w1 was despawned and removed from its strip, snapshot_of (drag.rs:1844) returns an
+\* empty LayoutSnapshot and hit_test (drag.rs:194) returns DropTarget::Home, so
+\* restore_joined_column leaves w2 maximized. (Mutant "drop_without_home_check" drops that guard.)
 DropMouseUp ==
   /\ s.drag = "dragging"
   /\ IF s.dragWin = "w1" /\ ~s.w1Alive
-     THEN IF Mutant = "fix_all"
-          THEN s' = [s EXCEPT !.drag = "idle", !.dragWin = "none"]
-          ELSE s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
+     THEN IF Mutant = "drop_without_home_check"
+          THEN s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
                               !.w2Maximized = FALSE, !.deadDropUnmaximized = TRUE]
+          ELSE s' = [s EXCEPT !.drag = "idle", !.dragWin = "none"]
      ELSE s' = [s EXCEPT
             !.drag = "idle",
             !.dragWin = "none",

@@ -32,12 +32,13 @@ Init ==
       visits |-> <<"w1">>,
       cursor |-> 1,
       stepping |-> {},
-      \* Same-frame pending batch: WindowFocused arrived in PreUpdate alongside FocusBack
+      \* Same-frame WindowFocused(d) waiting for UpdateSet::Focus after PreUpdate FocusBack
       pendingBatchFocus |-> "none",
       \* Sequential per-entity hide queue from ApplicationHidden (triggers.rs:1145-1153)
       hideQueue |-> <<>>,
       \* Ghost variables recording invariant violations
       clickSwallowed |-> FALSE,
+      batchOverwroteBack |-> FALSE,
       hiddenAppRaised |-> FALSE,
       closedLeftFocusEmpty |-> FALSE
     ]
@@ -57,7 +58,8 @@ Visit(t, w) ==
            capped == IF Len(appended) > MaxVisits THEN Tail(appended) ELSE appended
        IN [t EXCEPT !.stepping = {}, !.visits = capped, !.cursor = Len(capped)]
 
-\* VisitHistory::forget (focus.rs:174-188)
+\* VisitHistory::forget (focus.rs:174-188): removes `w`, collapses consecutive duplicates,
+\* and keeps `cursor` at the filtered prefix length through the old cursor (never jumping forward).
 RECURSIVE FilterForget(_, _, _)
 FilterForget(seq, w, acc) ==
   IF seq = <<>> THEN acc
@@ -68,44 +70,64 @@ FilterForget(seq, w, acc) ==
 
 Forget(t, w) ==
   LET kept == FilterForget(t.visits, w, <<>>)
+      keptPrefix == IF t.cursor = 0 THEN <<>> ELSE FilterForget(SubSeq(t.visits, 1, t.cursor), w, <<>>)
       newCursor == IF kept = <<>> THEN 0
-                   ELSE IF t.cursor > Len(kept) THEN Len(kept) ELSE t.cursor
+                   ELSE IF Len(keptPrefix) > 0 THEN Len(keptPrefix) ELSE 1
   IN [t EXCEPT !.visits = kept, !.cursor = newCursor, !.stepping = @ \ {w}]
 
-\* 1. User clicks a visible window w (normal WindowFocused + VisitHistory::visit).
+\* 1. User clicks a visible window w in a later frame (normal WindowFocused + VisitHistory::visit).
 UserClick(w) ==
   /\ s.hideQueue = <<>>
+  /\ s.pendingBatchFocus = "none"
   /\ w \in Visible(s)
   /\ w # s.focused
   /\ LET t == [s EXCEPT !.focused = w] IN
      s' = Visit(t, w)
 
-\* 2. Same-frame batch: WindowFocused(d) + Operation::FocusBack in one PreUpdate frame
-\*    (commands.rs:390-444, focus.rs:153-169).
-\*    Current code inserts `d` into `stepping` even when `target == focused`, and
-\*    if `WindowFocused(d)` is dropped in UpdateSet::Focus, `d` stays in `stepping`.
+\* 2a. Same-frame batch in PreUpdate: WindowFocused(d) + Operation::FocusBack
+\*     (commands.rs:390-444, focus.rs:153-169).
+\*     `d` is inserted into `stepping` so the pending same-frame WindowFocused(d) notification
+\*     in UpdateSet::Focus does not overwrite Back.
 SameFrameFocusAndBack(d) ==
   /\ s.hideQueue = <<>>
+  /\ s.pendingBatchFocus = "none"
   /\ s.focused # "none"
   /\ d \in Visible(s)
   /\ d # s.focused
-  /\ LET c == s.focused
-         \* command_focus_window records d, then FocusBack steps cursor back to c.
-         recorded == Visit(s, d)
+  /\ LET recorded == Visit(s, d)
          steppedBack == [recorded EXCEPT !.cursor = IF recorded.cursor > 1 THEN recorded.cursor - 1 ELSE 1]
-         \* finish_step_batch(target=c, focused=Some(c), batch_visited=[d])
-         afterBatch ==
-           IF Mutant = "fix_all"
-           \* Fix: clear `stepping` after the batch frame instead of leaking `d` across frames
-           THEN [steppedBack EXCEPT !.stepping = {}]
-           ELSE [steppedBack EXCEPT !.stepping = {d}]
-     IN s' = afterBatch
+     IN s' = [steppedBack EXCEPT !.stepping = {d}, !.pendingBatchFocus = d]
+
+\* 2b. Same-frame WindowFocused(d) arrives in UpdateSet::Focus (focus.rs:1874).
+\*     Must be suppressed by `stepping` so it does not overwrite Back, and under `fix_all`
+\*     expires once the same-frame batch notification is consumed.
+DeliverPendingBatchFocus ==
+  /\ s.pendingBatchFocus # "none"
+  /\ LET d == s.pendingBatchFocus IN
+     IF d \in s.stepping
+     THEN s' = [s EXCEPT
+            !.pendingBatchFocus = "none",
+            !.stepping = IF Mutant = "fix_all" THEN @ \ {d} ELSE @]
+     ELSE s' = [Visit(s, d) EXCEPT
+            !.pendingBatchFocus = "none",
+            !.batchOverwroteBack = TRUE]
+
+\* 2c. Same-frame WindowFocused(d) is dropped in UpdateSet::Focus because C is already frontmost.
+\*     Current code leaves `d` in `stepping` into future frames; `fix_all` clears batch-only
+\*     suppression at frame end so a later genuine UserClick(d) is not swallowed.
+DropPendingBatchFocus ==
+  /\ s.pendingBatchFocus # "none"
+  /\ LET d == s.pendingBatchFocus IN
+     s' = [s EXCEPT
+       !.pendingBatchFocus = "none",
+       !.stepping = IF Mutant = "fix_all" THEN @ \ {d} ELSE @]
 
 \* 3. ApplicationHidden for app1 (which owns w1 and w2) (triggers.rs:1138-1154).
 \*    Current code queues per-entity `try_insert(Unmanaged::Hidden)` so Bevy observers
 \*    run one window at a time; when w1's observer runs, w2 is still tiled!
 AppHideStart ==
   /\ s.hideQueue = <<>>
+  /\ s.pendingBatchFocus = "none"
   /\ "w1" \in VisibleTiled(s)
   /\ "w2" \in VisibleTiled(s)
   /\ IF Mutant = "fix_all"
@@ -122,8 +144,7 @@ AppHideStep ==
          rest == Tail(s.hideQueue)
          hidden == [s EXCEPT !.kind[w] = "hidden", !.hideQueue = rest]
      IN IF s.focused = w
-        THEN \* give_away_focus_for_departing only knows {w} is departing; picks another tiled window
-             LET tiledSurvivors == VisibleTiled(hidden)
+        THEN LET tiledSurvivors == VisibleTiled(hidden)
              IN IF tiledSurvivors # {}
                 THEN LET pick == CHOOSE x \in tiledSurvivors : TRUE IN
                      s' = [hidden EXCEPT !.focused = pick,
@@ -135,6 +156,7 @@ AppHideStep ==
 \*    Current code only checks remaining tiled windows and ignores visible floating windows.
 CloseFocused ==
   /\ s.hideQueue = <<>>
+  /\ s.pendingBatchFocus = "none"
   /\ s.focused \in VisibleTiled(s)
   /\ LET w == s.focused
          afterRemove == Forget([s EXCEPT !.alive = @ \ {w}], w)
@@ -153,6 +175,8 @@ CloseFocused ==
 Next ==
   \/ (\E w \in Windows : UserClick(w))
   \/ (\E d \in Windows : SameFrameFocusAndBack(d))
+  \/ DeliverPendingBatchFocus
+  \/ DropPendingBatchFocus
   \/ AppHideStart
   \/ AppHideStep
   \/ CloseFocused
@@ -173,7 +197,10 @@ VisitHistoryWellFormed ==
   /\ (s.visits # <<>> => s.cursor \in 1..Len(s.visits))
   /\ \A i \in 1..Len(s.visits) : i < Len(s.visits) => s.visits[i] # s.visits[i + 1]
 
-\* A genuine user click on a visible window is never silently swallowed by stale `stepping`.
+\* Same-frame WindowFocused(d) after FocusBack never overwrites Back.
+BatchNotificationSuppressed == ~s.batchOverwroteBack
+
+\* A genuine user click on a visible window in a later frame is never swallowed by stale `stepping`.
 SteppingNeverSwallowsClick == ~s.clickSwallowed
 
 \* Hiding a multi-window app never raises/focuses another window of that same hiding app.
