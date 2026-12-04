@@ -30,6 +30,8 @@ final class ConfigurationStoreTests {
         #expect(document.value(at: ["options", "focus_on_close"]) == .string("left"))
         #expect(document.value(at: ["options", "focus_follows_mouse"]) == .boolean(false))
         #expect(document.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
+        #expect(document.value(at: ["options", "display_layout_policy"]) == .string("restore"))
+        #expect(document.value(at: ["options", "portable_display_transfer"]) == .boolean(false))
         for side in ["top", "right", "bottom", "left"] {
             #expect(document.value(at: ["padding", side]) == .integer(4))
         }
@@ -230,6 +232,23 @@ final class ConfigurationStoreTests {
         ("options", "shared_edge_slices", "\"yes\"", "options.shared_edge_slices must be true or false."),
         ("options", "focus_follows_mouse", "1", "options.focus_follows_mouse must be true or false."),
         ("options", "mouse_follows_focus", "1", "options.mouse_follows_focus must be true or false."),
+        (
+            "options", "display_layout_policy", "\"move\"",
+            "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."
+        ),
+        (
+            "options", "display_layout_policy", "\"Restore\"",
+            "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."
+        ),
+        (
+            "options", "display_layout_policy", "1",
+            "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."
+        ),
+        ("options", "portable_display_transfer", "1", "options.portable_display_transfer must be true or false."),
+        (
+            "options", "portable_display_transfer", "\"yes\"",
+            "options.portable_display_transfer must be true or false."
+        ),
         ("miri", "dim_inactive_windows", "1", "miri.dim_inactive_windows must be true or false."),
         (
             "miri", "dim_inactive_percent", "95",
@@ -244,6 +263,52 @@ final class ConfigurationStoreTests {
         store.load(reduceMotion: false)
         #expect(store.issue == .invalidValue(key: "\(section).\(key)", message: message))
         #expect(try contents() == text)
+    }
+
+    @Test func displayLayoutDefaultsToRestoreWithoutTransfer() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.settings.displayLayoutPolicy == .restore)
+        #expect(store.settings.portableDisplayTransfer == false)
+    }
+
+    @Test(arguments: [
+        ("restore", DisplayLayoutPolicy.restore, true),
+        ("keep", DisplayLayoutPolicy.keep, false),
+        ("rules", DisplayLayoutPolicy.rules, true),
+    ])
+    func readsEachDisplayLayoutPolicyAndTransfer(raw: String, policy: DisplayLayoutPolicy, transfer: Bool) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let text = "[options]\ndisplay_layout_policy = \"\(raw)\"\nportable_display_transfer = \(transfer)\n"
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.settings.displayLayoutPolicy == policy)
+        #expect(store.settings.portableDisplayTransfer == transfer)
+    }
+
+    @Test func displayLayoutChoicesSurviveARestart() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        for policy in DisplayLayoutPolicy.allCases {
+            for transfer in [true, false] {
+                try store.update(reduceMotion: false) {
+                    $0.displayLayoutPolicy = policy
+                    $0.portableDisplayTransfer = transfer
+                }
+                let document = try TOMLDocument(contents())
+                #expect(document.value(at: ["options", "display_layout_policy"]) == .string(policy.rawValue))
+                #expect(document.value(at: ["options", "portable_display_transfer"]) == .boolean(transfer))
+                let relaunched = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+                relaunched.load(reduceMotion: false)
+                #expect(relaunched.issue == nil)
+                #expect(relaunched.settings.displayLayoutPolicy == policy)
+                #expect(relaunched.settings.portableDisplayTransfer == transfer)
+                #expect(try contents() == document.text)
+            }
+        }
     }
 
     @Test func dimInactiveWindowsRoundTripsAndWritesEngineKeys() throws {

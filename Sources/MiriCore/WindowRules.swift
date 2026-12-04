@@ -29,6 +29,128 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// The display a rule sends its windows to, stored as `display` in a `[windows.*]` rule. The engine places a matching
+    /// window there when it opens and that display is connected, and again after a display change under the `rules`
+    /// display layout policy.
+    public enum DisplayTarget: Equatable, Hashable, Sendable {
+        /// The Mac's own screen (`"built-in"`).
+        case builtIn
+        /// Any display that is not the built-in screen (`"external"`).
+        case external
+        /// The display that holds the menu bar (`"main"`).
+        case main
+        /// A display whose UUID or name matches, ignoring case.
+        case named(String)
+
+        /// Reads a `display` value. Returns `nil` for an empty or blank value.
+        public init?(tomlValue: String) {
+            let trimmed = tomlValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            switch trimmed.lowercased() {
+            case "built-in", "builtin": self = .builtIn
+            case "external": self = .external
+            case "main", "primary": self = .main
+            default: self = .named(trimmed)
+            }
+        }
+
+        /// The value written to `display` in `config.toml`.
+        public var tomlValue: String {
+            switch self {
+            case .builtIn: "built-in"
+            case .external: "external"
+            case .main: "main"
+            case .named(let name): name
+            }
+        }
+
+        /// Builds selectable display options from connected displays, ordered left to right.
+        /// Displays with a unique name use that name; displays sharing a model name get
+        /// numbered labels and save their UUID so Paneru can distinguish them. When `preserving`
+        /// already matches a connected display by UUID or name (case-insensitively), that row
+        /// keeps `preserving` as its target so unplugging a twin monitor never creates duplicate rows.
+        public static func connectedOptions(
+            from displays: [ConnectedDisplay],
+            preserving saved: WindowRule.DisplayTarget? = nil
+        ) -> [DisplayTargetOption] {
+            let sorted = displays.sorted { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
+                return lhs.id < rhs.id
+            }
+            var counts: [String: Int] = [:]
+            for display in sorted {
+                counts[display.name.lowercased(), default: 0] += 1
+            }
+            let savedName: String? =
+                if case .named(let value) = saved { value } else { nil }
+            var seenIndex: [String: Int] = [:]
+            var options: [DisplayTargetOption] = []
+            for display in sorted {
+                let key = display.name.lowercased()
+                let isDuplicate = (counts[key] ?? 0) > 1
+                let label: String
+                if isDuplicate {
+                    let ordinal = seenIndex[key, default: 0] + 1
+                    seenIndex[key] = ordinal
+                    label = "\(display.name) (\(ordinal))"
+                } else {
+                    label = display.name
+                }
+                let matchesSavedUUID =
+                    savedName.flatMap { savedVal in
+                        display.uuid?.caseInsensitiveCompare(savedVal) == .orderedSame
+                    } ?? false
+                let matchesSavedName =
+                    !isDuplicate
+                    && (savedName.map { display.name.caseInsensitiveCompare($0) == .orderedSame } ?? false)
+                if let saved, matchesSavedUUID || matchesSavedName {
+                    options.append(DisplayTargetOption(target: saved, label: label))
+                } else if isDuplicate {
+                    if let uuid = display.uuid?.trimmingCharacters(in: .whitespacesAndNewlines), !uuid.isEmpty {
+                        options.append(DisplayTargetOption(target: .named(uuid), label: label))
+                    } else if !options.contains(where: { $0.target == .named(display.name) }) {
+                        options.append(DisplayTargetOption(target: .named(display.name), label: display.name))
+                    }
+                } else {
+                    options.append(DisplayTargetOption(target: .named(display.name), label: label))
+                }
+            }
+            return options
+        }
+
+        /// Returns a human-readable label for a saved `.named` target, resolving a connected display's UUID
+        /// back to its display name (with ordinal when several displays share a model name).
+        public static func displayLabel(for saved: String, among displays: [ConnectedDisplay]) -> String {
+            let sorted = displays.sorted { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
+                return lhs.id < rhs.id
+            }
+            var counts: [String: Int] = [:]
+            for display in sorted {
+                counts[display.name.lowercased(), default: 0] += 1
+            }
+            var seenIndex: [String: Int] = [:]
+            for display in sorted {
+                let key = display.name.lowercased()
+                let isDuplicate = (counts[key] ?? 0) > 1
+                let label: String
+                if isDuplicate {
+                    let ordinal = seenIndex[key, default: 0] + 1
+                    seenIndex[key] = ordinal
+                    label = "\(display.name) (\(ordinal))"
+                } else {
+                    label = display.name
+                }
+                if let uuid = display.uuid, uuid.caseInsensitiveCompare(saved) == .orderedSame {
+                    return label
+                }
+            }
+            return saved
+        }
+    }
+
     /// Full matcher fields preserved for hand-written `[windows.*]` rules so preview matches Paneru's exact semantics.
     public struct RawMatch: Equatable, Sendable {
         public let role: String?
@@ -62,6 +184,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     public var matcher: Matcher
     public var placement: Placement?
     public var openInBackground: Bool
+    /// The display the engine places matching windows on. `nil` means any display.
+    public var display: DisplayTarget?
     /// Present for hand-written rules parsed from `config.toml` so preview preserves `role` and regex `title`.
     var rawMatch: RawMatch?
 
@@ -70,13 +194,15 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         bundleID: String,
         matcher: Matcher,
         placement: Placement? = .float,
-        openInBackground: Bool = false
+        openInBackground: Bool = false,
+        display: DisplayTarget? = nil
     ) {
         self.id = id
         self.bundleID = bundleID
         self.matcher = matcher
         self.placement = placement
         self.openInBackground = openInBackground
+        self.display = display
         self.rawMatch = nil
     }
 
@@ -133,6 +259,34 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
         if escaped { result.append("\\") }
         return result
+    }
+}
+
+/// A connected physical display as Settings inspects it for window display rules.
+public struct ConnectedDisplay: Equatable, Sendable {
+    public let name: String
+    public let uuid: String?
+    public let minX: Double
+    public let minY: Double
+    public let id: UInt32
+
+    public init(name: String, uuid: String?, minX: Double = 0, minY: Double = 0, id: UInt32 = 0) {
+        self.name = name
+        self.uuid = uuid
+        self.minX = minX
+        self.minY = minY
+        self.id = id
+    }
+}
+
+/// One selectable display option in Settings > Window Rules.
+public struct DisplayTargetOption: Equatable, Hashable, Sendable {
+    public let target: WindowRule.DisplayTarget
+    public let label: String
+
+    public init(target: WindowRule.DisplayTarget, label: String) {
+        self.target = target
+        self.label = label
     }
 }
 
@@ -389,6 +543,11 @@ public struct WindowRules: Sendable {
         } else {
             result = try result.removing(table: table, key: "dont_focus")
         }
+        if let display = normalized.display {
+            result = try result.setting(.string(display.tomlValue), table: table, key: "display")
+        } else {
+            result = try result.removing(table: table, key: "display")
+        }
         return result
     }
 
@@ -478,12 +637,15 @@ public struct WindowRules: Sendable {
         } else {
             openInBackground = false
         }
+        let display: WindowRule.DisplayTarget? =
+            if case .string(let value) = entry["display"] { WindowRule.DisplayTarget(tomlValue: value) } else { nil }
         var rule = WindowRule(
             id: id,
             bundleID: bundleID,
             matcher: matcher,
             placement: placement,
-            openInBackground: openInBackground)
+            openInBackground: openInBackground,
+            display: display)
         if !id.hasPrefix(Self.rulePrefix) {
             let role: String? = if case .string(let v) = entry["role"] { v } else { nil }
             let subrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }

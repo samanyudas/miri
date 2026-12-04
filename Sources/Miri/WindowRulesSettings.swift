@@ -7,6 +7,10 @@ import SwiftUI
 @_silgen_name("_AXUIElementGetWindow")
 private func axUIElementGetWindow(_ element: AXUIElement, _ out: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+// Not interface text
+@_silgen_name("CGDisplayCreateUUIDFromDisplayID")
+private func cgDisplayCreateUUIDFromDisplayID(_ display: CGDirectDisplayID) -> Unmanaged<CFUUID>?
+
 struct WindowRulesSettings: View {
     private enum ActiveSheet: Identifiable {
         case pickWindow([OpenWindowSnapshot])
@@ -174,6 +178,9 @@ struct WindowRulesSettings: View {
                 if rule.openInBackground {
                     RuleBadge(text: String(localized: "Open in background"))
                 }
+                if let display = rule.display {
+                    RuleBadge(text: DisplayTargetPicker.label(for: display))
+                }
             }
             HStack(spacing: 2) {
                 Button {
@@ -237,6 +244,85 @@ struct WindowRulesSettings: View {
     }
 }
 
+/// Chooses the display a rule sends its windows to: any display, a display kind, or a connected display.
+private struct DisplayTargetPicker: View {
+    @Binding var selection: WindowRule.DisplayTarget?
+
+    var body: some View {
+        let displays = Self.connectedDisplays()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Display")
+                    .font(.rowTitle)
+                Spacer()
+                Picker("Display", selection: $selection) {
+                    Text("Any display").tag(WindowRule.DisplayTarget?.none)
+                    ForEach(Self.options(saved: selection, displays: displays), id: \.target) { option in
+                        Text(option.label).tag(Optional(option.target))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            Text(
+                "Matching windows open on this display when it is connected. With Apply Window Rules, they also move there when displays change."
+            )
+            .font(.small)
+            .foregroundStyle(Palette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static func label(for target: WindowRule.DisplayTarget) -> String {
+        label(for: target, displays: connectedDisplays())
+    }
+
+    private static func label(for target: WindowRule.DisplayTarget, displays: [ConnectedDisplay]) -> String {
+        switch target {
+        case .builtIn: String(localized: "Built-in display")
+        case .external: String(localized: "External display")
+        case .main: String(localized: "Main display")
+        case .named(let name): WindowRule.DisplayTarget.displayLabel(for: name, among: displays)
+        }
+    }
+
+    private static func connectedDisplays() -> [ConnectedDisplay] {
+        NSScreen.screens.map { screen in
+            // Not interface text
+            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            let id = number.map { CGDirectDisplayID($0.uint32Value) } ?? 0
+            let uuid: String? =
+                if id != 0, let cfUUID = cgDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
+                    CFUUIDCreateString(nil, cfUUID) as String
+                } else {
+                    nil
+                }
+            return ConnectedDisplay(
+                name: screen.localizedName,
+                uuid: uuid,
+                minX: screen.frame.minX,
+                minY: screen.frame.minY,
+                id: id)
+        }
+    }
+
+    /// The display kinds, then each connected display (by UUID when multiple share a model name),
+    /// then the saved display if it is not among the connected options.
+    private static func options(saved: WindowRule.DisplayTarget?, displays: [ConnectedDisplay]) -> [DisplayTargetOption]
+    {
+        var options: [DisplayTargetOption] = [
+            DisplayTargetOption(target: .builtIn, label: String(localized: "Built-in display")),
+            DisplayTargetOption(target: .external, label: String(localized: "External display")),
+            DisplayTargetOption(target: .main, label: String(localized: "Main display")),
+        ]
+        options.append(contentsOf: WindowRule.DisplayTarget.connectedOptions(from: displays, preserving: saved))
+        if let saved, !options.contains(where: { $0.target == saved }) {
+            options.append(DisplayTargetOption(target: saved, label: label(for: saved, displays: displays)))
+        }
+        return options
+    }
+}
+
 private struct RuleBadge: View {
     let text: String
 
@@ -269,6 +355,7 @@ private struct PickOpenWindowSheet: View {
     @State private var titleContainsText = ""
     @State private var placementSelection: PlacementChoice = .float
     @State private var openInBackground = false
+    @State private var display: WindowRule.DisplayTarget?
 
     private enum PlacementChoice: String, CaseIterable {
         case float
@@ -413,6 +500,7 @@ private struct PickOpenWindowSheet: View {
                         }
                         Toggle("Open in background", isOn: $openInBackground)
                             .toggleStyle(.switch)
+                        DisplayTargetPicker(selection: $display)
                     }
                     if let candidate {
                         RulePreviewList(
@@ -456,6 +544,7 @@ private struct PickOpenWindowSheet: View {
         titleContainsText = window.title
         placementSelection = .float
         openInBackground = false
+        display = nil
     }
 
     private func candidateRule(for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion) -> WindowRule? {
@@ -475,13 +564,14 @@ private struct PickOpenWindowSheet: View {
             bundleID: window.bundleID,
             matcher: matcher,
             placement: placementSelection.placement,
-            openInBackground: openInBackground)
+            openInBackground: openInBackground,
+            display: display)
     }
 
     private func canSave(_ candidate: WindowRule?) -> Bool {
         guard let candidate else { return false }
         if case .titleContains(let needle) = candidate.matcher, needle.isEmpty { return false }
-        return candidate.placement != nil || candidate.openInBackground
+        return candidate.placement != nil || candidate.openInBackground || candidate.display != nil
     }
 }
 
@@ -521,6 +611,7 @@ private struct WindowRuleEditorSheet: View {
     @State private var matcherValue: String
     @State private var placementSelection: PlacementChoice
     @State private var openInBackground: Bool
+    @State private var display: WindowRule.DisplayTarget?
 
     init(
         initialRule: WindowRule?,
@@ -564,6 +655,7 @@ private struct WindowRuleEditorSheet: View {
             _placementSelection = State(initialValue: .unchanged)
         }
         _openInBackground = State(initialValue: initialRule?.openInBackground ?? false)
+        _display = State(initialValue: initialRule?.display)
     }
 
     var body: some View {
@@ -626,6 +718,8 @@ private struct WindowRuleEditorSheet: View {
                     Toggle("Open in background", isOn: $openInBackground)
                         .toggleStyle(.switch)
 
+                    DisplayTargetPicker(selection: $display)
+
                     RulePreviewList(
                         items: WindowRules.preview(
                             saving: candidate,
@@ -669,7 +763,8 @@ private struct WindowRuleEditorSheet: View {
             bundleID: bundleID,
             matcher: matcher,
             placement: placementSelection.placement,
-            openInBackground: openInBackground)
+            openInBackground: openInBackground,
+            display: display)
     }
 
     private func canSave(_ rule: WindowRule) -> Bool {
@@ -679,7 +774,7 @@ private struct WindowRuleEditorSheet: View {
         case .identifier(let v), .subrole(let v), .exactTitle(let v), .titleContains(let v):
             if v.isEmpty { return false }
         }
-        return rule.placement != nil || rule.openInBackground
+        return rule.placement != nil || rule.openInBackground || rule.display != nil
     }
 }
 

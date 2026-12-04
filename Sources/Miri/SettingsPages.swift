@@ -419,6 +419,25 @@ struct LayoutSettings: View {
                     }
                 }
             }
+            SettingsSection(String(localized: "Display changes")) {
+                SettingsRow(title: String(localized: "When displays change"), detail: displayLayoutPolicyDetail) {
+                    Picker("When displays change", selection: model.setting(\.displayLayoutPolicy)) {
+                        Text("Restore previous layout").tag(DisplayLayoutPolicy.restore)
+                        Text("Follow macOS").tag(DisplayLayoutPolicy.keep)
+                        Text("Apply Window Rules").tag(DisplayLayoutPolicy.rules)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                SettingsRow(
+                    title: String(localized: "Reuse layout on a new display"),
+                    detail: portableDisplayTransferDetail
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Reuse layout on a new display"),
+                        isOn: model.setting(\.portableDisplayTransfer))
+                }
+            }
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
                     title: String(localized: "Show window contents on edges next to another display"),
@@ -446,6 +465,29 @@ struct LayoutSettings: View {
             _ in
             mainDisplayHeight = Self.currentMainDisplayHeight()
         }
+    }
+
+    private var displayLayoutPolicyDetail: String {
+        switch model.settings.displayLayoutPolicy {
+        case .restore:
+            String(localized: "Puts windows back in their columns and stacks when a display reconnects.")
+        case .keep:
+            String(localized: "Leaves windows where macOS places them without moving them back.")
+        case .rules:
+            String(localized: "Places open windows using your Window Rules when displays change.")
+        }
+    }
+
+    private var portableDisplayTransferDetail: String {
+        model.settings.displayLayoutPolicy == .restore
+            ? String(
+                localized:
+                    "Moves a disconnected display's layout onto a new display plugged in its place."
+            )
+            : String(
+                localized:
+                    "Used with Restore previous layout. Moves a disconnected display's layout onto a new display."
+            )
     }
 
     private var presetsDetail: String {

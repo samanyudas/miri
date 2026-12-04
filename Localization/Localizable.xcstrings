@@ -6842,6 +6842,136 @@
         }
       }
     },
+    "Any display": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "أي شاشة عرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Beliebiges Display"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cualquier pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "N’importe quel moniteur"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "कोई भी डिस्प्ले"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Layar mana pun"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Qualsiasi schermo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "任意のディスプレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "모든 디스플레이"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Elk beeldscherm"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dowolny wyświetlacz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Qualquer tela"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Qualquer monitor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Любой дисплей"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Valfri bildskärm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "จอภาพใดก็ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Herhangi bir ekran"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Будь-який дисплей"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bất kỳ màn hình nào"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "任意显示器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "任何顯示器"
+          }
+        }
+      }
+    },
     "App settings": {
       "localizations": {
         "ar": {
@@ -7358,6 +7488,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "應用程式視窗"
+          }
+        }
+      }
+    },
+    "Apply Window Rules": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تطبيق قواعد النوافذ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fensterregeln anwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aplicar Reglas de ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Appliquer les Règles de fenêtre"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो नियम लागू करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Terapkan Aturan Jendela"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Applica Regole finestre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウルールを適用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "윈도우 규칙 적용"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vensterregels toepassen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Stosuj Reguły okien"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aplicar Regras de Janela"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aplicar Regras de janela"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Применять Правила окон"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Använd Fönsterregler"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ใช้กฎหน้าต่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere Kurallarını Uygula"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Застосовувати Правила вікон"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Áp dụng Quy tắc cửa sổ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "应用窗口规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "套用視窗規則"
           }
         }
       }
@@ -8528,6 +8788,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "將最近使用的浮動視窗置前並聚焦，並在 macOS 允許的情況下提升其他浮動視窗。"
+          }
+        }
+      }
+    },
+    "Built-in display": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "شاشة العرض المدمجة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Integriertes Display"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pantalla integrada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Moniteur intégré"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "बिल्ट-इन डिस्प्ले"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Layar internal"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schermo integrato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "内蔵ディスプレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "내장 디스플레이"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ingebouwd beeldscherm"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wbudowany wyświetlacz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tela integrada"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Monitor integrado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Встроенный дисплей"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Inbyggd bildskärm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "จอภาพในตัว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Yerleşik ekran"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Вбудований дисплей"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Màn hình tích hợp"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "内建显示器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "內建顯示器"
           }
         }
       }
@@ -16468,6 +16858,266 @@
         }
       }
     },
+    "Display": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "شاشة العرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Display"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Moniteur"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "डिस्प्ले"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Layar"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schermo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ディスプレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "디스플레이"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Beeldscherm"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wyświetlacz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tela"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Monitor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Дисплей"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bildskärm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "จอภาพ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ekran"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Дисплей"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Màn hình"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "显示器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示器"
+          }
+        }
+      }
+    },
+    "Display changes": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تغييرات شاشات العرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Displayänderungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cambios de pantalla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Changements de moniteur"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "डिस्प्ले में बदलाव"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Perubahan layar"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Modifiche agli schermi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ディスプレイの変更"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "디스플레이 변경"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wijzigingen in beeldschermen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zmiany wyświetlaczy"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mudanças de tela"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Alterações de monitor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Изменение дисплеев"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bildskärmsändringar"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การเปลี่ยนแปลงจอภาพ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ekran değişiklikleri"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Зміна дисплеїв"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Thay đổi màn hình"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "显示器变化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示器變更"
+          }
+        }
+      }
+    },
     "Displays": {
       "localizations": {
         "ar": {
@@ -21416,6 +22066,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "應為值。"
+          }
+        }
+      }
+    },
+    "External display": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "شاشة عرض خارجية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Externes Display"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pantalla externa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Moniteur externe"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "बाहरी डिस्प्ले"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Layar eksternal"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schermo esterno"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "外部ディスプレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "외장 디스플레이"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Extern beeldscherm"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zewnętrzny wyświetlacz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tela externa"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Monitor externo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Внешний дисплей"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Extern bildskärm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "จอภาพภายนอก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Harici ekran"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Зовнішній дисплей"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Màn hình ngoài"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "外接显示器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "外接顯示器"
           }
         }
       }
@@ -28050,6 +28830,136 @@
         }
       }
     },
+    "Follow macOS": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "اتباع macOS"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS folgen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Seguir a macOS"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Suivre macOS"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS का पालन करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ikuti macOS"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Segui macOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOSに従う"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS 따르기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS volgen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Podążaj za macOS"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Seguir o macOS"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Seguir o macOS"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Следовать macOS"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Följ macOS"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ทำตาม macOS"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS’i izle"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Дотримуватися macOS"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Theo macOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "跟随 macOS"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "跟隨 macOS"
+          }
+        }
+      }
+    },
     "Force Quit": {
       "localizations": {
         "ar": {
@@ -32866,6 +33776,136 @@
         }
       }
     },
+    "Leaves windows where macOS places them without moving them back.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يترك النوافذ حيث يضعها macOS دون إعادتها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lässt Fenster dort, wo macOS sie platziert, ohne sie zurückzubewegen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deja las ventanas donde las coloca macOS, sin volver a moverlas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Laisse les fenêtres là où macOS les place, sans les déplacer à nouveau."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो को वहीं छोड़ता है जहाँ macOS उन्हें रखता है, उन्हें वापस नहीं ले जाता।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Membiarkan jendela di tempat macOS menaruhnya tanpa memindahkannya kembali."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lascia le finestre dove le posiziona macOS, senza riportarle indietro."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウをmacOSが置いた場所に残し、元に戻しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS가 배치한 위치에 윈도우를 그대로 두고 다시 옮기지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Laat vensters staan waar macOS ze plaatst, zonder ze terug te zetten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pozostawia okna tam, gdzie umieszcza je macOS, bez przenoszenia ich z powrotem."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deixa as janelas onde o macOS as coloca, sem movê-las de volta."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deixa as janelas onde o macOS as coloca, sem as mover de volta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Оставляет окна там, где их размещает macOS, не возвращая их назад."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lämnar fönster där macOS placerar dem utan att flytta tillbaka dem."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปล่อยหน้าต่างไว้ตรงที่ macOS วาง โดยไม่ย้ายกลับ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencereleri macOS’in yerleştirdiği yerde bırakır, geri taşımaz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Залишає вікна там, де їх розміщує macOS, не повертаючи їх назад."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Để cửa sổ ở nơi macOS đặt, không di chuyển chúng trở lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "让窗口留在 macOS 放置的位置，不再移回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "讓視窗留在 macOS 放置的位置，不會移回。"
+          }
+        }
+      }
+    },
     "Left": {
       "localizations": {
         "ar": {
@@ -33648,6 +34688,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "記錄只會保留在這台Mac上。Miri不會傳送任何遙測資料。"
+          }
+        }
+      }
+    },
+    "Main display": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "شاشة العرض الرئيسية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hauptdisplay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pantalla principal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Moniteur principal"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "मुख्य डिस्प्ले"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Layar utama"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schermo principale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "メインディスプレイ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "주 디스플레이"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hoofdbeeldscherm"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Główny wyświetlacz"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tela principal"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Monitor principal"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Основной дисплей"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Huvudbildskärm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "จอภาพหลัก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ana ekran"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Основний дисплей"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Màn hình chính"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "主显示器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "主顯示器"
           }
         }
       }
@@ -34818,6 +35988,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "符合的已開啟視窗（%lld）"
+          }
+        }
+      }
+    },
+    "Matching windows open on this display when it is connected. With Apply Window Rules, they also move there when displays change.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تُفتح النوافذ المطابقة على شاشة العرض هذه عند توصيلها. مع «تطبيق قواعد النوافذ» تُنقل إليها أيضًا عند تغيّر شاشات العرض."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Passende Fenster öffnen sich auf diesem Display, wenn es verbunden ist. Mit „Fensterregeln anwenden“ werden sie auch dorthin bewegt, wenn sich Displays ändern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Las ventanas que coinciden se abren en esta pantalla cuando está conectada. Con “Aplicar Reglas de ventanas”, también se mueven a ella cuando cambian las pantallas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les fenêtres correspondantes s’ouvrent sur ce moniteur lorsqu’il est connecté. Avec « Appliquer les Règles de fenêtre », elles y sont aussi déplacées quand les moniteurs changent."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "मेल खाने वाली विंडो इस डिस्प्ले के कनेक्ट होने पर इसी पर खुलती हैं। “विंडो नियम लागू करें” के साथ, डिस्प्ले बदलने पर भी वे यहीं ले जाई जाती हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Jendela yang cocok terbuka di layar ini saat layar tersambung. Dengan “Terapkan Aturan Jendela”, jendela juga dipindahkan ke sini saat layar berubah."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le finestre corrispondenti si aprono su questo schermo quando è collegato. Con “Applica Regole finestre”, vengono spostate qui anche quando cambiano gli schermi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "一致するウインドウは、このディスプレイが接続されているときにここで開きます。「ウインドウルールを適用」では、ディスプレイが変わったときにもここへ移動します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "일치하는 윈도우는 이 디스플레이가 연결되어 있을 때 여기에서 열립니다. “윈도우 규칙 적용”을 선택하면 디스플레이가 바뀔 때도 여기로 이동합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Overeenkomende vensters openen op dit beeldscherm als het is aangesloten. Met ‘Vensterregels toepassen’ worden ze er ook naartoe verplaatst als beeldschermen veranderen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pasujące okna otwierają się na tym wyświetlaczu, gdy jest podłączony. Przy opcji „Stosuj Reguły okien” są tu też przenoszone, gdy zmieniają się wyświetlacze."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "As janelas correspondentes abrem nesta tela quando ela está conectada. Com “Aplicar Regras de Janela”, elas também são movidas para ela quando as telas mudam."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "As janelas correspondentes abrem neste monitor quando está ligado. Com “Aplicar Regras de janela”, também são movidas para ele quando os monitores mudam."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Подходящие окна открываются на этом дисплее, когда он подключен. При «Применять Правила окон» они также перемещаются сюда при изменении дисплеев."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Matchande fönster öppnas på den här bildskärmen när den är ansluten. Med ”Använd Fönsterregler” flyttas de också hit när bildskärmar ändras."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "หน้าต่างที่ตรงกันจะเปิดบนจอภาพนี้เมื่อเชื่อมต่ออยู่ เมื่อเลือก “ใช้กฎหน้าต่าง” หน้าต่างจะย้ายมาที่นี่ด้วยเมื่อจอภาพเปลี่ยน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Eşleşen pencereler bu ekran bağlıyken bu ekranda açılır. “Pencere Kurallarını Uygula” ile ekranlar değiştiğinde de buraya taşınır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Відповідні вікна відкриваються на цьому дисплеї, коли його під’єднано. З «Застосовувати Правила вікон» вони також переміщуються сюди, коли змінюються дисплеї."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Các cửa sổ khớp sẽ mở trên màn hình này khi màn hình được kết nối. Với “Áp dụng Quy tắc cửa sổ”, chúng cũng được chuyển về đây khi màn hình thay đổi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "匹配的窗口会在此显示器连接时在其上打开。选择“应用窗口规则”后，显示器变化时窗口也会移到此处。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "符合的視窗會在此顯示器連接時於其上開啟。選擇「套用視窗規則」後，顯示器變更時視窗也會移到此處。"
           }
         }
       }
@@ -41634,6 +42934,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "macOS的「減少動態效果」開啟時，移動一律即時完成。"
+          }
+        }
+      }
+    },
+    "Moves a disconnected display's layout onto a new display plugged in its place.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ينقل تخطيط شاشة العرض المفصولة إلى شاشة عرض جديدة تُوصل مكانها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Überträgt das Layout eines getrennten Displays auf ein neues Display, das an seiner Stelle angeschlossen wird."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Traslada la disposición de una pantalla desconectada a una pantalla nueva conectada en su lugar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Déplace la disposition d’un moniteur déconnecté vers un nouveau moniteur branché à sa place."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "डिस्कनेक्ट किए गए डिस्प्ले का लेआउट उसकी जगह लगाए गए नए डिस्प्ले पर ले जाता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Memindahkan tata letak layar yang terputus ke layar baru yang disambungkan sebagai penggantinya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sposta la disposizione di uno schermo scollegato su un nuovo schermo collegato al suo posto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "接続解除されたディスプレイのレイアウトを、代わりにつないだ新しいディスプレイへ引き継ぎます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "연결이 해제된 디스플레이의 레이아웃을 대신 연결한 새 디스플레이로 옮깁니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Verplaatst de indeling van een losgekoppeld beeldscherm naar een nieuw beeldscherm dat in de plaats wordt aangesloten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przenosi układ odłączonego wyświetlacza na nowy wyświetlacz podłączony w jego miejsce."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Move o layout de uma tela desconectada para uma nova tela conectada no lugar dela."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Move a disposição de um monitor desligado para um novo monitor ligado no seu lugar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Переносит расположение отключенного дисплея на новый дисплей, подключенный вместо него."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Flyttar layouten från en frånkopplad bildskärm till en ny bildskärm som ansluts i dess ställe."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ย้ายเค้าโครงของจอภาพที่ตัดการเชื่อมต่อไปยังจอภาพใหม่ที่เสียบแทนที่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bağlantısı kesilen bir ekranın yerleşimini yerine takılan yeni ekrana taşır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Переносить розташування від’єднаного дисплея на новий дисплей, під’єднаний замість нього."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Chuyển bố cục của màn hình đã ngắt kết nối sang màn hình mới cắm thay vào vị trí đó."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将已断开显示器的布局移到接替它的新显示器上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將已中斷連接顯示器的佈局移到接替它的新顯示器上。"
           }
         }
       }
@@ -48658,6 +50088,136 @@
         }
       }
     },
+    "Places open windows using your Window Rules when displays change.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يضع النوافذ المفتوحة وفق قواعد النوافذ عند تغيّر شاشات العرض."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Platziert offene Fenster anhand deiner Fensterregeln, wenn sich Displays ändern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Coloca las ventanas abiertas según tus Reglas de ventanas cuando cambian las pantallas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Place les fenêtres ouvertes selon vos Règles de fenêtre quand les moniteurs changent."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "डिस्प्ले बदलने पर आपके विंडो नियम के अनुसार खुली विंडो को रखता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Menempatkan jendela terbuka menggunakan Aturan Jendela Anda saat layar berubah."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Posiziona le finestre aperte usando le tue Regole finestre quando cambiano gli schermi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ディスプレイが変わったとき、ウインドウルールに従って開いているウインドウを配置します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "디스플레이가 바뀔 때 윈도우 규칙에 따라 열려 있는 윈도우를 배치합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Plaatst open vensters met je vensterregels wanneer beeldschermen veranderen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rozmieszcza otwarte okna według Twoich Reguł okien, gdy zmieniają się wyświetlacze."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Posiciona as janelas abertas usando suas Regras de Janela quando as telas mudam."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Posiciona as janelas abertas usando as suas Regras de janela quando os monitores mudam."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Размещает открытые окна по вашим Правилам окон при изменении дисплеев."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Placerar öppna fönster enligt dina Fönsterregler när bildskärmar ändras."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "จัดวางหน้าต่างที่เปิดอยู่ตามกฎหน้าต่างของคุณเมื่อจอภาพเปลี่ยน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ekranlar değiştiğinde açık pencereleri Pencere Kurallarınıza göre yerleştirir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Розміщує відкриті вікна за вашими Правилами вікон, коли змінюються дисплеї."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sắp xếp các cửa sổ đang mở theo Quy tắc cửa sổ của bạn khi màn hình thay đổi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "显示器变化时，按你的窗口规则放置打开的窗口。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示器變更時，依照你的視窗規則放置開啟的視窗。"
+          }
+        }
+      }
+    },
     "Pointer": {
       "localizations": {
         "ar": {
@@ -49564,6 +51124,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "程序"
+          }
+        }
+      }
+    },
+    "Puts windows back in their columns and stacks when a display reconnects.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يعيد النوافذ إلى أعمدتها ورزمها عند إعادة توصيل شاشة عرض."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Setzt Fenster in ihre Spalten und Stapel zurück, wenn ein Display wieder verbunden wird."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Devuelve las ventanas a sus columnas y pilas cuando se vuelve a conectar una pantalla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remet les fenêtres dans leurs colonnes et piles lorsqu’un moniteur est reconnecté."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "डिस्प्ले दोबारा कनेक्ट होने पर विंडो को उनके कॉलम और स्टैक में वापस रखता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mengembalikan jendela ke kolom dan tumpukannya saat layar disambungkan kembali."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Riporta le finestre nelle loro colonne e pile quando uno schermo viene ricollegato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ディスプレイを再接続したとき、ウインドウを元の列とスタックに戻します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "디스플레이를 다시 연결하면 윈도우를 원래 열과 스택으로 되돌립니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zet vensters terug in hun kolommen en stapels wanneer een beeldscherm opnieuw wordt aangesloten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przywraca okna do ich kolumn i stosów po ponownym podłączeniu wyświetlacza."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Devolve as janelas às suas colunas e pilhas quando uma tela é reconectada."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Devolve as janelas às respetivas colunas e pilhas quando um monitor volta a ser ligado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Возвращает окна в их колонки и стопки при повторном подключении дисплея."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Flyttar tillbaka fönster till sina kolumner och staplar när en bildskärm ansluts igen."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ย้ายหน้าต่างกลับไปยังคอลัมน์และกองซ้อนเดิมเมื่อเชื่อมต่อจอภาพอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bir ekran yeniden bağlandığında pencereleri sütunlarına ve yığınlarına geri koyar."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Повертає вікна в їхні колонки й стоси, коли дисплей під’єднується знову."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Đưa cửa sổ về các cột và chồng của chúng khi màn hình được kết nối lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新连接显示器时，将窗口放回原来的列和堆叠中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新連接顯示器時，將視窗放回原本的欄和堆疊。"
           }
         }
       }
@@ -52836,6 +54526,136 @@
         }
       }
     },
+    "Restore previous layout": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "استعادة التخطيط السابق"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vorheriges Layout wiederherstellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Restaurar la disposición anterior"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rétablir la disposition précédente"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "पिछला लेआउट बहाल करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pulihkan tata letak sebelumnya"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ripristina disposizione precedente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "以前のレイアウトを復元"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이전 레이아웃 복원"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vorige indeling herstellen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przywracaj poprzedni układ"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Restaurar o layout anterior"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Repor a disposição anterior"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Восстанавливать прежнее расположение"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Återställ tidigare layout"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "คืนค่าเค้าโครงก่อนหน้า"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Önceki yerleşimi geri yükle"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Відновлювати попереднє розташування"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Khôi phục bố cục trước đó"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "恢复先前的布局"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "回復先前的佈局"
+          }
+        }
+      }
+    },
     "Restoring it returns it to the stack if there is room.": {
       "localizations": {
         "ar": {
@@ -52962,6 +54782,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "還原後，如果堆疊有空間，它會回到堆疊中。"
+          }
+        }
+      }
+    },
+    "Reuse layout on a new display": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "إعادة استخدام التخطيط على شاشة عرض جديدة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Layout auf neuem Display wiederverwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reutilizar la disposición en una pantalla nueva"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réutiliser la disposition sur un nouveau moniteur"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "नए डिस्प्ले पर लेआउट फिर से इस्तेमाल करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gunakan kembali tata letak di layar baru"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Riutilizza disposizione su un nuovo schermo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新しいディスプレイでレイアウトを再利用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "새 디스플레이에서 레이아웃 재사용"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Indeling hergebruiken op een nieuw beeldscherm"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Używaj ponownie układu na nowym wyświetlaczu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reutilizar o layout em uma nova tela"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Reutilizar a disposição num novo monitor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Повторно использовать расположение на новом дисплее"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Återanvänd layout på en ny bildskärm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ใช้เค้าโครงซ้ำบนจอภาพใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Yerleşimi yeni ekranda yeniden kullan"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Повторно використовувати розташування на новому дисплеї"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dùng lại bố cục trên màn hình mới"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在新显示器上复用布局"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在新顯示器上重複使用佈局"
           }
         }
       }
@@ -73636,6 +75586,136 @@
         }
       }
     },
+    "Used with Restore previous layout. Moves a disconnected display's layout onto a new display.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يُستخدم مع «استعادة التخطيط السابق». ينقل تخطيط شاشة العرض المفصولة إلى شاشة عرض جديدة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wird mit „Vorheriges Layout wiederherstellen“ verwendet. Überträgt das Layout eines getrennten Displays auf ein neues Display."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se usa con “Restaurar la disposición anterior”. Traslada la disposición de una pantalla desconectada a una pantalla nueva."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Utilisé avec « Rétablir la disposition précédente ». Déplace la disposition d’un moniteur déconnecté vers un nouveau moniteur."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“पिछला लेआउट बहाल करें” के साथ इस्तेमाल होता है। डिस्कनेक्ट किए गए डिस्प्ले का लेआउट नए डिस्प्ले पर ले जाता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Digunakan dengan “Pulihkan tata letak sebelumnya”. Memindahkan tata letak layar yang terputus ke layar baru."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Usato con “Ripristina disposizione precedente”. Sposta la disposizione di uno schermo scollegato su un nuovo schermo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「以前のレイアウトを復元」と組み合わせて使います。接続解除されたディスプレイのレイアウトを新しいディスプレイへ引き継ぎます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“이전 레이아웃 복원”과 함께 사용됩니다. 연결이 해제된 디스플레이의 레이아웃을 새 디스플레이로 옮깁니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gebruikt met ‘Vorige indeling herstellen’. Verplaatst de indeling van een losgekoppeld beeldscherm naar een nieuw beeldscherm."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Używane z „Przywracaj poprzedni układ”. Przenosi układ odłączonego wyświetlacza na nowy wyświetlacz."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Usado com “Restaurar o layout anterior”. Move o layout de uma tela desconectada para uma nova tela."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Usado com “Repor a disposição anterior”. Move a disposição de um monitor desligado para um novo monitor."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Используется с «Восстанавливать прежнее расположение». Переносит расположение отключенного дисплея на новый дисплей."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Används med ”Återställ tidigare layout”. Flyttar layouten från en frånkopplad bildskärm till en ny bildskärm."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ใช้ร่วมกับ “คืนค่าเค้าโครงก่อนหน้า” ย้ายเค้าโครงของจอภาพที่ตัดการเชื่อมต่อไปยังจอภาพใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“Önceki yerleşimi geri yükle” ile kullanılır. Bağlantısı kesilen bir ekranın yerleşimini yeni bir ekrana taşır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Використовується з «Відновлювати попереднє розташування». Переносить розташування від’єднаного дисплея на новий дисплей."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dùng cùng “Khôi phục bố cục trước đó”. Chuyển bố cục của màn hình đã ngắt kết nối sang màn hình mới."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "与“恢复先前的布局”配合使用。将已断开显示器的布局移到新显示器上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "搭配「回復先前的佈局」使用。將已中斷連接顯示器的佈局移到新顯示器上。"
+          }
+        }
+      }
+    },
     "Version %@ · Engine %@": {
       "localizations": {
         "ar": {
@@ -74684,6 +76764,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "關閉視窗時聚焦"
+          }
+        }
+      }
+    },
+    "When displays change": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "عند تغيّر شاشات العرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wenn sich Displays ändern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cuando cambian las pantallas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quand les moniteurs changent"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "जब डिस्प्ले बदलें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Saat layar berubah"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quando cambiano gli schermi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ディスプレイが変わったとき"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "디스플레이가 바뀔 때"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Als beeldschermen veranderen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gdy zmieniają się wyświetlacze"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quando as telas mudam"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quando os monitores mudam"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "При изменении дисплеев"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "När bildskärmar ändras"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เมื่อจอภาพเปลี่ยน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ekranlar değiştiğinde"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Коли змінюються дисплеї"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Khi màn hình thay đổi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "显示器变化时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示器變更時"
           }
         }
       }
@@ -80292,6 +82502,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "尚未測試"
+          }
+        }
+      }
+    },
+    "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\".": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يجب أن تكون options.display_layout_policy \"restore\" أو \"keep\" أو \"rules\"."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy muss \"restore\", \"keep\" oder \"rules\" sein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy debe ser \"restore\", \"keep\" o \"rules\"."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy doit valoir \"restore\", \"keep\" ou \"rules\"."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy \"restore\", \"keep\" या \"rules\" होना चाहिए।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy harus berupa \"restore\", \"keep\", atau \"rules\"."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy deve essere \"restore\", \"keep\" o \"rules\"."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policyは\"restore\"、\"keep\"、\"rules\"のいずれかにする必要があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy는 \"restore\", \"keep\" 또는 \"rules\"여야 합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy moet \"restore\", \"keep\" of \"rules\" zijn."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy musi mieć wartość \"restore\", \"keep\" lub \"rules\"."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy deve ser \"restore\", \"keep\" ou \"rules\"."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy tem de ser \"restore\", \"keep\" ou \"rules\"."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy должно быть \"restore\", \"keep\" или \"rules\"."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy måste vara \"restore\", \"keep\" eller \"rules\"."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy ต้องเป็น \"restore\", \"keep\" หรือ \"rules\""
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy \"restore\", \"keep\" veya \"rules\" olmalı."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy має бути \"restore\", \"keep\" або \"rules\"."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy phải là \"restore\", \"keep\" hoặc \"rules\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy 必须是 \"restore\"、\"keep\" 或 \"rules\"。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "options.display_layout_policy必須是\"restore\"、\"keep\"或\"rules\"。"
           }
         }
       }

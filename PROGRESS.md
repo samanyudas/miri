@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-04 on branch `feat/86-liquid-glass-drag-feedback`, based on `main` at `26e04e00`
+Updated: 2026-12-04 on branch `feat/584-portable-display-layouts`, based on `main` at `cf37d754`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **4 Dec 2026 (Portable display layouts):** Implemented [#584](https://github.com/samanyudas/miri/issues/584) ([engine PR #227](https://github.com/samanyudas/paneru/pull/227), merged into `miri/v0.5.3` at `b03ef2fa`) with **When displays change** (`[options].display_layout_policy`: `restore`, `keep`, `rules`) and **Reuse layout on a new display** (`[options].portable_display_transfer`) in Settings > Layout, optional `[windows.<rule>].display` targeting (`built-in`, `external`, `main`, display name, or UUID with numbered twin-monitor labels in Settings > Window Rules), 22-language translations, and configuration docs.
+  Fixed two follow-up hardware issues: keeping proportional column shares across differently scaled monitors and in-place resolution changes without 105-110% overflow (`241a816`), and keeping reopened apps on their `[windows.*].display` rule's monitor even on full inactive displays or when Electron apps snap back during launch (`530cfc7`, `ad0d9f4`, `07e7f32`, `8236424`).
+  Passed `sol-loop` (`gpt-6.2-sol`), all 3 `samanyudas/paneru` CI checks, live 2-display `verify-miri` checks (`20261204-075932`, `20261204-093242`, `20261204-114724`), and Sam's real-hardware 27-inch/24-inch swap and reopened-app checks.
 - **4 Dec 2026 (Liquid Glass drag feedback):** Implemented [#86](https://github.com/samanyudas/miri/issues/86) ([engine PR #226](https://github.com/samanyudas/paneru/pull/226), `72397da9`) replacing the flat 3 pt drag-placement bar and bare refusal icon with per-display click-through `NSGlassEffectView` overlays (`7 pt` frosted Liquid Glass vertical/horizontal filaments with Light/Dark adaptive rims, `30 pt` red-tinted circular Liquid Glass `nosign` refusal medallion with pointer-based edge flip, macOS 15 runtime class fallback, live `NSWorkspace` Reduce Transparency / Increase Contrast / Reduce Motion fallbacks, and an independent display-edge proximity aura), and fixed false post-drop undo on late AX resize echoes while preserving delayed and same-origin third snaps.
   Verified with `sol-loop` (5 rounds with `gpt-6.2-sol`), all 3 `samanyudas/paneru` CI checks, and Sam's live hand checks on macOS 27 (Built-in Liquid Retina display) in Light Mode, Dark Mode, full-stack refusal, cancelled drops, and Accessibility toggles (`verify-miri` runs `20261204-081106`, `20261204-081934`, and `20261204-090106`).
 - **3 Dec 2026 (Focus back and forward):** Implemented [#588](https://github.com/samanyudas/miri/issues/588) with **Focus back** (`window_focus_back`) and **Focus forward** (`window_focus_forward`) in Settings > Shortcuts, backed by a 100-visit focus history in the engine (engine branch `feat/588-focus-back-forward`, not yet pushed).
@@ -61,6 +64,10 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **4 Dec 2026 (`feat/584-portable-display-layouts`, engine `b03ef2fa`):** Merged [engine PR #227](https://github.com/samanyudas/paneru/pull/227) into `miri/v0.5.3` (`b03ef2fa`) with all 3 GitHub Actions checks green.
+  Passed `make pre-push` (`make lint`, `make compat`, `swift-format`, `cargo fmt`), `make swift-lint`, `make strings` (22 languages, 0 missing), `make engine-lint`, `make swift-test` (270 tests in 30 suites), `make engine-test`, `make build`, and `make package`.
+  Live `verify-miri` runs `20261204-075932`, `20261204-093242`, and `20261204-114724` verified Settings > Layout **Display changes**, persistence across `relaunch`, Window Rules **Display** picker, `cutoff` (`0 cut off on 6 pages at 880x640`), 2-display rule reloads, and reopened tiled fixtures moving cleanly to External (`957px`) and Built-in (`1021px`).
+  Sam confirmed the hardware 27-inch/24-inch scaled swap and reopened-app checks pass on the live `8236424` build.
 - **4 Dec 2026 (`feat/86-liquid-glass-drag-feedback`, engine `72397da9`):** Merged [engine PR #226](https://github.com/samanyudas/paneru/pull/226) into `miri/v0.5.3` (`72397da9`, tree identical to `bb28861f`) with all 3 GitHub Actions checks green.
   Sam hand-checked real title-bar drags on macOS 27 (Built-in Liquid Retina display) across Light Mode, Dark Mode, full-stack refusal, cancelled drops, and Reduce Transparency / Increase Contrast / Reduce Motion (`verify-miri` runs `20261204-081106`, `20261204-081934`, and `20261204-090106`), with clean Before/After videos embedded in [engine PR #226](https://github.com/samanyudas/paneru/pull/226).
 - **30 Nov 2026 (`feat/585-587-miri-dock`):** Passed `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make swift-test` (254 tests in 30 suites), `make build`, `make e2e` (`observed-granted`, `recovered`), and `make package`.

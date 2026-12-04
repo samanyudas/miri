@@ -22,6 +22,8 @@ A frame write cannot move a window between two Spaces of one display, so the eng
 It does this only after a display change that moved that display's Spaces, and it stops when the person moves focus or when the windows sit in several Spaces.
 
 The record is in memory only and needs no settings.
-Layouts that follow the user to a different set of physical monitors, and a setting to choose between restoring and keeping the current layout, stay on the [v2 roadmap](../../decisions/v2-roadmap.md).
+For v2, Sam accepted a display layout policy and a separate transfer preference in [#584](https://github.com/samanyudas/miri/issues/584), as [Configuration](../../decisions/configuration.md#display-layout-policy) describes.
+The default policy, `restore`, is this decision, and transfer is off by default, so the v1 behavior does not change.
+With transfer on, a layout that waits for its display can go to a different physical display that arrived in its place, and a display's own layout always wins.
 This behavior must be verified on hardware, including the lid and sleep and wake.
 Source: Paneru branch `miri/v0.5.2`, `src/ecs/display_homes.rs` and `src/ecs/display.rs`.

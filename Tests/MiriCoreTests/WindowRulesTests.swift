@@ -194,4 +194,147 @@ struct WindowRulesTests {
         let swapped = try regexRules.moving(id: "miri-rule-2", offset: -1)
         #expect(WindowRules(document: swapped).rules.map(\.id) == ["miri-rule-2", "miri-rule-1"])
     }
+
+    @Test(arguments: [
+        ("built-in", WindowRule.DisplayTarget.builtIn),
+        ("Built-In", .builtIn),
+        ("builtin", .builtIn),
+        ("BUILTIN", .builtIn),
+        ("external", .external),
+        ("External", .external),
+        ("main", .main),
+        ("Main", .main),
+        ("primary", .main),
+        ("PRIMARY", .main),
+        ("  external  ", .external),
+        ("DELL U2723QE", .named("DELL U2723QE")),
+        ("  LG UltraFine ", .named("LG UltraFine")),
+        ("37D8832A-2D66-02CA-B9F7-8F30A301B230", .named("37D8832A-2D66-02CA-B9F7-8F30A301B230")),
+    ])
+    func readsADisplayTarget(raw: String, expected: WindowRule.DisplayTarget) {
+        #expect(WindowRule.DisplayTarget(tomlValue: raw) == expected)
+    }
+
+    @Test func rejectsABlankDisplayTarget() {
+        #expect(WindowRule.DisplayTarget(tomlValue: "") == nil)
+        #expect(WindowRule.DisplayTarget(tomlValue: "   \n") == nil)
+    }
+
+    @Test func writesEachDisplayTargetAsTheEngineReadsIt() {
+        #expect(WindowRule.DisplayTarget.builtIn.tomlValue == "built-in")
+        #expect(WindowRule.DisplayTarget.external.tomlValue == "external")
+        #expect(WindowRule.DisplayTarget.main.tomlValue == "main")
+        #expect(WindowRule.DisplayTarget.named("DELL U2723QE").tomlValue == "DELL U2723QE")
+        for target in [WindowRule.DisplayTarget.builtIn, .external, .main, .named("Studio Display")] {
+            #expect(WindowRule.DisplayTarget(tomlValue: target.tomlValue) == target)
+        }
+    }
+
+    @Test func parsesDisplayFromManagedAndHandWrittenRules() throws {
+        let doc = try TOMLDocument(
+            """
+            [windows.miri-rule-1]
+            bundle_id = "com.example.chat"
+            title = ".*"
+            display = "Built-in"
+
+            [windows.hand_written]
+            bundle_id = "com.example.editor"
+            title = ".*"
+            display = "DELL U2723QE"
+            floating = false
+
+            [windows.miri-rule-2]
+            bundle_id = "com.example.music"
+            title = ".*"
+            display = "  "
+            floating = true
+            """)
+        let rules = WindowRules(document: doc)
+        #expect(rules.rules.map(\.id) == ["miri-rule-1", "miri-rule-2"])
+        #expect(rules.rules[0].display == .builtIn)
+        #expect(rules.rules[0].placement == nil)
+        #expect(rules.rules[0].openInBackground == false)
+        #expect(rules.rules[1].display == nil)
+        #expect(rules.allConfiguredRules.first { $0.id == "hand_written" }?.display == .named("DELL U2723QE"))
+    }
+
+    @Test func savesEditsAndRemovesADisplayTarget() throws {
+        let saved = try WindowRules(document: TOMLDocument("")).saving(
+            WindowRule(bundleID: "com.example.chat", matcher: .allWindows, placement: nil, display: .external))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "display"]) == .string("external"))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "floating"]) == nil)
+        #expect(saved.value(at: ["windows", "miri-rule-1", "dont_focus"]) == nil)
+
+        // A display-only rule survives a reload from the saved text, as after a restart.
+        let reloaded = WindowRules(document: try TOMLDocument(saved.text))
+        #expect(reloaded.rules.count == 1)
+        var rule = try #require(reloaded.rules.first)
+        #expect(rule.display == .external)
+        #expect(rule.placement == nil)
+        #expect(rule.openInBackground == false)
+
+        rule.display = .named("LG UltraFine")
+        let renamed = try reloaded.saving(rule)
+        #expect(renamed.value(at: ["windows", "miri-rule-1", "display"]) == .string("LG UltraFine"))
+        let renamedRules = WindowRules(document: renamed)
+        #expect(renamedRules.rules.first?.display == .named("LG UltraFine"))
+
+        var cleared = try #require(renamedRules.rules.first)
+        cleared.display = nil
+        cleared.placement = .float
+        let removed = try renamedRules.saving(cleared)
+        #expect(removed.value(at: ["windows", "miri-rule-1", "display"]) == nil)
+        #expect(removed.value(at: ["windows", "miri-rule-1", "floating"]) == .boolean(true))
+        #expect(WindowRules(document: removed).rules.first?.display == nil)
+    }
+
+    @Test func editingADisplayKeepsTheRulesOtherKeys() throws {
+        let doc = try TOMLDocument(
+            """
+            [windows.miri-rule-1]
+            bundle_id = "com.example.app"
+            title = ".*"
+            floating = true
+            dont_focus = true
+            width = 0.5
+            """)
+        let rules = WindowRules(document: doc)
+        var rule = try #require(rules.rules.first)
+        rule.display = .main
+        let saved = try rules.saving(rule)
+        #expect(saved.value(at: ["windows", "miri-rule-1", "display"]) == .string("main"))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "floating"]) == .boolean(true))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "dont_focus"]) == .boolean(true))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "width"]) == .float(0.5))
+    }
+
+    @Test func duplicateModelDisplaysProduceDistinctUUIDOptionsAndLabels() {
+        let displays = [
+            ConnectedDisplay(name: "LG 27UK850", uuid: "UUID-RIGHT", minX: 2560, minY: 0, id: 3),
+            ConnectedDisplay(name: "Built-in Retina Display", uuid: "UUID-BUILTIN", minX: -1440, minY: 0, id: 1),
+            ConnectedDisplay(name: "LG 27UK850", uuid: "UUID-LEFT", minX: 0, minY: 0, id: 2),
+        ]
+        let options = WindowRule.DisplayTarget.connectedOptions(from: displays)
+        #expect(
+            options == [
+                DisplayTargetOption(target: .named("Built-in Retina Display"), label: "Built-in Retina Display"),
+                DisplayTargetOption(target: .named("UUID-LEFT"), label: "LG 27UK850 (1)"),
+                DisplayTargetOption(target: .named("UUID-RIGHT"), label: "LG 27UK850 (2)"),
+            ])
+        #expect(WindowRule.DisplayTarget.displayLabel(for: "uuid-right", among: displays) == "LG 27UK850 (2)")
+        #expect(
+            WindowRule.DisplayTarget.displayLabel(for: "uuid-builtin", among: displays) == "Built-in Retina Display")
+        #expect(WindowRule.DisplayTarget.displayLabel(for: "OFFLINE-UUID", among: displays) == "OFFLINE-UUID")
+
+        // When one twin monitor is unplugged, a rule storing the remaining monitor's UUID
+        // reuses that connected display's row rather than creating a duplicate model-name row.
+        let solo = [displays[0], displays[1]]
+        let soloOptions = WindowRule.DisplayTarget.connectedOptions(from: solo, preserving: .named("UUID-RIGHT"))
+        #expect(
+            soloOptions == [
+                DisplayTargetOption(target: .named("Built-in Retina Display"), label: "Built-in Retina Display"),
+                DisplayTargetOption(target: .named("UUID-RIGHT"), label: "LG 27UK850"),
+            ])
+    }
 }
