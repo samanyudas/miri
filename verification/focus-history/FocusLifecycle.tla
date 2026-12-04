@@ -98,17 +98,18 @@ SameFrameFocusAndBack(d) ==
          steppedBack == [recorded EXCEPT !.cursor = IF recorded.cursor > 1 THEN recorded.cursor - 1 ELSE 1]
      IN s' = [steppedBack EXCEPT !.stepping = {d}, !.pendingBatchFocus = d]
 
-\* 2b. Same-frame WindowFocused(d) arrives in UpdateSet::Focus (focus.rs:1874).
-\*     Must be suppressed by `stepping` so it does not overwrite Back, and under `fix_all`
-\*     expires once the same-frame batch notification is consumed.
+\* 2b. Same-frame WindowFocused(d) arrives in UpdateSet::Focus (triggers.rs:953, focus.rs:507).
+\*     Paneru gives `d` the FocusedMarker, while `stepping` suppresses only the history visit so
+\*     it does not overwrite Back. Under `fix_all`, batch suppression clears once consumed.
 DeliverPendingBatchFocus ==
   /\ s.pendingBatchFocus # "none"
-  /\ LET d == s.pendingBatchFocus IN
+  /\ LET d == s.pendingBatchFocus
+         focusedD == [s EXCEPT !.focused = d] IN
      IF d \in s.stepping
-     THEN s' = [s EXCEPT
+     THEN s' = [focusedD EXCEPT
             !.pendingBatchFocus = "none",
             !.stepping = IF Mutant = "fix_all" THEN @ \ {d} ELSE @]
-     ELSE s' = [Visit(s, d) EXCEPT
+     ELSE s' = [Visit(focusedD, d) EXCEPT
             !.pendingBatchFocus = "none",
             !.batchOverwroteBack = TRUE]
 

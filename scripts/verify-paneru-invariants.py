@@ -52,7 +52,7 @@ MODELS = {
             "UndoDoesNotCorruptActiveDrag",
             "UndoOriginMatchesStrip",
             "SnapCandidateSurvivesJitter",
-            "DeadWindowDropNoSideEffects",
+            "DeadWindowDropPreservesMaximized",
         ],
         "properties": ["DragEventuallyIdle"],
         "findings_on_none": {
@@ -62,7 +62,7 @@ MODELS = {
         },
         "mutants": [
             ("fix_all", "all_hold"),
-            ("drop_without_home_check", "breaks:DeadWindowDropNoSideEffects"),
+            ("drop_without_home_check", "breaks:DeadWindowDropPreservesMaximized"),
         ],
     },
     "window-writer": {

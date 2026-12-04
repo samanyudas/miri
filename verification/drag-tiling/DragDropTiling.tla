@@ -70,17 +70,23 @@ DespawnW1MidDrag ==
   /\ s.w1Alive
   /\ s' = [s EXCEPT !.w1Alive = FALSE]
 
-\* MouseUp applies drop onto column w2 (drag.rs:1838-1850, 188, 1958-1966, 2088-2095).
+\* MouseUp applies drop onto column w2 (drag.rs:1413, 1838-1850, 188, 1941, 1958-1966, 2088-2095).
 \* When w1 was despawned and removed from its strip, snapshot_of (drag.rs:1844) returns an
 \* empty LayoutSnapshot and hit_test (drag.rs:194) returns DropTarget::Home, so
-\* restore_joined_column leaves w2 maximized. (Mutant "drop_without_home_check" drops that guard.)
+\* restore_joined_column leaves w2 maximized; undo.0 = undo_for(...) (drag.rs:1413, 1941)
+\* assigns None and clears any pending undo from an earlier drop.
+\* (Mutant "drop_without_home_check" drops the Home guard.)
 DropMouseUp ==
   /\ s.drag = "dragging"
   /\ IF s.dragWin = "w1" /\ ~s.w1Alive
      THEN IF Mutant = "drop_without_home_check"
           THEN s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
+                              !.hasUndo = FALSE, !.undoWin = "none",
+                              !.undoUntil = 0, !.undoOriginPos = 0,
                               !.w2Maximized = FALSE, !.deadDropUnmaximized = TRUE]
-          ELSE s' = [s EXCEPT !.drag = "idle", !.dragWin = "none"]
+          ELSE s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
+                              !.hasUndo = FALSE, !.undoWin = "none",
+                              !.undoUntil = 0, !.undoOriginPos = 0]
      ELSE s' = [s EXCEPT
             !.drag = "idle",
             !.dragWin = "none",
@@ -172,7 +178,7 @@ UndoOriginMatchesStrip == ~s.undoOriginMismatch
 SnapCandidateSurvivesJitter == ~s.snapCandidateLostToJitter
 
 \* Dropping a window that vanished mid-drag never unmaximizes the destination column.
-DeadWindowDropNoSideEffects == ~s.deadDropUnmaximized
+DeadWindowDropPreservesMaximized == ~s.deadDropUnmaximized
 
 \* An active drag always eventually returns to idle.
 DragEventuallyIdle == (s.drag = "dragging") ~> (s.drag = "idle")
