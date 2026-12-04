@@ -9,6 +9,13 @@ enum SetupProbe {
     static let screenRecordingSettingsURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
 
+    /// Prompts macOS to register Miri in Accessibility and show its Privacy & Security notification when untrusted.
+    @discardableResult
+    static func promptAccessibilityTrust() -> Bool {
+        let key = "AXTrustedCheckOptionPrompt" as CFString
+        return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+    }
+
     /// Reads Screen Recording permission without prompting. Only turning a switch on prompts.
     static var screenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
 
@@ -71,7 +78,8 @@ enum SetupProbe {
             optionDragTiling: tilingPreference("EnableTilingOptionAccelerator"),
             runningBundleIdentifiers: Set(workspace.runningApplications.compactMap(\.bundleIdentifier)),
             runningProcessNames: processNames(),
-            macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+            macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+            macOSMinorVersion: ProcessInfo.processInfo.operatingSystemVersion.minorVersion)
     }
 
     private static func preference(_ key: String, domain: String) -> NSNumber? {

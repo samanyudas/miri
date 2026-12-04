@@ -54,11 +54,19 @@ struct SetupCheckerTests {
         #expect(status(.snappingApps, observation) == .passed)
     }
 
-    @Test(arguments: [(15, "Accessibility"), (26, "Accessibility"), (27, "Device Control and Data Access")])
-    func namesThePermissionPaneOfEachMacOSVersion(version: Int, pane: String) {
+    @Test(arguments: [
+        (15, 0, "Accessibility"),
+        (26, 4, "Accessibility"),
+        (27, 0, "Device Control and Data Access"),
+        (27, 2, "Device Control and Data Access"),
+        (27, 3, "System & App Protection Override"),
+        (28, 0, "System & App Protection Override"),
+    ])
+    func namesThePermissionPaneOfEachMacOSVersion(major: Int, minor: Int, pane: String) {
         var observation = ready
         observation.accessibilityTrusted = false
-        observation.macOSMajorVersion = version
+        observation.macOSMajorVersion = major
+        observation.macOSMinorVersion = minor
         guard case .problem(let message) = status(.accessibility, observation) else {
             Issue.record("Expected an Accessibility problem")
             return

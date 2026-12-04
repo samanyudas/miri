@@ -20,14 +20,15 @@ public struct SetupObservation: Equatable, Sendable {
     public var optionDragTiling: Bool?
     public var runningBundleIdentifiers: Set<String>
     public var runningProcessNames: Set<String>
-    /// The major macOS version, such as 15 or 27. System Settings names the Accessibility pane differently by version.
+    /// The macOS version, such as 15.0 or 27.3. System Settings names the Accessibility pane differently by version.
     public var macOSMajorVersion: Int
+    public var macOSMinorVersion: Int
 
     public init(
         accessibilityTrusted: Bool, spansDisplays: Bool?, stageManager: Bool?, threeFingerSwipe: Int?,
         fourFingerSwipe: Int?, threeFingerDrag: Bool?, edgeTiling: Bool?, menuBarTiling: Bool?,
         optionDragTiling: Bool?, runningBundleIdentifiers: Set<String>, runningProcessNames: Set<String>,
-        macOSMajorVersion: Int
+        macOSMajorVersion: Int, macOSMinorVersion: Int = 0
     ) {
         self.accessibilityTrusted = accessibilityTrusted
         self.spansDisplays = spansDisplays
@@ -41,6 +42,7 @@ public struct SetupObservation: Equatable, Sendable {
         self.runningBundleIdentifiers = runningBundleIdentifiers
         self.runningProcessNames = runningProcessNames
         self.macOSMajorVersion = macOSMajorVersion
+        self.macOSMinorVersion = macOSMinorVersion
     }
 }
 
@@ -92,13 +94,20 @@ public enum SetupChecker {
     ]
 
     public static let accessibilityURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
     static let desktopURL = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")
     static let trackpadURL = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension")
 
-    /// The pane under Privacy & Security that holds the Accessibility permission. macOS 27 renamed it.
+    /// The pane under Privacy & Security that holds the Accessibility permission.
+    /// macOS 27.0-27.2 renamed it to Device Control and Data Access, and macOS 27.3+ renamed it to
+    /// System & App Protection Override.
     private static func accessibilityPane(_ observation: SetupObservation) -> String {
-        observation.macOSMajorVersion >= 27
+        if observation.macOSMajorVersion > 27
+            || (observation.macOSMajorVersion == 27 && observation.macOSMinorVersion >= 3)
+        {
+            return String(localized: "System & App Protection Override")
+        }
+        return observation.macOSMajorVersion >= 27
             ? String(localized: "Device Control and Data Access") : String(localized: "Accessibility")
     }
 
