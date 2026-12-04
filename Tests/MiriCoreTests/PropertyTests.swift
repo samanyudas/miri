@@ -1,0 +1,728 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import MiriCore
+
+/// Deterministic PRNG so every property test failure is reproducible by seed.
+private struct SplitMix64 {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        self.state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    mutating func bool() -> Bool { next() & 1 == 1 }
+
+    mutating func int(in range: ClosedRange<Int>) -> Int {
+        let span = UInt64(range.upperBound - range.lowerBound) &+ 1
+        return range.lowerBound + Int(next() % span)
+    }
+
+    mutating func double(in range: ClosedRange<Double>) -> Double {
+        let unit = Double(next() >> 11) / Double(1 << 53)
+        return range.lowerBound + unit * (range.upperBound - range.lowerBound)
+    }
+
+    mutating func pick<T>(_ items: [T]) -> T {
+        items[Int(next() % UInt64(items.count))]
+    }
+
+    mutating func string(alphabet: [Character], length: ClosedRange<Int>) -> String {
+        let count = int(in: length)
+        var result = ""
+        result.reserveCapacity(count)
+        for _ in 0..<count {
+            result.append(pick(alphabet))
+        }
+        return result
+    }
+}
+
+/// Property tests turning past MiriCore bug fixes into universal invariants.
+@Suite("MiriCore Property Tests")
+struct MiriCorePropertyTests {
+    // MARK: - 1. TOML round-trip, byte-preservation, non-editable rejection, and parser totality
+
+    @Test func tomlValueRoundTripAndFramePreservation() throws {
+        var rng = SplitMix64(seed: 0x544F_4D4C_0001)
+        let keyChars = Array("abcXYZ012_- .\"\\é日本語")
+        let strChars = Array("abc123 \t\n\"\\#'[]{}=é日本語\u{0008}\u{000C}")
+        let tableNames = ["options", "bindings", "miri", "windows", "custom-section"]
+
+        for iteration in 0..<120 {
+            let table = [rng.pick(tableNames)]
+            let key = rng.string(alphabet: keyChars, length: 1...12)
+            let value: TOMLValue
+            switch rng.int(in: 0...4) {
+            case 0:
+                value = .string(rng.string(alphabet: strChars, length: 0...24))
+            case 1:
+                value = .integer(Int64(rng.int(in: -100_000...100_000)))
+            case 2:
+                let scaled = Double(rng.int(in: -50_000...50_000)) / 100.0
+                value = .float(scaled)
+            case 3:
+                value = .boolean(rng.bool())
+            default:
+                let count = rng.int(in: 0...5)
+                let items = (0..<count).map { _ in TOMLValue.string(rng.string(alphabet: strChars, length: 0...10)) }
+                value = .array(items)
+            }
+
+            let comment = "# keep-comment-\(iteration)"
+            let initial = "\(comment)\n[anchor]\nuntouched = \"stay-\(iteration)\"\n"
+            let doc = try TOMLDocument(initial)
+            let updated = try doc.setting(value, table: table, key: key)
+
+            #expect(
+                updated.value(at: table + [key]) == value,
+                "seed iteration \(iteration): failed round-trip for key=\(key.debugDescription)")
+            #expect(
+                updated.value(at: ["anchor", "untouched"]) == .string("stay-\(iteration)"),
+                "seed iteration \(iteration): mutated unrelated key")
+            #expect(
+                updated.text.contains(comment),
+                "seed iteration \(iteration): lost unrelated comment")
+
+            // Removing the written key restores absence without touching unrelated keys or comments,
+            // and removing an already-absent key is a byte-identical no-op.
+            let removed = try updated.removing(table: table, key: key)
+            #expect(removed.value(at: table + [key]) == nil)
+            #expect(removed.value(at: ["anchor", "untouched"]) == .string("stay-\(iteration)"))
+            #expect(removed.text.contains(comment))
+
+            let removedAgain = try removed.removing(table: table, key: key)
+            #expect(removedAgain.text == removed.text)
+        }
+    }
+
+    @Test func tomlNonEditableInlineAndDottedStructuresAlwaysReject() throws {
+        var rng = SplitMix64(seed: 0x544F_4D4C_0002)
+        let keys = ["alpha", "beta", "gamma", "sensitivity", "top"]
+        for _ in 0..<60 {
+            let k = rng.pick(keys)
+            let inlineDoc = try TOMLDocument("section = { \(k) = 1 }\n")
+            #expect(throws: TOMLEditError.self) {
+                _ = try inlineDoc.setting(.integer(2), table: ["section"], key: k)
+            }
+            #expect(throws: TOMLEditError.self) {
+                _ = try inlineDoc.removing(table: ["section"], key: k)
+            }
+
+            let dottedDoc = try TOMLDocument("section.\(k) = 1\n")
+            #expect(throws: TOMLEditError.self) {
+                _ = try dottedDoc.setting(.integer(2), table: ["section"], key: k)
+            }
+            #expect(throws: TOMLEditError.self) {
+                _ = try dottedDoc.removing(table: ["section"], key: k)
+            }
+        }
+    }
+
+    @Test func tomlParserTotalityAndErrorLineBounds() {
+        var rng = SplitMix64(seed: 0x544F_4D4C_0003)
+        let fuzzChars = Array("a1=_[]{}.,\"'\\#\n\r\t +-:09eTfu")
+        for _ in 0..<300 {
+            let input = rng.string(alphabet: fuzzChars, length: 0...80)
+            let lineCount = input.split(separator: "\n", omittingEmptySubsequences: false).count
+            do {
+                _ = try TOMLDocument(input)
+            } catch {
+                #expect(error.line >= 1 && error.line <= max(1, lineCount))
+            }
+        }
+    }
+
+    // MARK: - 2. Engine command, chord parsing, Unicode scalar parity, and KeyLayout laws
+
+    @Test func engineCommandCanonicalizationIdempotenceAndAliases() {
+        var rng = SplitMix64(seed: 0x434D_4400_0001)
+        let validSamples =
+            DefaultBinding.table.map(\.command) + [
+                "quit", "restart", "printstate", "showmenu", "hidemenu",
+                "window_grow", "window_shrink", "window_resize", "window_fullwidth",
+                "window_stack", "window_unstack", "window_focus_01", "window_focus_+3",
+                "window_virtual_2", "window_virtualnum_02", "window_displaymove_0",
+                "window_displaysend_+0", "mouse_display_0", "window_float_id_42",
+                "window_focus_id_+7", "window_vertical_grow", "window_vertical_step_shrink",
+                "window_focus_back", "window_focus_forward", "window_togglefloatlayer",
+            ]
+
+        for sample in validSamples {
+            let first = EngineCommand.canonical(sample)
+            #expect(first != nil, "expected valid command: \(sample)")
+            if let first {
+                #expect(EngineCommand.canonical(first) == first, "not idempotent: \(sample) -> \(first)")
+            }
+        }
+
+        // Zero-padding and leading '+' invariance across randomized positive numbers.
+        for _ in 0..<100 {
+            let n = rng.int(in: 1...999)
+            let zeros = String(repeating: "0", count: rng.int(in: 0...4))
+            let plus = rng.bool() ? "+" : ""
+            for prefix in ["window_focus_", "window_virtual_", "window_virtualnum_", "window_focus_id_"] {
+                let raw = "\(prefix)\(plus)\(zeros)\(n)"
+                let base = "\(prefix)\(n)"
+                #expect(EngineCommand.canonical(raw) == EngineCommand.canonical(base))
+            }
+            for prefix in ["window_displaymove_", "window_displaysend_", "mouse_display_"] {
+                let raw = "\(prefix)\(plus)\(zeros)\(n)"
+                let base = "\(prefix)\(n)"
+                #expect(EngineCommand.canonical(raw) == EngineCommand.canonical(base))
+            }
+        }
+
+        // 0 is rejected for 1-based commands, accepted for 0-based display commands.
+        #expect(EngineCommand.canonical("window_focus_0") == nil)
+        #expect(EngineCommand.canonical("window_virtual_0") == nil)
+        #expect(EngineCommand.canonical("window_float_id_0") == nil)
+        #expect(EngineCommand.canonical("window_displaymove_0") == "window_displaymove_0")
+        #expect(EngineCommand.canonical("mouse_display_0") == "mouse_display_0")
+
+        // Combining mark after '_' must split at scalar '_' like Rust (bug 46126c4b).
+        #expect(EngineCommand.canonical("quit_\u{0301}") == "quit")
+        #expect(EngineCommand.canonical("window_maximize_\u{0301}") == "window_maximize")
+        #expect(EngineCommand.canonical("showmenu_\u{0301}") == nil)
+    }
+
+    @Test func engineKeyUnicodeScalarSplittingAndWhitespaceParity() {
+        let rustSpaces: [UnicodeScalar] = [
+            "\u{0009}", "\u{000A}", "\u{000B}", "\u{000C}", "\u{000D}", "\u{0020}", "\u{0085}", "\u{00A0}",
+            "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}", "\u{2004}", "\u{2005}", "\u{2006}",
+            "\u{2007}", "\u{2008}", "\u{2009}", "\u{200A}", "\u{2028}", "\u{2029}", "\u{202F}", "\u{205F}",
+            "\u{3000}",
+        ]
+        for space in rustSpaces {
+            let s = String(space)
+            #expect(EngineKey.problem(in: "\(s)ctrl\(s)+\(s)alt\(s)-\(s)h\(s)") == nil)
+        }
+        // Foundation considers zero-width space / BOM whitespace, but Rust rejects them (bug 8ad7a265).
+        for nonRust in ["\u{200B}", "\u{FEFF}"] {
+            let problem = EngineKey.problem(in: "\(nonRust)ctrl-h")
+            if case .invalidModifier = problem {
+            } else {
+                Issue.record(
+                    "Expected .invalidModifier for \(nonRust.debugDescription), got \(String(describing: problem))")
+            }
+        }
+        // Combining mark after '+' or '-' must split at the ASCII separator first (bug eca2e2c9).
+        if case .invalidModifier(_, let name) = EngineKey.problem(in: "ctrl+\u{0301}alt-h") {
+            #expect(name == "\u{0301}alt")
+        } else {
+            Issue.record("Expected combining mark after '+' to belong to the second modifier")
+        }
+        if case .unknownKey(_, let key) = EngineKey.problem(in: "ctrl+alt-\u{0301}h") {
+            #expect(key == "\u{0301}h")
+        } else {
+            Issue.record("Expected combining mark after '-' to belong to the key")
+        }
+    }
+
+    @Test @MainActor func keyLayoutRoundTripAndConflictEquivalence() {
+        let layouts = [
+            KeyLayout.positional,
+            KeyLayout(inputSourceID: "com.apple.keylayout.US"),
+            KeyLayout(inputSourceID: "com.apple.keylayout.French"),
+        ].compactMap { $0 }
+
+        var rng = SplitMix64(seed: 0x4B45_5900_0001)
+        let modifierSets: [Set<ChordModifier>] = [
+            [.control, .option], [.control, .option, .shift], [.command, .shift], [.control],
+        ]
+
+        for layout in layouts {
+            let allCodes = EngineKey.layoutKeys.map(\.code) + EngineKey.literalKeys.map(\.code)
+            var reachableNames: [String] = []
+            for code in allCodes {
+                if let name = layout.name(for: code) {
+                    #expect(layout.keyCode(for: name) == code, "round-trip failed for code \(code) -> \(name)")
+                    #expect(
+                        EngineKey.problem(in: "ctrl-\(name)", layout: layout) == nil,
+                        "name(for:) produced unreadable engine key: \(name)")
+                    reachableNames.append(name)
+                }
+            }
+
+            // Conflict relation laws: reflexivity, symmetry, transitivity, and modifier separation.
+            let extraNames = ["=", "equal", "-", "minus", "1", "a", "q", "h", "leftarrow"]
+            let candidates = reachableNames + extraNames
+            for _ in 0..<200 {
+                let mods1 = rng.pick(modifierSets)
+                let mods2 = rng.pick(modifierSets)
+                let a = Chord(mods1, rng.pick(candidates))
+                let b = Chord(mods1, rng.pick(candidates))
+                let c = Chord(mods1, rng.pick(candidates))
+
+                #expect(layout.conflicts(a, a))
+                #expect(layout.conflicts(a, b) == layout.conflicts(b, a))
+                if layout.conflicts(a, b) && layout.conflicts(b, c) {
+                    #expect(layout.conflicts(a, c))
+                }
+                if mods1 != mods2 {
+                    let other = Chord(mods2, a.key)
+                    #expect(!layout.conflicts(a, other))
+                }
+            }
+        }
+    }
+
+    // MARK: - 3. DefaultBinding upgrade idempotence, user preservation, and Shortcuts invariants
+
+    @Test @MainActor func defaultBindingUpgradeIdempotenceAndNoCollisions() throws {
+        let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
+        var rng = SplitMix64(seed: 0x4249_4E44_0001)
+        let customChords = [
+            "ctrl+cmd-1", "ctrl+cmd-2", "ctrl+cmd-3", "ctrl+cmd-4", "ctrl+cmd-5",
+            "alt+cmd-a", "alt+cmd-s", "alt+cmd-d", "alt+cmd-f", "alt+cmd-g",
+            "ctrl+shift-f1", "ctrl+shift-f2", "ctrl+shift-f3", "ctrl+shift-f4",
+        ]
+        let commands = DefaultBinding.table.map(\.command)
+
+        for iteration in 0..<50 {
+            var doc = try TOMLDocument("")
+            var userPinned: [(String, TOMLValue)] = []
+            var usedChords: Set<String> = []
+
+            let versionChoice = rng.int(in: 0...DefaultBinding.currentVersion)
+            if versionChoice > 0 {
+                doc = try doc.setting(.integer(Int64(versionChoice)), table: ["miri"], key: "default_bindings_version")
+            }
+
+            let customCount = rng.int(in: 0...5)
+            for _ in 0..<customCount {
+                let cmd = rng.pick(commands)
+                let chord = rng.pick(customChords)
+                guard !usedChords.contains(chord), !userPinned.contains(where: { $0.0 == cmd }) else { continue }
+                usedChords.insert(chord)
+                let value: TOMLValue = rng.bool() ? .string(chord) : .array([.string(chord)])
+                doc = try doc.setting(value, table: ["bindings"], key: cmd)
+                userPinned.append((cmd, value))
+            }
+
+            let once = try DefaultBinding.adding(to: doc, layout: layout)
+            let twice = try DefaultBinding.adding(to: once, layout: layout)
+
+            // Idempotence: upgrading an already-upgraded document is a byte-identical no-op.
+            #expect(twice.text == once.text, "iteration \(iteration): upgrade was not idempotent")
+
+            // User preservation: every custom binding we wrote stays intact.
+            for (cmd, expected) in userPinned {
+                #expect(
+                    once.value(at: ["bindings", cmd]) == expected,
+                    "iteration \(iteration): user binding \(cmd) was overwritten")
+            }
+
+            // No introduced collisions among all active bindings + stop + find-window.
+            let shortcuts = Shortcuts(document: once, layout: layout)
+            let allChords: [Chord] =
+                ShortcutAction.editable.flatMap { shortcuts.chords(for: $0) }
+                + shortcuts.others.flatMap(\.chords)
+            for i in allChords.indices {
+                for j in allChords.indices where j > i {
+                    #expect(
+                        !layout.conflicts(allChords[i], allChords[j]),
+                        "iteration \(iteration): collision introduced between \(allChords[i]) and \(allChords[j])"
+                    )
+                }
+            }
+
+            // Stop and Find-window registration lists are disjoint from engine bindings and each other.
+            let engineChords =
+                ShortcutAction.editable.filter {
+                    if case .engine = $0 { true } else { false }
+                }.flatMap { shortcuts.chords(for: $0) } + shortcuts.others.flatMap(\.chords)
+            let stopRegistered = shortcuts.chordsToRegister(for: .stop)
+            let findRegistered = shortcuts.chordsToRegister(for: .findWindow)
+            for stopChord in stopRegistered {
+                #expect(!engineChords.contains { layout.conflicts($0, stopChord) })
+            }
+            for findChord in findRegistered {
+                #expect(!engineChords.contains { layout.conflicts($0, findChord) })
+                #expect(!stopRegistered.contains { layout.conflicts($0, findChord) })
+            }
+        }
+    }
+
+    @Test @MainActor func shortcutEditsAndExclusionsStateMachine() throws {
+        let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
+        var rng = SplitMix64(seed: 0x5348_4F52_0001)
+        let actions: [ShortcutAction] = [
+            .engine(command: "window_focus_west"),
+            .engine(command: "window_focus_east"),
+            .engine(command: "window_maximize"),
+            .findWindow,
+            .stop,
+        ]
+        let pool: [Chord] = [
+            Chord([.control, .option], "h"),
+            Chord([.control, .option], "l"),
+            Chord([.control, .option], "f"),
+            Chord([.control, .option], "q"),
+            Chord([.control, .command], "k"),
+            Chord([.control, .command], "j"),
+        ]
+        let apps = ["com.apple.Terminal", "com.mitchellh.ghostty", "com.apple.Safari"]
+
+        var doc = try DefaultBinding.adding(to: try TOMLDocument(""), layout: layout)
+        for step in 0..<80 {
+            let shortcuts = Shortcuts(document: doc, layout: layout)
+            let action = rng.pick(actions)
+            let chord = rng.pick(pool)
+            switch rng.int(in: 0...3) {
+            case 0:
+                let rejection = shortcuts.rejection(adding: chord, to: action)
+                if rejection == nil {
+                    doc = try shortcuts.adding(chord, to: action)
+                    let updated = Shortcuts(document: doc, layout: layout)
+                    #expect(
+                        updated.chords(for: action).contains { layout.conflicts($0, chord) },
+                        "step \(step): added chord missing")
+                    #expect(updated.rejection(adding: chord, to: action) == .alreadyAssigned)
+                } else {
+                    #expect(throws: ShortcutRejection.self) {
+                        _ = try shortcuts.adding(chord, to: action)
+                    }
+                }
+            case 1:
+                let existing = shortcuts.chords(for: action)
+                if let victim = existing.first {
+                    doc = try shortcuts.removing(victim, from: action)
+                    let updated = Shortcuts(document: doc, layout: layout)
+                    #expect(
+                        !updated.chords(for: action).contains { layout.conflicts($0, victim) },
+                        "step \(step): removed chord remained")
+                    #expect(updated.excludedApps(for: victim).isEmpty)
+                }
+            case 2:
+                let app = rng.pick(apps)
+                if let assigned = shortcuts.chords(for: action).first {
+                    let once = try shortcuts.addingExclusion(app, for: assigned)
+                    let twice = try Shortcuts(document: once, layout: layout).addingExclusion(
+                        app, for: assigned)
+                    #expect(once.text == twice.text, "step \(step): addingExclusion not idempotent")
+                    doc = once
+                }
+            default:
+                let app = rng.pick(apps)
+                if let assigned = shortcuts.chords(for: action).first {
+                    doc = try shortcuts.removingExclusion(app, for: assigned)
+                    let updated = Shortcuts(document: doc, layout: layout)
+                    #expect(!updated.excludedApps(for: assigned).contains(app))
+                }
+            }
+        }
+    }
+
+    // MARK: - 4. WindowPlacement & WindowRecovery geometry laws
+
+    @Test func windowPlacementAndRecoveryInvariants() {
+        var rng = SplitMix64(seed: 0x4745_4F4D_0001)
+        let eps = 1e-6
+
+        for _ in 0..<400 {
+            let visible = CGRect(
+                x: rng.double(in: -2000...2000).rounded(),
+                y: rng.double(in: -1500...1500).rounded(),
+                width: rng.double(in: 200...3000).rounded(),
+                height: rng.double(in: 200...2000).rounded())
+            let frame = CGRect(
+                x: rng.double(in: -4000...4000).rounded(),
+                y: rng.double(in: -3000...3000).rounded(),
+                width: rng.double(in: 0...4000).rounded(),
+                height: rng.double(in: 0...3000).rounded())
+
+            // WindowPlacement.fitted: containment, dimension clamping, idempotence, and fixed point.
+            let fitted = WindowPlacement.fitted(frame, in: visible)
+            #expect(fitted.minX >= visible.minX - eps && fitted.maxX <= visible.maxX + eps)
+            #expect(fitted.minY >= visible.minY - eps && fitted.maxY <= visible.maxY + eps)
+            #expect(abs(fitted.width - min(frame.width, visible.width)) <= eps)
+            #expect(abs(fitted.height - min(frame.height, visible.height)) <= eps)
+            #expect(WindowPlacement.fitted(fitted, in: visible) == fitted)
+            if visible.contains(frame) {
+                #expect(fitted == frame)
+            }
+
+            // WindowPlacement.enforcingMinimum: size floor, top-left pin (minX, maxY), idempotence.
+            let minSize = CGSize(
+                width: rng.double(in: 50...1200).rounded(),
+                height: rng.double(in: 50...900).rounded())
+            let enforced = WindowPlacement.enforcingMinimum(frame, minimum: minSize)
+            #expect(enforced.width >= minSize.width - eps && enforced.height >= minSize.height - eps)
+            #expect(abs(enforced.minX - frame.minX) <= eps)
+            #expect(abs(enforced.maxY - frame.maxY) <= eps)
+            #expect(WindowPlacement.enforcingMinimum(enforced, minimum: minSize) == enforced)
+        }
+
+        // WindowRecovery.target: containment, <= 90% size, reachability idempotence.
+        for _ in 0..<300 {
+            let main = CGRect(x: 0, y: 25, width: 1512, height: 957)
+            let secondary = CGRect(
+                x: rng.bool() ? 1512 : -1920,
+                y: rng.double(in: -200...200).rounded(),
+                width: 1920, height: 1055)
+            let displays = rng.bool() ? [main, secondary] : [main]
+            let window = CGRect(
+                x: rng.double(in: -4000...4000).rounded(),
+                y: rng.double(in: -2000...2000).rounded(),
+                width: rng.double(in: 100...3000).rounded(),
+                height: rng.double(in: 100...2000).rounded())
+
+            if let recovered = WindowRecovery.target(for: window, displays: displays) {
+                let hosting = displays.first {
+                    recovered.minX >= $0.minX - 1 && recovered.maxX <= $0.maxX + 1
+                        && recovered.minY >= $0.minY - 1 && recovered.maxY <= $0.maxY + 1
+                }
+                #expect(hosting != nil, "recovered frame \(recovered) not inside any display \(displays)")
+                if let host = hosting {
+                    #expect(recovered.width <= (host.width * WindowRecovery.maximumFraction).rounded(.down) + eps)
+                    #expect(recovered.height <= (host.height * WindowRecovery.maximumFraction).rounded(.down) + eps)
+                }
+                // Idempotence: a recovered window is already reachable.
+                #expect(WindowRecovery.target(for: recovered, displays: displays) == nil)
+            }
+        }
+    }
+
+    // MARK: - 5. WindowRules regex round-trip, specificity monotonicity, and EOF move reversibility
+
+    @Test func windowRulesRegexRoundTripSpecificityAndMoveReversibility() throws {
+        var rng = SplitMix64(seed: 0x5255_4C45_0001)
+        let titleChars = Array("abc123 .+*?^$()[]{}|\\/-é")
+
+        // Regex escape/unescape round-trip and exact/contains semantics.
+        for _ in 0..<150 {
+            let literal = rng.string(alphabet: titleChars, length: 0...25)
+            #expect(WindowRule.regexUnescaped(WindowRule.regexEscaped(literal)) == literal)
+
+            let exact = WindowRule(bundleID: "com.example.App", matcher: .exactTitle(literal))
+            let matchWin = OpenWindowSnapshot(
+                id: 1, pid: 1, bundleID: "com.example.App", appName: "App", title: literal)
+            let otherWin = OpenWindowSnapshot(
+                id: 2, pid: 1, bundleID: "com.example.App", appName: "App", title: literal + "X")
+            #expect(exact.matches(matchWin))
+            #expect(!exact.matches(otherWin))
+
+            if !literal.isEmpty {
+                let contains = WindowRule(bundleID: "com.example.App", matcher: .titleContains(literal))
+                #expect(contains.matches(matchWin))
+                #expect(contains.matches(otherWin))
+            }
+        }
+
+        // Specificity monotonicity + file-order tie-breaking.
+        let sampleWindow = OpenWindowSnapshot(
+            id: 1, pid: 10, bundleID: "com.example.App", appName: "App", title: "Inspector",
+            subrole: "AXFloatingWindow", identifier: "inspector-panel")
+        for _ in 0..<100 {
+            let broadPlacement: WindowRule.Placement = rng.bool() ? .float : .keepTiled
+            let narrowPlacement: WindowRule.Placement = broadPlacement == .float ? .keepTiled : .float
+            let broad = WindowRule(
+                id: "miri-rule-1", bundleID: "com.example.App", matcher: .allWindows, placement: broadPlacement)
+            let narrowMatcher: WindowRule.Matcher = rng.pick([
+                .identifier("inspector-panel"), .subrole("AXFloatingWindow"),
+                .exactTitle("Inspector"), .titleContains("spec"),
+            ])
+            let narrow = WindowRule(
+                id: "miri-rule-2", bundleID: "com.example.App", matcher: narrowMatcher, placement: narrowPlacement)
+
+            // Narrower rule wins regardless of file order.
+            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [broad, narrow]) == narrowPlacement)
+            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [narrow, broad]) == narrowPlacement)
+
+            // Equal specificity: earlier rule in file order wins.
+            let peer = WindowRule(
+                id: "miri-rule-3", bundleID: "com.example.App", matcher: .allWindows, placement: narrowPlacement)
+            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [broad, peer]) == broadPlacement)
+            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [peer, broad]) == narrowPlacement)
+        }
+
+        // Save/parse round-trip and moving reversibility even without trailing EOF newline (bug 9edd2161).
+        var doc = try TOMLDocument("")
+        let ruleInputs = [
+            WindowRule(bundleID: "com.apple.Finder", matcher: .allWindows, placement: .float, openInBackground: false),
+            WindowRule(
+                bundleID: "com.example.One", matcher: .exactTitle("Settings [1]"), placement: .keepTiled,
+                openInBackground: true),
+            WindowRule(
+                bundleID: "com.example.Two", matcher: .identifier("main-panel"), placement: .float,
+                openInBackground: false),
+        ]
+        for rule in ruleInputs {
+            doc = try WindowRules(document: doc).saving(rule)
+        }
+        // Strip trailing newline to exercise EOF-without-newline swap handling.
+        let noTrailingNewline = try TOMLDocument(doc.text.trimmingCharacters(in: .newlines))
+        let initialOrder = WindowRules(document: noTrailingNewline).rules.map(\.id)
+        #expect(initialOrder.count == 3)
+
+        var current = noTrailingNewline
+        for _ in 0..<40 {
+            let rules = WindowRules(document: current).rules
+            let idx = rng.int(in: 0...(rules.count - 1))
+            let offset = rng.bool() ? 1 : -1
+            guard rules.indices.contains(idx + offset) else { continue }
+            let moved = try WindowRules(document: current).moving(id: rules[idx].id, offset: offset)
+            let movedBack = try WindowRules(document: moved).moving(id: rules[idx].id, offset: -offset)
+            #expect(WindowRules(document: movedBack).rules.map(\.id) == rules.map(\.id))
+            current = moved
+        }
+    }
+
+    // MARK: - 6. GestureState precedence lattice, GestureSettingsSnapshot, and StripMovement
+
+    @Test func gestureStateLatticeAndStripMovementLaws() throws {
+        var rng = SplitMix64(seed: 0x4745_5354_0001)
+        let prefs: [StripGesture] = [.off, .three, .four]
+        let statuses: [SetupStatus] = [.notChecked("nc"), .passed, .unableToVerify("u"), .problem("conflict")]
+        let optInts: [Int?] = [nil, 0, 1, 2]
+        let optBools: [Bool?] = [nil, false, true]
+
+        for _ in 0..<250 {
+            let s1 = GestureSettingsSnapshot(
+                threeFingerSwipe: rng.pick(optInts), fourFingerSwipe: rng.pick(optInts),
+                threeFingerDrag: rng.pick(optBools))
+            let s2 = GestureSettingsSnapshot(
+                threeFingerSwipe: rng.pick(optInts), fourFingerSwipe: rng.pick(optInts),
+                threeFingerDrag: rng.pick(optBools))
+
+            // Symmetry & reflexivity of differs.
+            #expect(!s1.differs(from: s1))
+            #expect(s1.differs(from: s2) == s2.differs(from: s1))
+
+            // Making a field nil can never introduce a new difference.
+            if !s1.differs(from: s2) {
+                var masked = s1
+                masked.threeFingerSwipe = nil
+                #expect(!masked.differs(from: s2))
+            }
+
+            let env = GestureEnvironment(macOSVersion: rng.bool() ? "15.1" : "15.2", gestureSettings: s1)
+            let verEnv = GestureEnvironment(macOSVersion: rng.bool() ? "15.1" : "15.2", gestureSettings: s2)
+            let verification: GestureVerification? =
+                rng.bool()
+                ? GestureVerification(
+                    fingers: rng.bool() ? .three : .four, reversed: rng.bool(),
+                    environment: verEnv, date: Date(timeIntervalSince1970: 1000))
+                : nil
+            let pref = rng.pick(prefs)
+            let status = rng.pick(statuses)
+            let reversed = rng.bool()
+            let state = GestureState.evaluate(
+                preference: pref, reversed: reversed, verification: verification, environment: env, conflict: status)
+
+            if pref == .off {
+                #expect(state == .off)
+            } else if case .problem(let message) = status {
+                #expect(state == .conflict(message))
+            } else if case .passed = status {
+                #expect(state == .enabled(verifiedAt: nil))
+            } else if let v = verification,
+                v.retestReason(fingers: pref.fingers!, reversed: reversed, environment: env) == nil
+            {
+                #expect(state == .enabled(verifiedAt: v.date))
+            } else {
+                if case .needsTest = state {
+                } else {
+                    Issue.record("Expected .needsTest, got \(state)")
+                }
+            }
+        }
+
+        // StripMovement antisymmetry and resize immunity.
+        func snapshot(windows: [(Int, Int, Int)]) throws -> EngineStateSnapshot {
+            let rows = windows.map {
+                "{\"window_id\":\($0.0),\"frame\":{\"x\":\($0.1),\"width\":\($0.2)}}"
+            }.joined(separator: ",")
+            let json =
+                "{\"active\":{\"native_workspace_id\":1,\"virtual_workspace_number\":1},"
+                + "\"virtual_workspaces\":[{\"number\":1,\"native_workspace_id\":1,\"windows\":[\(rows)]}]}"
+            return try EngineStateSnapshot(json: Data(json.utf8))
+        }
+
+        for _ in 0..<100 {
+            let count = rng.int(in: 1...5)
+            let dx = rng.int(in: 1...400) * (rng.bool() ? 1 : -1)
+            var beforeWindows: [(Int, Int, Int)] = []
+            var afterWindows: [(Int, Int, Int)] = []
+            var resizedWindows: [(Int, Int, Int)] = []
+            for id in 0..<count {
+                let x = rng.int(in: -500...1500)
+                let w = rng.int(in: 200...900)
+                beforeWindows.append((id, x, w))
+                afterWindows.append((id, x + dx, w))
+                resizedWindows.append((id, x + dx, w + (id == 0 ? 10 : 0)))
+            }
+            let a = try snapshot(windows: beforeWindows)
+            let b = try snapshot(windows: afterWindows)
+            let r = try snapshot(windows: resizedWindows)
+
+            #expect(StripMovement.between(a, b) == (dx < 0 ? .left : .right))
+            #expect(StripMovement.between(b, a) == (dx < 0 ? .right : .left))
+            #expect(StripMovement.between(a, r) == nil)
+        }
+    }
+
+    // MARK: - 7. ShortcutSearch invariants
+
+    @Test @MainActor func shortcutSearchSubsetSelfMatchAndWhitespaceIdentity() throws {
+        let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
+        let doc = try DefaultBinding.adding(to: try TOMLDocument(""), layout: layout)
+        let shortcuts = Shortcuts(document: doc, layout: layout)
+        let index = ShortcutSearch(bundle: .main)
+        let actions = ShortcutAction.editable
+        let actionSet = Set(actions)
+
+        // Whitespace-only queries always preserve exact default order.
+        for q in ["", " ", "  \t\n  "] {
+            #expect(index.filter(actions, query: q, shortcuts: shortcuts) == actions)
+        }
+
+        // Every action matches its own title and word-reversed title; results are duplicate-free subsets.
+        for action in actions {
+            let title = action.title
+            let results = index.filter(actions, query: title, shortcuts: shortcuts)
+            #expect(results.contains(action), "action \(action) did not match its own title \(title)")
+            #expect(Set(results).count == results.count, "duplicate results for \(title)")
+            #expect(Set(results).isSubset(of: actionSet))
+
+            let reversedWords = title.split(separator: " ").reversed().joined(separator: " ")
+            let reversedResults = index.filter(actions, query: reversedWords, shortcuts: shortcuts)
+            #expect(reversedResults.contains(action), "word-permuted query failed for \(title)")
+        }
+    }
+
+    // MARK: - 8. CrashPolicy sliding window boundedness
+
+    @Test func crashPolicyWindowBoundedness() {
+        var rng = SplitMix64(seed: 0x4352_4153_0001)
+        for _ in 0..<100 {
+            var policy = CrashPolicy()
+            var now = Date(timeIntervalSince1970: 1_000_000)
+            var recent: [Date] = []
+
+            for _ in 0..<30 {
+                if rng.int(in: 0...9) == 0 {
+                    policy.reset()
+                    recent.removeAll()
+                    continue
+                }
+                let step = Double(rng.int(in: 0...400))
+                now = now.addingTimeInterval(step)
+                let shouldRestart = policy.recordCrash(at: now)
+                recent = recent.filter { now.timeIntervalSince($0) < CrashPolicy.window } + [now]
+                #expect(shouldRestart == (recent.count < CrashPolicy.limit))
+                #expect(policy.crashes.count == recent.count)
+            }
+        }
+    }
+}
