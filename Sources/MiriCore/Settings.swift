@@ -58,6 +58,11 @@ public struct MiriSettings: Equatable, Sendable {
     public var miriDockHideDelayMs = 500
     /// Dims the Miri dock chrome when inactive-window dimming is enabled, distinct from off-screen slot dimming.
     public var miriDockDimInactive = false
+    /// What the engine does with window layouts when a monitor connects or disconnects.
+    public var displayLayoutPolicy = DisplayLayoutPolicy.restore
+    /// Under the restore policy, carries a replaced monitor's columns and stacks to a different physical monitor that
+    /// has no saved arrangement.
+    public var portableDisplayTransfer = false
 
     public init() {}
 
@@ -190,6 +195,18 @@ public struct MiriSettings: Equatable, Sendable {
         if let value = document.value(at: ["options", "mouse_follows_focus"]) {
             mouseFollowsFocus = try Self.boolean(value, key: "options.mouse_follows_focus")
         }
+        if let value = document.value(at: ["options", "display_layout_policy"]) {
+            guard case .string(let name) = value, let policy = DisplayLayoutPolicy(rawValue: name) else {
+                throw .invalidValue(
+                    key: "options.display_layout_policy",
+                    message: String(
+                        localized: "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."))
+            }
+            displayLayoutPolicy = policy
+        }
+        if let value = document.value(at: ["options", "portable_display_transfer"]) {
+            portableDisplayTransfer = try Self.boolean(value, key: "options.portable_display_transfer")
+        }
         try validate()
     }
 
@@ -281,6 +298,8 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.boolean(slideWindowPictures), ["options"], "slide_window_pictures")
         try set(.boolean(focusFollowsMouse), ["options"], "focus_follows_mouse")
         try set(.boolean(mouseFollowsFocus), ["options"], "mouse_follows_focus")
+        try set(.string(displayLayoutPolicy.rawValue), ["options"], "display_layout_policy")
+        try set(.boolean(portableDisplayTransfer), ["options"], "portable_display_transfer")
         if animations && !reduceMotion {
             if result.value(at: ["options", "animation_speed"]) == nil {
                 try set(.float(Self.animationSpeed), ["options"], "animation_speed")
@@ -408,6 +427,17 @@ public enum MaximizedWindowSide: String, Sendable {
 /// engine's `[options].focus_on_close`.
 public enum FocusOnClose: String, Sendable {
     case left, right
+}
+
+/// What the engine does with window layouts when a monitor connects or disconnects. The raw value is the engine's
+/// `[options].display_layout_policy`.
+public enum DisplayLayoutPolicy: String, CaseIterable, Hashable, Sendable {
+    /// Puts windows back in the columns and stacks they had on a reconnected monitor.
+    case restore
+    /// Leaves windows where macOS places them.
+    case keep
+    /// Applies the `[windows]` rules again, including each rule's display.
+    case rules
 }
 
 /// Which display edge holds the Miri dock, stored in `[miri].miri_dock_placement`.

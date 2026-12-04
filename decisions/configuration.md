@@ -38,6 +38,8 @@ The initial default installation also backs up the file before adding its versio
 | When a window closes, focus | Left | `[options].focus_on_close`, `"left"` or `"right"`. Falls back to the opposite side at the end of a strip. |
 | Show window contents on edges next to another display | Off | `[options].shared_edge_slices`, `true` or `false`. Absent means off. |
 | New window width | `0.5` of the display's tiling area | `[options].new_window_width`, a ratio above 0 and up to 1, of the width inside the display padding, as the width presets use. Miri writes it when the key is absent. A `[windows]` rule's `width` wins. |
+| When monitors change | Restore prior arrangement | `[options].display_layout_policy`, `"restore"`, `"keep"`, or `"rules"`. Absent means `"restore"`. See [Window rules and displays](#window-rules-and-displays). |
+| Transfer layout to different monitors | Off | `[options].portable_display_transfer`, `true` or `false`. Absent means off. It applies only under `"restore"`. |
 
 Paneru v0.5.2 has no `gap_inner` or `gap_outer` configuration keys.
 Its outer padding has separate top, right, bottom, and left fields.
@@ -194,6 +196,40 @@ Windows on excluded displays would retain manual positioning.
 Each managed display and native Space retains its own strip.
 macOS System Settings controls display arrangement, scaling, resolution, and Spaces.
 Display changes follow the accepted behavior in [Release scope](release-scope.md).
+
+### Display layout policy
+
+Sam accepted a display layout policy and a separate transfer preference for v2 in [#584](https://github.com/samanyudas/miri/issues/584).
+**Settings > Layout > Display changes** holds both controls.
+One policy covers any number of monitors.
+
+**When monitors change** writes `[options].display_layout_policy`:
+
+- `"restore"`, the default, keeps the v1 behavior in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
+  Each display gets its columns and stacks back when it reconnects.
+- `"keep"` leaves windows where macOS puts them and remembers no layout.
+- `"rules"` applies the `[windows]` rules again to every open window after the display change settles, including each rule's `display`.
+
+**Transfer layout to different monitors** writes `[options].portable_display_transfer`, which is off by default.
+It applies only under `"restore"`.
+An exact monitor match always wins: a display with the same UUID gets its own columns and stacks back.
+At the end of a display change, transfer gives a layout that still waits for its display to a newly connected display that no saved layout claimed.
+It prefers a display of the same kind, built-in or external, and then takes any.
+A display that was already connected when the change began never takes a transferred layout.
+The layout displaced most recently transfers first.
+With transfer off, a different physical monitor gets no saved layout.
+
+### Display in a window rule
+
+A `[windows.<rule>]` table may hold `display`, which names the display its windows belong on.
+It accepts `"built-in"` or `"builtin"`, `"external"`, `"main"` or `"primary"`, or a display's UUID or the name macOS shows.
+Matching ignores case and surrounding spaces, and the engine rejects an empty value.
+`"main"` is the display that holds the menu bar.
+The engine places a matching window on that display when the window opens, and again after a display change under `"rules"`.
+It does this only when the display is connected, so a rule never strands a window.
+The **Display** picker in the Window Rules editor writes the key.
+It offers **Any display**, the three kinds, each connected display by name, and a saved display name that is not connected.
+A rule whose only effect is a display is valid.
 The engine keeps a sliver of each hidden column at a free display edge, as [Setup](setup.md#arrange-and-select-displays) describes.
 
 ## Shortcut configuration

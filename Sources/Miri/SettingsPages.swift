@@ -419,6 +419,25 @@ struct LayoutSettings: View {
                     }
                 }
             }
+            SettingsSection(String(localized: "Display changes")) {
+                SettingsRow(title: String(localized: "When monitors change"), detail: displayLayoutPolicyDetail) {
+                    Picker("When monitors change", selection: model.setting(\.displayLayoutPolicy)) {
+                        Text("Restore prior arrangement").tag(DisplayLayoutPolicy.restore)
+                        Text("Keep current arrangement").tag(DisplayLayoutPolicy.keep)
+                        Text("Apply window rules").tag(DisplayLayoutPolicy.rules)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                SettingsRow(
+                    title: String(localized: "Transfer layout to different monitors"),
+                    detail: portableDisplayTransferDetail
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Transfer layout to different monitors"),
+                        isOn: model.setting(\.portableDisplayTransfer))
+                }
+            }
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
                     title: String(localized: "Show window contents on edges next to another display"),
@@ -446,6 +465,29 @@ struct LayoutSettings: View {
             _ in
             mainDisplayHeight = Self.currentMainDisplayHeight()
         }
+    }
+
+    private var displayLayoutPolicyDetail: String {
+        switch model.settings.displayLayoutPolicy {
+        case .restore:
+            String(localized: "Puts windows back in their prior columns and stacks when monitors reconnect.")
+        case .keep:
+            String(localized: "Leaves windows where macOS places them without moving them back.")
+        case .rules:
+            String(localized: "Applies your saved window rules whenever monitors connect or disconnect.")
+        }
+    }
+
+    private var portableDisplayTransferDetail: String {
+        model.settings.displayLayoutPolicy == .restore
+            ? String(
+                localized:
+                    "When a monitor is replaced by a different physical monitor with no saved arrangement, carries over its columns and stacks."
+            )
+            : String(
+                localized:
+                    "Applies when Restore prior arrangement is selected. Carries over a replaced monitor's columns and stacks to a different physical monitor with no saved arrangement."
+            )
     }
 
     private var presetsDetail: String {

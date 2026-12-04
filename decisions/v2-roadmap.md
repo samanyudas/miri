@@ -20,13 +20,13 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   When inactive-window dimming is enabled, the Miri dock dims too.
   A stack containing windows from multiple apps shows multiple app icons in its dock entry.
   See [Miri dock](#miri-dock) for the accepted scope and window representation.
-- Portable display layouts could carry a workspace between monitor setups, such as university, home, and work.
+- Portable display layouts carry a workspace between monitor setups, such as university, home, and work ([#584](https://github.com/samanyudas/miri/issues/584)).
   The goal is to help people resume work by carrying their window arrangement between those setups.
   Miri already restores the window layout on engine startup, with [limits for disconnected displays](../docs/limitations.md#finding-and-restoring-windows).
-  A persistent setting would choose between restoring the previous layout, keeping the current layout, and applying saved window restoration rules.
-  A separate setting would control whether layouts transfer to different physical monitors.
-  This work depends on a Paneru interface that moves a strip to a chosen display.
-  Display changes require one rule for any monitor count, not separate rules for each transition.
+  The accepted **When monitors change** setting, `[options].display_layout_policy`, chooses between restoring the prior arrangement, keeping the current arrangement, and applying window rules.
+  The separate **Transfer layout to different monitors** preference, `[options].portable_display_transfer`, carries a replaced monitor's layout to a different physical monitor.
+  One policy covers any monitor count, not separate rules for each transition.
+  [Configuration](configuration.md#display-layout-policy) records the policies and how displays match.
 - Tabbed columns, the minimap, and advanced window rules are deferred from v1.
   Dragging a window into a stack moved into v1 on 19 October 2026.
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
