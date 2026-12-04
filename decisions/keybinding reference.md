@@ -56,6 +56,7 @@ These actions have no default shortcut, and Settings lists them for custom short
 
 - Focus first column, and Focus last column.
 - Focus previous window, and Find a window.
+- Focus back, and Focus forward.
 - Move column to display left, and Move column to display right.
 
 Numbered jumps select columns rather than individual windows.
@@ -64,6 +65,14 @@ Within a stack, the selected column's last-focused window receives focus.
 **Focus previous window** returns to the last available window that had focus.
 Press the shortcut again to switch back.
 It skips closed, hidden, and minimized windows.
+
+**Focus back** and **Focus forward** step through the windows that had focus, in order, like Back and Forward in a browser.
+After you focus A, B, and C, two Back presses focus B and then A, and two Forward presses focus B and then C.
+When you focus a different window after a Back press, Miri discards the windows you could step Forward to.
+Miri remembers the last 100 focused windows, and focusing the same window twice in a row counts once.
+Both actions skip closed, hidden, and minimized windows, and they can focus a window on another display or macOS Space.
+At either end of the history, the shortcut does nothing.
+Holding the shortcut steps once, because key repeat does not step again.
 
 **Find a window** opens a picker from the menu bar or a shortcut assigned in Settings.
 Type part of an app name or window title, then press Return to focus the selected window.

@@ -218,6 +218,8 @@ struct DefaultBinding: Sendable {
             DefaultBinding(LocalizedStringResource("Focus first column"), "window_focus_first"),
             DefaultBinding(LocalizedStringResource("Focus last column"), "window_focus_last"),
             DefaultBinding(LocalizedStringResource("Focus previous window"), "window_focus_previous"),
+            DefaultBinding(LocalizedStringResource("Focus back"), "window_focus_back"),
+            DefaultBinding(LocalizedStringResource("Focus forward"), "window_focus_forward"),
             DefaultBinding(
                 LocalizedStringResource("Move column to display left"), "window_movedisplay_west", version: 2),
             DefaultBinding(
