@@ -12,26 +12,41 @@ public struct KeyLayout: Equatable, Sendable {
         let character: String
     }
 
+    /// Compares and hashes strings by raw UTF-8 bytes to match Rust's string equality without allocating `[UInt8]`.
+    private struct UTF8Key: Hashable, Sendable {
+        let value: String
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.value.utf8.elementsEqual(rhs.value.utf8)
+        }
+
+        func hash(into hasher: inout Hasher) {
+            for byte in value.utf8 {
+                hasher.combine(byte)
+            }
+        }
+    }
+
     /// The unshifted character of each translatable key, in the engine's table order.
     let keys: [Key]
     /// Pre-indexed UTF-8 byte keys for O(1) resolution matching Rust's byte comparison (first table entry wins).
-    private let mainByUTF8: [[UInt8]: UInt16]
-    private let keypadByUTF8: [[UInt8]: UInt16]
+    private let mainByUTF8: [UTF8Key: UInt16]
+    private let keypadByUTF8: [UTF8Key: UInt16]
     private let characterByCode: [UInt16: String]
 
     init(keys: [Key]) {
         self.keys = keys
-        var main: [[UInt8]: UInt16] = [:]
-        var keypad: [[UInt8]: UInt16] = [:]
+        var main: [UTF8Key: UInt16] = [:]
+        var keypad: [UTF8Key: UInt16] = [:]
         var byCode: [UInt16: String] = [:]
         main.reserveCapacity(keys.count)
         byCode.reserveCapacity(keys.count)
         for key in keys {
-            let bytes = Array(key.character.utf8)
+            let utf8Key = UTF8Key(value: key.character)
             if EngineKey.isKeypad(key.code) {
-                if keypad[bytes] == nil { keypad[bytes] = key.code }
+                if keypad[utf8Key] == nil { keypad[utf8Key] = key.code }
             } else {
-                if main[bytes] == nil { main[bytes] = key.code }
+                if main[utf8Key] == nil { main[utf8Key] = key.code }
             }
             if byCode[key.code] == nil { byCode[key.code] = key.character }
         }
@@ -104,10 +119,10 @@ public struct KeyLayout: Equatable, Sendable {
     /// names the top-row key.
     public func keyCode(for name: String) -> UInt16? {
         // Rust compares UTF-8 bytes, whereas Swift String equality also accepts canonical Unicode equivalents.
-        let bytes = Array(name.utf8)
-        return mainByUTF8[bytes]
+        let key = UTF8Key(value: name)
+        return (mainByUTF8.isEmpty ? nil : mainByUTF8[key])
             ?? EngineKey.layoutCodeByName[name]
-            ?? keypadByUTF8[bytes]
+            ?? (keypadByUTF8.isEmpty ? nil : keypadByUTF8[key])
             ?? EngineKey.literalCodeByName[name]
     }
 

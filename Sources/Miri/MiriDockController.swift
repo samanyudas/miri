@@ -87,8 +87,8 @@ private enum DockMotion {
     @ObservationIgnored private var pickerRowHitFrames: [Int32: CGRect] = [:]
     @ObservationIgnored private var pickerScrollClipFrame: CGRect?
     @ObservationIgnored private var pressedPickerWindowId: Int32?
-    /// Cached `(displayId, visibleFrame, screenFrame)` so 120-1000 Hz global mouse-move events never bridge `NSScreen.screens`.
-    @ObservationIgnored private var cachedHoverScreen: (displayId: UInt32?, visibleFrame: CGRect, frame: CGRect)?
+    /// Cached `(displayId, screen)` matched by display ID so 120-1000 Hz global mouse-move events never bridge `NSScreen.screens`.
+    @ObservationIgnored private var cachedHoverScreen: (displayId: UInt32, screen: NSScreen)?
     @ObservationIgnored private var screenParamsObserver: NSObjectProtocol?
 
     var placement: MiriDockPlacement { model.settings.miriDockPlacement }
@@ -742,18 +742,24 @@ private enum DockMotion {
 
     private func handlePointerMoved(_ location: CGPoint) {
         guard visibilityMode == .contextualPeek, !snapshot.columns.isEmpty else { return }
-        let cached: (visibleFrame: CGRect, frame: CGRect)?
-        if let current = cachedHoverScreen, current.displayId == snapshot.displayId {
-            cached = (current.visibleFrame, current.frame)
-        } else if let screen = activeScreen() {
-            cachedHoverScreen = (snapshot.displayId, screen.visibleFrame, screen.frame)
-            cached = (screen.visibleFrame, screen.frame)
+        let screen: NSScreen?
+        if let displayId = snapshot.displayId {
+            if let current = cachedHoverScreen, current.displayId == displayId {
+                screen = current.screen
+            } else if let matched = NSScreen.screens.first(where: { screenDisplayId($0) == displayId }) {
+                cachedHoverScreen = (displayId, matched)
+                screen = matched
+            } else {
+                cachedHoverScreen = nil
+                screen = NSScreen.main ?? NSScreen.screens.first
+            }
         } else {
-            cached = nil
+            cachedHoverScreen = nil
+            screen = NSScreen.main ?? NSScreen.screens.first
         }
-        if let cached,
+        if let screen,
             MiriDockGeometry.isPointerInHoverBand(
-                location, in: cached.visibleFrame, screenFrame: cached.frame, placement: placement)
+                location, in: screen.visibleFrame, screenFrame: screen.frame, placement: placement)
         {
             revealPeek()
         }

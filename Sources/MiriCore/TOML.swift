@@ -330,9 +330,7 @@ struct TOMLParser {
         let table = Table(.header)
         switch parent.entries[name] {
         case nil: parent.entries[name] = .tableArray([table])
-        case .tableArray(var tables):
-            tables.append(table)
-            parent.entries[name] = .tableArray(tables)
+        case .tableArray(let tables): parent.entries[name] = .tableArray(tables + [table])
         default: throw fail(String(localized: "The key \(path.joined(separator: ".")) is already defined."))
         }
         return table
