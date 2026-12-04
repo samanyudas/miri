@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Model-check Paneru state-machine TLA+ specs with TLC.
+
+Reuses the pinned Temurin 21 JRE and tla2tools 1.7.4 jar cached by
+scripts/verify-engine-lifecycle.py in ~/.cache/miri/verification.
+"""
+import argparse
+import concurrent.futures
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_tools() -> tuple[str, str]:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "verify_engine_lifecycle", ROOT / "scripts" / "verify-engine-lifecycle.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module.tools()
+
+
+MODELS = {
+    "focus-history": {
+        "spec": ROOT / "verification" / "focus-history" / "FocusLifecycle.tla",
+        "invariants": [
+            "FocusSingletonValid",
+            "VisitHistoryWellFormed",
+            "SteppingNeverSwallowsClick",
+            "HiddenAppNeverReactivated",
+            "CloseFocusesVisibleSurvivor",
+        ],
+        "properties": [],
+        "findings_on_none": {
+            "SteppingNeverSwallowsClick",
+            "HiddenAppNeverReactivated",
+            "CloseFocusesVisibleSurvivor",
+        },
+        "mutants": [("fix_all", "all_hold")],
+    },
+    "drag-tiling": {
+        "spec": ROOT / "verification" / "drag-tiling" / "DragDropTiling.tla",
+        "invariants": [
+            "UndoDoesNotCorruptActiveDrag",
+            "UndoOriginMatchesStrip",
+            "SnapCandidateSurvivesJitter",
+            "DeadWindowDropNoSideEffects",
+        ],
+        "properties": ["DragEventuallyIdle"],
+        "findings_on_none": {
+            "UndoDoesNotCorruptActiveDrag",
+            "UndoOriginMatchesStrip",
+            "SnapCandidateSurvivesJitter",
+            "DeadWindowDropNoSideEffects",
+        },
+        "mutants": [("fix_all", "all_hold")],
+    },
+    "window-writer": {
+        "spec": ROOT / "verification" / "window-writer" / "WindowWriter.tla",
+        "invariants": [
+            "NoLostWorkOnRetire",
+            "BeginFinishStrictlyAlternates",
+            "FlushImpliesQuiescent",
+            "RetryPreservesAppliedFrom",
+            "ExternalReadClearsSizeLimited",
+        ],
+        "properties": [],
+        "findings_on_none": {
+            "FlushImpliesQuiescent",
+            "RetryPreservesAppliedFrom",
+            "ExternalReadClearsSizeLimited",
+        },
+        "mutants": [
+            ("fix_all", "all_hold"),
+            ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
+        ],
+    },
+}
+
+STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
+
+
+def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) -> tuple[str, str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / spec.name).write_bytes(spec.read_bytes())
+        (Path(tmp) / "check.cfg").write_text(
+            f'CHECK_DEADLOCK FALSE\nSPECIFICATION Spec\nCONSTANT Mutant = "{mutant}"\n{kind} {rule}\n'
+        )
+        result = subprocess.run(
+            [
+                java,
+                "-XX:+UseParallelGC",
+                f"-Djava.io.tmpdir={tmp}",
+                "-cp",
+                jar,
+                "tlc2.TLC",
+                "-workers",
+                "1",
+                "-metadir",
+                "states",
+                "-config",
+                "check.cfg",
+                spec.name,
+            ],
+            cwd=tmp,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    output = result.stdout + result.stderr
+    if "Model checking completed. No error has been found." in output:
+        return "holds", output
+    if re.search(rf"Invariant {rule} is violated|Temporal properties were violated", output):
+        return "breaks", output
+    return "error", output
+
+
+def short_trace(output: str) -> list[str]:
+    steps = []
+    for line in output.splitlines():
+        m = STATE_RE.match(line)
+        if m and m.group(2):
+            steps.append(f"{m.group(1)}. {m.group(2)}")
+        elif m:
+            steps.append(line.strip())
+    return steps
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--traces", action="store_true", help="print full counterexample traces")
+    args = parser.parse_args()
+
+    java, jar = load_tools()
+    jobs = []
+    for name, cfg in MODELS.items():
+        spec = cfg["spec"]
+        rules = [(r, "INVARIANT") for r in cfg["invariants"]] + [
+            (r, "PROPERTY") for r in cfg["properties"]
+        ]
+        for r, kind in rules:
+            jobs.append((name, spec, r, kind, "none"))
+        for mutant, mode in cfg["mutants"]:
+            if mode == "all_hold":
+                for r, kind in rules:
+                    jobs.append((name, spec, r, kind, mutant))
+            elif mode.startswith("breaks:"):
+                target_rule = mode.split(":", 1)[1]
+                kind = "PROPERTY" if target_rule in cfg["properties"] else "INVARIANT"
+                jobs.append((name, spec, target_rule, kind, mutant))
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        results = list(
+            pool.map(lambda j: (*j, *run_tlc(java, jar, j[1], j[2], j[3], j[4])), jobs)
+        )
+
+    unexpected = False
+    for model_name in MODELS:
+        cfg = MODELS[model_name]
+        print(f"\n=== {model_name} ({cfg['spec'].name}) ===")
+        states_printed = False
+        for name, _spec, rule, _kind, mutant, verdict, output in results:
+            if name != model_name:
+                continue
+            if verdict == "error":
+                print(f"ERROR      {rule} (Mutant={mutant}):\n{output}")
+                return 2
+            if mutant == "none":
+                expected = "breaks" if rule in cfg["findings_on_none"] else "holds"
+                tag = "finding" if verdict == "breaks" and expected == "breaks" else ("ok" if verdict == expected else "UNEXPECTED")
+            elif mutant == "fix_all":
+                expected = "holds"
+                tag = "ok (fix)" if verdict == "holds" else "UNEXPECTED"
+            else:
+                expected = "breaks"
+                tag = "ok (mut)" if verdict == "breaks" else "UNEXPECTED"
+            if tag == "UNEXPECTED":
+                unexpected = True
+            label = rule if mutant == "none" else f"{rule} [Mutant={mutant}]"
+            print(f"{tag:<12}{label:<44}{verdict}")
+            if verdict == "breaks" and (mutant == "none" or tag == "UNEXPECTED" or args.traces):
+                steps = short_trace(output)
+                print(f"            trace: {' -> '.join(steps)}")
+            if not states_printed and verdict == "holds" and mutant == "none":
+                m = re.search(r"(\d+) distinct states found", output)
+                if m:
+                    print(f"            state space (Mutant=none): {m.group(1)} distinct states")
+                    states_printed = True
+        for name, _spec, rule, _kind, mutant, verdict, output in results:
+            if name == model_name and mutant == "fix_all" and verdict == "holds":
+                m = re.search(r"(\d+) distinct states found", output)
+                if m:
+                    print(f"            state space (Mutant=fix_all): {m.group(1)} distinct states verified")
+                    break
+
+    return 1 if unexpected else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

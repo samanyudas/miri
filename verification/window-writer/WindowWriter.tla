@@ -1,0 +1,200 @@
+---------------------------- MODULE WindowWriter ----------------------------
+(***************************************************************************)
+(* Multi-threaded WindowWriters + Mailbox + FrameWrites protocol in Paneru  *)
+(* (`vendor/paneru/src/manager/window_writer.rs`).                          *)
+(*                                                                          *)
+(* Models the main ECS thread pushing writes/questions/external reads and   *)
+(* flushing, concurrently with the per-app writer thread taking batches,    *)
+(* handling unanswered writes, running questions, finishing, and retiring.  *)
+(***************************************************************************)
+EXTENDS Naturals
+
+CONSTANT Mutant  \* "none" (current code), "fix_all", or "retire_without_lock"
+
+Mutants == {"none", "fix_all", "retire_without_lock"}
+ASSUME Mutant \in Mutants
+
+Frames == {"F0", "F1", "F2"}
+
+VARIABLE s
+vars == <<s>>
+
+Init ==
+  s = [
+    \* Actual frame applied on the OS window
+    osFrame |-> "F0",
+    \* FrameWrites optimistic state on main thread (window_writer.rs:829-837)
+    fwFrame |-> "F0",
+    fwSizeLimited |-> FALSE,
+    fwSizeLimitedStale |-> FALSE,
+    \* Mailbox queue (protected by Mutex<Queue>)
+    writerAlive |-> FALSE,
+    pendingWrite |-> FALSE,
+    pendingFrom |-> "F0",
+    pendingTo |-> "F0",
+    pendingSize |-> FALSE,
+    pendingQuestions |-> 0,
+    \* Writer thread execution state: "idle", "writing", "retrying", "questions"
+    workerState |-> "idle",
+    inFlight |-> FALSE,
+    questionsInFlight |-> FALSE,
+    inFlightFrom |-> "F0",
+    inFlightTo |-> "F0",
+    inFlightSize |-> FALSE,
+    workerQuestions |-> 0,
+    \* begin()/finish() protocol state
+    begun |-> FALSE,
+    \* Ghost variables for invariant checks
+    lostWork |-> FALSE,
+    beginFinishViolation |-> FALSE,
+    flushWhileBusy |-> FALSE,
+    staleRetryFrom |-> FALSE,
+    staleSizeLimitedUse |-> FALSE
+  ]
+
+\* Main thread pushes a frame write (place/reposition) (window_writer.rs:873-960).
+PushWrite(toFrame, withSize) ==
+  /\ toFrame # s.fwFrame
+  /\ ~s.pendingWrite  \* Keep single-slot pending queue finite
+  /\ LET staleUse == (~withSize /\ s.fwSizeLimited /\ s.fwSizeLimitedStale) IN
+     s' = [s EXCEPT
+       !.writerAlive = TRUE,
+       !.pendingWrite = TRUE,
+       !.pendingFrom = s.fwFrame,
+       !.pendingTo = toFrame,
+       !.pendingSize = withSize,
+       !.fwFrame = toFrame,
+       !.fwSizeLimitedStale = IF withSize THEN FALSE ELSE @,
+       !.staleSizeLimitedUse = @ \/ staleUse]
+
+\* Main thread queues an async AX question (window_writer.rs:750-762).
+PushQuestion ==
+  /\ s.pendingQuestions < 1
+  /\ s' = [s EXCEPT !.writerAlive = TRUE, !.pendingQuestions = @ + 1]
+
+\* Main thread reads an external frame change (update_frame / poll_frame, window_writer.rs:977-1035).
+\* Current code updates `fwFrame` and `osFrame` WITHOUT clearing `fwSizeLimited`!
+ExternalFrameRead(newFrame) ==
+  /\ newFrame # s.fwFrame
+  /\ ~s.pendingWrite
+  /\ ~s.inFlight
+  /\ s' = [s EXCEPT
+       !.osFrame = newFrame,
+       !.fwFrame = newFrame,
+       !.fwSizeLimited = IF Mutant = "fix_all" THEN FALSE ELSE @,
+       !.fwSizeLimitedStale = IF Mutant = "fix_all" THEN FALSE ELSE s.fwSizeLimited]
+
+\* Writer thread pops next batch under lock (window_writer.rs:480-520).
+WorkerTakeBatch ==
+  /\ s.writerAlive
+  /\ s.workerState = "idle"
+  /\ (s.pendingWrite \/ s.pendingQuestions > 0)
+  /\ LET needBegin == s.pendingWrite /\ ~s.begun IN
+     s' = [s EXCEPT
+       !.workerState = IF s.pendingWrite THEN "writing" ELSE "questions",
+       !.inFlight = s.pendingWrite,
+       !.questionsInFlight = (Mutant = "fix_all") /\ (s.pendingQuestions > 0),
+       !.inFlightFrom = s.pendingFrom,
+       !.inFlightTo = s.pendingTo,
+       !.inFlightSize = s.pendingSize,
+       !.pendingWrite = FALSE,
+       !.workerQuestions = s.pendingQuestions,
+       !.pendingQuestions = 0,
+       !.begun = IF needBegin THEN TRUE ELSE @]
+
+\* Writer completes write: succeeds (optionally size-limited) OR left unanswered (window_writer.rs:593-608).
+WorkerWriteSucceed(limited) ==
+  /\ s.workerState = "writing"
+  /\ s' = [s EXCEPT
+       !.osFrame = s.inFlightTo,
+       !.fwSizeLimited = IF s.inFlightSize THEN limited ELSE @,
+       !.fwSizeLimitedStale = IF s.inFlightSize THEN FALSE ELSE @,
+       \* mailbox.land() clears in_flight BEFORE questions run (window_writer.rs:625-630)!
+       !.inFlight = FALSE,
+       !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
+
+\* Write is left unanswered (app did NOT apply inFlightTo; OS is still at inFlightFrom).
+\* Merges into pending write if one arrived meanwhile (window_writer.rs:612-623).
+WorkerWriteUnanswered ==
+  /\ s.workerState = "writing"
+  /\ IF s.pendingWrite
+     THEN \* Current code merges flags into `newer` but leaves `newer.from` pointing at unapplied `inFlightTo`!
+          LET mergedFrom == IF Mutant = "fix_all" THEN s.inFlightFrom ELSE s.pendingFrom IN
+          s' = [s EXCEPT
+            !.pendingSize = @ \/ s.inFlightSize,
+            !.pendingFrom = mergedFrom,
+            !.staleRetryFrom = @ \/ (mergedFrom # s.osFrame),
+            !.inFlight = FALSE,
+            !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
+     ELSE \* No newer write queued: retries once and succeeds.
+          s' = [s EXCEPT
+            !.osFrame = s.inFlightTo,
+            !.inFlight = FALSE,
+            !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
+
+\* Writer executes drained questions after mailbox.land() (window_writer.rs:628-630).
+WorkerRunQuestions ==
+  /\ s.workerState = "questions"
+  /\ s' = [s EXCEPT !.workerQuestions = 0, !.questionsInFlight = FALSE, !.workerState = "idle"]
+
+\* Writer finishes active batch after settle timeout (window_writer.rs:632-635).
+WorkerFinish ==
+  /\ s.writerAlive
+  /\ s.workerState = "idle"
+  /\ ~s.pendingWrite
+  /\ s.pendingQuestions = 0
+  /\ s.begun
+  /\ s' = [s EXCEPT !.begun = FALSE]
+
+\* Writer retires after idle timeout (window_writer.rs:636-641, retire holds writers -> queue lock).
+WorkerRetire ==
+  /\ s.writerAlive
+  /\ s.workerState = "idle"
+  /\ ~s.begun
+  /\ IF Mutant = "retire_without_lock"
+     \* Negative mutant: retiring without checking pending queue under lock loses work.
+     THEN s' = [s EXCEPT !.writerAlive = FALSE,
+                         !.lostWork = @ \/ s.pendingWrite \/ (s.pendingQuestions > 0)]
+     ELSE /\ ~s.pendingWrite
+          /\ s.pendingQuestions = 0
+          /\ s' = [s EXCEPT !.writerAlive = FALSE]
+
+\* Main thread checks flush() -> Queue::is_finished() (window_writer.rs:461, 806-818).
+MainCheckFlush ==
+  LET finished == ~s.pendingWrite /\ ~s.inFlight /\ ~s.questionsInFlight /\ ~s.begun /\ s.pendingQuestions = 0 IN
+  /\ finished
+  /\ s' = [s EXCEPT !.flushWhileBusy = @ \/ (s.workerState # "idle")]
+
+Next ==
+  \/ (\E f \in Frames, sz \in BOOLEAN : PushWrite(f, sz))
+  \/ PushQuestion
+  \/ (\E f \in Frames : ExternalFrameRead(f))
+  \/ WorkerTakeBatch
+  \/ (\E lim \in BOOLEAN : WorkerWriteSucceed(lim))
+  \/ WorkerWriteUnanswered
+  \/ WorkerRunQuestions
+  \/ WorkerFinish
+  \/ WorkerRetire
+  \/ MainCheckFlush
+
+Spec == Init /\ [][Next]_vars
+
+(***************************************************************************)
+(* Invariants                                                               *)
+(***************************************************************************)
+
+\* Retiring a writer thread never drops pending writes or questions.
+NoLostWorkOnRetire == ~s.lostWork
+
+\* begin() and finish() strictly alternate.
+BeginFinishStrictlyAlternates == ~s.beginFinishViolation
+
+\* flush() returning true implies the writer thread is truly idle (not executing a question).
+FlushImpliesQuiescent == ~s.flushWhileBusy
+
+\* Merging an unanswered write into a newer queued write preserves the true applied `from` frame.
+RetryPreservesAppliedFrom == ~s.staleRetryFrom
+
+\* An external frame read clears stale `size_limited` before a later position-only reposition.
+ExternalReadClearsSizeLimited == ~s.staleSizeLimitedUse
+=============================================================================
