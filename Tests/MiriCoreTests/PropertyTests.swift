@@ -86,19 +86,16 @@ struct MiriCorePropertyTests {
             #expect(
                 updated.value(at: table + [key]) == value,
                 "seed iteration \(iteration): failed round-trip for key=\(key.debugDescription)")
+            // Byte-preservation frame property: original unrelated bytes remain an exact prefix.
             #expect(
-                updated.value(at: ["anchor", "untouched"]) == .string("stay-\(iteration)"),
-                "seed iteration \(iteration): mutated unrelated key")
-            #expect(
-                updated.text.contains(comment),
-                "seed iteration \(iteration): lost unrelated comment")
+                updated.text.hasPrefix(initial),
+                "seed iteration \(iteration): setting key mutated unrelated bytes before the new section")
 
-            // Removing the written key restores absence without touching unrelated keys or comments,
+            // Removing the written key restores absence without altering original unrelated bytes,
             // and removing an already-absent key is a byte-identical no-op.
             let removed = try updated.removing(table: table, key: key)
             #expect(removed.value(at: table + [key]) == nil)
-            #expect(removed.value(at: ["anchor", "untouched"]) == .string("stay-\(iteration)"))
-            #expect(removed.text.contains(comment))
+            #expect(removed.text.hasPrefix(initial))
 
             let removedAgain = try removed.removing(table: table, key: key)
             #expect(removedAgain.text == removed.text)
@@ -133,52 +130,69 @@ struct MiriCorePropertyTests {
         let fuzzChars = Array("a1=_[]{}.,\"'\\#\n\r\t +-:09eTfu")
         for _ in 0..<300 {
             let input = rng.string(alphabet: fuzzChars, length: 0...80)
-            let lineCount = input.split(separator: "\n", omittingEmptySubsequences: false).count
+            // Count LF bytes so CRLF ("\r\n") counts as a newline rather than collapsing into 1 Swift Character.
+            let lineCount = input.utf8.filter { $0 == 0x0A }.count + 1
             do {
                 _ = try TOMLDocument(input)
             } catch {
-                #expect(error.line >= 1 && error.line <= max(1, lineCount))
+                #expect(error.line >= 1 && error.line <= lineCount)
             }
         }
     }
 
     // MARK: - 2. Engine command, chord parsing, Unicode scalar parity, and KeyLayout laws
 
-    @Test func engineCommandCanonicalizationIdempotenceAndAliases() {
+    @Test func engineCommandCanonicalizationIdempotenceAndAliases() throws {
         var rng = SplitMix64(seed: 0x434D_4400_0001)
-        let validSamples =
-            DefaultBinding.table.map(\.command) + [
-                "quit", "restart", "printstate", "showmenu", "hidemenu",
-                "window_grow", "window_shrink", "window_resize", "window_fullwidth",
-                "window_stack", "window_unstack", "window_focus_01", "window_focus_+3",
-                "window_virtual_2", "window_virtualnum_02", "window_displaymove_0",
-                "window_displaysend_+0", "mouse_display_0", "window_float_id_42",
-                "window_focus_id_+7", "window_vertical_grow", "window_vertical_step_shrink",
-                "window_focus_back", "window_focus_forward", "window_togglefloatlayer",
-            ]
-
-        for sample in validSamples {
-            let first = EngineCommand.canonical(sample)
-            #expect(first != nil, "expected valid command: \(sample)")
-            if let first {
-                #expect(EngineCommand.canonical(first) == first, "not idempotent: \(sample) -> \(first)")
-            }
+        // Explicit alias-to-canonical expectations (catches broken alias mapping even if idempotent).
+        let expectedAliases: [(String, String)] = [
+            ("window_grow", "window_resize_grow"),
+            ("window_shrink", "window_resize_shrink"),
+            ("window_resize", "window_resize_grow"),
+            ("window_fullwidth", "window_maximize"),
+            ("window_stack", "window_stack_west"),
+            ("window_unstack", "window_unstack_east"),
+            ("window_focus_01", "window_focus_1"),
+            ("window_focus_+3", "window_focus_3"),
+            ("window_virtual_2", "window_virtualnum_2"),
+            ("window_virtualnum_02", "window_virtualnum_2"),
+            ("window_displaymove_0", "window_displaymove_0"),
+            ("window_displaysend_+0", "window_displaysend_0"),
+            ("mouse_display_0", "mouse_display_0"),
+            ("window_float_id_42", "window_float_id_42"),
+            ("window_focus_id_+7", "window_focus_id_7"),
+            ("window_vertical_grow", "window_vertical_resize_grow"),
+            ("window_vertical_step_shrink", "window_vertical_step_shrink"),
+            ("window_focus_back", "window_focus_back"),
+            ("window_focus_forward", "window_focus_forward"),
+            ("window_togglefloatlayer", "window_togglefloatlayer"),
+        ]
+        for (input, expected) in expectedAliases {
+            #expect(EngineCommand.canonical(input) == expected, "alias mismatch for \(input)")
+            #expect(EngineCommand.canonical(expected) == expected, "not idempotent: \(expected)")
+        }
+        for sample in DefaultBinding.table.map(\.command) + ["quit", "restart", "printstate", "showmenu", "hidemenu"] {
+            let first = try #require(EngineCommand.canonical(sample))
+            #expect(EngineCommand.canonical(first) == first, "not idempotent: \(sample) -> \(first)")
         }
 
-        // Zero-padding and leading '+' invariance across randomized positive numbers.
+        // Zero-padding and leading '+' invariance checked against the exact expected non-nil canonical string.
+        let numericMappings: [(rawPrefix: String, canonicalPrefix: String)] = [
+            ("window_focus_", "window_focus_"),
+            ("window_virtual_", "window_virtualnum_"),
+            ("window_virtualnum_", "window_virtualnum_"),
+            ("window_focus_id_", "window_focus_id_"),
+            ("window_displaymove_", "window_displaymove_"),
+            ("window_displaysend_", "window_displaysend_"),
+            ("mouse_display_", "mouse_display_"),
+        ]
         for _ in 0..<100 {
             let n = rng.int(in: 1...999)
             let zeros = String(repeating: "0", count: rng.int(in: 0...4))
             let plus = rng.bool() ? "+" : ""
-            for prefix in ["window_focus_", "window_virtual_", "window_virtualnum_", "window_focus_id_"] {
-                let raw = "\(prefix)\(plus)\(zeros)\(n)"
-                let base = "\(prefix)\(n)"
-                #expect(EngineCommand.canonical(raw) == EngineCommand.canonical(base))
-            }
-            for prefix in ["window_displaymove_", "window_displaysend_", "mouse_display_"] {
-                let raw = "\(prefix)\(plus)\(zeros)\(n)"
-                let base = "\(prefix)\(n)"
-                #expect(EngineCommand.canonical(raw) == EngineCommand.canonical(base))
+            for (rawPrefix, canonicalPrefix) in numericMappings {
+                let raw = "\(rawPrefix)\(plus)\(zeros)\(n)"
+                #expect(EngineCommand.canonical(raw) == "\(canonicalPrefix)\(n)")
             }
         }
 
@@ -239,6 +253,16 @@ struct MiriCorePropertyTests {
         let modifierSets: [Set<ChordModifier>] = [
             [.control, .option], [.control, .option, .shift], [.command, .shift], [.control],
         ]
+
+        // Fixed layout-specific physical-key conflict checks (not satisfied by string equality alone).
+        if let usLayout = KeyLayout(inputSourceID: "com.apple.keylayout.US") {
+            #expect(usLayout.conflicts(Chord([.control, .option], "="), Chord([.control, .option], "equal")))
+            #expect(!usLayout.conflicts(Chord([.control, .option], "-"), Chord([.control, .option], "equal")))
+        }
+        if let azerty = KeyLayout(inputSourceID: "com.apple.keylayout.French") {
+            #expect(azerty.conflicts(Chord([.control, .option], "-"), Chord([.control, .option], "equal")))
+            #expect(!azerty.conflicts(Chord([.control, .option], "="), Chord([.control, .option], "equal")))
+        }
 
         for layout in layouts {
             let allCodes = EngineKey.layoutKeys.map(\.code) + EngineKey.literalKeys.map(\.code)
@@ -315,6 +339,23 @@ struct MiriCorePropertyTests {
             // Idempotence: upgrading an already-upgraded document is a byte-identical no-op.
             #expect(twice.text == once.text, "iteration \(iteration): upgrade was not idempotent")
 
+            // An older/unversioned config must actually be upgraded to `currentVersion` and gain eligible defaults.
+            if versionChoice < DefaultBinding.currentVersion {
+                #expect(
+                    once.value(at: ["miri", "default_bindings_version"])
+                        == .integer(Int64(DefaultBinding.currentVersion)),
+                    "iteration \(iteration): version was not bumped to \(DefaultBinding.currentVersion)")
+                let shortcuts = Shortcuts(document: once, layout: layout)
+                #expect(
+                    !shortcuts.chords(for: .engine(command: "window_raise_floating")).isEmpty,
+                    "iteration \(iteration): latest-version eligible default binding was not added")
+                if versionChoice == 0 {
+                    #expect(
+                        !shortcuts.chords(for: .engine(command: "window_focus_west")).isEmpty,
+                        "iteration \(iteration): version-1 default binding was not added for unversioned config")
+                }
+            }
+
             // User preservation: every custom binding we wrote stays intact.
             for (cmd, expected) in userPinned {
                 #expect(
@@ -335,22 +376,25 @@ struct MiriCorePropertyTests {
                     )
                 }
             }
-
-            // Stop and Find-window registration lists are disjoint from engine bindings and each other.
-            let engineChords =
-                ShortcutAction.editable.filter {
-                    if case .engine = $0 { true } else { false }
-                }.flatMap { shortcuts.chords(for: $0) } + shortcuts.others.flatMap(\.chords)
-            let stopRegistered = shortcuts.chordsToRegister(for: .stop)
-            let findRegistered = shortcuts.chordsToRegister(for: .findWindow)
-            for stopChord in stopRegistered {
-                #expect(!engineChords.contains { layout.conflicts($0, stopChord) })
-            }
-            for findChord in findRegistered {
-                #expect(!engineChords.contains { layout.conflicts($0, findChord) })
-                #expect(!stopRegistered.contains { layout.conflicts($0, findChord) })
-            }
         }
+
+        // A user-held default chord must stay with the user's command rather than being copied onto the newer default.
+        let heldDoc = try TOMLDocument(
+            "[miri]\ndefault_bindings_version = 6\n[bindings]\nwindow_manage = \"ctrl+alt+shift-f\"\n")
+        let upgradedHeld = try DefaultBinding.adding(to: heldDoc, layout: layout)
+        #expect(
+            upgradedHeld.value(at: ["miri", "default_bindings_version"])
+                == .integer(Int64(DefaultBinding.currentVersion)))
+        #expect(upgradedHeld.value(at: ["bindings", "window_manage"]) == .string("ctrl+alt+shift-f"))
+        #expect(upgradedHeld.value(at: ["bindings", "window_raise_floating"]) == nil)
+
+        // Verify ownership precedence directly when an engine binding collides with Stop and Find Window.
+        let conflictDoc = try TOMLDocument(
+            "[miri]\nstop_shortcut = \"ctrl+alt-q\"\nfind_window_shortcut = [\"ctrl+alt-q\", \"ctrl+alt-k\"]\n"
+                + "[bindings]\nwindow_focus_west = \"ctrl+alt-k\"\n")
+        let conflictShortcuts = Shortcuts(document: conflictDoc, layout: layout)
+        #expect(conflictShortcuts.chordsToRegister(for: .stop) == [Chord([.control, .option], "q")])
+        #expect(conflictShortcuts.chordsToRegister(for: .findWindow).isEmpty)
     }
 
     @Test @MainActor func shortcutEditsAndExclusionsStateMachine() throws {
@@ -407,8 +451,11 @@ struct MiriCorePropertyTests {
                 let app = rng.pick(apps)
                 if let assigned = shortcuts.chords(for: action).first {
                     let once = try shortcuts.addingExclusion(app, for: assigned)
-                    let twice = try Shortcuts(document: once, layout: layout).addingExclusion(
-                        app, for: assigned)
+                    let afterAdd = Shortcuts(document: once, layout: layout)
+                    #expect(
+                        afterAdd.excludedApps(for: assigned).contains(app),
+                        "step \(step): addingExclusion did not record \(app)")
+                    let twice = try afterAdd.addingExclusion(app, for: assigned)
                     #expect(once.text == twice.text, "step \(step): addingExclusion not idempotent")
                     doc = once
                 }
@@ -463,21 +510,24 @@ struct MiriCorePropertyTests {
             #expect(WindowPlacement.enforcingMinimum(enforced, minimum: minSize) == enforced)
         }
 
-        // WindowRecovery.target: containment, <= 90% size, reachability idempotence.
-        for _ in 0..<300 {
+        // WindowRecovery.target: known stranded windows MUST return a valid reachable target,
+        // and known reachable windows MUST return nil.
+        for _ in 0..<200 {
             let main = CGRect(x: 0, y: 25, width: 1512, height: 957)
             let secondary = CGRect(
                 x: rng.bool() ? 1512 : -1920,
                 y: rng.double(in: -200...200).rounded(),
                 width: 1920, height: 1055)
             let displays = rng.bool() ? [main, secondary] : [main]
-            let window = CGRect(
-                x: rng.double(in: -4000...4000).rounded(),
+
+            let stranded = CGRect(
+                x: rng.bool() ? 5000 : -5000,
                 y: rng.double(in: -2000...2000).rounded(),
                 width: rng.double(in: 100...3000).rounded(),
                 height: rng.double(in: 100...2000).rounded())
-
-            if let recovered = WindowRecovery.target(for: window, displays: displays) {
+            let recovered = WindowRecovery.target(for: stranded, displays: displays)
+            #expect(recovered != nil, "stranded window \(stranded) was not recovered")
+            if let recovered {
                 let hosting = displays.first {
                     recovered.minX >= $0.minX - 1 && recovered.maxX <= $0.maxX + 1
                         && recovered.minY >= $0.minY - 1 && recovered.maxY <= $0.maxY + 1
@@ -490,6 +540,13 @@ struct MiriCorePropertyTests {
                 // Idempotence: a recovered window is already reachable.
                 #expect(WindowRecovery.target(for: recovered, displays: displays) == nil)
             }
+
+            let reachable = CGRect(
+                x: main.minX + rng.double(in: 0...400).rounded(),
+                y: main.minY + rng.double(in: 0...200).rounded(),
+                width: rng.double(in: 200...900).rounded(),
+                height: rng.double(in: 200...600).rounded())
+            #expect(WindowRecovery.target(for: reachable, displays: displays) == nil)
         }
     }
 
@@ -571,7 +628,10 @@ struct MiriCorePropertyTests {
             let idx = rng.int(in: 0...(rules.count - 1))
             let offset = rng.bool() ? 1 : -1
             guard rules.indices.contains(idx + offset) else { continue }
+            var expectedForward = rules.map(\.id)
+            expectedForward.swapAt(idx, idx + offset)
             let moved = try WindowRules(document: current).moving(id: rules[idx].id, offset: offset)
+            #expect(WindowRules(document: moved).rules.map(\.id) == expectedForward)
             let movedBack = try WindowRules(document: moved).moving(id: rules[idx].id, offset: -offset)
             #expect(WindowRules(document: movedBack).rules.map(\.id) == rules.map(\.id))
             current = moved
@@ -638,6 +698,20 @@ struct MiriCorePropertyTests {
             }
         }
 
+        // Direct check (without delegating to `retestReason`) that changing one readable setting invalidates verification.
+        let baseSettings = GestureSettingsSnapshot(threeFingerSwipe: 0, fourFingerSwipe: 2, threeFingerDrag: false)
+        let changedSettings = GestureSettingsSnapshot(threeFingerSwipe: 1, fourFingerSwipe: 2, threeFingerDrag: false)
+        #expect(baseSettings.differs(from: changedSettings))
+        let baseVerification = GestureVerification(
+            fingers: .three, reversed: false,
+            environment: GestureEnvironment(macOSVersion: "15.1", gestureSettings: baseSettings),
+            date: Date(timeIntervalSince1970: 1000))
+        #expect(
+            GestureState.evaluate(
+                preference: .three, reversed: false, verification: baseVerification,
+                environment: GestureEnvironment(macOSVersion: "15.1", gestureSettings: changedSettings),
+                conflict: .unableToVerify("u")) == .needsTest(.gestureSettingsChanged))
+
         // StripMovement antisymmetry and resize immunity.
         func snapshot(windows: [(Int, Int, Int)]) throws -> EngineStateSnapshot {
             let rows = windows.map {
@@ -686,6 +760,8 @@ struct MiriCorePropertyTests {
         for q in ["", " ", "  \t\n  "] {
             #expect(index.filter(actions, query: q, shortcuts: shortcuts) == actions)
         }
+        // Nonmatching queries must filter down to empty (not return all actions).
+        #expect(index.filter(actions, query: "zxqvbnm", shortcuts: shortcuts).isEmpty)
 
         // Every action matches its own title and word-reversed title; results are duplicate-free subsets.
         for action in actions {
