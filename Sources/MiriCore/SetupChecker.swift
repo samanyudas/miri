@@ -96,7 +96,9 @@ public enum SetupChecker {
     public static let accessibilityURL = URL(
         string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
     static let desktopURL = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")
-    static let trackpadURL = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension")
+    public static let trackpadURL = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension")
+    static let pointerControlURL = URL(
+        string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension")
 
     /// The pane under Privacy & Security that holds the Accessibility permission.
     /// macOS 27.0-27.2 renamed it to Device Control and Data Access, and macOS 27.3+ renamed it to
@@ -148,7 +150,8 @@ public enum SetupChecker {
                 blocksStart: false, settingsURL: trackpadURL),
             SetupCheck(
                 id: .threeFingerGesture, title: String(localized: "Three-finger strip swipe"),
-                status: threeFingerStatus(observation), blocksStart: false, settingsURL: trackpadURL),
+                status: threeFingerStatus(observation), blocksStart: false,
+                settingsURL: observation.threeFingerDrag == true ? pointerControlURL : trackpadURL),
         ]
     }
 

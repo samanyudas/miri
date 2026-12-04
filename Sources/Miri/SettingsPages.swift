@@ -269,7 +269,7 @@ struct LayoutSettings: View {
                         isOn: screenRecordingBinding(.slideWindowPictures))
                 }
                 if model.needsScreenRecordingPermission(.slideWindowPictures) {
-                    ScreenRecordingNoticeRow()
+                    ScreenRecordingNoticeRow(model: model)
                 }
             }
             SettingsSection(String(localized: "Focus")) {
@@ -460,7 +460,7 @@ struct LayoutSettings: View {
                         isOn: screenRecordingBinding(.sharedEdgeSlices))
                 }
                 if model.needsScreenRecordingPermission(.sharedEdgeSlices) {
-                    ScreenRecordingNoticeRow()
+                    ScreenRecordingNoticeRow(model: model)
                 }
             }
         }
@@ -583,6 +583,8 @@ struct LayoutSettings: View {
 }
 
 private struct ScreenRecordingNoticeRow: View {
+    let model: AppModel
+
     var body: some View {
         NoticeRow(
             kind: .warning,
@@ -592,8 +594,8 @@ private struct ScreenRecordingNoticeRow: View {
                         "Off because Miri does not have Screen Recording permission. Turn on Miri there, then switch this on again."
                 )
         ) {
-            if let url = SetupProbe.screenRecordingSettingsURL {
-                Button("Open Screen Recording Settings") { NSWorkspace.shared.open(url) }
+            if SetupProbe.screenRecordingSettingsURL != nil {
+                Button("Open Screen Recording Settings") { model.openScreenRecordingSettings() }
             }
         }
     }
@@ -646,13 +648,15 @@ struct SetupSettings: View {
             if !required.isEmpty {
                 SettingsSection(String(localized: "Required to start")) {
                     ForEach(required) { check in
-                        SetupCheckItem(check: check, inRequiredSection: true)
+                        SetupCheckItem(check: check, model: model, inRequiredSection: true)
                     }
                 }
             }
             if !recommended.isEmpty {
                 SettingsSection(String(localized: "Recommended")) {
-                    ForEach(recommended) { check in SetupCheckItem(check: check, openGestures: { page = .gestures }) }
+                    ForEach(recommended) { check in
+                        SetupCheckItem(check: check, model: model, openGestures: { page = .gestures })
+                    }
                 }
             }
         }
@@ -674,6 +678,7 @@ extension SetupCheck {
 
 struct SetupCheckItem: View {
     let check: SetupCheck
+    let model: AppModel
     /// Opens Settings > Gestures for a gesture check. Set Up Miri lists only start blockers, so it passes nothing.
     var openGestures: (() -> Void)?
     /// Whether the row sits under a "Required to start" label, which already says that it blocks start.
@@ -701,11 +706,9 @@ struct SetupCheckItem: View {
                             Button("Open Gestures", action: openGestures)
                         }
                         if let url = check.settingsURL {
-                            Button(check.isGestureCheck ? "Open Trackpad Settings" : "Open System Settings") {
-                                if check.id == .accessibility {
-                                    SetupProbe.promptAccessibilityTrust()
-                                }
-                                NSWorkspace.shared.open(url)
+                            Button(url == SetupChecker.trackpadURL ? "Open Trackpad Settings" : "Open System Settings")
+                            {
+                                model.openSystemSettings(for: check)
                             }
                             .help("Open the System Settings page for \(check.title)")
                         }

@@ -16,7 +16,7 @@ struct InitialSetupView: View {
                 ConfigurationIssueNotice(model: model)
                 SettingsSection(String(localized: "Window management")) {
                     status
-                    ForEach(model.startBlockers) { check in SetupCheckItem(check: check) }
+                    ForEach(model.startBlockers) { check in SetupCheckItem(check: check, model: model) }
                 }
                 swipe
                 SettingsSection(String(localized: "Dock")) { ShowInDockRow(model: model) }

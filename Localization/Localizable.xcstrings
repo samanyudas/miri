@@ -6452,6 +6452,136 @@
         }
       }
     },
+    "Allow Miri under Open at Login or Allow in the Background.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "اسمح لـ Miri ضمن الفتح عند تسجيل الدخول أو السماح في الخلفية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erlaube Miri unter „Bei der Anmeldung öffnen“ oder „Im Hintergrund erlauben“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Permite Miri en Abrir al iniciar sesión o Permitir en segundo plano."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Autorisez Miri sous Ouvrir avec la session ou Autoriser en arrière-plan."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "लॉगिन पर खोलें या पृष्ठभूमि में अनुमति दें के अंतर्गत Miri को अनुमति दें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Izinkan Miri di bawah Buka saat Masuk atau Izinkan di Latar Belakang."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Consenti Miri in Apri al login o Consenti in background."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「ログイン時に開く」または「バックグラウンドでの実行を許可」で Miri を許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "로그인 시 열기 또는 백그라운드에서 허용에서 Miri를 허용하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sta Miri toe onder Open bij inloggen of Sta toe op de achtergrond."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zezwól Miri w Otwieraj podczas logowania lub Pozwalaj na działanie w tle."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Permita o Miri em Abrir ao Iniciar Sessão ou Permitir em Segundo Plano."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Permita o Miri em Abrir ao iniciar sessão ou Permitir em segundo plano."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Разрешите Miri в «Открывать при входе» или «Разрешить работу в фоновом режиме»."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tillåt Miri under Öppna vid inloggning eller Tillåt i bakgrunden."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "อนุญาต Miri ใต้เปิดเมื่อเข้าสู่ระบบหรืออนุญาตในพื้นหลัง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oturum Açıldığında Aç veya Arka Planda İzin Ver altında Miri’ye izin verin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Дозвольте Miri у «Відкривати під час входу» або «Дозволити у фоновому режимі»."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cho phép Miri trong Mở khi đăng nhập hoặc Cho phép trong nền."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在“登录时打开”或“允许在后台”下允许 Miri。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在「登入時打開」或「允許在背景中執行」下允許 Miri。"
+          }
+        }
+      }
+    },
     "Always visible": {
       "localizations": {
         "ar": {
@@ -12172,6 +12302,136 @@
         }
       }
     },
+    "Click the Privacy & Security notification, or add Miri in System & App Protection Override.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "انقر على إشعار الخصوصية والأمن، أو أضف Miri في تجاوز حماية النظام والتطبيقات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Klicke auf die Mitteilung „Datenschutz & Sicherheit“ oder füge Miri unter „Überschreibung von System- & App-Schutz“ hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Haz clic en la notificación de Privacidad y seguridad o añade Miri en Anulación de protección del sistema y las apps."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cliquez sur la notification Confidentialité et sécurité, ou ajoutez Miri dans Dérogation à la protection du système et des apps."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "गोपनीयता और सुरक्षा सूचना पर क्लिक करें, या सिस्टम और ऐप सुरक्षा ओवरराइड में Miri जोड़ें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Klik pemberitahuan Privasi & Keamanan, atau tambahkan Miri di Pengabaian Perlindungan Sistem & App."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fai clic sulla notifica Privacy e sicurezza oppure aggiungi Miri in Esclusione protezione di sistema e app."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「プライバシーとセキュリティ」通知をクリックするか、「システムとアプリの保護のオーバーライド」に Miri を追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "개인정보 보호 및 보안 알림을 클릭하거나 시스템 및 앱 보호 재정의에 Miri를 추가하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Klik op de melding Privacy en beveiliging of voeg Miri toe in Uitzondering op systeem- en app-beveiliging."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kliknij powiadomienie Prywatność i ochrona lub dodaj Miri w Pomijanie ochrony systemu i aplikacji."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Clique na notificação de Privacidade e Segurança ou adicione o Miri em Substituição de Proteção do Sistema e Apps."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Clique na notificação de Privacidade e Segurança ou adicione o Miri em Substituição de proteção do sistema e das apps."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Нажмите на уведомление «Конфиденциальность и безопасность» или добавьте Miri в «Исключение из защиты системы и приложений»."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Klicka på notisen Integritet och säkerhet eller lägg till Miri i Åsidosättning av system- och appskydd."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "คลิกการแจ้งเตือนความเป็นส่วนตัวและความปลอดภัย หรือเพิ่ม Miri ในการข้ามการปกป้องระบบและแอป"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gizlilik ve Güvenlik bildirimine tıklayın veya Sistem ve Uygulama Koruması Geçersiz Kılma bölümüne Miri’yi ekleyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Клацніть сповіщення «Приватність і безпека» або додайте Miri у «Перевизначення захисту системи й програм»."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nhấp vào thông báo Quyền riêng tư & Bảo mật hoặc thêm Miri trong Ghi đè bảo vệ hệ thống và ứng dụng."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "点按“隐私与安全性”通知，或在“系统与 App 保护覆盖”中添加 Miri。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "點按「隱私權與安全性」通知，或在「系統與 App 保護覆寫」中加入 Miri。"
+          }
+        }
+      }
+    },
     "Close window": {
       "localizations": {
         "ar": {
@@ -16858,6 +17118,136 @@
         }
       }
     },
+    "Dismiss guide": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "إغلاق الدليل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hinweis schließen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cerrar guía"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fermer le guide"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "गाइड बंद करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tutup panduan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Chiudi guida"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ガイドを閉じる"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "가이드 닫기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sluit gids"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zamknij przewodnik"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fechar guia"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fechar guia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Закрыть подсказку"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Stäng guide"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปิดคำแนะนำ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rehberi kapat"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Закрити підказку"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Đóng hướng dẫn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "关闭引导"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "關閉引導"
+          }
+        }
+      }
+    },
     "Display": {
       "localizations": {
         "ar": {
@@ -18154,6 +18544,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "向下鍵"
+          }
+        }
+      }
+    },
+    "Drag Miri into the %@ list, or switch it on.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "اسحب Miri إلى قائمة %@، أو قم بتشغيله."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ziehe Miri in die Liste „%@“ oder aktiviere es."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Arrastra Miri a la lista %@ o actívalo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Faites glisser Miri dans la liste %@ ou activez-le."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri को %@ सूची में खींचें या इसे चालू करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Seret Miri ke daftar %@, atau aktifkan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Trascina Miri nell’elenco %@ oppure attivalo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri を「%@」リストにドラッグするか、オンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri를 %@ 목록으로 드래그하거나 켜세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sleep Miri naar de lijst %@ of schakel het in."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przeciągnij Miri na listę %@ lub włącz je."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Arraste o Miri para a lista %@ ou ative-o."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Arraste o Miri para a lista %@ ou ative-o."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Перетащите Miri в список «%@» или включите его."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dra Miri till listan %@ eller slå på det."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ลาก Miri ไปยังรายการ %@ หรือเปิดใช้งาน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri’yi %@ listesine sürükleyin veya etkinleştirin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Перетягніть Miri до списку «%@» або ввімкніть його."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kéo Miri vào danh sách %@ hoặc bật lên."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将 Miri 拖入“%@”列表，或将其打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將 Miri 拖進「%@」列表，或將其開啟。"
           }
         }
       }
@@ -34558,6 +35078,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "鎖定螢幕"
+          }
+        }
+      }
+    },
+    "Login Items": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "عناصر تسجيل الدخول"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Anmeldeobjekte"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ítems de inicio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ouverture"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "लॉगिन आइटम"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Item Masuk"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Elementi login"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ログイン項目"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "로그인 항목"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Inloggen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Logowanie"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Itens de Início"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Elementos de início"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Объекты входа"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Inloggningsobjekt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "รายการเข้าสู่ระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Giriş Öğeleri"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Елементи входу"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mục đăng nhập"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "登录项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "登入項目"
           }
         }
       }
@@ -53876,6 +54526,136 @@
         }
       }
     },
+    "Remove or turn off Miri under Open at Login or Allow in the Background.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "أزل Miri أو أوقفه ضمن الفتح عند تسجيل الدخول أو السماح في الخلفية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Entferne oder deaktiviere Miri unter „Bei der Anmeldung öffnen“ oder „Im Hintergrund erlauben“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Elimina o desactiva Miri en Abrir al iniciar sesión o Permitir en segundo plano."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Supprimez ou désactivez Miri sous Ouvrir avec la session ou Autoriser en arrière-plan."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "लॉगिन पर खोलें या पृष्ठभूमि में अनुमति दें के अंतर्गत Miri को हटाएं या बंद करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hapus atau matikan Miri di bawah Buka saat Masuk atau Izinkan di Latar Belakang."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rimuovi o disattiva Miri in Apri al login o Consenti in background."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「ログイン時に開く」または「バックグラウンドでの実行を許可」で Miri を削除またはオフにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "로그인 시 열기 또는 백그라운드에서 허용에서 Miri를 제거하거나 끄세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Verwijder of schakel Miri uit onder Open bij inloggen of Sta toe op de achtergrond."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Usuń lub wyłącz Miri w Otwieraj podczas logowania lub Pozwalaj na działanie w tle."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remova ou desative o Miri em Abrir ao Iniciar Sessão ou Permitir em Segundo Plano."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remova ou desative o Miri em Abrir ao iniciar sessão ou Permitir em segundo plano."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Удалите или выключите Miri в «Открывать при входе» или «Разрешить работу в фоновом режиме»."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ta bort eller stäng av Miri under Öppna vid inloggning eller Tillåt i bakgrunden."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ลบหรือปิด Miri ใต้เปิดเมื่อเข้าสู่ระบบหรืออนุญาตในพื้นหลัง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oturum Açıldığında Aç veya Arka Planda İzin Ver altında Miri’yi kaldırın veya kapatın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Вилучіть або вимкніть Miri у «Відкривати під час входу» або «Дозволити у фоновому режимі»."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Xóa hoặc tắt Miri trong Mở khi đăng nhập hoặc Cho phép trong nền."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在“登录时打开”或“允许在后台”下移除或关闭 Miri。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在「登入時打開」或「允許在背景中執行」下移除或關閉 Miri。"
+          }
+        }
+      }
+    },
     "Remove rule": {
       "localizations": {
         "ar": {
@@ -57474,6 +58254,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "將所選區域的圖片儲存為檔案"
+          }
+        }
+      }
+    },
+    "Screen & System Audio Recording": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تسجيل الشاشة وصوت النظام"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aufnahme von Bildschirm & Systemaudio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Grabación de pantalla y del audio del sistema"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Enregistrement de l’écran et des sons du système"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "स्क्रीन और सिस्टम ऑडियो रिकॉर्डिंग"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rekaman Layar & Audio Sistem"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Registrazione schermo e audio di sistema"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "画面収録とシステムオーディオ録音"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "화면 및 시스템 오디오 녹음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Scherm- en systeemaudio-opname"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nagrywanie ekranu i dźwięku systemowego"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gravação do Áudio do Sistema e da Tela"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gravação do ecrã e de áudio do sistema"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Запись экрана и системного звука"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Skärm- och systemljudsinspelning"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การบันทึกหน้าจอและเสียงระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ekran ve Sistem Sesi Kaydı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Записування системного звуку й екрана"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bản ghi âm thanh hệ thống & màn hình"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "录屏与系统录音"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "螢幕與系統錄音"
           }
         }
       }
@@ -74010,6 +74920,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "請在「系統設定 > 桌面與Dock > 指揮中心」中開啟「顯示器有單獨空間」，然後登出再重新登入。"
+          }
+        }
+      }
+    },
+    "Turn on Miri in Screen & System Audio Recording, then return to Miri.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "شغّل Miri في تسجيل الشاشة وصوت النظام، ثم عد إلى Miri."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktiviere Miri unter „Aufnahme von Bildschirm & Systemaudio“ und kehre zu Miri zurück."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activa Miri en Grabación de pantalla y del audio del sistema y vuelve a Miri."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activez Miri dans Enregistrement de l’écran et des sons du système, puis revenez dans Miri."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "स्क्रीन और सिस्टम ऑडियो रिकॉर्डिंग में Miri चालू करें, फिर Miri पर लौटें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktifkan Miri di Rekaman Layar & Audio Sistem, lalu kembali ke Miri."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Attiva Miri in Registrazione schermo e audio di sistema, poi torna a Miri."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「画面収録とシステムオーディオ録音」で Miri をオンにしてから、Miri に戻ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "화면 및 시스템 오디오 녹음에서 Miri를 켠 다음 Miri로 돌아오세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schakel Miri in bij Scherm- en systeemaudio-opname en keer terug naar Miri."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Włącz Miri w Nagrywanie ekranu i dźwięku systemowego, a następnie wróć do Miri."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ative o Miri em Gravação do Áudio do Sistema e da Tela e volte ao Miri."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ative o Miri em Gravação do ecrã e de áudio do sistema e volte ao Miri."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Включите Miri в «Запись экрана и системного звука», затем вернитесь в Miri."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Slå på Miri i Skärm- och systemljudsinspelning och återgå sedan till Miri."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เปิด Miri ในการบันทึกหน้าจอและเสียงระบบ แล้วกลับไปที่ Miri"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ekran ve Sistem Sesi Kaydı bölümünde Miri’yi açın, ardından Miri’ye dönün."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Увімкніть Miri в «Записування системного звуку й екрана», а потім поверніться до Miri."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bật Miri trong Bản ghi âm thanh hệ thống & màn hình rồi quay lại Miri."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在“录屏与系统录音”中打开 Miri，然后返回 Miri。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在「螢幕與系統錄音」中開啟 Miri，然後返回 Miri。"
           }
         }
       }

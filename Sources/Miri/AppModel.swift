@@ -71,6 +71,7 @@ import ServiceManagement
     @ObservationIgnored private var gesturePoll: Task<Void, Never>?
     @ObservationIgnored private let applicationShortcuts = ApplicationShortcuts()
     @ObservationIgnored private var miriDock: MiriDockController?
+    @ObservationIgnored private lazy var settingsGuide = SettingsGuideController()
     @ObservationIgnored private var findWindow: () -> Void = {}
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -363,6 +364,51 @@ import ServiceManagement
 
     func openLoginItemsSettings() {
         SMAppService.openSystemSettingsLoginItems()
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        settingsGuide.show(
+            target: .loginItems(enable: settings.launchAtLogin),
+            macOSMajorVersion: version.majorVersion,
+            macOSMinorVersion: version.minorVersion
+        ) { [weak self] in
+            guard let self else { return true }
+            self.refreshLoginItemStatus()
+            return self.loginItemNotice == nil
+        }
+    }
+
+    func openScreenRecordingSettings() {
+        if let url = SetupProbe.screenRecordingSettingsURL {
+            NSWorkspace.shared.open(url)
+        }
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        settingsGuide.show(
+            target: .screenRecording,
+            macOSMajorVersion: version.majorVersion,
+            macOSMinorVersion: version.minorVersion
+        ) {
+            SetupProbe.screenRecordingGranted
+        }
+    }
+
+    func openSystemSettings(for check: SetupCheck) {
+        if check.id == .accessibility {
+            SetupProbe.promptAccessibilityTrust()
+        }
+        if let url = check.settingsURL {
+            NSWorkspace.shared.open(url)
+        }
+        guard let target = SettingsGuideTarget(check: check) else { return }
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        settingsGuide.show(
+            target: target,
+            macOSMajorVersion: version.majorVersion,
+            macOSMinorVersion: version.minorVersion
+        ) { [weak self] in
+            guard let self else { return true }
+            self.refreshSetup()
+            let current = self.setupChecks.first { $0.id == check.id }
+            return current?.status != check.status || current?.settingsURL != check.settingsURL
+        }
     }
 
     func needsScreenRecordingPermission(_ feature: ScreenRecordingFeature) -> Bool {
@@ -562,6 +608,7 @@ import ServiceManagement
 
     /// Stops the engine and recovers windows before the app exits. It does not change the saved stopped state.
     func prepareToQuit(completion: @escaping () -> Void) {
+        settingsGuide.close()
         miriDock?.teardown()
         gesturePoll?.cancel()
         gesturePoll = nil
