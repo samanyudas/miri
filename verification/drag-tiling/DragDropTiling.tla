@@ -63,12 +63,13 @@ DragEdgeScroll ==
   /\ s.stripPos = 0
   /\ s' = [s EXCEPT !.stripPos = 1]
 
-\* w1 despawns mid-drag in UpdateSet::Events; triggers.rs:2839 removes it from its strip.
+\* w1 despawns mid-drag in UpdateSet::Events; triggers.rs:2839 removes it from its strip
+\* and despawning the entity also removes any NativeResizeStart observation state on w1.
 DespawnW1MidDrag ==
   /\ s.drag = "dragging"
   /\ s.dragWin = "w1"
   /\ s.w1Alive
-  /\ s' = [s EXCEPT !.w1Alive = FALSE]
+  /\ s' = [s EXCEPT !.w1Alive = FALSE, !.nrsPhase = "none", !.snapCandidate = FALSE]
 
 \* MouseUp applies drop onto column w2 (drag.rs:1413, 1838-1850, 188, 1941, 1958-1966, 2088-2095).
 \* When w1 was despawned and removed from its strip, snapshot_of (drag.rs:1844) returns an
