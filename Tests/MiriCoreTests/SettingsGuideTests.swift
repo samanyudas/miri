@@ -122,8 +122,12 @@ struct SettingsGuideTests {
         let highLayerHUD = GuideWindowSnapshot(
             pid: 804, layer: 1000, alpha: 1, frame: CGRect(x: 500, y: 120, width: 120, height: 72),
             ownerName: "Wispr Flow", isSettingsOwner: false)
+        // macOS 27 System Settings can keep a small unnamed helper window behind its main window at layer 0.
+        let settingsBehindHelper = GuideWindowSnapshot(
+            pid: 500, layer: 0, alpha: 1, frame: CGRect(x: 925, y: 80, width: 116, height: 77),
+            ownerName: "System Settings", isSettingsOwner: true)
         let benign = SettingsGuidePlacement.analyzeWindows(
-            [highLayerHUD, own, otherDisplay, main, behind], ownPID: 999, modalLayer: 8)
+            [highLayerHUD, own, otherDisplay, main, behind, settingsBehindHelper], ownPID: 999, modalLayer: 8)
         #expect(benign.settingsFrame == mainFrame)
         #expect(!benign.hasBlockingSheetOrPrompt)
     }
