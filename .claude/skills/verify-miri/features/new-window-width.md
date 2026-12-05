@@ -1,11 +1,11 @@
 # New window width
 
-A window that opens while Miri runs joins the strip on the active display as a new column.
+A window that opens while Miri runs joins the strip for the Space where macOS placed it (falling back to the active display's strip when macOS has not reported a Space yet), unless a `[windows]` rule routes it to another display.
 Miri writes `new_window_width = 0.5` under `[options]` in `config.toml` whenever the key is missing, so by default a new column is half the display's tiling area ([#460](https://github.com/samanyudas/miri/issues/460)).
 When the key holds no ratio above 0 and up to 1, such as `0`, the window keeps the width it opens with.
-Either way the column is never wider than the tiling area, so focusing it shows the whole window ([#410](https://github.com/samanyudas/miri/issues/410)).
-A `[windows]` rule's `width` wins over `new_window_width` ([#464](https://github.com/samanyudas/miri/issues/464)).
-A window that the user widens past the display afterwards keeps that width and pans.
+Either way an initial arrival column is never wider than the tiling area, so focusing it shows the whole window ([#410](https://github.com/samanyudas/miri/issues/410)).
+A `[windows]` rule's `width` wins over `new_window_width` ([#464](https://github.com/samanyudas/miri/issues/464)), and a `[windows]` rule's `display` moves the new window to that display and sizes it against the target viewport.
+A window that the user widens past the display afterwards (by dragging its edge, since Miri's width presets and resize shortcuts cap at `1.0`) keeps that width and pans.
 
 The tiling area is the display's visible width, which excludes a Dock on the left or right, minus the left and right `[padding]`.
 
@@ -13,7 +13,8 @@ The tiling area is the display's visible width, which excludes a Dock on the lef
 
 - `half-width`: a new column is as wide as the 0.5 width preset, half the tiling area, so two new columns fill it side by side.
 - `wider-than-display`: a window that opens wider than the tiling area, as an app that remembers its size from a larger display does, gets half the tiling area by default, and the tiling area's width when `new_window_width` holds no ratio.
-- `background-open`: a window that opens without taking focus, as after an updater relaunch, joins the active display's strip, keeps focus where it was, and gets that display's width. With two displays, a window that opens on the other display joins the active one too.
+- `background-open`: a window that opens without taking focus, as after an updater relaunch, joins the strip for the Space where macOS placed it (the active display's strip on one display, or the other display's strip when opened on that display's Space), keeps focus where it was, and gets the starting width.
+- `cross-display-scaling`: moving a column to another display or changing displays scales its width proportionally to the target display's tiling width (or reapplies fixed `[windows]` `width` rules under `display_layout_policy = "rules"`).
 
 ## How to get to it (user POV)
 
@@ -31,17 +32,17 @@ Preconditions:
 - **Open two half-width windows.** Focus the display under test, check `V query active`, then run `V fixture --count 2` and `V snapshot two-open`.
   Each fixture's `frame.width` is half the tiling width.
   The left fixture's `frame.x` is the display's left edge plus the left `[padding]`, and the right fixture's `frame.x + frame.width` is the right edge minus the right `[padding]`, each within 1 point.
-  On 2026-11-25, on the 2048-point built-in display with 4-point padding, the fixtures were 1020 points wide at x 4 and 1024.
-- **Column number.** Press `ctrl+alt-1` and `V focused --wait-for` the left fixture, then `ctrl+alt-2` and the right one.
+  On 2026-12-05, on the 2048-point built-in display with 3-point padding, the fixtures were 1021 points wide at x 3 and 1024.
+- **Column number.** Read each fixture's zero-based `"column"` from `V query state` and press `ctrl+alt-<column+1>` with `V focused --wait-for` to confirm both columns.
+- **Move the two half-width fixtures to the other display (two displays only).** With the other display's strip empty, focus each of the two half-width fixtures and move it across with `ctrl+alt-n` (`window_nextdisplay`, which works for both side-by-side and stacked displays) or `ctrl+alt+cmd+shift-<direction>` (for side-by-side displays, `ctrl+alt+shift-leftarrow` or `-rightarrow` from an end column also crosses horizontally touching displays).
+  Check the same half-width edges on that display.
 - **Open a wide window with focus.** Run `V fixture --width 2560` and `V focused --wait-for` it. Its `frame.width` is half the tiling width, not 2560.
 - **Open a wide window in the background.** Run `V fixture --width 2560 --background`, then `V snapshot wide`. `V query state` lists the fixture in the active strip, at half the tiling width, and `V focused` still shows the fixture that had focus.
-  With two displays, add `--display <other display ID>` and check that the fixture's `display_id` is the active display.
+  With two displays, adding `--display <other display ID>` requests macOS to place the window on the other display's Space, so `home_strip` appends it to that display's strip (falling back to the active strip only if macOS has not reported its Space yet).
 - **The tiling-area limit.** Save a copy of `config.toml`, then change it to `new_window_width = 0` with an in-place write, such as Python's `open(path, "w")`, not with `sed -i`.
   Wait until `engine.log` has one more `Reloading configuration file` line, then run `V fixture --width 2560` and `V snapshot clamp`.
-  The fixture's `frame.width` is the whole tiling width, 2040 points on the built-in display, at the left `[padding]`.
+  The fixture's `frame.width` is the whole tiling width (2042 points on the built-in display with 3-point padding), at the left `[padding]`.
   Write the copy back in place, such as with `cat copy.toml > config.toml`, wait for the next reload line, and check that `diff <run>/backup/config.toml config.toml` is empty.
-- **Move them to the other display.** With two displays and the other display's strip empty, focus the end column next to it and press `ctrl+alt+shift-leftarrow` or `-rightarrow`, which moves a strip's end column across.
-  Do the same for the second fixture, then check the same edges on that display.
 
 ## Gotchas
 

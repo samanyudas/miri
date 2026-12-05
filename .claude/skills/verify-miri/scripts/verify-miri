@@ -51,8 +51,10 @@ KEYS = {
     **dict(zip("asdfhgzxcv", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])), "b": 11, "q": 12, "w": 13, "e": 14, "r": 15,
     "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "equal": 24, "9": 25, "7": 26,
     "minus": 27, "8": 28, "0": 29, "rightbracket": 30, "o": 31, "u": 32, "leftbracket": 33, "i": 34, "p": 35,
-    "return": 36, "l": 37, "j": 38, "quote": 39, "k": 40, "semicolon": 41, "backslash": 42, "comma": 43,
-    "slash": 44, "n": 45, "m": 46, "period": 47, "tab": 48, "space": 49, "grave": 50, "delete": 51, "escape": 53,
+    "return": 36, "l": 37, "j": 38, "quote": 39, "'": 39, "k": 40, "semicolon": 41, ";": 41, "backslash": 42, "\\": 42,
+    "comma": 43, ",": 43, "slash": 44, "/": 44, "n": 45, "m": 46, "period": 47, ".": 47, "tab": 48, "space": 49,
+    "grave": 50, "`": 50, "delete": 51, "escape": 53,
+    "[": 33, "]": 30, "=": 24,
     "home": 115, "pageup": 116, "end": 119, "pagedown": 121,
     "leftarrow": 123, "rightarrow": 124, "downarrow": 125, "uparrow": 126,
 }
@@ -1176,7 +1178,7 @@ def cmd_relaunch(args) -> int:
 
 
 # Each Settings page by its accessibility identifier, which is the same in every language.
-SETTINGS_PAGES = ("setup", "general", "layout", "shortcuts", "gestures", "diagnostics")
+SETTINGS_PAGES = ("setup", "general", "layout", "windowRules", "shortcuts", "gestures", "diagnostics")
 # The Settings window's size when it first opens, from WindowPresenter.swift. It is also its narrowest width.
 SETTINGS_DEFAULT_SIZE = ("880", "640")
 
