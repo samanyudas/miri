@@ -94,7 +94,12 @@ When you change engine lifecycle behavior (start, stop, restart, quit, crash pol
 1. Update the matching operator or action in `verification/engine-lifecycle/EngineLifecycle.tla`.
 2. Run `make verify-engine-lifecycle` and read the result as above.
 
-UI copy, layout, and Settings view edits that do not change lifecycle behavior do not need a model update or a sync commit.
+UI copy, layout, and Settings view edits that do not change lifecycle behavior do not need a model update.
+For a maintenance review, diff the modeled code and its callers from the reviewed revision below through the revision you are checking, and search for new callers or writes to the modeled state.
+Update the reviewed revision after checking the diff and rerunning the model checker.
+This revision is a review record; the harness does not enforce it.
+
+Source revision last reviewed (`sync-commit`): `106f214957bc9e39e7a069dc7592f59fb4e7c6f6`.
 
 ### Modeled code
 
@@ -102,14 +107,18 @@ The model describes these core lifecycle areas:
 
 - `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor.start()`, `restartManually()`, `stop(completion:)`, and `exited(status:)`.
 - `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` and `RunningEngine.kill()`.
-- `Sources/Miri/AppModel.swift`: `launch()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
+- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
 - `Sources/Miri/App.swift`: `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
-- `Sources/Miri/StopShortcut.swift`: the hot key handler that calls `stopFromShortcut()`.
+- `Sources/Miri/ApplicationShortcuts.swift`: the Carbon hot key handler that calls `stopFromShortcut()`.
+- `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/SettingsPages.swift`, and `Sources/Miri/InitialSetup.swift`: status text and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
 
 ## What the check does not cover
 
 - Bounds: 3 process identities, at most 3 stop completions waiting at once (`Step` drops a step that would queue a fourth), and the crash limit of 3. All crashes count as inside the 5-minute window, so a crash never expires.
 - The model assumes that the app exits inside `reply(toApplicationShouldTerminate:)`, so completions after the quit reply never run. If AppKit returns first, the later completions run too, and finding 3 still holds because `start` runs before the reply.
 - After you choose Quit, the model allows no more clicks or keyboard layout changes.
-- The model does not cover window recovery, the engine's own cleanup, `PANERU_PARENT_PID`, orphaned engines at launch, configuration loading, or the gesture test.
+- The model assumes the kill timer can end the current engine process and that its exit callback eventually runs; it does not cover a failed `SIGKILL` or a lost exit callback.
+- Quit during the permission experiment takes a separate path that cancels the experiment and cancels app termination; the model covers quit after the app accepts the request.
+- Per-shortcut app exclusions unregister the Stop shortcut while an excluded app is frontmost; because `YouPressStopShortcut` is optional, excluding it only narrows the set of user inputs.
+- The model does not cover window recovery, the engine's own cleanup, `PANERU_PARENT_PID`, orphaned engines at launch, configuration loading, the Miri dock, the Settings guide panel, or the gesture test.
 - A pass covers this model. It is not a test of the Swift code. Keep the model in step with the code, or the pass means nothing.
