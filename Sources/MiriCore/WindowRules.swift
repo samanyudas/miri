@@ -5,6 +5,13 @@ import Foundation
 public struct WindowRule: Identifiable, Equatable, Sendable {
     public enum Placement: String, Equatable, Sendable, CaseIterable {
         case float
+        /// Keeps ordinary windows tiled, overriding broader `.float` rules.
+        ///
+        /// When paired with `.allWindows` (`title = ".*"` and no narrowing window-kind matcher),
+        /// Paneru still lets auto-floating helper windows (non-resizable, above-ordinary, or
+        /// mounted disk images) float instead of tiling them as ghost strip columns.
+        /// A kind-specific rule (`.identifier`, `.subrole`, `role`, or non-wildcard `title`)
+        /// force-tiles even fixed-size or auto-floating windows.
         case keepTiled
     }
 
@@ -209,6 +216,14 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// Total specificity matching Paneru's `WindowParams::specificity`.
     public var specificity: Int {
         (bundleID.isEmpty ? 0 : 1) + (rawMatch?.kindSpecificity ?? matcher.kindSpecificity)
+    }
+
+    /// Whether this rule narrows to a specific kind of window (`identifier`, `role`, `subrole`, or non-wildcard `title`)
+    /// rather than matching all windows of an app or globally, mirroring Paneru's `WindowParams::targets_window_kind`.
+    /// Only kind-specific `.keepTiled` (`floating = false`) rules force-tile auto-floating helper windows
+    /// (non-resizable, above-ordinary, or mounted disk images).
+    public var targetsWindowKind: Bool {
+        (rawMatch?.kindSpecificity ?? matcher.kindSpecificity) > 0
     }
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.

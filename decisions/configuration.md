@@ -233,6 +233,14 @@ It offers **Any display**, the three kinds, each connected display (saving a UUI
 A rule whose only effect is a display is valid.
 The engine keeps a sliver of each hidden column at a free display edge, as [Setup](setup.md#arrange-and-select-displays) describes.
 
+### Placement in a window rule
+
+A `[windows.<rule>]` table may hold `floating` to control whether matching windows float or tile.
+In Settings > Window Rules, choosing **All windows of this app** writes `title = ".*"` with no `identifier`, `subrole`, or `role` matcher, and **Keep tiled** writes `floating = false`.
+An app-wide or global wildcard `floating = false` rule keeps ordinary resizable windows tiled, including when overriding a broader `floating = true` rule, while still letting auto-floating helper windows keep floating instead of tiling as ghost strip columns ([#596](https://github.com/samanyudas/miri/issues/596)).
+Auto-floating helper windows are non-resizable windows, windows kept above ordinary windows, and toolbar-less Finder windows showing a mounted disk image.
+To force-tile a specific fixed-size, above-ordinary, or mounted disk image window by rule, use a kind-specific `floating = false` rule that narrows by `identifier`, `subrole`, `role`, or a non-wildcard `title` pattern (or toggle float manually for an individual open window).
+
 ## Shortcut configuration
 
 Use the settings recorder for ordinary edits.

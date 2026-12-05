@@ -337,4 +337,75 @@ struct WindowRulesTests {
                 DisplayTargetOption(target: .named("UUID-RIGHT"), label: "LG 27UK850"),
             ])
     }
+
+    @Test func keepTiledKindSpecificityDistinguishesAllWindowsFromTargetedMatchers() throws {
+        let saved = try WindowRules(document: TOMLDocument("")).saving(
+            WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "bundle_id"]) == .string("notion.id"))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "title"]) == .string(".*"))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "floating"]) == .boolean(false))
+        #expect(saved.value(at: ["windows", "miri-rule-1", "identifier"]) == nil)
+        #expect(saved.value(at: ["windows", "miri-rule-1", "subrole"]) == nil)
+
+        let parsedAllWindows = try #require(WindowRules(document: saved).rules.first)
+        #expect(parsedAllWindows.matcher == .allWindows)
+        #expect(parsedAllWindows.matcher.kindSpecificity == 0)
+        #expect(parsedAllWindows.specificity == 1)
+        #expect(parsedAllWindows.targetsWindowKind == false)
+
+        let targetedMatchers: [WindowRule.Matcher] = [
+            .identifier("fixed-panel"),
+            .subrole("AXFloatingWindow"),
+            .exactTitle("Fixed Tool"),
+            .titleContains("Inspector"),
+        ]
+        for matcher in targetedMatchers {
+            let rule = WindowRule(bundleID: "com.example.tools", matcher: matcher, placement: .keepTiled)
+            #expect(matcher.kindSpecificity == 1)
+            #expect(rule.specificity == 2)
+            #expect(rule.targetsWindowKind == true)
+        }
+
+        let handWrittenDoc = try TOMLDocument(
+            """
+            [windows.wildcard_star]
+            bundle_id = "notion.id"
+            title = ".*"
+            floating = false
+
+            [windows.wildcard_anchored]
+            bundle_id = "notion.id"
+            title = "^.*$"
+            floating = false
+
+            [windows.wildcard_empty]
+            bundle_id = "notion.id"
+            title = ""
+            floating = false
+
+            [windows.role_targeted]
+            bundle_id = "com.example.tools"
+            role = "AXWindow"
+            title = ".*"
+            floating = false
+
+            [windows.title_targeted]
+            bundle_id = "com.apple.finder"
+            title = "^MiriDMGBranded$"
+            floating = false
+            """)
+        let allRules = WindowRules(document: handWrittenDoc).allConfiguredRules
+        let ruleByID = Dictionary(uniqueKeysWithValues: allRules.map { ($0.id, $0) })
+
+        for wildcardID in ["wildcard_star", "wildcard_anchored", "wildcard_empty"] {
+            let rule = try #require(ruleByID[wildcardID])
+            #expect(rule.targetsWindowKind == false)
+            #expect(rule.specificity == 1)
+        }
+        for targetedID in ["role_targeted", "title_targeted"] {
+            let rule = try #require(ruleByID[targetedID])
+            #expect(rule.targetsWindowKind == true)
+            #expect(rule.specificity == 2)
+        }
+    }
 }
