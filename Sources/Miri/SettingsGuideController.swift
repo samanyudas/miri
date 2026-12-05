@@ -34,15 +34,14 @@ final class SettingsGuideController {
             content: content,
             bundleURL: canDragApp ? bundleURL : nil,
             onDismiss: { [weak self] in self?.close() })
-        let host = NSHostingController(rootView: view)
-        host.sizingOptions = [.preferredContentSize]
+        let hostingView = NSHostingView(rootView: view)
+        hostingView.sizingOptions = []
+        let fitting = hostingView.fittingSize
+        let size = NSSize(width: max(fitting.width, 320), height: max(fitting.height, 56))
+        hostingView.frame = NSRect(origin: .zero, size: size)
 
-        let panel = SettingsGuidePanel(contentViewController: host)
-        panel.layoutIfNeeded()
-        let size = host.view.fittingSize
-        if size.width > 0, size.height > 0 {
-            panel.setContentSize(size)
-        }
+        let panel = SettingsGuidePanel(contentRect: NSRect(origin: .zero, size: size))
+        panel.contentView = hostingView
 
         self.panel = panel
         self.isResolved = isResolved
@@ -171,13 +170,12 @@ final class SettingsGuideController {
 }
 
 private final class SettingsGuidePanel: NSPanel {
-    init(contentViewController: NSViewController) {
+    init(contentRect: NSRect) {
         super.init(
-            contentRect: .zero,
+            contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false)
-        self.contentViewController = contentViewController
         isFloatingPanel = true
         level = .floating
         isOpaque = false
@@ -231,6 +229,7 @@ private struct SettingsGuideView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .frame(width: bundleURL != nil ? 496 : 440, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
