@@ -144,7 +144,6 @@ public enum SettingsGuidePlacement {
     ) -> GuideWindowAnalysis {
         var mainSettingsFrame: CGRect?
         var mainSettingsIndex: Int?
-        var settingsWindowCount = 0
         var hasBlocking = false
 
         for (index, window) in windows.enumerated() {
@@ -157,7 +156,6 @@ public enum SettingsGuidePlacement {
             }
 
             if window.isSettingsOwner {
-                settingsWindowCount += 1
                 if window.layer >= modalLayer {
                     hasBlocking = true
                 }
@@ -170,15 +168,17 @@ public enum SettingsGuidePlacement {
             }
         }
 
-        if settingsWindowCount > 1 {
-            hasBlocking = true
-        }
-
         if !hasBlocking, let settingsFrame = mainSettingsFrame, let settingsIndex = mainSettingsIndex {
             for window in windows.prefix(settingsIndex) {
                 guard window.alpha > 0.01, window.frame.width >= 80, window.frame.height >= 40 else { continue }
-                guard window.pid != ownPID, !window.isSettingsOwner, !ignoredChromeOwners.contains(window.ownerName)
-                else { continue }
+                guard window.pid != ownPID, !ignoredChromeOwners.contains(window.ownerName) else { continue }
+                if window.isSettingsOwner {
+                    if window.layer >= modalLayer || window.frame.intersects(settingsFrame) {
+                        hasBlocking = true
+                        break
+                    }
+                    continue
+                }
                 if window.layer >= 0, window.layer <= modalLayer, window.frame.intersects(settingsFrame) {
                     hasBlocking = true
                     break
