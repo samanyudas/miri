@@ -16,10 +16,15 @@ struct GestureSettings: View {
             hero
             SettingsSection(String(localized: "Strip swipe")) {
                 StripSwipeFingersRow(model: model)
-                SettingsRow(title: String(localized: "Direction")) {
-                    SegmentedChoice(
-                        label: String(localized: "Direction"), selection: model.setting(\.reverseSwipe),
-                        options: [(String(localized: "Follow fingers"), false), (String(localized: "Reversed"), true)])
+                if model.settings.stripGesture != .off {
+                    SettingsRow(title: String(localized: "Direction")) {
+                        SegmentedChoice(
+                            label: String(localized: "Direction"), selection: model.setting(\.reverseSwipe),
+                            options: [
+                                (String(localized: "Follow fingers"), false),
+                                (String(localized: "Reversed"), true),
+                            ])
+                    }
                 }
                 StripSwipeConflictRow(model: model)
             }
@@ -144,8 +149,12 @@ struct StripSwipeConflictRow: View {
     var body: some View {
         if case .conflict(let message) = model.gestureState {
             NoticeRow(kind: .warning, text: message) {
-                if let url = model.settings.stripGesture.fingers.flatMap(model.gestureCheck)?.settingsURL {
-                    Button("Open Trackpad Settings") { NSWorkspace.shared.open(url) }
+                if let check = model.settings.stripGesture.fingers.flatMap(model.gestureCheck),
+                    let url = check.settingsURL
+                {
+                    Button(url == SetupChecker.trackpadURL ? "Open Trackpad Settings" : "Open System Settings") {
+                        model.openSystemSettings(for: check)
+                    }
                 }
             }
         }
