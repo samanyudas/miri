@@ -703,6 +703,9 @@ struct SetupCheckItem: View {
                         }
                         if let url = check.settingsURL {
                             Button(check.isGestureCheck ? "Open Trackpad Settings" : "Open System Settings") {
+                                if check.id == .accessibility {
+                                    SetupProbe.promptAccessibilityTrust()
+                                }
                                 NSWorkspace.shared.open(url)
                             }
                             .help("Open the System Settings page for \(check.title)")
