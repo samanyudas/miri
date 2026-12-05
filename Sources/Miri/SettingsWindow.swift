@@ -247,11 +247,16 @@ extension AppModel {
         Binding(get: { self.settings[keyPath: key] }, set: { value in self.update { $0[keyPath: key] = value } })
     }
 
+    /// Setup checks relevant to the user's selected strip gesture, hiding unused finger counts.
+    var visibleSetupChecks: [SetupCheck] {
+        SetupChecker.visibleChecks(setupChecks, stripGesture: settings.stripGesture)
+    }
+
     /// How many setup checks to review: only the blockers while Miri waits for setup, otherwise every problem.
     /// The Setup badge and the menu use this count, so they never disagree with the waiting banner.
     var setupReviewCount: Int {
         if !startBlockers.isEmpty { return startBlockers.count }
-        return setupChecks.filter { if case .problem = $0.status { true } else { false } }.count
+        return visibleSetupChecks.filter { if case .problem = $0.status { true } else { false } }.count
     }
 
     /// What happens while Miri waits for setup, in the same words in Settings, Set Up Miri, and the menu.
