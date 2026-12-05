@@ -58,7 +58,7 @@ Before any step that touches the real desktop (including `make e2e`), take the [
 
 - Follow [File an issue](CONTRIBUTING.md#file-an-issue) (one type label: `bug`, `enhancement`, `task`, or `decision`, all template sections, plain-sentence title; reproduce bugs on the user surface first) and [Take up an issue](CONTRIBUTING.md#take-up-an-issue) (confirm you can check every acceptance criterion and reproduce bugs on `main` before editing; otherwise comment, add `needs-info`, and stop).
 - PRs: conventional commit titles in plain language, problem-first body ending with the model and harness, one request per PR, `Refs #N` for delivered issues (not `Closes`/`Fixes`/`Resolves`) and `Part of #N` for partial or docs-only PRs.
-  UI changes need before/after images and motion needs short video, uploaded to GitHub with only disposable windows ([capture evidence](docs/AI-CONTRIBUTIONS.md#capture-evidence)); never commit PR-only media.
+  UI or motion PRs are not done when `gh pr create` returns: capture before/after screenshots (or a short video for motion), upload them with `verify-miri upload --pr <N>` using only disposable windows ([capture evidence](docs/AI-CONTRIBUTIONS.md#capture-evidence)), and embed them in the PR description before handing back; never commit PR-only media.
 
 ## Definition of done
 
