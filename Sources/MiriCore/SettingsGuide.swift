@@ -69,7 +69,7 @@ public struct SettingsGuideContent: Equatable, Sendable {
         case .loginItems(let enable):
             return SettingsGuideContent(
                 target: target,
-                title: String(localized: "Login Items"),
+                title: String(localized: "Login Items & Extensions"),
                 instruction: enable
                     ? String(localized: "Allow Miri under Open at Login or Allow in the Background.")
                     : String(localized: "Remove or turn off Miri under Open at Login or Allow in the Background."),
@@ -179,7 +179,7 @@ public enum SettingsGuidePlacement {
                 guard window.alpha > 0.01, window.frame.width >= 80, window.frame.height >= 40 else { continue }
                 guard window.pid != ownPID, !window.isSettingsOwner, !ignoredChromeOwners.contains(window.ownerName)
                 else { continue }
-                if window.layer >= 0, window.frame.intersects(settingsFrame) {
+                if window.layer >= 0, window.layer <= modalLayer, window.frame.intersects(settingsFrame) {
                     hasBlocking = true
                     break
                 }
@@ -190,9 +190,12 @@ public enum SettingsGuidePlacement {
     }
 
     /// Computes the AppKit origin (bottom-left) for the guide panel.
-    /// Prefers above System Settings, then below System Settings, then near the top of `visible`
-    /// so the bar never falls back onto System Settings' bottom approval buttons.
-    public static func origin(settings: CGRect, visible: CGRect, panel: CGSize) -> CGPoint {
+    /// When `preferBottom` is true (drag-tile guides on macOS 15-27.2), tries below System Settings first for a
+    /// shorter drag into the list. Otherwise (macOS 27.3+ and non-drag guides), prefers above System Settings,
+    /// then below, then near the top of `visible` so it never covers bottom approval buttons.
+    public static func origin(
+        settings: CGRect, visible: CGRect, panel: CGSize, preferBottom: Bool = false
+    ) -> CGPoint {
         let gap: CGFloat = 10
         let margin: CGFloat = 12
 
@@ -201,14 +204,18 @@ public enum SettingsGuidePlacement {
         let x = min(max(settings.midX - panel.width / 2, minX), maxX)
 
         let aboveY = settings.maxY + gap
-        if aboveY + panel.height <= visible.maxY - margin {
-            return CGPoint(x: x, y: aboveY)
+        let fitsAbove = aboveY + panel.height <= visible.maxY - margin
+        let belowY = settings.minY - panel.height - gap
+        let fitsBelow = belowY >= visible.minY + margin
+
+        if preferBottom {
+            if fitsBelow { return CGPoint(x: x, y: belowY) }
+            if fitsAbove { return CGPoint(x: x, y: aboveY) }
+            return CGPoint(x: x, y: visible.minY + margin)
         }
 
-        let belowY = settings.minY - panel.height - gap
-        if belowY >= visible.minY + margin {
-            return CGPoint(x: x, y: belowY)
-        }
+        if fitsAbove { return CGPoint(x: x, y: aboveY) }
+        if fitsBelow { return CGPoint(x: x, y: belowY) }
 
         let topFallbackY = max(visible.minY + margin, visible.maxY - panel.height - margin)
         return CGPoint(x: x, y: topFallbackY)

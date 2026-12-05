@@ -17,6 +17,7 @@ final class SettingsGuideController {
     private var startedAt = Date.distantPast
     private var sawSettingsWindow = false
     private var userMoved = false
+    private var preferBottom = false
     private var placingProgrammatically = false
     private var isResolved: (() -> Bool)?
 
@@ -48,6 +49,7 @@ final class SettingsGuideController {
         startedAt = Date()
         sawSettingsWindow = false
         userMoved = false
+        preferBottom = canDragApp
 
         moveObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification, object: panel, queue: .main
@@ -78,6 +80,7 @@ final class SettingsGuideController {
         isResolved = nil
         sawSettingsWindow = false
         userMoved = false
+        preferBottom = false
     }
 
     private func poll() {
@@ -110,7 +113,7 @@ final class SettingsGuideController {
                 ?? NSScreen.screens.first
             if let visible = screen?.visibleFrame {
                 let origin = SettingsGuidePlacement.origin(
-                    settings: settingsFrame, visible: visible, panel: panel.frame.size)
+                    settings: settingsFrame, visible: visible, panel: panel.frame.size, preferBottom: preferBottom)
                 if panel.frame.origin != origin {
                     placingProgrammatically = true
                     panel.setFrameOrigin(origin)
@@ -230,11 +233,27 @@ private struct SettingsGuideView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(width: bundleURL != nil ? 496 : 440, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Palette.groupRing, lineWidth: 1)
-        )
+        .modifier(GuideSurfaceModifier())
+    }
+}
+
+private struct GuideSurfaceModifier: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        if reduceTransparency {
+            content
+                .background(Palette.content, in: shape)
+                .overlay(shape.strokeBorder(Palette.fieldRing, lineWidth: 1.5))
+        } else if #available(macOS 26.0, *) {
+            content
+                .glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Palette.groupRing, lineWidth: 1))
+        }
     }
 }
 

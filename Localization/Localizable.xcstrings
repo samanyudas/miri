@@ -35082,132 +35082,132 @@
         }
       }
     },
-    "Login Items": {
+    "Login Items & Extensions": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "عناصر تسجيل الدخول"
+            "value": "عناصر تسجيل الدخول والملحقات"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Anmeldeobjekte"
+            "value": "Anmeldeobjekte & Erweiterungen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ítems de inicio"
+            "value": "Ítems de inicio y extensiones"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ouverture"
+            "value": "Ouverture et extensions"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "लॉगिन आइटम"
+            "value": "लॉगिन आइटम और एक्सटेंशन"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Item Masuk"
+            "value": "Item Masuk & Ekstensi"
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Elementi login"
+            "value": "Elementi login ed estensioni"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ログイン項目"
+            "value": "ログイン項目と機能拡張"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "로그인 항목"
+            "value": "로그인 항목 및 확장 프로그램"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Inloggen"
+            "value": "Inloggen en extensies"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Logowanie"
+            "value": "Logowanie i rozszerzenia"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Itens de Início"
+            "value": "Itens de Início e Extensões"
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Elementos de início"
+            "value": "Elementos de início e extensões"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Объекты входа"
+            "value": "Объекты входа и расширения"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Inloggningsobjekt"
+            "value": "Inloggningsobjekt och tillägg"
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "รายการเข้าสู่ระบบ"
+            "value": "รายการเข้าสู่ระบบและส่วนขยาย"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Giriş Öğeleri"
+            "value": "Giriş Öğeleri ve Genişletmeler"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Елементи входу"
+            "value": "Елементи входу й розширення"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Mục đăng nhập"
+            "value": "Mục đăng nhập & Phần mở rộng"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "登录项"
+            "value": "登录项与扩展"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "登入項目"
+            "value": "登入項目與延伸功能"
           }
         }
       }

@@ -25,11 +25,13 @@ struct SettingsGuideTests {
     @Test func `login items content matches enable and disable intent`() {
         let enable = SettingsGuideContent.make(
             for: .loginItems(enable: true), macOSMajorVersion: 27, macOSMinorVersion: 3)
+        #expect(enable.title == "Login Items & Extensions")
         #expect(enable.instruction.contains("Allow Miri"))
         #expect(!enable.dragTileSupported)
 
         let disable = SettingsGuideContent.make(
             for: .loginItems(enable: false), macOSMajorVersion: 27, macOSMinorVersion: 3)
+        #expect(disable.title == "Login Items & Extensions")
         #expect(disable.instruction.contains("Remove or turn off Miri"))
         #expect(!disable.dragTileSupported)
     }
@@ -71,6 +73,11 @@ struct SettingsGuideTests {
         let fallback = SettingsGuidePlacement.origin(settings: tall, visible: visible, panel: panel)
         #expect(fallback.y == visible.maxY - panel.height - 12)
         #expect(fallback.y > tall.minY + 120)
+
+        // Drag-tile guide (macOS <= 27.2) prefers below Settings for a shorter drag into the list.
+        let dragBelow = SettingsGuidePlacement.origin(
+            settings: centered, visible: visible, panel: panel, preferBottom: true)
+        #expect(dragBelow.y == centered.minY - panel.height - 10)
     }
 
     @Test func `window analysis hides guide for sheets, security prompts, and front XPC sheets`() {
@@ -111,8 +118,12 @@ struct SettingsGuideTests {
             isSettingsOwner: false)
         let behind = GuideWindowSnapshot(
             pid: 803, layer: 0, alpha: 1, frame: mainFrame, ownerName: "Finder", isSettingsOwner: false)
+        // High-layer floating HUDs (e.g. Wispr Flow at layer 1000) must not be mistaken for a modal sheet.
+        let highLayerHUD = GuideWindowSnapshot(
+            pid: 804, layer: 1000, alpha: 1, frame: CGRect(x: 500, y: 120, width: 120, height: 72),
+            ownerName: "Wispr Flow", isSettingsOwner: false)
         let benign = SettingsGuidePlacement.analyzeWindows(
-            [own, otherDisplay, main, behind], ownPID: 999, modalLayer: 8)
+            [highLayerHUD, own, otherDisplay, main, behind], ownPID: 999, modalLayer: 8)
         #expect(benign.settingsFrame == mainFrame)
         #expect(!benign.hasBlockingSheetOrPrompt)
     }
