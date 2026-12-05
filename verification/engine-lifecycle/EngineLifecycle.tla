@@ -109,7 +109,7 @@ Exited(t, ok) ==
 (* AppModel, Sources/Miri/AppModel.swift.                                   *)
 (***************************************************************************)
 
-\* start(), AppModel.swift:413. refreshSetup() reads t.blocked.
+\* start(), AppModel.swift:574. refreshSetup() reads t.blocked.
 \* While blocked, a supervisor that does not run is stopped, which cancels a pending crash restart.
 AppStart(t, ok) ==
   LET u == [t EXCEPT !.stoppedByUser = FALSE, !.blockersShown = t.blocked] IN
@@ -119,17 +119,17 @@ AppStart(t, ok) ==
   ELSE LET w == [u EXCEPT !.polling = FALSE] IN    \* setupPoll?.cancel(); setupPoll = nil
        IF w.engine = "running" THEN w ELSE RestartManually(w, ok)
 
-\* cancelSetupPoll(), AppModel.swift:496.
+\* cancelSetupPoll(), AppModel.swift:659.
 CancelPoll(t) == [t EXCEPT !.polling = FALSE, !.blockersShown = FALSE]
 
-\* stop(), AppModel.swift:430.
+\* stop(), AppModel.swift:591.
 AppStop(t, ok) == SupStop(CancelPoll([t EXCEPT !.stoppedByUser = TRUE]), "none", ok)
 
-\* restart(), AppModel.swift:442.
+\* restart(), AppModel.swift:603.
 AppRestart(t, ok) == LET u == [t EXCEPT !.stoppedByUser = FALSE] IN
   IF u.engine = "running" THEN RestartManually(u, ok) ELSE AppStart(u, ok)
 
-\* prepareToQuit(completion:), AppModel.swift:449, with AppDelegate's reply as the completion.
+\* prepareToQuit(completion:), AppModel.swift:610, with AppDelegate's reply as the completion.
 PrepareToQuit(t, ok) == SupStop(CancelPoll(t), "quitReply", ok)
 
 (***************************************************************************)
@@ -143,29 +143,29 @@ Step(t) == s' = t /\ Len(t.completions) <= MaxPending
 \* Records your command before the code runs, so the rules can compare the result with it.
 You(command) == [s EXCEPT !.wantsStopped = (command = "stop")]
 
-\* applicationDidFinishLaunching -> AppModel.launch(), AppModel.swift:112.
+\* applicationDidFinishLaunching -> AppModel.launch(findWindow:), AppModel.swift:131.
 AppLaunches == s.app = "launching" /\ \E ok \in BOOLEAN :
   Step(IF s.stoppedByUser THEN [s EXCEPT !.app = "open"] ELSE AppStart([s EXCEPT !.app = "open"], ok))
 
 \* The menu, the Settings sidebar, Settings > General, and Set Up Miri show Start only
 \* while the engine is stopped and nothing blocks start.
-\* Views.swift:88, SettingsWindow.swift:155, SettingsPages.swift:140, InitialSetup.swift:79.
+\* Views.swift:78, SettingsWindow.swift:158, SettingsPages.swift:160, InitialSetup.swift:79.
 YouPressStart == Open /\ s.engine = "stopped" /\ ~s.blockersShown /\ \E ok \in BOOLEAN : Step(AppStart(You("start"), ok))
 
 \* Stop shows while the engine runs or restarts, or while it is stopped and Miri waits for setup.
-\* Views.swift:77, :85, SettingsWindow.swift:149, :153, SettingsPages.swift:126.
+\* Views.swift:67, :75, SettingsWindow.swift:152, :156, SettingsPages.swift:146.
 YouPressStop == Open /\ (s.engine \in {"running", "restarting"} \/ (s.engine = "stopped" /\ s.blockersShown))
                 /\ \E ok \in BOOLEAN : Step(AppStop(You("stop"), ok))
 
 \* Restart is enabled only while the engine runs or has failed. While it restarts after a crash,
 \* the menu and Settings > Diagnostics disable Restart, and the other places hide it.
-\* Views.swift:75, :81, SettingsWindow.swift:151, SettingsPages.swift:112, :601, :674, InitialSetup.swift:83.
+\* Views.swift:65, :71, SettingsWindow.swift:154, SettingsPages.swift:132, :792, :865, InitialSetup.swift:83.
 YouPressRestart == Open /\ s.engine \in {"running", "failed"} /\ \E ok \in BOOLEAN : Step(AppRestart(You("restart"), ok))
 
-\* The Stop window manager shortcut, StopShortcut.swift, calls stopFromShortcut(), AppModel.swift:437.
+\* The Stop window manager shortcut, ApplicationShortcuts.swift, calls stopFromShortcut(), AppModel.swift:598.
 YouPressStopShortcut == Open /\ ~s.stoppedByUser /\ \E ok \in BOOLEAN : Step(AppStop(You("stop"), ok))
 
-\* keyboardLayoutChanged(), AppModel.swift:153. The model gives every change a new layout.
+\* keyboardLayoutChanged(), AppModel.swift:216. The model gives every change a new layout.
 LayoutChanges == Open /\ \E ok \in BOOLEAN :
   Step(IF s.engine = "running" /\ ~s.stoppedByUser THEN RestartManually(s, ok) ELSE s)
 
@@ -193,7 +193,7 @@ KillTimerFires == s.app # "quit" /\ s.killArmed /\
 RestartTimerFires == s.app # "quit" /\ s.restartArmed /\ \E ok \in BOOLEAN :
   Step(SupStart([s EXCEPT !.restartArmed = FALSE], ok))
 
-\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:479.
+\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:642.
 PollTick == s.app # "quit" /\ s.polling /\ \E ok \in BOOLEAN :
   Step(IF s.blocked
        THEN [s EXCEPT !.blockersShown = TRUE]
