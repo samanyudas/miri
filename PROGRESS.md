@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-04 on branch `feat/584-portable-display-layouts`, based on `main` at `cf37d754`
+Updated: 2026-12-04 on branch `feat/201-launch-at-login`, based on `main` at `ce0d220d`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **4 Dec 2026 (Launch at login status):** Implemented [#201](https://github.com/samanyudas/miri/issues/201) by modeling all four `SMAppService.Status` states in `LoginItemPolicy`, surfacing when Miri will not start at login (or is still enabled in System Settings while toggled off) with an **Open Login Items** button (`SMAppService.openSystemSettingsLoginItems()`), refreshing status on Settings appearance and app activation, unregistering `.requiresApproval` when toggled off, syncing on config reload, and adding 22-language translations.
+  End-to-end log out and log in checks (criteria 1, 2, and 4) remain human checks for Sam.
 - **4 Dec 2026 (Portable display layouts):** Implemented [#584](https://github.com/samanyudas/miri/issues/584) ([engine PR #227](https://github.com/samanyudas/paneru/pull/227), merged into `miri/v0.5.3` at `b03ef2fa`) with **When displays change** (`[options].display_layout_policy`: `restore`, `keep`, `rules`) and **Reuse layout on a new display** (`[options].portable_display_transfer`) in Settings > Layout, optional `[windows.<rule>].display` targeting (`built-in`, `external`, `main`, display name, or UUID with numbered twin-monitor labels in Settings > Window Rules), 22-language translations, and configuration docs.
   Fixed two follow-up hardware issues: keeping proportional column shares across differently scaled monitors and in-place resolution changes without 105-110% overflow (`241a816`), and keeping reopened apps on their `[windows.*].display` rule's monitor even on full inactive displays or when Electron apps snap back during launch (`530cfc7`, `ad0d9f4`, `07e7f32`, `8236424`).
   Passed `sol-loop` (`gpt-6.2-sol`), all 3 `samanyudas/paneru` CI checks, live 2-display `verify-miri` checks (`20261204-075932`, `20261204-093242`, `20261204-114724`), and Sam's real-hardware 27-inch/24-inch swap and reopened-app checks.
@@ -64,6 +66,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **4 Dec 2026 (`feat/201-launch-at-login`, base `ce0d220d`):** Passed `sol-loop` (2 rounds with `gpt-6.2-sol`, approved), `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make swift-lint`, `make strings` (22 languages, 0 missing), `make swift-test` (292 tests in 32 suites), `make build`, and live `verify-miri` run `20261204-213509` verifying Settings > General Launch at login toggle/notice behavior, `cutoff` (`0 cut off on 6 pages at 880x640`), clean screenshot capture, and restored 10-window layout.
 - **4 Dec 2026 (`feat/584-portable-display-layouts`, engine `b03ef2fa`):** Merged [engine PR #227](https://github.com/samanyudas/paneru/pull/227) into `miri/v0.5.3` (`b03ef2fa`) with all 3 GitHub Actions checks green.
   Passed `make pre-push` (`make lint`, `make compat`, `swift-format`, `cargo fmt`), `make swift-lint`, `make strings` (22 languages, 0 missing), `make engine-lint`, `make swift-test` (270 tests in 30 suites), `make engine-test`, `make build`, and `make package`.
   Live `verify-miri` runs `20261204-075932`, `20261204-093242`, and `20261204-114724` verified Settings > Layout **Display changes**, persistence across `relaunch`, Window Rules **Display** picker, `cutoff` (`0 cut off on 6 pages at 880x640`), 2-display rule reloads, and reopened tiled fixtures moving cleanly to External (`957px`) and Built-in (`1021px`).

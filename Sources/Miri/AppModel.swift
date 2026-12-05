@@ -54,7 +54,7 @@ import ServiceManagement
     private(set) var startBlockers: [SetupCheck] = [] {
         didSet { if startBlockers != oldValue { syncMenuIcon() } }
     }
-    private(set) var loginItemError: String?
+    private(set) var loginItemNotice: LoginItemNotice?
     /// The user's explicit Stop. It persists across launches until the user starts management again.
     private(set) var stoppedByUser: Bool
     /// The confirmed gesture test. It is app state, so editing the configuration file cannot mark a swipe as tested.
@@ -156,6 +156,11 @@ import ServiceManagement
                 self?.miriDock?.sync()
             }
         }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshLoginItemStatus() }
+        }
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil,
             queue: .main
@@ -175,6 +180,7 @@ import ServiceManagement
     }
 
     func reloadConfiguration() {
+        let previousLaunchAtLogin = settings.launchAtLogin
         store.load(reduceMotion: reduceMotion)
         settings = store.settings
         configurationIssue = store.issue
@@ -183,6 +189,9 @@ import ServiceManagement
         keptDefaults = store.keptDefaults
         registerApplicationShortcuts()
         dropStaleGestureVerification()
+        if watcher != nil, settings.launchAtLogin != previousLaunchAtLogin {
+            syncLoginItem()
+        }
     }
 
     private func registerApplicationShortcuts() {
@@ -343,6 +352,17 @@ import ServiceManagement
     func setLaunchAtLogin(_ enabled: Bool) {
         update { $0.launchAtLogin = enabled }
         syncLoginItem()
+    }
+
+    func refreshLoginItemStatus() {
+        loginItemNotice = LoginItemPolicy.notice(
+            enabled: settings.launchAtLogin,
+            inApplicationsFolder: Self.isInApplicationsFolder,
+            status: Self.loginItemStatus(SMAppService.mainApp.status))
+    }
+
+    func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     func needsScreenRecordingPermission(_ feature: ScreenRecordingFeature) -> Bool {
@@ -612,24 +632,45 @@ import ServiceManagement
         return applications.contains { Bundle.main.bundleURL.path.hasPrefix($0.path + "/") }
     }
 
+    private static func loginItemStatus(_ status: SMAppService.Status) -> LoginItemServiceStatus {
+        switch status {
+        case .notRegistered: .notRegistered
+        case .enabled: .enabled
+        case .requiresApproval: .requiresApproval
+        case .notFound: .notFound
+        @unknown default: .notFound
+        }
+    }
+
     /// Registers the login item only from an Applications folder, so a build in a work folder never adds one.
     private func syncLoginItem() {
+        let inApplications = Self.isInApplicationsFolder
         let service = SMAppService.mainApp
-        guard Self.isInApplicationsFolder else {
-            loginItemError = String(
-                localized: "Launch at login takes effect after you move Miri to the Applications folder.")
-            return
-        }
+        let action = LoginItemPolicy.action(
+            enabled: settings.launchAtLogin,
+            inApplicationsFolder: inApplications,
+            status: Self.loginItemStatus(service.status))
+        var failure: String?
         do {
-            if settings.launchAtLogin, service.status != .enabled {
+            switch action {
+            case .none:
+                break
+            case .register:
                 try service.register()
-            } else if !settings.launchAtLogin, service.status == .enabled {
+            case .unregister:
                 try service.unregister()
             }
-            loginItemError = nil
         } catch {
-            loginItemError = String(localized: "Launch at login could not be changed. \(error.localizedDescription)")
+            let statusAfter = Self.loginItemStatus(service.status)
+            if !(settings.launchAtLogin && statusAfter == .requiresApproval) {
+                failure = error.localizedDescription
+            }
         }
+        loginItemNotice = LoginItemPolicy.notice(
+            enabled: settings.launchAtLogin,
+            inApplicationsFolder: inApplications,
+            status: Self.loginItemStatus(service.status),
+            failure: failure)
     }
 }
 
