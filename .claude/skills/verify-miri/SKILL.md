@@ -80,7 +80,7 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 | --- | --- |
 | `V fixture --count 2` | Opens AXFixture windows named `fixture-1`, `fixture-2`, and so on. Each one is wrapped in a minimal app in `<run>/fixtures/` and opened with `open`, so macOS brings it forward as when a person opens an app. Each window can resize, so the engine tiles it as a column. `--fixed` makes a window that cannot resize, which the engine floats. `--min-height 1100` makes a window that refuses a frame shorter than 1100 points, as an app with a minimum height does. `--width 2560 --display 3` opens a window 2560 points wide at the top left of display 3, as an app that remembers its size does. `--background` opens it without taking focus, as an app that an updater relaunches does. `--hidden` opens it hidden, as a login item set to hide does. |
 | `V show fixture-1 [--timeout 2]` | Shows a hidden fixture app, as a click on its Dock icon does. Exits 1 unless the engine tiles its window within `--timeout` seconds, and logs how long it took. |
-| `V key "ctrl+alt-leftarrow"` | Presses a chord, written as in `config.toml`, at the HID event tap. |
+| `V key "ctrl+alt-leftarrow"` | Presses a chord, written as in `config.toml` (including named keys and punctuation aliases such as `;` and `'`), at the HID event tap. |
 | `V focused [--wait-for fixture-1]` | Prints the engine's focused window and macOS's frontmost app, named as fixtures. With `--wait-for`, exits 1 unless both views show that fixture within `--timeout` seconds (3 by default). |
 | `V snapshot <label>` | Writes `<label>.json` (the focus record and every fixture's frame, focus, visibility, and floating state) and one PNG per fixture window. |
 | `V capture <label>` | Writes `media/<label>.png`: the fixtures' display with only the run's fixture windows drawn, over plain grey. `--settings` adds the test build's Settings window, `--menu-bar` captures only Miri's own menu bar status item via ScreenCaptureKit, `--disposable-window <id>` adds a disposable window opened after `begin` (such as a synthetic mounted DMG in Finder, refusing any window that existed at `begin`), and `--display <id>` picks another display. |
@@ -100,7 +100,7 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 Use stable handles:
 
 - Fixtures by name and window ID, never by position or another app's title.
-- Settings controls by title: the sidebar pages `Setup`, `General`, `Layout`, `Shortcuts`, `Gestures`, `Diagnostics`, and buttons such as `Start Window Management`, `Stop Window Management`, `Restart Engine` (on Diagnostics), `Check Again` (on Setup).
+- Settings controls by title: the sidebar pages `Setup`, `General`, `Layout`, `Window Rules`, `Shortcuts`, `Gestures`, `Diagnostics`, and buttons such as `Start Window Management`, `Stop Window Management`, `Restart Engine` (on Diagnostics), `Check Again` (on Setup).
   When several buttons share a title, use the help text that `dump` shows, such as `Add a shortcut for Focus column right`.
 - Shortcuts by the chord in `config.toml`, which [Bindings.swift](../../../Sources/MiriCore/Bindings.swift) writes.
 
