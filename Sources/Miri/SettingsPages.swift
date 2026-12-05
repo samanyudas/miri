@@ -256,20 +256,22 @@ struct LayoutSettings: View {
                 SettingsRow(title: String(localized: "Animate window movement"), detail: motionDetail) {
                     RowSwitch(label: String(localized: "Animate window movement"), isOn: model.setting(\.animations))
                 }
-                SettingsRow(
-                    title: String(localized: "Slide pictures of windows"),
-                    detail:
-                        String(
-                            localized:
-                                "A keyboard move or a swipe slides pictures of the windows, then moves the windows once, so a slow app cannot make the motion stutter. Needs Screen Recording permission."
-                        )
-                ) {
-                    RowSwitch(
-                        label: String(localized: "Slide pictures of windows"),
-                        isOn: screenRecordingBinding(.slideWindowPictures))
-                }
-                if model.needsScreenRecordingPermission(.slideWindowPictures) {
-                    ScreenRecordingNoticeRow(model: model)
+                if model.settings.animations && !model.reduceMotion {
+                    SettingsRow(
+                        title: String(localized: "Slide pictures of windows"),
+                        detail:
+                            String(
+                                localized:
+                                    "A keyboard move or a swipe slides pictures of the windows, then moves the windows once, so a slow app cannot make the motion stutter. Needs Screen Recording permission."
+                            )
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Slide pictures of windows"),
+                            isOn: screenRecordingBinding(.slideWindowPictures))
+                    }
+                    if model.needsScreenRecordingPermission(.slideWindowPictures) {
+                        ScreenRecordingNoticeRow(model: model)
+                    }
                 }
             }
             SettingsSection(String(localized: "Focus")) {
@@ -437,13 +439,18 @@ struct LayoutSettings: View {
                     .labelsHidden()
                     .fixedSize()
                 }
-                SettingsRow(
-                    title: String(localized: "Reuse layout on a new display"),
-                    detail: portableDisplayTransferDetail
-                ) {
-                    RowSwitch(
-                        label: String(localized: "Reuse layout on a new display"),
-                        isOn: model.setting(\.portableDisplayTransfer))
+                if model.settings.displayLayoutPolicy == .restore {
+                    SettingsRow(
+                        title: String(localized: "Reuse layout on a new display"),
+                        detail: String(
+                            localized:
+                                "Moves a disconnected display's layout onto a new display plugged in its place."
+                        )
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Reuse layout on a new display"),
+                            isOn: model.setting(\.portableDisplayTransfer))
+                    }
                 }
             }
             SettingsSection(String(localized: "Displays side by side")) {
@@ -484,18 +491,6 @@ struct LayoutSettings: View {
         case .rules:
             String(localized: "Places open windows using your Window Rules when displays change.")
         }
-    }
-
-    private var portableDisplayTransferDetail: String {
-        model.settings.displayLayoutPolicy == .restore
-            ? String(
-                localized:
-                    "Moves a disconnected display's layout onto a new display plugged in its place."
-            )
-            : String(
-                localized:
-                    "Used with Restore previous layout. Moves a disconnected display's layout onto a new display."
-            )
     }
 
     private var presetsDetail: String {
