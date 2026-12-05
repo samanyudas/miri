@@ -20,6 +20,23 @@ struct SetupCheckerTests {
         #expect(!checks.contains { $0.isBlocking })
     }
 
+    @Test func visibleChecksShowOnlyTheSelectedStripGesture() {
+        let checks = SetupChecker.evaluate(ready)
+        let four = SetupChecker.visibleChecks(checks, stripGesture: .four).map(\.id)
+        #expect(four.contains(.fourFingerGesture))
+        #expect(!four.contains(.threeFingerGesture))
+
+        let three = SetupChecker.visibleChecks(checks, stripGesture: .three).map(\.id)
+        #expect(three.contains(.threeFingerGesture))
+        #expect(!three.contains(.fourFingerGesture))
+
+        let off = SetupChecker.visibleChecks(checks, stripGesture: .off).map(\.id)
+        #expect(!off.contains(.fourFingerGesture))
+        #expect(!off.contains(.threeFingerGesture))
+        #expect(off.contains(.accessibility))
+        #expect(off.contains(.stageManager))
+    }
+
     @Test func blocksStartForPermissionSpacesAndCompetitors() {
         var observation = ready
         observation.accessibilityTrusted = false

@@ -639,9 +639,10 @@ struct SetupSettings: View {
                     kind: .warning, title: String(localized: "Waiting for setup"),
                     detail: AppModel.startsWhenReadySentence)
             }
-            let required = model.setupChecks.filter(\.blocksStart)
+            let checks = model.visibleSetupChecks
+            let required = checks.filter(\.blocksStart)
             // Problems first, so the rows that need attention are not hidden between passing ones.
-            let others = model.setupChecks.filter { !$0.blocksStart }
+            let others = checks.filter { !$0.blocksStart }
             let recommended = others.filter(\.needsAttention) + others.filter { !$0.needsAttention }
             if !required.isEmpty {
                 SettingsSection(String(localized: "Required to start")) {

@@ -143,6 +143,18 @@ public enum SetupChecker {
         ]
     }
 
+    /// Filters evaluated setup checks to the strip gesture the user selected, so an unused finger count
+    /// does not leave a permanent warning or Setup badge.
+    public static func visibleChecks(_ checks: [SetupCheck], stripGesture: StripGesture) -> [SetupCheck] {
+        checks.filter { check in
+            switch check.id {
+            case .fourFingerGesture: stripGesture == .four
+            case .threeFingerGesture: stripGesture == .three
+            default: true
+            }
+        }
+    }
+
     private static func runningCompetitors(_ observation: SetupObservation) -> [String] {
         competingManagers.filter {
             !$0.bundleIdentifiers.isDisjoint(with: observation.runningBundleIdentifiers)
