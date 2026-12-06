@@ -177,6 +177,10 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
 
         public func matches(_ window: OpenWindowSnapshot) -> Bool {
+            certainMatch(window) == true
+        }
+
+        public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
             if let role {
                 guard let actual = window.role, WindowRule.utf8Equals(actual, role) else { return false }
             }
@@ -188,174 +192,270 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
                     WindowRule.utf8Equals(actual, identifier)
                 else { return false }
             }
-            if titlePattern.isEmpty { return true }
-            if titlePattern == "^.*$" { return !window.title.contains("\n") }
-            return window.title.range(
-                of: Self.icuPattern(fromRustRegex: titlePattern),
-                options: .regularExpression
-            ) != nil
+            if titlePattern.isEmpty || titlePattern == ".*" { return true }
+            if titlePattern == "^.*$" { return !window.title.unicodeScalars.contains("\n") }
+            let titleScalars = titlePattern.unicodeScalars
+            if titleScalars.first == "^", titleScalars.last == "$", titleScalars.count >= 2,
+                let literal = WindowRule.literalFromRegex(String(titleScalars.dropFirst().dropLast()))
+            {
+                return WindowRule.utf8Equals(window.title, literal)
+            }
+            if let literal = WindowRule.literalFromRegex(titlePattern) {
+                return WindowRule.utf8Contains(window.title, literal)
+            }
+            guard let icu = Self.safeSimpleICUPattern(fromRustRegex: titlePattern, title: window.title),
+                let regex = try? NSRegularExpression(pattern: icu, options: [.useUnixLineSeparators])
+            else {
+                return nil
+            }
+            let range = NSRange(location: 0, length: window.title.utf16.count)
+            return regex.firstMatch(in: window.title, range: range) != nil
         }
 
-        private static func icuPattern(fromRustRegex pattern: String) -> String {
+        private static func safeSimpleICUPattern(fromRustRegex pattern: String, title: String) -> String? {
             let scalars = Array(pattern.unicodeScalars)
+            guard !scalars.isEmpty, scalars.allSatisfy({ (0x20...0x7E).contains($0.value) }) else {
+                return nil
+            }
             var result = String.UnicodeScalarView()
-            var classStack: [Bool] = []
-            var flagStack: [(multiline: Bool, extended: Bool)] = [(false, false)]
             var index = 0
+            var parenDepth = 0
+            var canQuantify = false
             while index < scalars.count {
                 let scalar = scalars[index]
-                if !classStack.isEmpty {
-                    let topIndex = classStack.count - 1
-                    if scalar == "\\" {
-                        result.append(scalar)
-                        index += 1
-                        if index < scalars.count {
-                            result.append(scalars[index])
-                            index += 1
-                        }
-                        classStack[topIndex] = false
-                        continue
-                    }
-                    if scalar == "[", index + 1 < scalars.count, scalars[index + 1] == ":" {
-                        var closeIndex = index + 2
-                        while closeIndex + 1 < scalars.count {
-                            if scalars[closeIndex] == ":" && scalars[closeIndex + 1] == "]" {
-                                for pos in index...(closeIndex + 1) {
-                                    result.append(scalars[pos])
-                                }
-                                index = closeIndex + 2
-                                classStack[topIndex] = false
-                                break
-                            }
-                            closeIndex += 1
-                        }
-                        if classStack[topIndex] == false && index > closeIndex {
-                            continue
-                        }
-                    }
-                    if scalar == "[" {
-                        result.append(scalar)
-                        classStack[topIndex] = false
-                        classStack.append(true)
-                        index += 1
-                        continue
-                    }
-                    if classStack[topIndex] && scalar == "^" {
-                        result.append(scalar)
-                        index += 1
-                        continue
-                    }
-                    if scalar == "]" && !classStack[topIndex] {
-                        result.append(scalar)
-                        classStack.removeLast()
-                        index += 1
-                        continue
-                    }
-                    result.append(scalar)
-                    classStack[topIndex] = false
-                    index += 1
-                    continue
-                }
-
                 if scalar == "\\" {
-                    result.append(scalar)
-                    index += 1
-                    if index < scalars.count {
-                        result.append(scalars[index])
-                        index += 1
-                    }
-                    continue
-                }
-                if flagStack.last?.extended == true && scalar == "#" {
-                    while index < scalars.count {
-                        let c = scalars[index]
-                        result.append(c)
-                        index += 1
-                        if c == "\n" { break }
-                    }
+                    guard index + 1 < scalars.count else { return nil }
+                    let escaped = scalars[index + 1]
+                    guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                    appendICULiteral(escaped, inClass: false, to: &result)
+                    index += 2
+                    canQuantify = true
                     continue
                 }
                 if scalar == "[" {
-                    result.append(scalar)
-                    classStack.append(true)
-                    index += 1
+                    guard let classEnd = parseSimpleASCIIClass(scalars: scalars, start: index, into: &result) else {
+                        return nil
+                    }
+                    index = classEnd + 1
+                    canQuantify = true
                     continue
+                }
+                if scalar == "]" || scalar == "}" {
+                    return nil
                 }
                 if scalar == "(" {
                     if index + 1 < scalars.count && scalars[index + 1] == "?" {
-                        if let parsed = parseInlineFlagGroup(scalars: scalars, start: index, base: flagStack.last!) {
-                            for pos in index...parsed.endIndex {
-                                result.append(scalars[pos])
-                            }
-                            if parsed.isScoped {
-                                flagStack.append(parsed.flags)
-                            } else {
-                                flagStack[flagStack.count - 1] = parsed.flags
-                            }
-                            index = parsed.endIndex + 1
-                            continue
-                        }
+                        return nil
                     }
+                    parenDepth += 1
                     result.append(scalar)
-                    flagStack.append(flagStack.last!)
                     index += 1
+                    canQuantify = false
                     continue
                 }
                 if scalar == ")" {
-                    if flagStack.count > 1 {
-                        flagStack.removeLast()
-                    }
+                    guard parenDepth > 0 else { return nil }
+                    parenDepth -= 1
                     result.append(scalar)
                     index += 1
+                    canQuantify = true
+                    continue
+                }
+                if scalar == "*" || scalar == "+" || scalar == "?" {
+                    guard canQuantify else { return nil }
+                    result.append(scalar)
+                    index += 1
+                    if index < scalars.count && scalars[index] == "?" {
+                        result.append("?")
+                        index += 1
+                    }
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "{" {
+                    guard canQuantify,
+                        let repeatEnd = parseExactRepetition(scalars: scalars, start: index, into: &result)
+                    else {
+                        return nil
+                    }
+                    index = repeatEnd + 1
+                    if index < scalars.count && scalars[index] == "?" {
+                        result.append("?")
+                        index += 1
+                    }
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "^" {
+                    result.append("\\")
+                    result.append("A")
+                    index += 1
+                    canQuantify = false
                     continue
                 }
                 if scalar == "$" {
-                    if flagStack.last?.multiline == true {
-                        result.append(scalar)
-                    } else {
-                        result.append("\\")
-                        result.append("z")
-                    }
+                    result.append("\\")
+                    result.append("z")
                     index += 1
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "|" {
+                    result.append(scalar)
+                    index += 1
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "." {
+                    guard title.unicodeScalars.allSatisfy({ $0.value <= 0xFFFF }) else { return nil }
+                    result.append(scalar)
+                    index += 1
+                    canQuantify = true
                     continue
                 }
                 result.append(scalar)
                 index += 1
+                canQuantify = true
             }
+            guard parenDepth == 0 else { return nil }
             return String(result)
         }
 
-        private static func parseInlineFlagGroup(
-            scalars: [UnicodeScalar],
+        private static func parseSimpleASCIIClass(
+            scalars: [Unicode.Scalar],
             start: Int,
-            base: (multiline: Bool, extended: Bool)
-        ) -> (flags: (multiline: Bool, extended: Bool), endIndex: Int, isScoped: Bool)? {
-            var cursor = start + 2
-            var multiline = base.multiline
-            var extended = base.extended
-            var negated = false
-            while cursor < scalars.count {
-                let s = scalars[cursor]
-                if s == ")" {
-                    return ((multiline, extended), cursor, false)
+            into result: inout String.UnicodeScalarView
+        ) -> Int? {
+            var index = start + 1
+            guard index < scalars.count else { return nil }
+            // Reject negated classes (`[^...]`) and empty/immediate `]` classes (`[]...]`).
+            if scalars[index] == "^" || scalars[index] == "]" {
+                return nil
+            }
+            result.append("[")
+            var prevScalar: Unicode.Scalar?
+            var justFinishedRange = false
+            while index < scalars.count {
+                let scalar = scalars[index]
+                if scalar == "]" {
+                    result.append("]")
+                    return index
                 }
-                if s == ":" {
-                    return ((multiline, extended), cursor, true)
+                if scalar == "[" {
+                    return nil
                 }
-                if s == "-" {
-                    negated = true
-                } else if s == "m" {
-                    multiline = !negated
-                } else if s == "x" {
-                    extended = !negated
-                } else if s == "i" || s == "s" || s == "U" || s == "u" || s == "R" {
-                    // Valid Rust regex flag that does not change multiline/extended mode.
+                if (scalar == "&" || scalar == "~") && index + 1 < scalars.count && scalars[index + 1] == scalar {
+                    return nil
+                }
+                if scalar == "-" {
+                    if index + 1 < scalars.count && scalars[index + 1] == "-" {
+                        return nil
+                    }
+                    let atStart = index == start + 1
+                    let atEnd = index + 1 < scalars.count && scalars[index + 1] == "]"
+                    if atStart || atEnd {
+                        if justFinishedRange { return nil }
+                        appendICULiteral("-", inClass: true, to: &result)
+                        prevScalar = nil
+                        justFinishedRange = false
+                        index += 1
+                        continue
+                    }
+                    guard !justFinishedRange, let lower = prevScalar else { return nil }
+                    guard let (upper, nextIndex) = parseClassAtom(scalars: scalars, index: index + 1) else {
+                        return nil
+                    }
+                    guard lower.value <= upper.value else { return nil }
+                    result.append("-")
+                    appendICULiteral(upper, inClass: true, to: &result)
+                    prevScalar = nil
+                    justFinishedRange = true
+                    index = nextIndex
+                    continue
+                }
+                guard let (atom, nextIndex) = parseClassAtom(scalars: scalars, index: index) else {
+                    return nil
+                }
+                appendICULiteral(atom, inClass: true, to: &result)
+                prevScalar = atom
+                justFinishedRange = false
+                index = nextIndex
+            }
+            return nil
+        }
+
+        private static func parseClassAtom(scalars: [Unicode.Scalar], index: Int) -> (Unicode.Scalar, Int)? {
+            guard index < scalars.count else { return nil }
+            let scalar = scalars[index]
+            if scalar == "\\" {
+                guard index + 1 < scalars.count else { return nil }
+                let escaped = scalars[index + 1]
+                guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                return (escaped, index + 2)
+            }
+            if scalar == "[" || scalar == "]" || scalar == "-" {
+                return nil
+            }
+            if (scalar == "&" || scalar == "~") && index + 1 < scalars.count && scalars[index + 1] == scalar {
+                return nil
+            }
+            return (scalar, index + 1)
+        }
+
+        private static func parseExactRepetition(
+            scalars: [Unicode.Scalar],
+            start: Int,
+            into result: inout String.UnicodeScalarView
+        ) -> Int? {
+            var index = start + 1
+            var lowerDigits = ""
+            var upperDigits = ""
+            var sawComma = false
+            while index < scalars.count {
+                let s = scalars[index]
+                if s == "}" {
+                    guard !lowerDigits.isEmpty else { return nil }
+                    guard let lower = Int(lowerDigits), lower <= 1000 else { return nil }
+                    if sawComma && !upperDigits.isEmpty {
+                        guard let upper = Int(upperDigits), upper <= 1000, lower <= upper else { return nil }
+                    }
+                    for pos in start...index {
+                        result.append(scalars[pos])
+                    }
+                    return index
+                }
+                if s == "," {
+                    guard !sawComma, !lowerDigits.isEmpty else { return nil }
+                    sawComma = true
+                } else if (0x30...0x39).contains(s.value) {
+                    if sawComma {
+                        guard upperDigits.count < 4 else { return nil }
+                        upperDigits.unicodeScalars.append(s)
+                    } else {
+                        guard lowerDigits.count < 4 else { return nil }
+                        lowerDigits.unicodeScalars.append(s)
+                    }
                 } else {
                     return nil
                 }
-                cursor += 1
+                index += 1
             }
             return nil
+        }
+
+        private static func appendICULiteral(
+            _ scalar: Unicode.Scalar,
+            inClass: Bool,
+            to result: inout String.UnicodeScalarView
+        ) {
+            let icuMeta: Set<Unicode.Scalar> =
+                inClass
+                ? ["\\", "]", "[", "-", "^", "&", "~"]
+                : ["\\", ".", "+", "*", "?", "(", ")", "|", "[", "]", "{", "}", "^", "$"]
+            if icuMeta.contains(scalar) {
+                result.append("\\")
+            }
+            result.append(scalar)
         }
     }
 
@@ -407,9 +507,15 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
     public func matches(_ window: OpenWindowSnapshot) -> Bool {
+        certainMatch(window) == true
+    }
+
+    /// Three-valued match for previewing placement against Rust regex rules: returns `nil` when an
+    /// exotic hand-written Rust pattern cannot be evaluated with guaranteed Paneru parity.
+    public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
         if !bundleID.isEmpty && !Self.utf8Equals(window.bundleID, bundleID) { return false }
         if let rawMatch {
-            return rawMatch.matches(window)
+            return rawMatch.certainMatch(window)
         }
         if let preservedRole {
             guard let actualRole = window.role, Self.utf8Equals(actualRole, preservedRole) else { return false }
@@ -469,6 +575,19 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         return result
     }
 
+    /// Matches `regex-syntax`'s `is_escapeable_character` punctuation set (excluding `\<` and `\>`
+    /// word-boundary assertions) so literal escapes are recognized without altering Rust semantics.
+    static func isSafeRustLiteralPunctuationEscape(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "<" || scalar == ">" {
+            return false
+        }
+        let v = scalar.value
+        return (0x21...0x2F).contains(v)
+            || (0x3A...0x40).contains(v)
+            || (0x5B...0x60).contains(v)
+            || (0x7B...0x7E).contains(v)
+    }
+
     static func literalFromRegex(_ pattern: String) -> String? {
         let metacharacters: Set<Unicode.Scalar> = [
             "^", "$", ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|",
@@ -482,13 +601,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
                 let next = scalars.index(after: index)
                 guard next < scalars.endIndex else { return nil }
                 let escaped = scalars[next]
-                let v = escaped.value
-                let isAsciiPunctuation =
-                    (0x21...0x2F).contains(v)
-                    || (0x3A...0x40).contains(v)
-                    || (0x5B...0x60).contains(v)
-                    || (0x7B...0x7E).contains(v)
-                guard isAsciiPunctuation else { return nil }
+                guard isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
                 result.append(escaped)
                 index = scalars.index(after: next)
             } else if metacharacters.contains(scalar) {
@@ -742,6 +855,41 @@ public struct WindowRules: Sendable {
         }
     }
 
+    private static func predictedOutcome(for window: OpenWindowSnapshot, winner: WindowRule) -> Bool {
+        switch winner.placement {
+        case .float: true
+        case .keepTiled: window.autoFloats && !winner.targetsWindowKind
+        case nil: window.autoFloats
+        }
+    }
+
+    /// Predicts whether Paneru floats `window` automatically under `rules`, returning `nil` if an
+    /// uncertain regex rule outranks or ties the winning match and could change the placement outcome.
+    static func certainEffectiveFloating(for window: OpenWindowSnapshot, rules: [WindowRule]) -> Bool? {
+        let sorted = rules.enumerated()
+            .filter { $0.element.placement != nil }
+            .sorted { lhs, rhs in
+                if lhs.element.specificity != rhs.element.specificity {
+                    return lhs.element.specificity > rhs.element.specificity
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+        var uncertainOutcomes: Set<Bool> = []
+        for rule in sorted {
+            let outcome = predictedOutcome(for: window, winner: rule)
+            switch rule.certainMatch(window) {
+            case false:
+                continue
+            case nil:
+                uncertainOutcomes.insert(outcome)
+            case true:
+                return uncertainOutcomes.contains(!outcome) ? nil : outcome
+            }
+        }
+        return uncertainOutcomes.contains(!window.autoFloats) ? nil : window.autoFloats
+    }
+
     /// Resolves `candidate` with any preserved TOML matcher fields that `saving(_:)` keeps intact (such as `role`),
     /// without routing literal matchers like `.exactTitle` through regex matching.
     private static func effectiveCandidateForPreview(
@@ -775,7 +923,9 @@ public struct WindowRules: Sendable {
             nextRules.append(effectiveCandidate)
         }
         return openWindows.filter { window in
-            effectiveCandidate.matches(window) || (oldRule?.matches(window) ?? false)
+            let matchesCandidate = effectiveCandidate.certainMatch(window) != false
+            let matchesOld = oldRule.map { $0.certainMatch(window) != false } ?? false
+            return matchesCandidate || matchesOld
         }.map { window in
             guard window.hasLivePlacement else {
                 return WindowRulePreviewItem(
@@ -783,12 +933,23 @@ public struct WindowRules: Sendable {
                     currentlyFloating: nil,
                     willFloat: nil)
             }
-            let beforeFloating = effectiveFloating(for: window, rules: existingAllRules)
-            let afterFloating = effectiveFloating(for: window, rules: nextRules)
+            let beforeFloating = certainEffectiveFloating(for: window, rules: existingAllRules)
+            let afterFloating = certainEffectiveFloating(for: window, rules: nextRules)
             // Preserve explicit manual overrides: either a TileOverride recorded by the engine,
             // or a live window whose floating state already differs from Paneru's automatic placement.
-            let isManualOverride = window.manualOverride ?? (window.isFloating != beforeFloating)
-            let willFloat = isManualOverride ? window.isFloating : afterFloating
+            let willFloat: Bool? =
+                switch window.manualOverride {
+                case true:
+                    window.isFloating
+                case false:
+                    afterFloating
+                case nil:
+                    if let beforeFloating {
+                        window.isFloating != beforeFloating ? window.isFloating : afterFloating
+                    } else {
+                        afterFloating.flatMap { $0 == window.isFloating ? $0 : nil }
+                    }
+                }
             return WindowRulePreviewItem(
                 window: window,
                 currentlyFloating: window.isFloating,
