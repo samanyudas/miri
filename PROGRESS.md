@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-06 on branch `fix/596-wildcard-keep-tiled-helper`, based on `main` at `96c099a0`
+Updated: 2026-12-06 on branch `fix/pin-drag-tiling-invariants-603-605`, based on `main` at `62eb64a8`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **6 Dec 2026 (Drag-tiling invariants):** Cleared stale `DropUndo` across drag starts and layout/width mutations, preserved the strip origin after edge-scrolling before snap-undo capture, and retained `snap_candidate` across 1 px jitter during `Settling` ([#603](https://github.com/samanyudas/miri/issues/603), [#604](https://github.com/samanyudas/miri/issues/604), [#605](https://github.com/samanyudas/miri/issues/605), [engine PR #234](https://github.com/samanyudas/paneru/pull/234) merged into `miri/v0.5.3` at `45eea7b4`).
 - **6 Dec 2026 (Wildcard keep-tiled helper windows):** Kept auto-floating non-resizable/above-ordinary/mounted-disk-image helper windows floating under wildcard `floating = false` rules while preserving targeted fixed-size keep-tiled rules, aligned Settings > Window Rules live preview with Paneru matching and manual overrides, and exposed `auto_floats` / `manual_override` in `query state` ([#596](https://github.com/samanyudas/miri/issues/596), [engine PR #233](https://github.com/samanyudas/paneru/pull/233) merged into `miri/v0.5.3` at `68f680f`).
 - **6 Dec 2026 (Focus lifecycle invariants):** Cleared frame-local focus-step suppression on flush, excluded all hiding-app windows atomically before choosing a focus survivor, and fell back to visible floating survivors when the last tiled window closes ([#600](https://github.com/samanyudas/miri/issues/600), [#601](https://github.com/samanyudas/miri/issues/601), [#602](https://github.com/samanyudas/miri/issues/602), [engine PR #232](https://github.com/samanyudas/paneru/pull/232) merged into `miri/v0.5.3` at `87965a9`, pinned in [#625](https://github.com/samanyudas/miri/pull/625)).
 - **6 Dec 2026 (Stack geometry and binpack remainder):** Excluded stack items without frames before folding minimum widths and carried dividing pixels cleanly in \`binpack_heights\` ([#598](https://github.com/samanyudas/miri/issues/598), [#599](https://github.com/samanyudas/miri/issues/599), [engine PR #231](https://github.com/samanyudas/paneru/pull/231) merged into `miri/v0.5.3` at `02259c4`).
