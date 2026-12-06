@@ -735,5 +735,75 @@ struct WindowRulesTests {
             dollarClass.matches(
                 OpenWindowSnapshot(
                     id: 34, pid: 100, bundleID: "notion.id", appName: "Notion", title: "$", isFloating: false)))
+
+        // S8 (scoped m), S9 (nested character class `$`), S10 (Unicode scalar metacharacter + combining mark).
+        let scopedMultilineDoc = try TOMLDocument(
+            """
+            [windows.custom-scoped-m]
+            bundle_id = "notion.id"
+            title = "(?m:^Notes$)|^Workspace [0-9]+$"
+            floating = false
+            """)
+        let notesMoreWin = OpenWindowSnapshot(
+            id: 35, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Notes\nmore",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let scopedPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: WindowRules(document: scopedMultilineDoc).allConfiguredRules,
+            openWindows: [notesMoreWin, numberedWin, numberedNewlineWin])
+        #expect(scopedPreview.first { $0.id == 35 }?.willFloat == false)
+        #expect(scopedPreview.first { $0.id == 31 }?.willFloat == false)
+        #expect(scopedPreview.first { $0.id == 32 }?.willFloat == true)
+
+        let posixDollarDoc = try TOMLDocument(
+            """
+            [windows.custom-posix-dollar]
+            bundle_id = "notion.id"
+            title = "^[[:digit:]$]$"
+            floating = false
+            """)
+        let dollarWin = OpenWindowSnapshot(
+            id: 36, pid: 100, bundleID: "notion.id", appName: "Notion", title: "$",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let digitWin = OpenWindowSnapshot(
+            id: 37, pid: 100, bundleID: "notion.id", appName: "Notion", title: "5",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let dollarNewlineWin = OpenWindowSnapshot(
+            id: 38, pid: 100, bundleID: "notion.id", appName: "Notion", title: "$\n",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let posixPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: WindowRules(document: posixDollarDoc).allConfiguredRules,
+            openWindows: [dollarWin, digitWin, dollarNewlineWin])
+        #expect(posixPreview.first { $0.id == 36 }?.willFloat == false)
+        #expect(posixPreview.first { $0.id == 37 }?.willFloat == false)
+        #expect(posixPreview.first { $0.id == 38 }?.willFloat == true)
+
+        let combiningDotDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-8]
+            bundle_id = "notion.id"
+            role = "AXWindow"
+            title = "^Workspace .\\u0301$"
+            floating = false
+            """)
+        let combiningDotRules = WindowRules(document: combiningDotDoc)
+        let combiningRule = try #require(combiningDotRules.rules.first { $0.id == "miri-rule-8" })
+        #expect(combiningRule.rawMatch != nil)
+        let combinedAWin = OpenWindowSnapshot(
+            id: 39, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace a\u{0301}",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let combinedNewlineWin = OpenWindowSnapshot(
+            id: 40, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace a\u{0301}\n",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let combiningPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: combiningDotRules.allConfiguredRules,
+            openWindows: [combinedAWin, combinedNewlineWin])
+        #expect(combiningPreview.first { $0.id == 39 }?.willFloat == false)
+        #expect(combiningPreview.first { $0.id == 40 }?.willFloat == true)
     }
 }

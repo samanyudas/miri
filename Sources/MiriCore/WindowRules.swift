@@ -196,117 +196,166 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             ) != nil
         }
 
-        private static func hasMultilineFlag(_ pattern: String) -> Bool {
-            var escaped = false
-            var inClass = false
-            var classStart = false
-            var index = pattern.startIndex
-            while index < pattern.endIndex {
-                let ch = pattern[index]
-                if escaped {
-                    escaped = false
-                    index = pattern.index(after: index)
-                    continue
-                }
-                if ch == "\\" {
-                    escaped = true
-                    classStart = false
-                    index = pattern.index(after: index)
-                    continue
-                }
-                if inClass {
-                    if classStart && ch == "^" {
-                        index = pattern.index(after: index)
+        private static func icuPattern(fromRustRegex pattern: String) -> String {
+            let scalars = Array(pattern.unicodeScalars)
+            var result = String.UnicodeScalarView()
+            var classStack: [Bool] = []
+            var flagStack: [(multiline: Bool, extended: Bool)] = [(false, false)]
+            var index = 0
+            while index < scalars.count {
+                let scalar = scalars[index]
+                if !classStack.isEmpty {
+                    let topIndex = classStack.count - 1
+                    if scalar == "\\" {
+                        result.append(scalar)
+                        index += 1
+                        if index < scalars.count {
+                            result.append(scalars[index])
+                            index += 1
+                        }
+                        classStack[topIndex] = false
                         continue
                     }
-                    classStart = false
-                    if ch == "]" {
-                        inClass = false
-                    }
-                    index = pattern.index(after: index)
-                    continue
-                }
-                if ch == "[" {
-                    inClass = true
-                    classStart = true
-                    index = pattern.index(after: index)
-                    continue
-                }
-                if ch == "(",
-                    case let qIndex = pattern.index(after: index),
-                    qIndex < pattern.endIndex,
-                    pattern[qIndex] == "?"
-                {
-                    var cursor = pattern.index(after: qIndex)
-                    var negated = false
-                    var validFlags = true
-                    while cursor < pattern.endIndex {
-                        let flag = pattern[cursor]
-                        if flag == ")" || flag == ":" {
-                            break
-                        }
-                        if flag == "-" {
-                            negated = true
-                        } else if "imsUuxR".contains(flag) {
-                            if flag == "m" && !negated {
-                                return true
+                    if scalar == "[", index + 1 < scalars.count, scalars[index + 1] == ":" {
+                        var closeIndex = index + 2
+                        while closeIndex + 1 < scalars.count {
+                            if scalars[closeIndex] == ":" && scalars[closeIndex + 1] == "]" {
+                                for pos in index...(closeIndex + 1) {
+                                    result.append(scalars[pos])
+                                }
+                                index = closeIndex + 2
+                                classStack[topIndex] = false
+                                break
                             }
-                        } else {
-                            validFlags = false
-                            break
+                            closeIndex += 1
                         }
-                        cursor = pattern.index(after: cursor)
+                        if classStack[topIndex] == false && index > closeIndex {
+                            continue
+                        }
                     }
-                    if validFlags && cursor < pattern.endIndex {
-                        index = pattern.index(after: cursor)
+                    if scalar == "[" {
+                        result.append(scalar)
+                        classStack[topIndex] = false
+                        classStack.append(true)
+                        index += 1
                         continue
                     }
+                    if classStack[topIndex] && scalar == "^" {
+                        result.append(scalar)
+                        index += 1
+                        continue
+                    }
+                    if scalar == "]" && !classStack[topIndex] {
+                        result.append(scalar)
+                        classStack.removeLast()
+                        index += 1
+                        continue
+                    }
+                    result.append(scalar)
+                    classStack[topIndex] = false
+                    index += 1
+                    continue
                 }
-                index = pattern.index(after: index)
+
+                if scalar == "\\" {
+                    result.append(scalar)
+                    index += 1
+                    if index < scalars.count {
+                        result.append(scalars[index])
+                        index += 1
+                    }
+                    continue
+                }
+                if flagStack.last?.extended == true && scalar == "#" {
+                    while index < scalars.count {
+                        let c = scalars[index]
+                        result.append(c)
+                        index += 1
+                        if c == "\n" { break }
+                    }
+                    continue
+                }
+                if scalar == "[" {
+                    result.append(scalar)
+                    classStack.append(true)
+                    index += 1
+                    continue
+                }
+                if scalar == "(" {
+                    if index + 1 < scalars.count && scalars[index + 1] == "?" {
+                        if let parsed = parseInlineFlagGroup(scalars: scalars, start: index, base: flagStack.last!) {
+                            for pos in index...parsed.endIndex {
+                                result.append(scalars[pos])
+                            }
+                            if parsed.isScoped {
+                                flagStack.append(parsed.flags)
+                            } else {
+                                flagStack[flagStack.count - 1] = parsed.flags
+                            }
+                            index = parsed.endIndex + 1
+                            continue
+                        }
+                    }
+                    result.append(scalar)
+                    flagStack.append(flagStack.last!)
+                    index += 1
+                    continue
+                }
+                if scalar == ")" {
+                    if flagStack.count > 1 {
+                        flagStack.removeLast()
+                    }
+                    result.append(scalar)
+                    index += 1
+                    continue
+                }
+                if scalar == "$" {
+                    if flagStack.last?.multiline == true {
+                        result.append(scalar)
+                    } else {
+                        result.append("\\")
+                        result.append("z")
+                    }
+                    index += 1
+                    continue
+                }
+                result.append(scalar)
+                index += 1
             }
-            return false
+            return String(result)
         }
 
-        private static func icuPattern(fromRustRegex pattern: String) -> String {
-            guard !hasMultilineFlag(pattern) else { return pattern }
-            var result = ""
-            var escaped = false
-            var inClass = false
-            var classStart = false
-            for ch in pattern {
-                if escaped {
-                    result.append(ch)
-                    escaped = false
-                    continue
+        private static func parseInlineFlagGroup(
+            scalars: [UnicodeScalar],
+            start: Int,
+            base: (multiline: Bool, extended: Bool)
+        ) -> (flags: (multiline: Bool, extended: Bool), endIndex: Int, isScoped: Bool)? {
+            var cursor = start + 2
+            var multiline = base.multiline
+            var extended = base.extended
+            var negated = false
+            while cursor < scalars.count {
+                let s = scalars[cursor]
+                if s == ")" {
+                    return ((multiline, extended), cursor, false)
                 }
-                if ch == "\\" {
-                    result.append(ch)
-                    escaped = true
-                    classStart = false
-                    continue
+                if s == ":" {
+                    return ((multiline, extended), cursor, true)
                 }
-                if inClass {
-                    result.append(ch)
-                    if classStart && ch == "^" {
-                        continue
-                    }
-                    if ch == "]" && !classStart {
-                        inClass = false
-                    }
-                    classStart = false
-                    continue
-                }
-                if ch == "[" {
-                    inClass = true
-                    classStart = true
-                    result.append(ch)
-                } else if ch == "$" {
-                    result.append("\\z")
+                if s == "-" {
+                    negated = true
+                } else if s == "m" {
+                    multiline = !negated
+                } else if s == "x" {
+                    extended = !negated
+                } else if s == "i" || s == "s" || s == "U" || s == "u" || s == "R" {
+                    // Valid Rust regex flag that does not change multiline/extended mode.
                 } else {
-                    result.append(ch)
+                    return nil
                 }
+                cursor += 1
             }
-            return result
+            return nil
         }
     }
 
@@ -421,30 +470,35 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     }
 
     static func literalFromRegex(_ pattern: String) -> String? {
-        let metacharacters: Set<Character> = ["^", "$", ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|"]
-        let asciiPunctuation: Set<Character> = [
-            "!", "\"", "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/",
-            ":", ";", "<", "=", ">", "?", "@", "[", "\\", "]", "^", "_", "`", "{", "|", "}", "~",
+        let metacharacters: Set<Unicode.Scalar> = [
+            "^", "$", ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|",
         ]
-        var result = ""
-        var index = pattern.startIndex
-        while index < pattern.endIndex {
-            let ch = pattern[index]
-            if ch == "\\" {
-                let next = pattern.index(after: index)
-                guard next < pattern.endIndex else { return nil }
-                let escaped = pattern[next]
-                guard asciiPunctuation.contains(escaped) else { return nil }
+        var result = String.UnicodeScalarView()
+        let scalars = pattern.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar == "\\" {
+                let next = scalars.index(after: index)
+                guard next < scalars.endIndex else { return nil }
+                let escaped = scalars[next]
+                let v = escaped.value
+                let isAsciiPunctuation =
+                    (0x21...0x2F).contains(v)
+                    || (0x3A...0x40).contains(v)
+                    || (0x5B...0x60).contains(v)
+                    || (0x7B...0x7E).contains(v)
+                guard isAsciiPunctuation else { return nil }
                 result.append(escaped)
-                index = pattern.index(after: next)
-            } else if metacharacters.contains(ch) {
+                index = scalars.index(after: next)
+            } else if metacharacters.contains(scalar) {
                 return nil
             } else {
-                result.append(ch)
-                index = pattern.index(after: index)
+                result.append(scalar)
+                index = scalars.index(after: index)
             }
         }
-        return result
+        return String(result)
     }
 }
 
@@ -855,8 +909,9 @@ public struct WindowRules: Sendable {
             let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
             isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         } else if case .string(let title) = entry["title"], title != ".*", title != "^.*$", !title.isEmpty {
-            if title.hasPrefix("^"), title.hasSuffix("$"), title.count >= 2 {
-                let inner = String(title.dropFirst().dropLast())
+            let titleScalars = title.unicodeScalars
+            if titleScalars.first == "^", titleScalars.last == "$", titleScalars.count >= 2 {
+                let inner = String(titleScalars.dropFirst().dropLast())
                 if let literal = WindowRule.literalFromRegex(inner) {
                     matcher = .exactTitle(literal)
                     isLiteralTitlePattern = true
