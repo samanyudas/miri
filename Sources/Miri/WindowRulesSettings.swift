@@ -942,7 +942,8 @@ enum OpenWindowInspector {
                         subrole: subrole,
                         identifier: identifier,
                         isFloating: false,
-                        autoFloats: autoFloats))
+                        autoFloats: autoFloats,
+                        hasLivePlacement: false))
             }
         }
         return snapshots

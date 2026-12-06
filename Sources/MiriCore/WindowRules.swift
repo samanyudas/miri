@@ -177,16 +177,13 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
 
         public func matches(_ window: OpenWindowSnapshot) -> Bool {
-            if let role {
-                guard let actual = window.role, !actual.isEmpty, actual == role else { return false }
-            }
-            if let subrole {
-                guard let actual = window.subrole, !actual.isEmpty, actual == subrole else { return false }
-            }
+            if let role, window.role != role { return false }
+            if let subrole, window.subrole != subrole { return false }
             if let identifier {
                 guard let actual = window.identifier, !actual.isEmpty, actual == identifier else { return false }
             }
             if titlePattern.isEmpty { return true }
+            if titlePattern == "^.*$" { return !window.title.contains("\n") }
             return window.title.range(of: titlePattern, options: .regularExpression) != nil
         }
     }
@@ -326,6 +323,8 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
     public let autoFloats: Bool
     /// Whether Paneru currently tracks a manual tile override against a floating/auto-float rule.
     public let manualOverride: Bool?
+    /// Whether `isFloating` reflects live placement from the running engine (false in stopped-engine AX fallback).
+    public let hasLivePlacement: Bool
 
     public init(
         id: UInt32,
@@ -338,7 +337,8 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
         identifier: String? = nil,
         isFloating: Bool = false,
         autoFloats: Bool = false,
-        manualOverride: Bool? = nil
+        manualOverride: Bool? = nil,
+        hasLivePlacement: Bool = true
     ) {
         self.id = id
         self.pid = pid
@@ -351,6 +351,7 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
         self.isFloating = isFloating
         self.autoFloats = autoFloats
         self.manualOverride = manualOverride
+        self.hasLivePlacement = hasLivePlacement
     }
 }
 
@@ -556,13 +557,15 @@ public struct WindowRules: Sendable {
         }.map { window in
             let beforeFloating = effectiveFloating(for: window, rules: existingAllRules)
             let afterFloating = effectiveFloating(for: window, rules: nextRules)
+            let currentlyFloating = window.hasLivePlacement ? window.isFloating : beforeFloating
             // Preserve explicit manual overrides: either a TileOverride recorded by the engine,
             // or a live window whose floating state already differs from Paneru's automatic placement.
-            let isManualOverride = window.manualOverride ?? (window.isFloating != beforeFloating)
+            let isManualOverride =
+                window.hasLivePlacement && (window.manualOverride ?? (window.isFloating != beforeFloating))
             let willFloat = isManualOverride ? window.isFloating : afterFloating
             return WindowRulePreviewItem(
                 window: window,
-                currentlyFloating: window.isFloating,
+                currentlyFloating: currentlyFloating,
                 willFloat: willFloat)
         }
     }

@@ -480,7 +480,7 @@ struct WindowRulesTests {
         #expect(floatOverridePreview.first?.currentlyFloating == true)
         #expect(floatOverridePreview.first?.willFloat == true)
 
-        // S2: Managed rule with empty identifier does not match empty/absent identifiers, and ^.*$ rejects newlines.
+        // S2: Managed rule with empty identifier never matches; role/subrole use exact optional equality; ^.*$ rejects newlines.
         let emptyIdentDoc = try TOMLDocument(
             """
             [windows.miri-rule-2]
@@ -493,22 +493,71 @@ struct WindowRulesTests {
             bundle_id = "notion.id"
             title = "^.*$"
             floating = true
+
+            [windows.miri-rule-4]
+            bundle_id = "notion.id"
+            role = ""
+            subrole = ""
+            title = ".*"
+            floating = true
             """)
         let emptyIdentRules = Dictionary(
             uniqueKeysWithValues: WindowRules(document: emptyIdentDoc).allConfiguredRules.map { ($0.id, $0) })
         let emptyIdentRule = try #require(emptyIdentRules["miri-rule-2"])
         let noIdentWin = OpenWindowSnapshot(
-            id: 15, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: nil, isFloating: false)
+            id: 15, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: nil,
+            isFloating: false)
         let emptyIdentWin = OpenWindowSnapshot(
-            id: 16, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: "", isFloating: false)
+            id: 16, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: "", isFloating: false
+        )
         #expect(!emptyIdentRule.matches(noIdentWin))
         #expect(!emptyIdentRule.matches(emptyIdentWin))
+
+        let emptyRoleRule = try #require(emptyIdentRules["miri-rule-4"])
+        let reportedEmptyRoleWin = OpenWindowSnapshot(
+            id: 18, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main",
+            role: "", subrole: "", isFloating: false)
+        let normalRoleWin = OpenWindowSnapshot(
+            id: 19, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        #expect(!emptyRoleRule.matches(noIdentWin))
+        #expect(emptyRoleRule.matches(reportedEmptyRoleWin))
+        #expect(!emptyRoleRule.matches(normalRoleWin))
 
         let anchoredRule = try #require(emptyIdentRules["miri-rule-3"])
         #expect(anchoredRule.targetsWindowKind == false)
         let multilineWin = OpenWindowSnapshot(
             id: 17, pid: 100, bundleID: "notion.id", appName: "Notion", title: "line1\nline2", isFloating: false)
+        let trailingNewlineWin = OpenWindowSnapshot(
+            id: 20, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace\n", isFloating: false)
         #expect(anchoredRule.matches(noIdentWin))
         #expect(!anchoredRule.matches(multilineWin))
+        #expect(!anchoredRule.matches(trailingNewlineWin))
+
+        // S5: Stopped-engine AX fallback (`hasLivePlacement == false`) must not infer manual tile override on fixed windows.
+        let axFixedFallback = OpenWindowSnapshot(
+            id: 21, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Quick Find",
+            role: "AXWindow", subrole: "AXDialog", isFloating: false, autoFloats: true,
+            manualOverride: nil, hasLivePlacement: false)
+        let stoppedFloatPreview = WindowRules.preview(
+            saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
+            in: [],
+            openWindows: [axFixedFallback])
+        #expect(stoppedFloatPreview.first?.currentlyFloating == true)
+        #expect(stoppedFloatPreview.first?.willFloat == true)
+
+        let stoppedKeepTiledPreview = WindowRules.preview(
+            saving: candidateKeepTiled,
+            in: [],
+            openWindows: [axFixedFallback])
+        #expect(stoppedKeepTiledPreview.first?.currentlyFloating == true)
+        #expect(stoppedKeepTiledPreview.first?.willFloat == true)
+
+        let stoppedTargetedKeepTiledPreview = WindowRules.preview(
+            saving: WindowRule(bundleID: "notion.id", matcher: .subrole("AXDialog"), placement: .keepTiled),
+            in: [],
+            openWindows: [axFixedFallback])
+        #expect(stoppedTargetedKeepTiledPreview.first?.currentlyFloating == true)
+        #expect(stoppedTargetedKeepTiledPreview.first?.willFloat == false)
     }
 }
