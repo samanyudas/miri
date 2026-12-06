@@ -175,15 +175,14 @@ CloseFocused ==
          afterRemove == Forget([s EXCEPT !.alive = @ \ {w}], w)
          tiled == VisibleTiled(afterRemove)
          floats == VisibleFloating(afterRemove)
-     IN IF tiled # {}
-        THEN LET pick == CHOOSE x \in tiled : TRUE IN
-             s' = [afterRemove EXCEPT !.focused = pick]
-        ELSE IF floats # {}
-        THEN IF Mutant = "no_floating_survivor"
-             THEN s' = [afterRemove EXCEPT !.focused = "none", !.closedLeftFocusEmpty = TRUE]
-             ELSE LET pick == CHOOSE x \in floats : TRUE IN
-                  s' = [afterRemove EXCEPT !.focused = pick]
-        ELSE s' = [afterRemove EXCEPT !.focused = "none"]
+         nextFocused ==
+           IF tiled # {} THEN CHOOSE x \in tiled : TRUE
+           ELSE IF floats # {} /\ Mutant # "no_floating_survivor" THEN CHOOSE x \in floats : TRUE
+           ELSE "none"
+         leftEmpty == nextFocused = "none" /\ (tiled # {} \/ floats # {})
+     IN s' = [afterRemove EXCEPT
+          !.focused = nextFocused,
+          !.closedLeftFocusEmpty = @ \/ leftEmpty]
 
 Next ==
   \/ (\E w \in Windows : UserClick(w))
