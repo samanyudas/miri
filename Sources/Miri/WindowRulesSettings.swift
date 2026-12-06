@@ -813,10 +813,13 @@ private struct RulePreviewList: View {
     }
 
     private func statusText(for item: WindowRulePreviewItem) -> String {
-        if item.willChange {
-            return item.willFloat ? String(localized: "Will float") : String(localized: "Will tile")
+        guard let willFloat = item.willFloat else {
+            return String(localized: "Placement unknown")
         }
-        return item.willFloat ? String(localized: "Stays floating") : String(localized: "Stays tiled")
+        if item.willChange {
+            return willFloat ? String(localized: "Will float") : String(localized: "Will tile")
+        }
+        return willFloat ? String(localized: "Stays floating") : String(localized: "Stays tiled")
     }
 }
 
@@ -834,6 +837,8 @@ enum OpenWindowInspector {
                 let subrole: String?
                 let floating: Bool
                 let column: UInt32?
+                let autoFloats: Bool?
+                let manualOverride: Bool?
             }
             let windows: [WindowEntry]
         }
@@ -889,7 +894,9 @@ enum OpenWindowInspector {
                     role: entry.role ?? ax?.role,
                     subrole: entry.subrole ?? ax?.subrole,
                     identifier: ax?.identifier,
-                    isFloating: entry.floating)
+                    isFloating: entry.floating,
+                    autoFloats: entry.autoFloats ?? ax?.autoFloats ?? false,
+                    manualOverride: entry.manualOverride)
             }
             .sorted {
                 let appOrder = $0.appName.localizedStandardCompare($1.appName)
@@ -923,6 +930,10 @@ enum OpenWindowInspector {
                 let title = (attribute(kAXTitleAttribute, of: window) as? String) ?? ""
                 let rawIdentifier = attribute("AXIdentifier", of: window) as? String  // Not interface text
                 let identifier = rawIdentifier?.isEmpty == false ? rawIdentifier : nil
+                var sizeSettable = DarwinBoolean(true)
+                let autoFloats =
+                    AXUIElementIsAttributeSettable(window, kAXSizeAttribute as CFString, &sizeSettable) == .success
+                    && !sizeSettable.boolValue
                 snapshots.append(
                     OpenWindowSnapshot(
                         id: windowID,
@@ -933,7 +944,9 @@ enum OpenWindowInspector {
                         role: role,
                         subrole: subrole,
                         identifier: identifier,
-                        isFloating: false))
+                        isFloating: false,
+                        autoFloats: autoFloats,
+                        hasLivePlacement: false))
             }
         }
         return snapshots

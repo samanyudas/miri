@@ -5,6 +5,13 @@ import Foundation
 public struct WindowRule: Identifiable, Equatable, Sendable {
     public enum Placement: String, Equatable, Sendable, CaseIterable {
         case float
+        /// Keeps ordinary windows tiled, overriding broader `.float` rules.
+        ///
+        /// When paired with `.allWindows` (`title = ".*"` and no narrowing window-kind matcher),
+        /// Paneru still lets auto-floating helper windows (non-resizable, above-ordinary, or
+        /// mounted disk images) float instead of tiling them as ghost strip columns.
+        /// A kind-specific rule (`.identifier`, `.subrole`, `role`, or non-wildcard `title`)
+        /// force-tiles even fixed-size or auto-floating windows.
         case keepTiled
     }
 
@@ -170,11 +177,285 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
 
         public func matches(_ window: OpenWindowSnapshot) -> Bool {
-            if let role, window.role != role { return false }
-            if let subrole, window.subrole != subrole { return false }
-            if let identifier, window.identifier != identifier { return false }
-            if titlePattern == ".*" || titlePattern.isEmpty { return true }
-            return window.title.range(of: titlePattern, options: .regularExpression) != nil
+            certainMatch(window) == true
+        }
+
+        public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
+            if let role {
+                guard let actual = window.role, WindowRule.utf8Equals(actual, role) else { return false }
+            }
+            if let subrole {
+                guard let actual = window.subrole, WindowRule.utf8Equals(actual, subrole) else { return false }
+            }
+            if let identifier {
+                guard let actual = window.identifier, !actual.isEmpty,
+                    WindowRule.utf8Equals(actual, identifier)
+                else { return false }
+            }
+            if titlePattern.isEmpty || titlePattern == ".*" { return true }
+            if titlePattern == "^.*$" { return !window.title.unicodeScalars.contains("\n") }
+            let titleScalars = titlePattern.unicodeScalars
+            if titleScalars.first == "^", titleScalars.last == "$", titleScalars.count >= 2,
+                let literal = WindowRule.literalFromRegex(String(titleScalars.dropFirst().dropLast()))
+            {
+                return WindowRule.utf8Equals(window.title, literal)
+            }
+            if let literal = WindowRule.literalFromRegex(titlePattern) {
+                return WindowRule.utf8Contains(window.title, literal)
+            }
+            guard let icu = Self.safeSimpleICUPattern(fromRustRegex: titlePattern, title: window.title),
+                let regex = try? NSRegularExpression(pattern: icu, options: [.useUnixLineSeparators])
+            else {
+                return nil
+            }
+            let range = NSRange(location: 0, length: window.title.utf16.count)
+            return regex.firstMatch(in: window.title, range: range) != nil
+        }
+
+        private static func safeSimpleICUPattern(fromRustRegex pattern: String, title: String) -> String? {
+            let scalars = Array(pattern.unicodeScalars)
+            guard !scalars.isEmpty, scalars.allSatisfy({ (0x20...0x7E).contains($0.value) }) else {
+                return nil
+            }
+            var result = String.UnicodeScalarView()
+            var index = 0
+            var parenDepth = 0
+            var canQuantify = false
+            while index < scalars.count {
+                let scalar = scalars[index]
+                if scalar == "\\" {
+                    guard index + 1 < scalars.count else { return nil }
+                    let escaped = scalars[index + 1]
+                    guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                    appendICULiteral(escaped, inClass: false, to: &result)
+                    index += 2
+                    canQuantify = true
+                    continue
+                }
+                if scalar == "[" {
+                    guard let classEnd = parseSimpleASCIIClass(scalars: scalars, start: index, into: &result) else {
+                        return nil
+                    }
+                    index = classEnd + 1
+                    canQuantify = true
+                    continue
+                }
+                if scalar == "]" || scalar == "}" {
+                    return nil
+                }
+                if scalar == "(" {
+                    if index + 1 < scalars.count && scalars[index + 1] == "?" {
+                        return nil
+                    }
+                    parenDepth += 1
+                    result.append(scalar)
+                    index += 1
+                    canQuantify = false
+                    continue
+                }
+                if scalar == ")" {
+                    guard parenDepth > 0 else { return nil }
+                    parenDepth -= 1
+                    result.append(scalar)
+                    index += 1
+                    canQuantify = true
+                    continue
+                }
+                if scalar == "*" || scalar == "+" || scalar == "?" {
+                    guard canQuantify else { return nil }
+                    result.append(scalar)
+                    index += 1
+                    if index < scalars.count && scalars[index] == "?" {
+                        result.append("?")
+                        index += 1
+                    }
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "{" {
+                    guard canQuantify,
+                        let repeatEnd = parseExactRepetition(scalars: scalars, start: index, into: &result)
+                    else {
+                        return nil
+                    }
+                    index = repeatEnd + 1
+                    if index < scalars.count && scalars[index] == "?" {
+                        result.append("?")
+                        index += 1
+                    }
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "^" {
+                    result.append("\\")
+                    result.append("A")
+                    index += 1
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "$" {
+                    result.append("\\")
+                    result.append("z")
+                    index += 1
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "|" {
+                    result.append(scalar)
+                    index += 1
+                    canQuantify = false
+                    continue
+                }
+                if scalar == "." {
+                    guard title.unicodeScalars.allSatisfy({ $0.value <= 0xFFFF }) else { return nil }
+                    result.append(scalar)
+                    index += 1
+                    canQuantify = true
+                    continue
+                }
+                result.append(scalar)
+                index += 1
+                canQuantify = true
+            }
+            guard parenDepth == 0 else { return nil }
+            return String(result)
+        }
+
+        private static func parseSimpleASCIIClass(
+            scalars: [Unicode.Scalar],
+            start: Int,
+            into result: inout String.UnicodeScalarView
+        ) -> Int? {
+            var index = start + 1
+            guard index < scalars.count else { return nil }
+            // Reject negated classes (`[^...]`) and empty/immediate `]` classes (`[]...]`).
+            if scalars[index] == "^" || scalars[index] == "]" {
+                return nil
+            }
+            result.append("[")
+            var prevScalar: Unicode.Scalar?
+            var justFinishedRange = false
+            while index < scalars.count {
+                let scalar = scalars[index]
+                if scalar == "]" {
+                    result.append("]")
+                    return index
+                }
+                if scalar == "[" {
+                    return nil
+                }
+                if (scalar == "&" || scalar == "~") && index + 1 < scalars.count && scalars[index + 1] == scalar {
+                    return nil
+                }
+                if scalar == "-" {
+                    if index + 1 < scalars.count && scalars[index + 1] == "-" {
+                        return nil
+                    }
+                    let atStart = index == start + 1
+                    let atEnd = index + 1 < scalars.count && scalars[index + 1] == "]"
+                    if atStart || atEnd {
+                        if justFinishedRange { return nil }
+                        appendICULiteral("-", inClass: true, to: &result)
+                        prevScalar = nil
+                        justFinishedRange = false
+                        index += 1
+                        continue
+                    }
+                    guard !justFinishedRange, let lower = prevScalar else { return nil }
+                    guard let (upper, nextIndex) = parseClassAtom(scalars: scalars, index: index + 1) else {
+                        return nil
+                    }
+                    guard lower.value <= upper.value else { return nil }
+                    result.append("-")
+                    appendICULiteral(upper, inClass: true, to: &result)
+                    prevScalar = nil
+                    justFinishedRange = true
+                    index = nextIndex
+                    continue
+                }
+                guard let (atom, nextIndex) = parseClassAtom(scalars: scalars, index: index) else {
+                    return nil
+                }
+                appendICULiteral(atom, inClass: true, to: &result)
+                prevScalar = atom
+                justFinishedRange = false
+                index = nextIndex
+            }
+            return nil
+        }
+
+        private static func parseClassAtom(scalars: [Unicode.Scalar], index: Int) -> (Unicode.Scalar, Int)? {
+            guard index < scalars.count else { return nil }
+            let scalar = scalars[index]
+            if scalar == "\\" {
+                guard index + 1 < scalars.count else { return nil }
+                let escaped = scalars[index + 1]
+                guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                return (escaped, index + 2)
+            }
+            if scalar == "[" || scalar == "]" || scalar == "-" {
+                return nil
+            }
+            if (scalar == "&" || scalar == "~") && index + 1 < scalars.count && scalars[index + 1] == scalar {
+                return nil
+            }
+            return (scalar, index + 1)
+        }
+
+        private static func parseExactRepetition(
+            scalars: [Unicode.Scalar],
+            start: Int,
+            into result: inout String.UnicodeScalarView
+        ) -> Int? {
+            var index = start + 1
+            var lowerDigits = ""
+            var upperDigits = ""
+            var sawComma = false
+            while index < scalars.count {
+                let s = scalars[index]
+                if s == "}" {
+                    guard !lowerDigits.isEmpty else { return nil }
+                    guard let lower = Int(lowerDigits), lower <= 1000 else { return nil }
+                    if sawComma && !upperDigits.isEmpty {
+                        guard let upper = Int(upperDigits), upper <= 1000, lower <= upper else { return nil }
+                    }
+                    for pos in start...index {
+                        result.append(scalars[pos])
+                    }
+                    return index
+                }
+                if s == "," {
+                    guard !sawComma, !lowerDigits.isEmpty else { return nil }
+                    sawComma = true
+                } else if (0x30...0x39).contains(s.value) {
+                    if sawComma {
+                        guard upperDigits.count < 4 else { return nil }
+                        upperDigits.unicodeScalars.append(s)
+                    } else {
+                        guard lowerDigits.count < 4 else { return nil }
+                        lowerDigits.unicodeScalars.append(s)
+                    }
+                } else {
+                    return nil
+                }
+                index += 1
+            }
+            return nil
+        }
+
+        private static func appendICULiteral(
+            _ scalar: Unicode.Scalar,
+            inClass: Bool,
+            to result: inout String.UnicodeScalarView
+        ) {
+            let icuMeta: Set<Unicode.Scalar> =
+                inClass
+                ? ["\\", "]", "[", "-", "^", "&", "~", ":", ".", "="]
+                : ["\\", ".", "+", "*", "?", "(", ")", "|", "[", "]", "{", "}", "^", "$"]
+            if icuMeta.contains(scalar) {
+                result.append("\\")
+            }
+            result.append(scalar)
         }
     }
 
@@ -188,6 +469,11 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     public var display: DisplayTarget?
     /// Present for hand-written rules parsed from `config.toml` so preview preserves `role` and regex `title`.
     var rawMatch: RawMatch?
+    /// Existing `role` preserved when editing a Miri-managed rule whose literal `matcher` stays intact.
+    var preservedRole: String?
+    /// True when `bundle_id` was explicitly present in TOML (including `bundle_id = ""`, which in Paneru
+    /// matches only empty bundle IDs and counts toward specificity rather than acting as a wildcard).
+    var hasExplicitBundleID: Bool
 
     public init(
         id: String = "",
@@ -204,31 +490,63 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         self.openInBackground = openInBackground
         self.display = display
         self.rawMatch = nil
+        self.preservedRole = nil
+        self.hasExplicitBundleID = !bundleID.isEmpty
     }
 
     /// Total specificity matching Paneru's `WindowParams::specificity`.
     public var specificity: Int {
-        (bundleID.isEmpty ? 0 : 1) + (rawMatch?.kindSpecificity ?? matcher.kindSpecificity)
+        let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
+        return ((hasExplicitBundleID || !bundleID.isEmpty) ? 1 : 0) + kind
+    }
+
+    /// Whether this rule narrows to a specific kind of window (`identifier`, `role`, `subrole`, or non-wildcard `title`)
+    /// rather than matching all windows of an app or globally, mirroring Paneru's `WindowParams::targets_window_kind`.
+    /// Only kind-specific `.keepTiled` (`floating = false`) rules force-tile auto-floating helper windows
+    /// (non-resizable, above-ordinary, or mounted disk images).
+    public var targetsWindowKind: Bool {
+        let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
+        return kind > 0
     }
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
     public func matches(_ window: OpenWindowSnapshot) -> Bool {
-        if !bundleID.isEmpty && window.bundleID != bundleID { return false }
+        certainMatch(window) == true
+    }
+
+    /// Three-valued match for previewing placement against Rust regex rules: returns `nil` when an
+    /// exotic hand-written Rust pattern cannot be evaluated with guaranteed Paneru parity.
+    public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
+        if (hasExplicitBundleID || !bundleID.isEmpty) && !Self.utf8Equals(window.bundleID, bundleID) { return false }
         if let rawMatch {
-            return rawMatch.matches(window)
+            return rawMatch.certainMatch(window)
+        }
+        if let preservedRole {
+            guard let actualRole = window.role, Self.utf8Equals(actualRole, preservedRole) else { return false }
         }
         switch matcher {
         case .allWindows:
             return true
         case .identifier(let expected):
-            return !expected.isEmpty && window.identifier == expected
+            return !expected.isEmpty && window.identifier.map { Self.utf8Equals($0, expected) } == true
         case .subrole(let expected):
-            return !expected.isEmpty && window.subrole == expected
+            return !expected.isEmpty && window.subrole.map { Self.utf8Equals($0, expected) } == true
         case .exactTitle(let expected):
-            return window.title == expected
+            return Self.utf8Equals(window.title, expected)
         case .titleContains(let needle):
-            return !needle.isEmpty && window.title.contains(needle)
+            return !needle.isEmpty && Self.utf8Contains(window.title, needle)
         }
+    }
+
+    /// Exact UTF-8 code-unit equality mirroring Rust `regex` byte matching (no Unicode canonical normalization).
+    static func utf8Equals(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.utf8.elementsEqual(rhs.utf8)
+    }
+
+    /// Exact UTF-8 code-unit substring search mirroring Rust `regex` literal substring matching.
+    static func utf8Contains(_ haystack: String, _ needle: String) -> Bool {
+        guard !needle.isEmpty else { return true }
+        return Data(haystack.utf8).range(of: Data(needle.utf8)) != nil
     }
 
     /// Regular expression pattern written to `title` in `config.toml`.
@@ -259,6 +577,45 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
         if escaped { result.append("\\") }
         return result
+    }
+
+    /// Matches `regex-syntax`'s `is_escapeable_character` punctuation set (excluding `\<` and `\>`
+    /// word-boundary assertions) so literal escapes are recognized without altering Rust semantics.
+    static func isSafeRustLiteralPunctuationEscape(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "<" || scalar == ">" {
+            return false
+        }
+        let v = scalar.value
+        return (0x21...0x2F).contains(v)
+            || (0x3A...0x40).contains(v)
+            || (0x5B...0x60).contains(v)
+            || (0x7B...0x7E).contains(v)
+    }
+
+    static func literalFromRegex(_ pattern: String) -> String? {
+        let metacharacters: Set<Unicode.Scalar> = [
+            "^", "$", ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|",
+        ]
+        var result = String.UnicodeScalarView()
+        let scalars = pattern.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar == "\\" {
+                let next = scalars.index(after: index)
+                guard next < scalars.endIndex else { return nil }
+                let escaped = scalars[next]
+                guard isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                result.append(escaped)
+                index = scalars.index(after: next)
+            } else if metacharacters.contains(scalar) {
+                return nil
+            } else {
+                result.append(scalar)
+                index = scalars.index(after: index)
+            }
+        }
+        return String(result)
     }
 }
 
@@ -301,6 +658,12 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
     public let subrole: String?
     public let identifier: String?
     public let isFloating: Bool
+    /// Whether Paneru automatically floats this window absent any rule (non-resizable, above-ordinary, or mounted DMG).
+    public let autoFloats: Bool
+    /// Whether Paneru currently tracks a manual tile override against a floating/auto-float rule.
+    public let manualOverride: Bool?
+    /// Whether `isFloating` reflects live placement from the running engine (false in stopped-engine AX fallback).
+    public let hasLivePlacement: Bool
 
     public init(
         id: UInt32,
@@ -311,7 +674,10 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
         role: String? = nil,
         subrole: String? = nil,
         identifier: String? = nil,
-        isFloating: Bool = false
+        isFloating: Bool = false,
+        autoFloats: Bool = false,
+        manualOverride: Bool? = nil,
+        hasLivePlacement: Bool = true
     ) {
         self.id = id
         self.pid = pid
@@ -322,6 +688,9 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
         self.subrole = subrole
         self.identifier = identifier
         self.isFloating = isFloating
+        self.autoFloats = autoFloats
+        self.manualOverride = manualOverride
+        self.hasLivePlacement = hasLivePlacement
     }
 }
 
@@ -399,13 +768,18 @@ public enum WindowRuleSuggestion: Equatable, Sendable {
 }
 
 /// Preview entry showing how saving a rule affects one matching open window.
+/// `currentlyFloating` and `willFloat` are `nil` when the snapshot came from stopped-engine Accessibility fallback,
+/// because window-level, mounted disk image, and saved override state cannot be observed reliably without the engine.
 public struct WindowRulePreviewItem: Identifiable, Equatable, Sendable {
     public let window: OpenWindowSnapshot
-    public let currentlyFloating: Bool
-    public let willFloat: Bool
+    public let currentlyFloating: Bool?
+    public let willFloat: Bool?
 
     public var id: UInt32 { window.id }
-    public var willChange: Bool { currentlyFloating != willFloat }
+    public var willChange: Bool {
+        guard let currentlyFloating, let willFloat else { return false }
+        return currentlyFloating != willFloat
+    }
 }
 
 /// Reads and edits `[windows.miri-rule-*]` rules in a `TOMLDocument` while preserving Settings order and
@@ -448,24 +822,96 @@ public struct WindowRules: Sendable {
         self.allConfiguredRules = all
     }
 
-    /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
-    /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
-    public static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
-        -> WindowRule.Placement?
+    /// Returns the highest-precedence matching rule that sets a placement (`float` or `keepTiled`),
+    /// using Paneru's specificity-first + file-order tie-breaking.
+    public static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
+        -> WindowRule?
     {
         let ordered = rules.enumerated()
-            .filter { $0.element.matches(window) }
+            .filter { $0.element.matches(window) && $0.element.placement != nil }
             .sorted { lhs, rhs in
                 if lhs.element.specificity != rhs.element.specificity {
                     return lhs.element.specificity > rhs.element.specificity
                 }
                 return lhs.offset < rhs.offset
             }
-        return ordered.compactMap(\.element.placement).first
+        return ordered.first?.element
+    }
+
+    /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
+    /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
+    public static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
+        -> WindowRule.Placement?
+    {
+        winningPlacementRule(for: window, rules: rules)?.placement
+    }
+
+    /// Predicts whether Paneru floats `window` automatically under `rules`, mirroring `WindowProperties::floating()`.
+    public static func effectiveFloating(for window: OpenWindowSnapshot, rules: [WindowRule]) -> Bool {
+        guard let winner = winningPlacementRule(for: window, rules: rules),
+            let placement = winner.placement
+        else {
+            return window.autoFloats
+        }
+        switch placement {
+        case .float: return true
+        case .keepTiled: return window.autoFloats && !winner.targetsWindowKind
+        }
+    }
+
+    private static func predictedOutcome(for window: OpenWindowSnapshot, winner: WindowRule) -> Bool {
+        switch winner.placement {
+        case .float: true
+        case .keepTiled: window.autoFloats && !winner.targetsWindowKind
+        case nil: window.autoFloats
+        }
+    }
+
+    /// Predicts whether Paneru floats `window` automatically under `rules`, returning `nil` if an
+    /// uncertain regex rule outranks or ties the winning match and could change the placement outcome.
+    static func certainEffectiveFloating(for window: OpenWindowSnapshot, rules: [WindowRule]) -> Bool? {
+        let sorted = rules.enumerated()
+            .filter { $0.element.placement != nil }
+            .sorted { lhs, rhs in
+                if lhs.element.specificity != rhs.element.specificity {
+                    return lhs.element.specificity > rhs.element.specificity
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+        var uncertainOutcomes: Set<Bool> = []
+        for rule in sorted {
+            let outcome = predictedOutcome(for: window, winner: rule)
+            switch rule.certainMatch(window) {
+            case false:
+                continue
+            case nil:
+                uncertainOutcomes.insert(outcome)
+            case true:
+                return uncertainOutcomes.contains(!outcome) ? nil : outcome
+            }
+        }
+        return uncertainOutcomes.contains(!window.autoFloats) ? nil : window.autoFloats
+    }
+
+    /// Resolves `candidate` with any preserved TOML matcher fields that `saving(_:)` keeps intact (such as `role`),
+    /// without routing literal matchers like `.exactTitle` through regex matching.
+    private static func effectiveCandidateForPreview(
+        saving candidate: WindowRule,
+        replacing oldRule: WindowRule?
+    ) -> WindowRule {
+        guard candidate.rawMatch == nil,
+            let preservedRole = oldRule?.preservedRole ?? oldRule?.rawMatch?.role
+        else {
+            return candidate
+        }
+        var adjusted = candidate
+        adjusted.preservedRole = preservedRole
+        return adjusted
     }
 
     /// Lists every open window affected by saving `candidate` (the union of old and new matches when editing),
-    /// resolving placement against all configured Paneru rules in file order and preserving detected manual overrides.
+    /// resolving automatic placement against all configured Paneru rules in file order while preserving manual overrides.
     public static func preview(
         saving candidate: WindowRule,
         replacing existingID: String? = nil,
@@ -473,34 +919,41 @@ public struct WindowRules: Sendable {
         openWindows: [OpenWindowSnapshot]
     ) -> [WindowRulePreviewItem] {
         let oldRule = existingID.flatMap { id in existingAllRules.first(where: { $0.id == id }) }
+        let effectiveCandidate = effectiveCandidateForPreview(saving: candidate, replacing: oldRule)
         var nextRules = existingAllRules
         if let existingID, let index = nextRules.firstIndex(where: { $0.id == existingID }) {
-            nextRules[index] = candidate
+            nextRules[index] = effectiveCandidate
         } else {
-            nextRules.append(candidate)
+            nextRules.append(effectiveCandidate)
         }
         return openWindows.filter { window in
-            candidate.matches(window) || (oldRule?.matches(window) ?? false)
+            let matchesCandidate = effectiveCandidate.certainMatch(window) != false
+            let matchesOld = oldRule.map { $0.certainMatch(window) != false } ?? false
+            return matchesCandidate || matchesOld
         }.map { window in
-            let beforePlacement = effectivePlacement(for: window, rules: existingAllRules)
-            let afterPlacement = effectivePlacement(for: window, rules: nextRules)
-            // If the live window's floating state disagrees with its current rule (or floats with no Float rule,
-            // such as a manual Float override), do not claim a rule edit will flip it.
-            let likelyManualOverride =
-                (beforePlacement == .float && !window.isFloating)
-                || (beforePlacement != .float && window.isFloating)
-            let willFloat: Bool
-            if likelyManualOverride {
-                willFloat = window.isFloating
-            } else {
-                switch afterPlacement {
-                case .float: willFloat = true
-                case .keepTiled: willFloat = false
-                case nil:
-                    // Leaving a Float rule returns a normally-tiled window to tiled; otherwise keep current state.
-                    willFloat = (beforePlacement == .float) ? false : window.isFloating
-                }
+            guard window.hasLivePlacement else {
+                return WindowRulePreviewItem(
+                    window: window,
+                    currentlyFloating: nil,
+                    willFloat: nil)
             }
+            let beforeFloating = certainEffectiveFloating(for: window, rules: existingAllRules)
+            let afterFloating = certainEffectiveFloating(for: window, rules: nextRules)
+            // Preserve explicit manual overrides: either a TileOverride recorded by the engine,
+            // or a live window whose floating state already differs from Paneru's automatic placement.
+            let willFloat: Bool? =
+                switch window.manualOverride {
+                case true:
+                    window.isFloating
+                case false:
+                    afterFloating
+                case nil:
+                    if let beforeFloating {
+                        window.isFloating != beforeFloating ? window.isFloating : afterFloating
+                    } else {
+                        afterFloating.flatMap { $0 == window.isFloating ? $0 : nil }
+                    }
+                }
             return WindowRulePreviewItem(
                 window: window,
                 currentlyFloating: window.isFloating,
@@ -604,26 +1057,41 @@ public struct WindowRules: Sendable {
     }
 
     private static func parse(id: String, entry: [String: TOMLValue]) -> WindowRule? {
-        let bundleID: String
-        if case .string(let value) = entry["bundle_id"] {
-            bundleID = value
-        } else {
-            bundleID = ""
-        }
+        let explicitBundleID: String? =
+            if case .string(let value) = entry["bundle_id"] { value } else { nil }
+        let bundleID = explicitBundleID ?? ""
         let matcher: WindowRule.Matcher
+        let isLiteralTitlePattern: Bool
         if case .string(let identifier) = entry["identifier"], !identifier.isEmpty {
             matcher = .identifier(identifier)
+            let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
+            isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         } else if case .string(let subrole) = entry["subrole"], !subrole.isEmpty {
             matcher = .subrole(subrole)
+            let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
+            isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         } else if case .string(let title) = entry["title"], title != ".*", title != "^.*$", !title.isEmpty {
-            if title.hasPrefix("^"), title.hasSuffix("$"), title.count >= 2 {
-                let inner = String(title.dropFirst().dropLast())
-                matcher = .exactTitle(WindowRule.regexUnescaped(inner))
+            let titleScalars = title.unicodeScalars
+            if titleScalars.first == "^", titleScalars.last == "$", titleScalars.count >= 2 {
+                let inner = String(titleScalars.dropFirst().dropLast())
+                if let literal = WindowRule.literalFromRegex(inner) {
+                    matcher = .exactTitle(literal)
+                    isLiteralTitlePattern = true
+                } else {
+                    matcher = .exactTitle(WindowRule.regexUnescaped(inner))
+                    isLiteralTitlePattern = false
+                }
+            } else if let literal = WindowRule.literalFromRegex(title) {
+                matcher = .titleContains(literal)
+                isLiteralTitlePattern = true
             } else {
                 matcher = .titleContains(WindowRule.regexUnescaped(title))
+                isLiteralTitlePattern = false
             }
         } else {
             matcher = .allWindows
+            let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
+            isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         }
         let placement: WindowRule.Placement?
         if case .boolean(let floating) = entry["floating"] {
@@ -646,13 +1114,23 @@ public struct WindowRules: Sendable {
             placement: placement,
             openInBackground: openInBackground,
             display: display)
-        if !id.hasPrefix(Self.rulePrefix) {
-            let role: String? = if case .string(let v) = entry["role"] { v } else { nil }
-            let subrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
-            let identifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }
-            let titlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
-            rule.rawMatch = WindowRule.RawMatch(
-                role: role, subrole: subrole, identifier: identifier, titlePattern: titlePattern)
+        rule.hasExplicitBundleID = explicitBundleID != nil
+        let rawRole: String? = if case .string(let v) = entry["role"] { v } else { nil }
+        let rawSubrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
+        let rawIdentifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }
+        let rawTitlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
+        let rawMatch = WindowRule.RawMatch(
+            role: rawRole, subrole: rawSubrole, identifier: rawIdentifier, titlePattern: rawTitlePattern)
+        let hasNonRoleExtraMatcher =
+            rawIdentifier == ""
+            || rawSubrole == ""
+            || (rawIdentifier != nil && rawSubrole != nil)
+            || ((rawIdentifier != nil || rawSubrole != nil) && !rawMatch.isWildcardTitle)
+            || !isLiteralTitlePattern
+        if !id.hasPrefix(Self.rulePrefix) || hasNonRoleExtraMatcher {
+            rule.rawMatch = rawMatch
+        } else if let rawRole {
+            rule.preservedRole = rawRole
         }
         return rule
     }
