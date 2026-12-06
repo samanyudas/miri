@@ -572,7 +572,8 @@ struct WindowRulesTests {
             title = ".*"
             floating = true
             """)
-        let managedRoleRules = WindowRules(document: managedRoleDoc).allConfiguredRules
+        let managedRoleStore = WindowRules(document: managedRoleDoc)
+        let managedRoleRules = managedRoleStore.allConfiguredRules
         let exactWin = OpenWindowSnapshot(
             id: 22, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
             role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
@@ -588,5 +589,48 @@ struct WindowRulesTests {
             openWindows: [exactWin, newlineHelper])
         #expect(editedRolePreview.first { $0.id == 22 }?.willFloat == false)
         #expect(editedRolePreview.first { $0.id == 23 }?.willFloat == true)
+
+        let savedRoleDoc = try managedRoleStore.saving(editedRoleCandidate)
+        let reparsedRoleStore = WindowRules(document: savedRoleDoc)
+        let reparsedRule5 = try #require(
+            reparsedRoleStore.rules.first { $0.id == editedRoleCandidate.id })
+        #expect(reparsedRule5.rawMatch == nil)
+        #expect(reparsedRule5.preservedRole == "AXWindow")
+
+        let exactHelper = OpenWindowSnapshot(
+            id: 24, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
+            role: "AXWindow", subrole: "AXUnknown", isFloating: false, autoFloats: true)
+        let wrongRoleWin = OpenWindowSnapshot(
+            id: 25, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
+            role: "AXSheet", subrole: "AXStandardWindow", isFloating: false)
+        let secondRoleCandidate = WindowRule(
+            id: reparsedRule5.id,
+            bundleID: reparsedRule5.bundleID,
+            matcher: .exactTitle("Workspace"),
+            placement: .keepTiled,
+            openInBackground: true)
+        let secondRolePreview = WindowRules.preview(
+            saving: secondRoleCandidate,
+            replacing: reparsedRule5.id,
+            in: reparsedRoleStore.allConfiguredRules,
+            openWindows: [exactWin, newlineHelper, exactHelper, wrongRoleWin])
+        #expect(secondRolePreview.first { $0.id == 22 }?.willFloat == false)
+        #expect(secondRolePreview.first { $0.id == 23 } == nil)
+        #expect(secondRolePreview.first { $0.id == 24 }?.willFloat == false)
+        #expect(secondRolePreview.first { $0.id == 25 } == nil)
+
+        let postSaveFloatCandidate = WindowRule(
+            bundleID: "notion.id",
+            matcher: .allWindows,
+            placement: .float)
+        let postSavePreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: reparsedRoleStore.allConfiguredRules,
+            openWindows: [exactWin, newlineHelper, exactHelper, wrongRoleWin])
+        #expect(postSavePreview.first { $0.id == 22 }?.willFloat == false)
+        #expect(postSavePreview.first { $0.id == 23 }?.willFloat == true)
+        #expect(postSavePreview.first { $0.id == 24 }?.willFloat == false)
+        #expect(postSavePreview.first { $0.id == 25 }?.willFloat == true)
     }
 }

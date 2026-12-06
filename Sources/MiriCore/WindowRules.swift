@@ -532,7 +532,9 @@ public struct WindowRules: Sendable {
         saving candidate: WindowRule,
         replacing oldRule: WindowRule?
     ) -> WindowRule {
-        guard candidate.rawMatch == nil, let preservedRole = oldRule?.rawMatch?.role else {
+        guard candidate.rawMatch == nil,
+            let preservedRole = oldRule?.preservedRole ?? oldRule?.rawMatch?.role
+        else {
             return candidate
         }
         var adjusted = candidate
@@ -722,15 +724,16 @@ public struct WindowRules: Sendable {
         let rawTitlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
         let rawMatch = WindowRule.RawMatch(
             role: rawRole, subrole: rawSubrole, identifier: rawIdentifier, titlePattern: rawTitlePattern)
-        let hasExtraMatcher =
-            rawRole != nil
-            || rawIdentifier == ""
+        let hasNonRoleExtraMatcher =
+            rawIdentifier == ""
             || rawSubrole == ""
             || (rawIdentifier != nil && rawSubrole != nil)
             || ((rawIdentifier != nil || rawSubrole != nil) && !rawMatch.isWildcardTitle)
             || rawTitlePattern != rule.titleRegexPattern
-        if !id.hasPrefix(Self.rulePrefix) || hasExtraMatcher {
+        if !id.hasPrefix(Self.rulePrefix) || hasNonRoleExtraMatcher {
             rule.rawMatch = rawMatch
+        } else if let rawRole {
+            rule.preservedRole = rawRole
         }
         return rule
     }
