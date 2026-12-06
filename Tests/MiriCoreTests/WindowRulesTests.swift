@@ -632,5 +632,45 @@ struct WindowRulesTests {
         #expect(postSavePreview.first { $0.id == 23 }?.willFloat == true)
         #expect(postSavePreview.first { $0.id == 24 }?.willFloat == false)
         #expect(postSavePreview.first { $0.id == 25 }?.willFloat == true)
+
+        // S7: UTF-8 exact matching distinguishes NFC (`Caf\u{00E9}`) from NFD (`Cafe\u{0301}`) after save & reparse.
+        let accentedRuleDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-6]
+            bundle_id = "notion.id"
+            role = "AXWindow"
+            title = "^Caf\\u00E9$"
+            floating = false
+            """)
+        let nfcWin = OpenWindowSnapshot(
+            id: 26, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Caf\u{00E9}",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let nfdWin = OpenWindowSnapshot(
+            id: 27, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Cafe\u{0301}",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let accentedCandidate = WindowRule(
+            id: "miri-rule-6",
+            bundleID: "notion.id",
+            matcher: .exactTitle("Caf\u{00E9}"),
+            placement: .keepTiled)
+        let savedAccentedDoc = try WindowRules(document: accentedRuleDoc).saving(accentedCandidate)
+        let reparsedAccentedStore = WindowRules(document: savedAccentedDoc)
+        let accentedFloatPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: reparsedAccentedStore.allConfiguredRules,
+            openWindows: [nfcWin, nfdWin])
+        #expect(accentedFloatPreview.first { $0.id == 26 }?.willFloat == false)
+        #expect(accentedFloatPreview.first { $0.id == 27 }?.willFloat == true)
+
+        let containsAccented = WindowRule(
+            bundleID: "notion.id",
+            matcher: .titleContains("Caf\u{00E9}"),
+            placement: .keepTiled)
+        let containsNfdWin = OpenWindowSnapshot(
+            id: 28, pid: 100, bundleID: "notion.id", appName: "Notion", title: "My Cafe\u{0301}",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        #expect(containsAccented.matches(nfcWin))
+        #expect(!containsAccented.matches(containsNfdWin))
     }
 }

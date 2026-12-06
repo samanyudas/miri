@@ -177,10 +177,16 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
 
         public func matches(_ window: OpenWindowSnapshot) -> Bool {
-            if let role, window.role != role { return false }
-            if let subrole, window.subrole != subrole { return false }
+            if let role {
+                guard let actual = window.role, WindowRule.utf8Equals(actual, role) else { return false }
+            }
+            if let subrole {
+                guard let actual = window.subrole, WindowRule.utf8Equals(actual, subrole) else { return false }
+            }
             if let identifier {
-                guard let actual = window.identifier, !actual.isEmpty, actual == identifier else { return false }
+                guard let actual = window.identifier, !actual.isEmpty,
+                    WindowRule.utf8Equals(actual, identifier)
+                else { return false }
             }
             if titlePattern.isEmpty { return true }
             if titlePattern == "^.*$" { return !window.title.contains("\n") }
@@ -236,23 +242,36 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
     public func matches(_ window: OpenWindowSnapshot) -> Bool {
-        if !bundleID.isEmpty && window.bundleID != bundleID { return false }
+        if !bundleID.isEmpty && !Self.utf8Equals(window.bundleID, bundleID) { return false }
         if let rawMatch {
             return rawMatch.matches(window)
         }
-        if let preservedRole, window.role != preservedRole { return false }
+        if let preservedRole {
+            guard let actualRole = window.role, Self.utf8Equals(actualRole, preservedRole) else { return false }
+        }
         switch matcher {
         case .allWindows:
             return true
         case .identifier(let expected):
-            return !expected.isEmpty && window.identifier == expected
+            return !expected.isEmpty && window.identifier.map { Self.utf8Equals($0, expected) } == true
         case .subrole(let expected):
-            return !expected.isEmpty && window.subrole == expected
+            return !expected.isEmpty && window.subrole.map { Self.utf8Equals($0, expected) } == true
         case .exactTitle(let expected):
-            return window.title == expected
+            return Self.utf8Equals(window.title, expected)
         case .titleContains(let needle):
-            return !needle.isEmpty && window.title.contains(needle)
+            return !needle.isEmpty && Self.utf8Contains(window.title, needle)
         }
+    }
+
+    /// Exact UTF-8 code-unit equality mirroring Rust `regex` byte matching (no Unicode canonical normalization).
+    static func utf8Equals(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.utf8.elementsEqual(rhs.utf8)
+    }
+
+    /// Exact UTF-8 code-unit substring search mirroring Rust `regex` literal substring matching.
+    static func utf8Contains(_ haystack: String, _ needle: String) -> Bool {
+        guard !needle.isEmpty else { return true }
+        return Data(haystack.utf8).range(of: Data(needle.utf8)) != nil
     }
 
     /// Regular expression pattern written to `title` in `config.toml`.
@@ -729,7 +748,7 @@ public struct WindowRules: Sendable {
             || rawSubrole == ""
             || (rawIdentifier != nil && rawSubrole != nil)
             || ((rawIdentifier != nil || rawSubrole != nil) && !rawMatch.isWildcardTitle)
-            || rawTitlePattern != rule.titleRegexPattern
+            || !WindowRule.utf8Equals(rawTitlePattern, rule.titleRegexPattern)
         if !id.hasPrefix(Self.rulePrefix) || hasNonRoleExtraMatcher {
             rule.rawMatch = rawMatch
         } else if let rawRole {
