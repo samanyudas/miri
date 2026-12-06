@@ -39,12 +39,12 @@ MODELS = {
             "CloseFocusesVisibleSurvivor",
         ],
         "properties": [],
-        "findings_on_none": {
-            "SteppingNeverSwallowsClick",
-            "HiddenAppNeverReactivated",
-            "CloseFocusesVisibleSurvivor",
-        },
-        "mutants": [("fix_all", "all_hold")],
+        "findings_on_none": set(),
+        "mutants": [
+            ("stale_stepping", "breaks:SteppingNeverSwallowsClick"),
+            ("per_entity_hide", "breaks:HiddenAppNeverReactivated"),
+            ("no_floating_survivor", "breaks:CloseFocusesVisibleSurvivor"),
+        ],
     },
     "drag-tiling": {
         "spec": ROOT / "verification" / "drag-tiling" / "DragDropTiling.tla",

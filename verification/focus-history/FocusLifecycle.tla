@@ -8,9 +8,9 @@
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANT Mutant  \* "none" models current code; "fix_all" models the invariant fixes.
+CONSTANT Mutant  \* "none" models the fixed code; negative mutants revert individual fixes.
 
-Mutants == {"none", "fix_all"}
+Mutants == {"none", "stale_stepping", "per_entity_hide", "no_floating_survivor"}
 ASSUME Mutant \in Mutants
 
 Windows == {"w1", "w2", "w3"}
@@ -28,13 +28,14 @@ Init ==
       \* "tiled", "floating", "hidden"
       kind |-> [w \in Windows |-> IF w = "w3" /\ w3Float THEN "floating" ELSE "tiled"],
       focused |-> "w1",
-      \* VisitHistory (focus.rs:99-105)
+      \* VisitHistory (focus.rs:99-110)
       visits |-> <<"w1">>,
       cursor |-> 1,
       stepping |-> {},
+      batchSuppressed |-> {},
       \* Same-frame WindowFocused(d) waiting for UpdateSet::Focus after PreUpdate FocusBack
       pendingBatchFocus |-> "none",
-      \* Sequential per-entity hide queue from ApplicationHidden (triggers.rs:1145-1153)
+      \* Sequential per-entity hide queue under `per_entity_hide`
       hideQueue |-> <<>>,
       \* Ghost variables recording invariant violations
       clickSwallowed |-> FALSE,
@@ -47,18 +48,20 @@ VisibleTiled(t) == {w \in t.alive : t.kind[w] = "tiled"}
 VisibleFloating(t) == {w \in t.alive : t.kind[w] = "floating"}
 Visible(t) == VisibleTiled(t) \cup VisibleFloating(t)
 
-\* VisitHistory::visit (focus.rs:109-124)
+\* VisitHistory::visit (focus.rs:114-133)
 Visit(t, w) ==
   IF Len(t.visits) > 0 /\ t.visits[t.cursor] = w
   THEN [t EXCEPT !.stepping = {}]
   ELSE IF w \in t.stepping
   THEN [t EXCEPT !.clickSwallowed = TRUE]
+  ELSE IF w \in t.batchSuppressed
+  THEN [t EXCEPT !.batchSuppressed = @ \ {w}]
   ELSE LET prefix == SubSeq(t.visits, 1, t.cursor)
            appended == Append(prefix, w)
            capped == IF Len(appended) > MaxVisits THEN Tail(appended) ELSE appended
-       IN [t EXCEPT !.stepping = {}, !.visits = capped, !.cursor = Len(capped)]
+       IN [t EXCEPT !.stepping = {}, !.batchSuppressed = {}, !.visits = capped, !.cursor = Len(capped)]
 
-\* VisitHistory::forget (focus.rs:174-188): removes `w`, collapses consecutive duplicates,
+\* VisitHistory::forget (focus.rs:193-208): removes `w`, collapses consecutive duplicates,
 \* and keeps `cursor` at the filtered prefix length through the old cursor (never jumping forward).
 RECURSIVE FilterForget(_, _, _)
 FilterForget(seq, w, acc) ==
@@ -73,7 +76,7 @@ Forget(t, w) ==
       keptPrefix == IF t.cursor = 0 THEN <<>> ELSE FilterForget(SubSeq(t.visits, 1, t.cursor), w, <<>>)
       newCursor == IF kept = <<>> THEN 0
                    ELSE IF Len(keptPrefix) > 0 THEN Len(keptPrefix) ELSE 1
-  IN [t EXCEPT !.visits = kept, !.cursor = newCursor, !.stepping = @ \ {w}]
+  IN [t EXCEPT !.visits = kept, !.cursor = newCursor, !.stepping = @ \ {w}, !.batchSuppressed = @ \ {w}]
 
 \* 1. User clicks a visible window w in a later frame (normal WindowFocused + VisitHistory::visit).
 UserClick(w) ==
@@ -85,9 +88,10 @@ UserClick(w) ==
      s' = Visit(t, w)
 
 \* 2a. Same-frame batch in PreUpdate: WindowFocused(d) + Operation::FocusBack
-\*     (commands.rs:390-444, focus.rs:153-169).
-\*     `d` is inserted into `stepping` so the pending same-frame WindowFocused(d) notification
-\*     in UpdateSet::Focus does not overwrite Back.
+\*     (commands.rs:390-444, focus.rs:162-179).
+\*     `d` is inserted into `batchSuppressed` (cleared at frame end in Bookkeeping)
+\*     so the pending same-frame WindowFocused(d) notification does not overwrite Back.
+\*     Under `stale_stepping`, `d` is inserted into `stepping` instead.
 SameFrameFocusAndBack(d) ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
@@ -96,49 +100,56 @@ SameFrameFocusAndBack(d) ==
   /\ d # s.focused
   /\ LET recorded == Visit(s, d)
          steppedBack == [recorded EXCEPT !.cursor = IF recorded.cursor > 1 THEN recorded.cursor - 1 ELSE 1]
-     IN s' = [steppedBack EXCEPT !.stepping = {d}, !.pendingBatchFocus = d]
+     IN IF Mutant = "stale_stepping"
+        THEN s' = [steppedBack EXCEPT !.stepping = {d}, !.pendingBatchFocus = d]
+        ELSE s' = [steppedBack EXCEPT !.stepping = {}, !.batchSuppressed = {d}, !.pendingBatchFocus = d]
 
-\* 2b. Same-frame WindowFocused(d) arrives in UpdateSet::Focus (triggers.rs:953, focus.rs:507).
-\*     Paneru gives `d` the FocusedMarker, while `stepping` suppresses only the history visit so
-\*     it does not overwrite Back. Under `fix_all`, batch suppression clears once consumed.
+\* 2b. Same-frame WindowFocused(d) arrives in UpdateSet::Focus (triggers.rs:1052, focus.rs:521).
+\*     Paneru gives `d` the FocusedMarker, while `batchSuppressed` suppresses only the
+\*     history visit so it does not overwrite Back, and clears once consumed.
 DeliverPendingBatchFocus ==
   /\ s.pendingBatchFocus # "none"
   /\ LET d == s.pendingBatchFocus
          focusedD == [s EXCEPT !.focused = d] IN
-     IF d \in s.stepping
-     THEN s' = [focusedD EXCEPT
-            !.pendingBatchFocus = "none",
-            !.stepping = IF Mutant = "fix_all" THEN @ \ {d} ELSE @]
-     ELSE s' = [Visit(focusedD, d) EXCEPT
-            !.pendingBatchFocus = "none",
-            !.batchOverwroteBack = TRUE]
+     IF Mutant = "stale_stepping"
+     THEN IF d \in s.stepping
+          THEN s' = [focusedD EXCEPT !.pendingBatchFocus = "none"]
+          ELSE s' = [Visit(focusedD, d) EXCEPT !.pendingBatchFocus = "none", !.batchOverwroteBack = TRUE]
+     ELSE IF d \in s.batchSuppressed
+          THEN s' = [focusedD EXCEPT !.pendingBatchFocus = "none", !.batchSuppressed = @ \ {d}]
+          ELSE s' = [Visit(focusedD, d) EXCEPT !.pendingBatchFocus = "none", !.batchOverwroteBack = TRUE]
 
 \* 2c. Same-frame WindowFocused(d) is dropped in UpdateSet::Focus because C is already frontmost.
-\*     Current code leaves `d` in `stepping` into future frames; `fix_all` clears batch-only
-\*     suppression at frame end so a later genuine UserClick(d) is not swallowed.
+\*     Bookkeeping clears `batchSuppressed` at frame end so a later genuine UserClick(d) is
+\*     not swallowed; `stale_stepping` leaves `d` in `stepping`.
 DropPendingBatchFocus ==
   /\ s.pendingBatchFocus # "none"
-  /\ LET d == s.pendingBatchFocus IN
-     s' = [s EXCEPT
-       !.pendingBatchFocus = "none",
-       !.stepping = IF Mutant = "fix_all" THEN @ \ {d} ELSE @]
+  /\ IF Mutant = "stale_stepping"
+     THEN s' = [s EXCEPT !.pendingBatchFocus = "none"]
+     ELSE s' = [s EXCEPT !.pendingBatchFocus = "none", !.batchSuppressed = {}]
 
-\* 3. ApplicationHidden for app1 (which owns w1 and w2) (triggers.rs:1138-1154).
-\*    Current code queues per-entity `try_insert(Unmanaged::Hidden)` so Bevy observers
-\*    run one window at a time; when w1's observer runs, w2 is still tiled!
+\* 3. ApplicationHidden for app1 (which owns w1 and w2) (triggers.rs:1231-1394).
+\*    `dispatch_application_messages` excludes all windows of the hiding app atomically
+\*    before choosing a focus survivor. Under `per_entity_hide`, per-entity observers run
+\*    sequentially while w2 is still tiled!
 AppHideStart ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
   /\ "w1" \in VisibleTiled(s)
   /\ "w2" \in VisibleTiled(s)
-  /\ IF Mutant = "fix_all"
-     \* Fix: mark all windows of app1 hidden atomically before choosing a focus survivor.
-     THEN LET hiddenAll == [s EXCEPT !.kind["w1"] = "hidden", !.kind["w2"] = "hidden"]
-              survivor == IF "w3" \in Visible(hiddenAll) THEN "w3" ELSE "none"
+  /\ IF Mutant = "per_entity_hide"
+     THEN s' = [s EXCEPT !.hideQueue = <<"w1", "w2">>]
+     ELSE LET hiddenAll == [s EXCEPT !.kind["w1"] = "hidden", !.kind["w2"] = "hidden"]
+              needHandoff == ~(s.focused \in Visible(hiddenAll))
+              tiled == VisibleTiled(hiddenAll)
+              floats == VisibleFloating(hiddenAll)
+              survivor == IF ~needHandoff THEN s.focused
+                          ELSE IF tiled # {} THEN CHOOSE x \in tiled : TRUE
+                          ELSE IF floats # {} /\ Mutant # "no_floating_survivor" THEN CHOOSE x \in floats : TRUE
+                          ELSE "none"
           IN s' = [hiddenAll EXCEPT !.focused = survivor]
-     ELSE s' = [s EXCEPT !.hideQueue = <<"w1", "w2">>]
 
-\* Process one queued entity from ApplicationHidden (triggers.rs:1351-1395).
+\* Process one queued entity from ApplicationHidden (only reachable under `per_entity_hide`).
 AppHideStep ==
   /\ s.hideQueue # <<>>
   /\ LET w == Head(s.hideQueue)
@@ -153,8 +164,9 @@ AppHideStep ==
                 ELSE s' = [hidden EXCEPT !.focused = "none"]
         ELSE s' = hidden
 
-\* 4. Close the focused tiled window (triggers.rs:1907-2004).
-\*    Current code only checks remaining tiled windows and ignores visible floating windows.
+\* 4. Close the focused tiled window (triggers.rs:1972-2363).
+\*    Falls back to visible floating survivors when no tiled window remains;
+\*    `no_floating_survivor` ignores visible floating windows and leaves focus empty.
 CloseFocused ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
@@ -163,15 +175,14 @@ CloseFocused ==
          afterRemove == Forget([s EXCEPT !.alive = @ \ {w}], w)
          tiled == VisibleTiled(afterRemove)
          floats == VisibleFloating(afterRemove)
-     IN IF tiled # {}
-        THEN LET pick == CHOOSE x \in tiled : TRUE IN
-             s' = [afterRemove EXCEPT !.focused = pick]
-        ELSE IF floats # {}
-        THEN IF Mutant = "fix_all"
-             THEN LET pick == CHOOSE x \in floats : TRUE IN
-                  s' = [afterRemove EXCEPT !.focused = pick]
-             ELSE s' = [afterRemove EXCEPT !.focused = "none", !.closedLeftFocusEmpty = TRUE]
-        ELSE s' = [afterRemove EXCEPT !.focused = "none"]
+         nextFocused ==
+           IF tiled # {} THEN CHOOSE x \in tiled : TRUE
+           ELSE IF floats # {} /\ Mutant # "no_floating_survivor" THEN CHOOSE x \in floats : TRUE
+           ELSE "none"
+         leftEmpty == nextFocused = "none" /\ (tiled # {} \/ floats # {})
+     IN s' = [afterRemove EXCEPT
+          !.focused = nextFocused,
+          !.closedLeftFocusEmpty = @ \/ leftEmpty]
 
 Next ==
   \/ (\E w \in Windows : UserClick(w))
