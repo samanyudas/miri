@@ -450,7 +450,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         ) {
             let icuMeta: Set<Unicode.Scalar> =
                 inClass
-                ? ["\\", "]", "[", "-", "^", "&", "~"]
+                ? ["\\", "]", "[", "-", "^", "&", "~", ":", ".", "="]
                 : ["\\", ".", "+", "*", "?", "(", ")", "|", "[", "]", "{", "}", "^", "$"]
             if icuMeta.contains(scalar) {
                 result.append("\\")
@@ -471,6 +471,9 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     var rawMatch: RawMatch?
     /// Existing `role` preserved when editing a Miri-managed rule whose literal `matcher` stays intact.
     var preservedRole: String?
+    /// True when `bundle_id` was explicitly present in TOML (including `bundle_id = ""`, which in Paneru
+    /// matches only empty bundle IDs and counts toward specificity rather than acting as a wildcard).
+    var hasExplicitBundleID: Bool
 
     public init(
         id: String = "",
@@ -488,12 +491,13 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         self.display = display
         self.rawMatch = nil
         self.preservedRole = nil
+        self.hasExplicitBundleID = !bundleID.isEmpty
     }
 
     /// Total specificity matching Paneru's `WindowParams::specificity`.
     public var specificity: Int {
         let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
-        return (bundleID.isEmpty ? 0 : 1) + kind
+        return ((hasExplicitBundleID || !bundleID.isEmpty) ? 1 : 0) + kind
     }
 
     /// Whether this rule narrows to a specific kind of window (`identifier`, `role`, `subrole`, or non-wildcard `title`)
@@ -513,7 +517,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// Three-valued match for previewing placement against Rust regex rules: returns `nil` when an
     /// exotic hand-written Rust pattern cannot be evaluated with guaranteed Paneru parity.
     public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
-        if !bundleID.isEmpty && !Self.utf8Equals(window.bundleID, bundleID) { return false }
+        if (hasExplicitBundleID || !bundleID.isEmpty) && !Self.utf8Equals(window.bundleID, bundleID) { return false }
         if let rawMatch {
             return rawMatch.certainMatch(window)
         }
@@ -1053,12 +1057,9 @@ public struct WindowRules: Sendable {
     }
 
     private static func parse(id: String, entry: [String: TOMLValue]) -> WindowRule? {
-        let bundleID: String
-        if case .string(let value) = entry["bundle_id"] {
-            bundleID = value
-        } else {
-            bundleID = ""
-        }
+        let explicitBundleID: String? =
+            if case .string(let value) = entry["bundle_id"] { value } else { nil }
+        let bundleID = explicitBundleID ?? ""
         let matcher: WindowRule.Matcher
         let isLiteralTitlePattern: Bool
         if case .string(let identifier) = entry["identifier"], !identifier.isEmpty {
@@ -1113,6 +1114,7 @@ public struct WindowRules: Sendable {
             placement: placement,
             openInBackground: openInBackground,
             display: display)
+        rule.hasExplicitBundleID = explicitBundleID != nil
         let rawRole: String? = if case .string(let v) = entry["role"] { v } else { nil }
         let rawSubrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
         let rawIdentifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }

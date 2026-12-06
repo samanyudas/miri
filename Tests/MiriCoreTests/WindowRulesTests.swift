@@ -894,5 +894,81 @@ struct WindowRulesTests {
             ])
         #expect(wrongAppOrRolePreview.count == 1)
         #expect(wrongAppOrRolePreview.first { $0.id == 25 }?.willFloat == true)
+
+        // S15: Single-bracket `[:digit:]` and ASCII-escaped `\:` / `.` / `=` inside character classes
+        // match literal characters rather than POSIX/ICU equivalence classes.
+        let singleBracketDoc = try TOMLDocument(
+            """
+            [windows.custom-single-bracket]
+            bundle_id = "notion.id"
+            title = "^[:digit:]$"
+            floating = false
+            """)
+        let rawSingleBracket = WindowRule.RawMatch(
+            role: nil, subrole: nil, identifier: nil, titlePattern: "^[:digit:]$")
+        let escapedColonBracket = WindowRule.RawMatch(
+            role: nil, subrole: nil, identifier: nil, titlePattern: #"^[\:digit\:]$"#)
+        let dotBracket = WindowRule.RawMatch(
+            role: nil, subrole: nil, identifier: nil, titlePattern: "^[.ch.]$")
+        let eqBracket = WindowRule.RawMatch(
+            role: nil, subrole: nil, identifier: nil, titlePattern: "^[=a=]$")
+        let fiveWin = OpenWindowSnapshot(
+            id: 48, pid: 100, bundleID: "notion.id", appName: "Notion", title: "5", isFloating: false)
+        let dWin = OpenWindowSnapshot(
+            id: 49, pid: 100, bundleID: "notion.id", appName: "Notion", title: "d", isFloating: false)
+        let colonWin = OpenWindowSnapshot(
+            id: 50, pid: 100, bundleID: "notion.id", appName: "Notion", title: ":", isFloating: false)
+        let dotCharWin = OpenWindowSnapshot(
+            id: 51, pid: 100, bundleID: "notion.id", appName: "Notion", title: ".", isFloating: false)
+        let chWin = OpenWindowSnapshot(
+            id: 52, pid: 100, bundleID: "notion.id", appName: "Notion", title: "ch", isFloating: false)
+        let aWin = OpenWindowSnapshot(
+            id: 53, pid: 100, bundleID: "notion.id", appName: "Notion", title: "a", isFloating: false)
+        let aAcuteWin = OpenWindowSnapshot(
+            id: 54, pid: 100, bundleID: "notion.id", appName: "Notion", title: "\u{00E1}", isFloating: false)
+
+        #expect(rawSingleBracket.certainMatch(fiveWin) == false)
+        #expect(rawSingleBracket.certainMatch(dWin) == true)
+        #expect(rawSingleBracket.certainMatch(colonWin) == true)
+        #expect(escapedColonBracket.certainMatch(fiveWin) == false)
+        #expect(escapedColonBracket.certainMatch(dWin) == true)
+        #expect(escapedColonBracket.certainMatch(colonWin) == true)
+        #expect(dotBracket.certainMatch(dotCharWin) == true)
+        #expect(dotBracket.certainMatch(chWin) == false)
+        #expect(eqBracket.certainMatch(aWin) == true)
+        #expect(eqBracket.certainMatch(aAcuteWin) == false)
+
+        let singleBracketPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: WindowRules(document: singleBracketDoc).allConfiguredRules,
+            openWindows: [fiveWin, dWin])
+        #expect(singleBracketPreview.first { $0.id == 48 }?.willFloat == true)
+        #expect(singleBracketPreview.first { $0.id == 49 }?.willFloat == false)
+
+        // S16: Explicit `bundle_id = ""` matches only empty bundle IDs and counts toward specificity.
+        let emptyBundleDoc = try TOMLDocument(
+            """
+            [windows.custom-empty-bundle]
+            bundle_id = ""
+            title = "^Report$"
+            floating = false
+            """)
+        let emptyBundleRule = try #require(
+            WindowRules(document: emptyBundleDoc).allConfiguredRules.first { $0.id == "custom-empty-bundle" })
+        #expect(emptyBundleRule.specificity == 2)
+        let notionReportWin = OpenWindowSnapshot(
+            id: 55, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Report", isFloating: false)
+        let blankBundleReportWin = OpenWindowSnapshot(
+            id: 56, pid: 100, bundleID: "", appName: "Unknown", title: "Report", isFloating: false)
+        #expect(emptyBundleRule.certainMatch(notionReportWin) == false)
+        #expect(emptyBundleRule.certainMatch(blankBundleReportWin) == true)
+        let emptyBundlePreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: WindowRules(document: emptyBundleDoc).allConfiguredRules,
+            openWindows: [notionReportWin, blankBundleReportWin])
+        #expect(emptyBundlePreview.count == 1)
+        #expect(emptyBundlePreview.first { $0.id == 55 }?.willFloat == true)
     }
 }
