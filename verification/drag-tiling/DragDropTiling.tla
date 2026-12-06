@@ -6,9 +6,16 @@
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
-CONSTANT Mutant  \* "none" (current code), "fix_all", or "drop_without_home_check"
+CONSTANT Mutant  \* "none" (fixed code) or one of the negative mutants below
 
-Mutants == {"none", "fix_all", "drop_without_home_check"}
+Mutants == {
+  "none",
+  "keep_undo_on_new_drag",
+  "stale_undo_origin",
+  "drop_snap_candidate_on_jitter",
+  "expire_during_settling",
+  "drop_without_home_check"
+}
 ASSUME Mutant \in Mutants
 
 Windows == {"w1", "w2"}
@@ -30,15 +37,18 @@ Init ==
     w2Maximized |-> TRUE,
     \* Strip scroll offset (0 = initial, 1 = shifted by drag_edge_scroll)
     stripPos |-> 0,
-    \* DropUndo resource (drag.rs:670-680)
+    \* Strip offset captured when the drag begins (drag.rs:drag_strip)
+    dragStripPos |-> 0,
+    \* DropUndo resource (drag.rs:670-690)
     hasUndo |-> FALSE,
     undoWin |-> "none",
     undoUntil |-> 0,
     undoOriginPos |-> 0,
-    \* NativeResizeStart on w1 (drag/tiling.rs:241-271)
-    \* phase: "none", "observing", "holding", "settled"
+    \* NativeResizeStart on w1 (drag/tiling.rs:241-294)
+    \* phase: "none", "observing", "settling", "holding", "settled"
     nrsPhase |-> "none",
     snapCandidate |-> FALSE,
+    jittered |-> FALSE,
     \* Ghost flags for invariant violations
     undoCorruptedActiveDrag |-> FALSE,
     undoOriginMismatch |-> FALSE,
@@ -46,15 +56,25 @@ Init ==
     deadDropUnmaximized |-> FALSE
   ]
 
-\* Start dragging a live window (drag.rs:701-718).
-\* Current code does NOT clear DropUndo when a second drag begins!
+\* Start dragging a live window (drag.rs:drag_events).
+\* Abstracts mouse-down (capturing pre-drag stripPos) and drag confirmation
+\* (clearing stale DropUndo) into one transition.
 StartDrag(w) ==
   /\ s.drag = "idle"
   /\ (w = "w2" \/ s.w1Alive)
-  /\ s' = [s EXCEPT
-       !.drag = "dragging",
-       !.dragWin = w,
-       !.hasUndo = IF Mutant = "fix_all" THEN FALSE ELSE @]
+  /\ IF Mutant = "keep_undo_on_new_drag"
+     THEN s' = [s EXCEPT
+            !.drag = "dragging",
+            !.dragWin = w,
+            !.dragStripPos = s.stripPos]
+     ELSE s' = [s EXCEPT
+            !.drag = "dragging",
+            !.dragWin = w,
+            !.dragStripPos = s.stripPos,
+            !.hasUndo = FALSE,
+            !.undoWin = "none",
+            !.undoUntil = 0,
+            !.undoOriginPos = 0]
 
 \* Edge scroll shifts strip Position while dragging (drag.rs:1194).
 \* Held window's PresentedOrigin stays at the pre-scroll offset!
@@ -63,13 +83,18 @@ DragEdgeScroll ==
   /\ s.stripPos = 0
   /\ s' = [s EXCEPT !.stripPos = 1]
 
+ObservingSnapCandidate(t) ==
+  /\ t.undoWin = "w1"
+  /\ t.snapCandidate
+  /\ (t.nrsPhase = "observing" \/ (Mutant # "expire_during_settling" /\ t.nrsPhase = "settling"))
+
 \* w1 despawns mid-drag in UpdateSet::Events; triggers.rs:2839 removes it from its strip
 \* and despawning the entity also removes any NativeResizeStart observation state on w1.
 DespawnW1MidDrag ==
   /\ s.drag = "dragging"
   /\ s.dragWin = "w1"
   /\ s.w1Alive
-  /\ s' = [s EXCEPT !.w1Alive = FALSE, !.nrsPhase = "none", !.snapCandidate = FALSE]
+  /\ s' = [s EXCEPT !.w1Alive = FALSE, !.nrsPhase = "none", !.snapCandidate = FALSE, !.jittered = FALSE]
 
 \* MouseUp applies drop onto column w2 (drag.rs:1413, 1838-1850, 188, 1941, 1958-1966, 2088-2095).
 \* When w1 was despawned and removed from its strip, snapshot_of (drag.rs:1844) returns an
@@ -95,9 +120,11 @@ DropMouseUp ==
             !.hasUndo = TRUE,
             !.undoWin = s.dragWin,
             !.undoUntil = IF s.clock + DropWindow <= MaxClock THEN s.clock + DropWindow ELSE MaxClock,
-            \* Current code captures stale PresentedOrigin (0) without stripPos;
-            \* fix captures the current stripPos so undo matches layout.
-            !.undoOriginPos = IF Mutant = "fix_all" THEN s.stripPos ELSE 0]
+            \* Capture pre-drag stripPos so undo matches restored layout.
+            !.undoOriginPos = s.dragStripPos,
+            !.nrsPhase = IF s.dragWin = "w1" THEN "none" ELSE s.nrsPhase,
+            !.snapCandidate = IF s.dragWin = "w1" THEN FALSE ELSE s.snapCandidate,
+            !.jittered = IF s.dragWin = "w1" THEN FALSE ELSE s.jittered]
 
 \* Same-origin thirds snap arrives on w1 within TILED_DROP_WINDOW (drag/tiling.rs:679-684).
 ThirdsSnapArrives ==
@@ -122,35 +149,65 @@ Tick ==
   /\ s.clock < MaxClock
   /\ s' = [s EXCEPT !.clock = @ + 1]
 
-\* 1px jitter arrives while Observing a thirds snap candidate AFTER TILED_DROP_WINDOW (drag/tiling.rs:846-856).
-\* Current code recomputes `third_tile` using `dropped.snaps(now)` (which is FALSE past window)
-\* and overwrites `snap_candidate = FALSE`!
+\* 1px jitter arrives while Observing a thirds snap candidate AFTER TILED_DROP_WINDOW (drag/tiling.rs).
+\* Once snap_candidate is TRUE during Observing, minor jitter preserves it within thirds tolerance.
 JitterWhileObserving ==
+  /\ s.hasUndo
+  /\ s.undoWin = "w1"
   /\ s.nrsPhase = "observing"
   /\ s.snapCandidate
   /\ s.clock > s.undoUntil
-  /\ IF Mutant = "fix_all"
-     \* Fix: preserve snapCandidate = TRUE once set during Observing.
-     THEN s' = s
-     ELSE s' = [s EXCEPT !.snapCandidate = FALSE, !.snapCandidateLostToJitter = TRUE]
+  /\ ~s.jittered
+  /\ IF Mutant = "drop_snap_candidate_on_jitter"
+     THEN s' = [s EXCEPT !.snapCandidate = FALSE, !.jittered = TRUE, !.snapCandidateLostToJitter = TRUE]
+     ELSE s' = [s EXCEPT !.jittered = TRUE]
 
-\* Observation completes -> promotes snapCandidate to Holding (drag/tiling.rs:836).
-PromoteSnapCandidate ==
+\* Observation timer elapses and enters Phase::Settling retry (drag/tiling.rs).
+RetrySettling ==
   /\ s.nrsPhase = "observing"
+  /\ s.snapCandidate
+  /\ s' = [s EXCEPT !.nrsPhase = "settling"]
+
+UndoReady(t) ==
+  /\ t.hasUndo
+  /\ t.undoWin = "w1"
+  /\ t.nrsPhase = "holding"
+  /\ (t.clock <= t.undoUntil \/ t.snapCandidate)
+
+\* DropUndo expires after TILED_DROP_WINDOW unless undo is already ready or NativeResizeStart is observing/settling a snap candidate.
+ExpireUndo ==
+  /\ s.hasUndo
+  /\ s.clock > s.undoUntil
+  /\ ~UndoReady(s)
+  /\ ~ObservingSnapCandidate(s)
+  /\ s' = [s EXCEPT
+       !.hasUndo = FALSE,
+       !.undoWin = "none",
+       !.undoUntil = 0,
+       !.undoOriginPos = 0,
+       !.snapCandidateLostToJitter = @ \/ (s.undoWin = "w1" /\ s.snapCandidate /\ s.nrsPhase \in {"observing", "settling"})]
+
+\* Observation or settling completes -> promotes snapCandidate to Holding (drag/tiling.rs).
+PromoteSnapCandidate ==
+  /\ s.nrsPhase \in {"observing", "settling"}
   /\ s.snapCandidate
   /\ s' = [s EXCEPT !.nrsPhase = "holding"]
 
-\* undo_tiled_drop runs when NativeResizeStart is Holding (drag.rs:1971-2040).
+\* undo_tiled_drop runs when NativeResizeStart is Holding (drag.rs:undo_tiled_drop).
 UndoTiledDrop ==
-  /\ s.hasUndo
-  /\ s.nrsPhase = "holding"
-  /\ (s.clock <= s.undoUntil \/ s.snapCandidate)
-  /\ s' = [s EXCEPT
-       !.hasUndo = FALSE,
-       !.nrsPhase = "settled",
-       !.snapCandidate = FALSE,
-       !.undoCorruptedActiveDrag = @ \/ (s.drag = "dragging" /\ s.dragWin # s.undoWin),
-       !.undoOriginMismatch = @ \/ (s.undoOriginPos # s.stripPos)]
+  /\ UndoReady(s)
+  /\ LET nextStripPos == IF Mutant = "stale_undo_origin" THEN s.stripPos ELSE s.undoOriginPos
+     IN s' = [s EXCEPT
+          !.hasUndo = FALSE,
+          !.undoWin = "none",
+          !.undoUntil = 0,
+          !.undoOriginPos = 0,
+          !.nrsPhase = "settled",
+          !.snapCandidate = FALSE,
+          !.jittered = FALSE,
+          !.stripPos = nextStripPos,
+          !.undoCorruptedActiveDrag = @ \/ (s.drag = "dragging" /\ s.dragWin # s.undoWin),
+          !.undoOriginMismatch = @ \/ (s.undoOriginPos # nextStripPos)]
 
 Next ==
   \/ (\E w \in Windows : StartDrag(w))
@@ -161,6 +218,8 @@ Next ==
   \/ DirectTileSnapArrives
   \/ Tick
   \/ JitterWhileObserving
+  \/ RetrySettling
+  \/ ExpireUndo
   \/ PromoteSnapCandidate
   \/ UndoTiledDrop
 

@@ -55,13 +55,12 @@ MODELS = {
             "DeadWindowDropPreservesMaximized",
         ],
         "properties": ["DragEventuallyIdle"],
-        "findings_on_none": {
-            "UndoDoesNotCorruptActiveDrag",
-            "UndoOriginMatchesStrip",
-            "SnapCandidateSurvivesJitter",
-        },
+        "findings_on_none": set(),
         "mutants": [
-            ("fix_all", "all_hold"),
+            ("keep_undo_on_new_drag", "breaks:UndoDoesNotCorruptActiveDrag"),
+            ("stale_undo_origin", "breaks:UndoOriginMatchesStrip"),
+            ("drop_snap_candidate_on_jitter", "breaks:SnapCandidateSurvivesJitter"),
+            ("expire_during_settling", "breaks:SnapCandidateSurvivesJitter"),
             ("drop_without_home_check", "breaks:DeadWindowDropPreservesMaximized"),
         ],
     },
