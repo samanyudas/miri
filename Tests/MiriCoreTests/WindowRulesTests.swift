@@ -672,5 +672,68 @@ struct WindowRulesTests {
             role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
         #expect(containsAccented.matches(nfcWin))
         #expect(!containsAccented.matches(containsNfdWin))
+
+        // S8: Managed rules with redundant punctuation escapes (`^Workspace\!$`) stay literal,
+        // and hand-written `$` anchors do not match trailing `\n`.
+        let escapedPunctuationDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-7]
+            bundle_id = "notion.id"
+            role = "AXWindow"
+            title = "^Workspace\\\\!$"
+            floating = false
+            """)
+        let escapedRules = WindowRules(document: escapedPunctuationDoc)
+        let rule7 = try #require(escapedRules.rules.first { $0.id == "miri-rule-7" })
+        #expect(rule7.rawMatch == nil)
+        #expect(rule7.preservedRole == "AXWindow")
+        #expect(rule7.matcher == .exactTitle("Workspace!"))
+
+        let bangWin = OpenWindowSnapshot(
+            id: 29, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace!",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let bangNewlineWin = OpenWindowSnapshot(
+            id: 30, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace!\n",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let bangFloatPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: escapedRules.allConfiguredRules,
+            openWindows: [bangWin, bangNewlineWin])
+        #expect(bangFloatPreview.first { $0.id == 29 }?.willFloat == false)
+        #expect(bangFloatPreview.first { $0.id == 30 }?.willFloat == true)
+
+        let customRegexDoc = try TOMLDocument(
+            """
+            [windows.custom-numbered]
+            bundle_id = "notion.id"
+            title = "^Workspace [0-9]+$"
+            floating = false
+            """)
+        let customRegexRules = WindowRules(document: customRegexDoc).allConfiguredRules
+        let numberedWin = OpenWindowSnapshot(
+            id: 31, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace 2",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let numberedNewlineWin = OpenWindowSnapshot(
+            id: 32, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace 2\n",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let regexAnchorPreview = WindowRules.preview(
+            saving: postSaveFloatCandidate,
+            replacing: nil,
+            in: customRegexRules,
+            openWindows: [numberedWin, numberedNewlineWin])
+        #expect(regexAnchorPreview.first { $0.id == 31 }?.willFloat == false)
+        #expect(regexAnchorPreview.first { $0.id == 32 }?.willFloat == true)
+
+        let dollarEscaped = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "price \\$5")
+        let dollarClass = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "[a$b]")
+        #expect(
+            dollarEscaped.matches(
+                OpenWindowSnapshot(
+                    id: 33, pid: 100, bundleID: "notion.id", appName: "Notion", title: "price $5", isFloating: false)))
+        #expect(
+            dollarClass.matches(
+                OpenWindowSnapshot(
+                    id: 34, pid: 100, bundleID: "notion.id", appName: "Notion", title: "$", isFloating: false)))
     }
 }

@@ -190,7 +190,123 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             }
             if titlePattern.isEmpty { return true }
             if titlePattern == "^.*$" { return !window.title.contains("\n") }
-            return window.title.range(of: titlePattern, options: .regularExpression) != nil
+            return window.title.range(
+                of: Self.icuPattern(fromRustRegex: titlePattern),
+                options: .regularExpression
+            ) != nil
+        }
+
+        private static func hasMultilineFlag(_ pattern: String) -> Bool {
+            var escaped = false
+            var inClass = false
+            var classStart = false
+            var index = pattern.startIndex
+            while index < pattern.endIndex {
+                let ch = pattern[index]
+                if escaped {
+                    escaped = false
+                    index = pattern.index(after: index)
+                    continue
+                }
+                if ch == "\\" {
+                    escaped = true
+                    classStart = false
+                    index = pattern.index(after: index)
+                    continue
+                }
+                if inClass {
+                    if classStart && ch == "^" {
+                        index = pattern.index(after: index)
+                        continue
+                    }
+                    classStart = false
+                    if ch == "]" {
+                        inClass = false
+                    }
+                    index = pattern.index(after: index)
+                    continue
+                }
+                if ch == "[" {
+                    inClass = true
+                    classStart = true
+                    index = pattern.index(after: index)
+                    continue
+                }
+                if ch == "(",
+                    case let qIndex = pattern.index(after: index),
+                    qIndex < pattern.endIndex,
+                    pattern[qIndex] == "?"
+                {
+                    var cursor = pattern.index(after: qIndex)
+                    var negated = false
+                    var validFlags = true
+                    while cursor < pattern.endIndex {
+                        let flag = pattern[cursor]
+                        if flag == ")" || flag == ":" {
+                            break
+                        }
+                        if flag == "-" {
+                            negated = true
+                        } else if "imsUuxR".contains(flag) {
+                            if flag == "m" && !negated {
+                                return true
+                            }
+                        } else {
+                            validFlags = false
+                            break
+                        }
+                        cursor = pattern.index(after: cursor)
+                    }
+                    if validFlags && cursor < pattern.endIndex {
+                        index = pattern.index(after: cursor)
+                        continue
+                    }
+                }
+                index = pattern.index(after: index)
+            }
+            return false
+        }
+
+        private static func icuPattern(fromRustRegex pattern: String) -> String {
+            guard !hasMultilineFlag(pattern) else { return pattern }
+            var result = ""
+            var escaped = false
+            var inClass = false
+            var classStart = false
+            for ch in pattern {
+                if escaped {
+                    result.append(ch)
+                    escaped = false
+                    continue
+                }
+                if ch == "\\" {
+                    result.append(ch)
+                    escaped = true
+                    classStart = false
+                    continue
+                }
+                if inClass {
+                    result.append(ch)
+                    if classStart && ch == "^" {
+                        continue
+                    }
+                    if ch == "]" && !classStart {
+                        inClass = false
+                    }
+                    classStart = false
+                    continue
+                }
+                if ch == "[" {
+                    inClass = true
+                    classStart = true
+                    result.append(ch)
+                } else if ch == "$" {
+                    result.append("\\z")
+                } else {
+                    result.append(ch)
+                }
+            }
+            return result
         }
     }
 
@@ -301,6 +417,33 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             }
         }
         if escaped { result.append("\\") }
+        return result
+    }
+
+    static func literalFromRegex(_ pattern: String) -> String? {
+        let metacharacters: Set<Character> = ["^", "$", ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|"]
+        let asciiPunctuation: Set<Character> = [
+            "!", "\"", "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/",
+            ":", ";", "<", "=", ">", "?", "@", "[", "\\", "]", "^", "_", "`", "{", "|", "}", "~",
+        ]
+        var result = ""
+        var index = pattern.startIndex
+        while index < pattern.endIndex {
+            let ch = pattern[index]
+            if ch == "\\" {
+                let next = pattern.index(after: index)
+                guard next < pattern.endIndex else { return nil }
+                let escaped = pattern[next]
+                guard asciiPunctuation.contains(escaped) else { return nil }
+                result.append(escaped)
+                index = pattern.index(after: next)
+            } else if metacharacters.contains(ch) {
+                return nil
+            } else {
+                result.append(ch)
+                index = pattern.index(after: index)
+            }
+        }
         return result
     }
 }
@@ -702,19 +845,36 @@ public struct WindowRules: Sendable {
             bundleID = ""
         }
         let matcher: WindowRule.Matcher
+        let isLiteralTitlePattern: Bool
         if case .string(let identifier) = entry["identifier"], !identifier.isEmpty {
             matcher = .identifier(identifier)
+            let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
+            isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         } else if case .string(let subrole) = entry["subrole"], !subrole.isEmpty {
             matcher = .subrole(subrole)
+            let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
+            isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         } else if case .string(let title) = entry["title"], title != ".*", title != "^.*$", !title.isEmpty {
             if title.hasPrefix("^"), title.hasSuffix("$"), title.count >= 2 {
                 let inner = String(title.dropFirst().dropLast())
-                matcher = .exactTitle(WindowRule.regexUnescaped(inner))
+                if let literal = WindowRule.literalFromRegex(inner) {
+                    matcher = .exactTitle(literal)
+                    isLiteralTitlePattern = true
+                } else {
+                    matcher = .exactTitle(WindowRule.regexUnescaped(inner))
+                    isLiteralTitlePattern = false
+                }
+            } else if let literal = WindowRule.literalFromRegex(title) {
+                matcher = .titleContains(literal)
+                isLiteralTitlePattern = true
             } else {
                 matcher = .titleContains(WindowRule.regexUnescaped(title))
+                isLiteralTitlePattern = false
             }
         } else {
             matcher = .allWindows
+            let rawTitle = if case .string(let t) = entry["title"] { t } else { ".*" }
+            isLiteralTitlePattern = rawTitle == ".*" || rawTitle.isEmpty
         }
         let placement: WindowRule.Placement?
         if case .boolean(let floating) = entry["floating"] {
@@ -748,7 +908,7 @@ public struct WindowRules: Sendable {
             || rawSubrole == ""
             || (rawIdentifier != nil && rawSubrole != nil)
             || ((rawIdentifier != nil || rawSubrole != nil) && !rawMatch.isWildcardTitle)
-            || !WindowRule.utf8Equals(rawTitlePattern, rule.titleRegexPattern)
+            || !isLiteralTitlePattern
         if !id.hasPrefix(Self.rulePrefix) || hasNonRoleExtraMatcher {
             rule.rawMatch = rawMatch
         } else if let rawRole {
