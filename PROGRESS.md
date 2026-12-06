@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-06 on branch `fix/pin-focus-lifecycle-invariants-600-602`, based on `main` at `98d7a9e1`
+Updated: 2026-12-06 on branch `fix/596-wildcard-keep-tiled-helper`, based on `main` at `96c099a0`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,7 +13,8 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
-- **6 Dec 2026 (Focus lifecycle invariants):** Cleared frame-local focus-step suppression on flush, excluded all hiding-app windows atomically before choosing a focus survivor, and fell back to visible floating survivors when the last tiled window closes ([#600](https://github.com/samanyudas/miri/issues/600), [#601](https://github.com/samanyudas/miri/issues/601), [#602](https://github.com/samanyudas/miri/issues/602), [engine PR #232](https://github.com/samanyudas/paneru/pull/232) merged into `miri/v0.5.3` at `87965a9`).
+- **6 Dec 2026 (Wildcard keep-tiled helper windows):** Kept auto-floating non-resizable/above-ordinary/mounted-disk-image helper windows floating under wildcard `floating = false` rules while preserving targeted fixed-size keep-tiled rules, aligned Settings > Window Rules live preview with Paneru matching and manual overrides, and exposed `auto_floats` / `manual_override` in `query state` ([#596](https://github.com/samanyudas/miri/issues/596), [engine PR #233](https://github.com/samanyudas/paneru/pull/233) merged into `miri/v0.5.3` at `68f680f`).
+- **6 Dec 2026 (Focus lifecycle invariants):** Cleared frame-local focus-step suppression on flush, excluded all hiding-app windows atomically before choosing a focus survivor, and fell back to visible floating survivors when the last tiled window closes ([#600](https://github.com/samanyudas/miri/issues/600), [#601](https://github.com/samanyudas/miri/issues/601), [#602](https://github.com/samanyudas/miri/issues/602), [engine PR #232](https://github.com/samanyudas/paneru/pull/232) merged into `miri/v0.5.3` at `87965a9`, pinned in [#625](https://github.com/samanyudas/miri/pull/625)).
 - **6 Dec 2026 (Stack geometry and binpack remainder):** Excluded stack items without frames before folding minimum widths and carried dividing pixels cleanly in \`binpack_heights\` ([#598](https://github.com/samanyudas/miri/issues/598), [#599](https://github.com/samanyudas/miri/issues/599), [engine PR #231](https://github.com/samanyudas/paneru/pull/231) merged into `miri/v0.5.3` at `02259c4`).
 - **6 Dec 2026 (WindowWriter invariants):** Fixed async frame-writer flush quiescent waiting, stale \`applied_from\` retry suppression, external frame reads clearing stale \`SizeLimited\`, and bounded shutdown restoration across slow Accessibility apps ([#607](https://github.com/samanyudas/miri/issues/607), [#608](https://github.com/samanyudas/miri/issues/608), [#609](https://github.com/samanyudas/miri/issues/609), [engine PR #230](https://github.com/samanyudas/paneru/pull/230) merged into `miri/v0.5.3` at `8870b8b2`, pinned in [#623](https://github.com/samanyudas/miri/pull/623)).
 - **6 Dec 2026 (Baseline engine pin):** Merged [#622](https://github.com/samanyudas/miri/pull/622) pinning `vendor/paneru` to `a609d85f` ahead of the bug-fix stack.
