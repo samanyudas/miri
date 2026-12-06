@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-06 on branch `fix/pin-writer-invariants-607-609`, based on `main` at `57a0dd88`
+Updated: 2026-12-06 on branch `fix/pin-layout-stack-geometry-598-599`, based on `main` at `7fa34f84`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,7 +13,8 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
-- **6 Dec 2026 (WindowWriter invariants):** Fixed async frame-writer flush quiescent waiting, stale `applied_from` retry suppression, external frame reads clearing stale `SizeLimited`, and bounded shutdown restoration across slow Accessibility apps ([#607](https://github.com/samanyudas/miri/issues/607), [#608](https://github.com/samanyudas/miri/issues/608), [#609](https://github.com/samanyudas/miri/issues/609), [engine PR #230](https://github.com/samanyudas/paneru/pull/230) merged into `miri/v0.5.3` at `8870b8b2`), updating `WindowWriter.tla` and `scripts/verify-paneru-invariants.py`.
+- **6 Dec 2026 (Stack geometry and binpack remainder):** Excluded stack items without frames before folding minimum widths and carried dividing pixels cleanly in \`binpack_heights\` ([#598](https://github.com/samanyudas/miri/issues/598), [#599](https://github.com/samanyudas/miri/issues/599), [engine PR #231](https://github.com/samanyudas/paneru/pull/231) merged into `miri/v0.5.3` at `02259c4`).
+- **6 Dec 2026 (WindowWriter invariants):** Fixed async frame-writer flush quiescent waiting, stale \`applied_from\` retry suppression, external frame reads clearing stale \`SizeLimited\`, and bounded shutdown restoration across slow Accessibility apps ([#607](https://github.com/samanyudas/miri/issues/607), [#608](https://github.com/samanyudas/miri/issues/608), [#609](https://github.com/samanyudas/miri/issues/609), [engine PR #230](https://github.com/samanyudas/paneru/pull/230) merged into `miri/v0.5.3` at `8870b8b2`, pinned in [#623](https://github.com/samanyudas/miri/pull/623)).
 - **6 Dec 2026 (Baseline engine pin):** Merged [#622](https://github.com/samanyudas/miri/pull/622) pinning `vendor/paneru` to `a609d85f` ahead of the bug-fix stack.
 
 - **4 Dec 2026 (Launch at login status):** Implemented [#201](https://github.com/samanyudas/miri/issues/201) by modeling all four `SMAppService.Status` states in `LoginItemPolicy`, surfacing when Miri will not start at login (or is still enabled in System Settings while toggled off) with an **Open Login Items** button (`SMAppService.openSystemSettingsLoginItems()`), refreshing status on Settings appearance and app activation, unregistering `.requiresApproval` when toggled off, syncing on config reload, and adding 22-language translations.
@@ -68,6 +69,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 - Developer ID enrollment is pending and blocks signed, notarized releases.
 
 ## Last verification
+
+- **6 Dec 2026 (`fix/pin-layout-stack-geometry-598-599`, engine `02259c4`):** Passed `sol-loop` (2 rounds with `gpt-6.2-sol`, approved), `make check` (`make lint` with `check-docs` 0 and 83 harness tests, `swift format lint --strict`, `make strings` across 22 languages, `cargo fmt`, `cargo clippy --no-default-features`, `make build`, `swift test`, `make engine-test` `45 + 1833` passed, `make e2e` `observed-granted` and `recovered`, `make package` `Miri-Developer-d1c97350.dmg`), and `python3 scripts/verify-paneru-invariants.py`.
 
 - **6 Dec 2026 (`fix/pin-writer-invariants-607-609`, engine `8870b8b2`):** Passed `sol-loop` (6 rounds with `gpt-6.2-sol`, approved), `make check` (`make lint` with `check-docs` 0 and 83 harness tests, `swift format lint --strict`, `make strings` across 22 languages, `cargo fmt`, `cargo clippy --no-default-features`, `make build`, `swift test`, `make engine-test` `45 + 1825` passed, `make e2e` `observed-granted` and `recovered`, `make package`), and `python3 scripts/verify-paneru-invariants.py` (`WindowWriter.tla`, 3,888 states with zero findings).
 
