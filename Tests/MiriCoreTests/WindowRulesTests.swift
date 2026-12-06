@@ -408,4 +408,65 @@ struct WindowRulesTests {
             #expect(rule.specificity == 2)
         }
     }
+
+    @Test func previewReflectsAutoFloatHelperAndPreservedManagedRole() throws {
+        // S1: Global Float rule + saving app-wide Keep tiled rule keeps auto-floating helper floating while tiling normal window.
+        let globalFloat = WindowRule(id: "global-float", bundleID: "", matcher: .allWindows, placement: .float)
+        let candidateKeepTiled = WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled)
+        let normalWindow = OpenWindowSnapshot(
+            id: 10, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: true, autoFloats: false, manualOverride: false)
+        let helperWindow = OpenWindowSnapshot(
+            id: 11, pid: 100, bundleID: "notion.id", appName: "Notion", title: "",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: true, autoFloats: true, manualOverride: false)
+
+        let preview = WindowRules.preview(
+            saving: candidateKeepTiled,
+            in: [globalFloat],
+            openWindows: [normalWindow, helperWindow])
+        #expect(preview.count == 2)
+        #expect(preview.first { $0.id == 10 }?.willFloat == false)
+        #expect(preview.first { $0.id == 11 }?.willFloat == true)
+
+        // Manual tile override stays tiled when rule evaluates auto-float/float.
+        let manuallyTiled = OpenWindowSnapshot(
+            id: 12, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Quick",
+            isFloating: false, autoFloats: true, manualOverride: true)
+        let manualPreview = WindowRules.preview(
+            saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
+            in: [],
+            openWindows: [manuallyTiled])
+        #expect(manualPreview.first?.willFloat == false)
+
+        // S2: Managed miri-rule-* with preserved role = "AXWindow" keeps targetsWindowKind == true and force-tiles helpers.
+        let doc = try TOMLDocument(
+            """
+            [windows.miri-rule-1]
+            bundle_id = "notion.id"
+            role = "AXWindow"
+            title = ".*"
+            floating = false
+            """)
+        let parsed = WindowRules(document: doc)
+        let rule = try #require(parsed.rules.first)
+        #expect(rule.matcher == .allWindows)
+        #expect(rule.targetsWindowKind == true)
+        #expect(rule.specificity == 2)
+        #expect(rule.matches(helperWindow))
+        let nonWindowHelper = OpenWindowSnapshot(
+            id: 13, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Popover",
+            role: "AXPopover", isFloating: true, autoFloats: true, manualOverride: false)
+        #expect(!rule.matches(nonWindowHelper))
+
+        let roleCandidate = WindowRule(
+            id: "miri-rule-1", bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled)
+        let rolePreview = WindowRules.preview(
+            saving: roleCandidate,
+            replacing: "miri-rule-1",
+            in: parsed.allConfiguredRules,
+            openWindows: [helperWindow, nonWindowHelper])
+        #expect(rolePreview.count == 1)
+        #expect(rolePreview.first?.id == 11)
+        #expect(rolePreview.first?.willFloat == false)
+    }
 }

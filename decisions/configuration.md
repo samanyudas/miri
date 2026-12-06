@@ -238,6 +238,7 @@ The engine keeps a sliver of each hidden column at a free display edge, as [Setu
 A `[windows.<rule>]` table may hold `floating` to control whether matching windows float or tile.
 In Settings > Window Rules, choosing **All windows of this app** writes `title = ".*"` with no `identifier`, `subrole`, or `role` matcher, and **Keep tiled** writes `floating = false`.
 An app-wide or global wildcard `floating = false` rule keeps ordinary resizable windows tiled, including when overriding a broader `floating = true` rule, while still letting auto-floating helper windows keep floating instead of tiling as ghost strip columns ([#596](https://github.com/samanyudas/miri/issues/596)).
+Recognized all-windows wildcard title spellings are `".*"`, `"^.*$"`, and `""` (the empty pattern); any other `title` pattern counts as targeting a specific kind of window.
 Auto-floating helper windows are non-resizable windows, windows kept above ordinary windows, and toolbar-less Finder windows showing a mounted disk image.
 To force-tile a specific fixed-size, above-ordinary, or mounted disk image window by rule, use a kind-specific `floating = false` rule that narrows by `identifier`, `subrole`, `role`, or a non-wildcard `title` pattern (or toggle float manually for an individual open window).
 

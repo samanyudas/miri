@@ -180,7 +180,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             if let role, window.role != role { return false }
             if let subrole, window.subrole != subrole { return false }
             if let identifier, window.identifier != identifier { return false }
-            if titlePattern == ".*" || titlePattern.isEmpty { return true }
+            if isWildcardTitle { return true }
             return window.title.range(of: titlePattern, options: .regularExpression) != nil
         }
     }
@@ -316,6 +316,10 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
     public let subrole: String?
     public let identifier: String?
     public let isFloating: Bool
+    /// Whether Paneru automatically floats this window absent any rule (non-resizable, above-ordinary, or mounted DMG).
+    public let autoFloats: Bool
+    /// Whether Paneru currently tracks a manual tile override against a floating/auto-float rule.
+    public let manualOverride: Bool?
 
     public init(
         id: UInt32,
@@ -326,7 +330,9 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
         role: String? = nil,
         subrole: String? = nil,
         identifier: String? = nil,
-        isFloating: Bool = false
+        isFloating: Bool = false,
+        autoFloats: Bool = false,
+        manualOverride: Bool? = nil
     ) {
         self.id = id
         self.pid = pid
@@ -337,6 +343,8 @@ public struct OpenWindowSnapshot: Identifiable, Equatable, Sendable {
         self.subrole = subrole
         self.identifier = identifier
         self.isFloating = isFloating
+        self.autoFloats = autoFloats
+        self.manualOverride = manualOverride
     }
 }
 
@@ -463,24 +471,66 @@ public struct WindowRules: Sendable {
         self.allConfiguredRules = all
     }
 
-    /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
-    /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
-    public static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
-        -> WindowRule.Placement?
+    /// Returns the highest-precedence matching rule that sets a placement (`float` or `keepTiled`),
+    /// using Paneru's specificity-first + file-order tie-breaking.
+    public static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
+        -> WindowRule?
     {
         let ordered = rules.enumerated()
-            .filter { $0.element.matches(window) }
+            .filter { $0.element.matches(window) && $0.element.placement != nil }
             .sorted { lhs, rhs in
                 if lhs.element.specificity != rhs.element.specificity {
                     return lhs.element.specificity > rhs.element.specificity
                 }
                 return lhs.offset < rhs.offset
             }
-        return ordered.compactMap(\.element.placement).first
+        return ordered.first?.element
+    }
+
+    /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
+    /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
+    public static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
+        -> WindowRule.Placement?
+    {
+        winningPlacementRule(for: window, rules: rules)?.placement
+    }
+
+    /// Predicts whether Paneru floats `window` automatically under `rules`, mirroring `WindowProperties::floating()`.
+    public static func effectiveFloating(for window: OpenWindowSnapshot, rules: [WindowRule]) -> Bool {
+        guard let winner = winningPlacementRule(for: window, rules: rules),
+            let placement = winner.placement
+        else {
+            return window.autoFloats
+        }
+        switch placement {
+        case .float: return true
+        case .keepTiled: return window.autoFloats && !winner.targetsWindowKind
+        }
+    }
+
+    /// Resolves `candidate` with any preserved TOML matcher fields that `saving(_:)` keeps intact (such as `role`).
+    private static func effectiveCandidateForPreview(
+        saving candidate: WindowRule,
+        replacing oldRule: WindowRule?
+    ) -> WindowRule {
+        guard candidate.rawMatch == nil, let preservedRole = oldRule?.rawMatch?.role else {
+            return candidate
+        }
+        var adjusted = candidate
+        let subrole: String? =
+            if case .subrole(let value) = candidate.matcher { value } else { nil }
+        let identifier: String? =
+            if case .identifier(let value) = candidate.matcher { value } else { nil }
+        adjusted.rawMatch = WindowRule.RawMatch(
+            role: preservedRole,
+            subrole: subrole,
+            identifier: identifier,
+            titlePattern: candidate.titleRegexPattern)
+        return adjusted
     }
 
     /// Lists every open window affected by saving `candidate` (the union of old and new matches when editing),
-    /// resolving placement against all configured Paneru rules in file order and preserving detected manual overrides.
+    /// resolving automatic placement against all configured Paneru rules in file order while preserving manual overrides.
     public static func preview(
         saving candidate: WindowRule,
         replacing existingID: String? = nil,
@@ -488,34 +538,22 @@ public struct WindowRules: Sendable {
         openWindows: [OpenWindowSnapshot]
     ) -> [WindowRulePreviewItem] {
         let oldRule = existingID.flatMap { id in existingAllRules.first(where: { $0.id == id }) }
+        let effectiveCandidate = effectiveCandidateForPreview(saving: candidate, replacing: oldRule)
         var nextRules = existingAllRules
         if let existingID, let index = nextRules.firstIndex(where: { $0.id == existingID }) {
-            nextRules[index] = candidate
+            nextRules[index] = effectiveCandidate
         } else {
-            nextRules.append(candidate)
+            nextRules.append(effectiveCandidate)
         }
         return openWindows.filter { window in
-            candidate.matches(window) || (oldRule?.matches(window) ?? false)
+            effectiveCandidate.matches(window) || (oldRule?.matches(window) ?? false)
         }.map { window in
-            let beforePlacement = effectivePlacement(for: window, rules: existingAllRules)
-            let afterPlacement = effectivePlacement(for: window, rules: nextRules)
-            // If the live window's floating state disagrees with its current rule (or floats with no Float rule,
-            // such as a manual Float override), do not claim a rule edit will flip it.
-            let likelyManualOverride =
-                (beforePlacement == .float && !window.isFloating)
-                || (beforePlacement != .float && window.isFloating)
-            let willFloat: Bool
-            if likelyManualOverride {
-                willFloat = window.isFloating
-            } else {
-                switch afterPlacement {
-                case .float: willFloat = true
-                case .keepTiled: willFloat = false
-                case nil:
-                    // Leaving a Float rule returns a normally-tiled window to tiled; otherwise keep current state.
-                    willFloat = (beforePlacement == .float) ? false : window.isFloating
-                }
-            }
+            let beforeFloating = effectiveFloating(for: window, rules: existingAllRules)
+            let afterFloating = effectiveFloating(for: window, rules: nextRules)
+            // Preserve explicit manual overrides: either a TileOverride recorded by the engine,
+            // or a live window whose floating state already differs from Paneru's automatic placement.
+            let isManualOverride = window.manualOverride ?? (window.isFloating != beforeFloating)
+            let willFloat = isManualOverride ? window.isFloating : afterFloating
             return WindowRulePreviewItem(
                 window: window,
                 currentlyFloating: window.isFloating,
@@ -661,13 +699,19 @@ public struct WindowRules: Sendable {
             placement: placement,
             openInBackground: openInBackground,
             display: display)
-        if !id.hasPrefix(Self.rulePrefix) {
-            let role: String? = if case .string(let v) = entry["role"] { v } else { nil }
-            let subrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
-            let identifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }
-            let titlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
-            rule.rawMatch = WindowRule.RawMatch(
-                role: role, subrole: subrole, identifier: identifier, titlePattern: titlePattern)
+        let rawRole: String? = if case .string(let v) = entry["role"] { v } else { nil }
+        let rawSubrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
+        let rawIdentifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }
+        let rawTitlePattern: String = if case .string(let v) = entry["title"] { v } else { ".*" }
+        let rawMatch = WindowRule.RawMatch(
+            role: rawRole, subrole: rawSubrole, identifier: rawIdentifier, titlePattern: rawTitlePattern)
+        let hasExtraMatcher =
+            rawRole != nil
+            || (rawIdentifier?.isEmpty == false && rawSubrole?.isEmpty == false)
+            || ((rawIdentifier?.isEmpty == false || rawSubrole?.isEmpty == false) && !rawMatch.isWildcardTitle)
+            || rawTitlePattern != rule.titleRegexPattern
+        if !id.hasPrefix(Self.rulePrefix) || hasExtraMatcher {
+            rule.rawMatch = rawMatch
         }
         return rule
     }
