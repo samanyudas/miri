@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-04 on branch `feat/201-launch-at-login`, based on `main` at `ce0d220d`
+Updated: 2026-12-06 on branch `fix/pin-writer-invariants-607-609`, based on `main` at `57a0dd88`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,9 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the open v1 work under the [`v1 blocker` label](https://github.com/samanyudas/miri/issues?q=is%3Aopen+label%3A%22v1+blocker%22), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **6 Dec 2026 (WindowWriter invariants):** Fixed async frame-writer flush quiescent waiting, stale `applied_from` retry suppression, external frame reads clearing stale `SizeLimited`, and bounded shutdown restoration across slow Accessibility apps ([#607](https://github.com/samanyudas/miri/issues/607), [#608](https://github.com/samanyudas/miri/issues/608), [#609](https://github.com/samanyudas/miri/issues/609), [engine PR #230](https://github.com/samanyudas/paneru/pull/230) merged into `miri/v0.5.3` at `8870b8b2`), updating `WindowWriter.tla` and `scripts/verify-paneru-invariants.py`.
+- **6 Dec 2026 (Baseline engine pin):** Merged [#622](https://github.com/samanyudas/miri/pull/622) pinning `vendor/paneru` to `a609d85f` ahead of the bug-fix stack.
 
 - **4 Dec 2026 (Launch at login status):** Implemented [#201](https://github.com/samanyudas/miri/issues/201) by modeling all four `SMAppService.Status` states in `LoginItemPolicy`, surfacing when Miri will not start at login (or is still enabled in System Settings while toggled off) with an **Open Login Items** button (`SMAppService.openSystemSettingsLoginItems()`), refreshing status on Settings appearance and app activation, unregistering `.requiresApproval` when toggled off, syncing on config reload, and adding 22-language translations.
   End-to-end log out and log in checks (criteria 1, 2, and 4) remain human checks for Sam.
@@ -65,6 +68,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 - Developer ID enrollment is pending and blocks signed, notarized releases.
 
 ## Last verification
+
+- **6 Dec 2026 (`fix/pin-writer-invariants-607-609`, engine `8870b8b2`):** Passed `sol-loop` (6 rounds with `gpt-6.2-sol`, approved), `make check` (`make lint` with `check-docs` 0 and 83 harness tests, `swift format lint --strict`, `make strings` across 22 languages, `cargo fmt`, `cargo clippy --no-default-features`, `make build`, `swift test`, `make engine-test` `45 + 1825` passed, `make e2e` `observed-granted` and `recovered`, `make package`), and `python3 scripts/verify-paneru-invariants.py` (`WindowWriter.tla`, 3,888 states with zero findings).
 
 - **4 Dec 2026 (`feat/201-launch-at-login`, base `ce0d220d`):** Passed `sol-loop` (2 rounds with `gpt-6.2-sol`, approved), `make pre-push` (`check-docs`, 83 harness tests, ShellCheck, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make swift-lint`, `make strings` (22 languages, 0 missing), `make swift-test` (292 tests in 32 suites), `make build`, and live `verify-miri` run `20261204-213509` verifying Settings > General Launch at login toggle/notice behavior, `cutoff` (`0 cut off on 6 pages at 880x640`), clean screenshot capture, and restored 10-window layout.
 - **4 Dec 2026 (`feat/584-portable-display-layouts`, engine `b03ef2fa`):** Merged [engine PR #227](https://github.com/samanyudas/paneru/pull/227) into `miri/v0.5.3` (`b03ef2fa`) with all 3 GitHub Actions checks green.

@@ -75,15 +75,13 @@ MODELS = {
             "ExternalReadClearsSizeLimited",
         ],
         "properties": [],
-        "findings_on_none": {
-            "FlushImpliesQuiescent",
-            "RetryPreservesAppliedFrom",
-            "ExternalReadClearsSizeLimited",
-        },
+        "findings_on_none": set(),
         "mutants": [
-            ("fix_all", "all_hold"),
             ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
             ("double_begin", "breaks:BeginFinishStrictlyAlternates"),
+            ("flush_ignores_questions", "breaks:FlushImpliesQuiescent"),
+            ("stale_retry_from", "breaks:RetryPreservesAppliedFrom"),
+            ("keep_size_limited", "breaks:ExternalReadClearsSizeLimited"),
         ],
     },
 }

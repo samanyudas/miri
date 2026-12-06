@@ -15,9 +15,9 @@
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none", "fix_all", "retire_without_lock", or "double_begin"
+CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", or "double_begin"
 
-Mutants == {"none", "fix_all", "retire_without_lock", "double_begin"}
+Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin"}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -78,8 +78,8 @@ PushQuestion ==
   /\ s.pendingQuestions < 1
   /\ s' = [s EXCEPT !.writerAlive = TRUE, !.pendingQuestions = @ + 1]
 
-\* Main thread reads an external frame change (update_frame / poll_frame, window_writer.rs:977-1035).
-\* Current code updates `fwFrame` and `osFrame` WITHOUT clearing `fwSizeLimited`!
+\* Main thread reads an external frame change (update_frame / poll_frame / track, window_writer.rs).
+\* Clears `fwSizeLimited` (Mutant "keep_size_limited" leaves it populated).
 ExternalFrameRead(newFrame) ==
   /\ newFrame # s.fwFrame
   /\ ~s.pendingWrite
@@ -87,8 +87,8 @@ ExternalFrameRead(newFrame) ==
   /\ s' = [s EXCEPT
        !.osFrame = newFrame,
        !.fwFrame = newFrame,
-       !.fwSizeLimited = IF Mutant = "fix_all" THEN FALSE ELSE @,
-       !.fwSizeLimitedStale = IF Mutant = "fix_all" THEN FALSE ELSE s.fwSizeLimited]
+       !.fwSizeLimited = IF Mutant = "keep_size_limited" THEN @ ELSE FALSE,
+       !.fwSizeLimitedStale = IF Mutant = "keep_size_limited" THEN s.fwSizeLimited ELSE FALSE]
 
 \* Writer thread pops next batch under lock (window_writer.rs:480-520).
 \* Checks that sink.begin() is only called when ~s.begun (Mutant "double_begin" calls it unconditionally).
@@ -101,7 +101,7 @@ WorkerTakeBatch ==
      IN s' = [s EXCEPT
        !.workerState = IF s.pendingWrite THEN "writing" ELSE "questions",
        !.inFlight = s.pendingWrite,
-       !.questionsInFlight = (Mutant = "fix_all") /\ (s.pendingQuestions > 0),
+       !.questionsInFlight = (Mutant # "flush_ignores_questions") /\ (s.pendingQuestions > 0),
        !.inFlightFrom = s.pendingFrom,
        !.inFlightTo = s.pendingTo,
        !.inFlightSize = s.pendingSize,
@@ -118,17 +118,16 @@ WorkerWriteSucceed(limited) ==
        !.osFrame = s.inFlightTo,
        !.fwSizeLimited = IF s.inFlightSize THEN limited ELSE @,
        !.fwSizeLimitedStale = IF s.inFlightSize THEN FALSE ELSE @,
-       \* mailbox.land() clears in_flight BEFORE questions run (window_writer.rs:625-630)!
+       \* mailbox.land() clears in_flight BEFORE questions run; questionsInFlight stays TRUE until questions finish.
        !.inFlight = FALSE,
        !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
 
 \* Wholly unapplied unanswered write (app did NOT apply inFlightTo; OS is still at inFlightFrom).
-\* Merges into pending write if one arrived meanwhile (window_writer.rs:612-623).
+\* Merges into pending write if one arrived meanwhile, preserving `inFlightFrom` (Mutant "stale_retry_from" keeps unapplied `pendingFrom`).
 WorkerWriteUnanswered ==
   /\ s.workerState = "writing"
   /\ IF s.pendingWrite
-     THEN \* Current code merges flags into `newer` but leaves `newer.from` pointing at unapplied `inFlightTo`!
-          LET mergedFrom == IF Mutant = "fix_all" THEN s.inFlightFrom ELSE s.pendingFrom IN
+     THEN LET mergedFrom == IF Mutant = "stale_retry_from" THEN s.pendingFrom ELSE s.inFlightFrom IN
           s' = [s EXCEPT
             !.pendingSize = @ \/ s.inFlightSize,
             !.pendingFrom = mergedFrom,
