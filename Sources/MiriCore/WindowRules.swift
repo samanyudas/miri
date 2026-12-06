@@ -177,10 +177,16 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
 
         public func matches(_ window: OpenWindowSnapshot) -> Bool {
-            if let role, window.role != role { return false }
-            if let subrole, window.subrole != subrole { return false }
-            if let identifier, window.identifier != identifier { return false }
-            if isWildcardTitle { return true }
+            if let role {
+                guard let actual = window.role, !actual.isEmpty, actual == role else { return false }
+            }
+            if let subrole {
+                guard let actual = window.subrole, !actual.isEmpty, actual == subrole else { return false }
+            }
+            if let identifier {
+                guard let actual = window.identifier, !actual.isEmpty, actual == identifier else { return false }
+            }
+            if titlePattern.isEmpty { return true }
             return window.title.range(of: titlePattern, options: .regularExpression) != nil
         }
     }
@@ -707,8 +713,10 @@ public struct WindowRules: Sendable {
             role: rawRole, subrole: rawSubrole, identifier: rawIdentifier, titlePattern: rawTitlePattern)
         let hasExtraMatcher =
             rawRole != nil
-            || (rawIdentifier?.isEmpty == false && rawSubrole?.isEmpty == false)
-            || ((rawIdentifier?.isEmpty == false || rawSubrole?.isEmpty == false) && !rawMatch.isWildcardTitle)
+            || rawIdentifier == ""
+            || rawSubrole == ""
+            || (rawIdentifier != nil && rawSubrole != nil)
+            || ((rawIdentifier != nil || rawSubrole != nil) && !rawMatch.isWildcardTitle)
             || rawTitlePattern != rule.titleRegexPattern
         if !id.hasPrefix(Self.rulePrefix) || hasExtraMatcher {
             rule.rawMatch = rawMatch

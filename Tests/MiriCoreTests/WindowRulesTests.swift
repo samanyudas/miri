@@ -468,5 +468,47 @@ struct WindowRulesTests {
         #expect(rolePreview.count == 1)
         #expect(rolePreview.first?.id == 11)
         #expect(rolePreview.first?.willFloat == false)
+
+        // Manually floated ordinary window stays floating under app-wide Keep tiled rule.
+        let manuallyFloated = OpenWindowSnapshot(
+            id: 14, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: true, autoFloats: false, manualOverride: true)
+        let floatOverridePreview = WindowRules.preview(
+            saving: candidateKeepTiled,
+            in: [],
+            openWindows: [manuallyFloated])
+        #expect(floatOverridePreview.first?.currentlyFloating == true)
+        #expect(floatOverridePreview.first?.willFloat == true)
+
+        // S2: Managed rule with empty identifier does not match empty/absent identifiers, and ^.*$ rejects newlines.
+        let emptyIdentDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-2]
+            bundle_id = "notion.id"
+            identifier = ""
+            title = ".*"
+            floating = true
+
+            [windows.miri-rule-3]
+            bundle_id = "notion.id"
+            title = "^.*$"
+            floating = true
+            """)
+        let emptyIdentRules = Dictionary(
+            uniqueKeysWithValues: WindowRules(document: emptyIdentDoc).allConfiguredRules.map { ($0.id, $0) })
+        let emptyIdentRule = try #require(emptyIdentRules["miri-rule-2"])
+        let noIdentWin = OpenWindowSnapshot(
+            id: 15, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: nil, isFloating: false)
+        let emptyIdentWin = OpenWindowSnapshot(
+            id: 16, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: "", isFloating: false)
+        #expect(!emptyIdentRule.matches(noIdentWin))
+        #expect(!emptyIdentRule.matches(emptyIdentWin))
+
+        let anchoredRule = try #require(emptyIdentRules["miri-rule-3"])
+        #expect(anchoredRule.targetsWindowKind == false)
+        let multilineWin = OpenWindowSnapshot(
+            id: 17, pid: 100, bundleID: "notion.id", appName: "Notion", title: "line1\nline2", isFloating: false)
+        #expect(anchoredRule.matches(noIdentWin))
+        #expect(!anchoredRule.matches(multilineWin))
     }
 }
