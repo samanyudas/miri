@@ -198,6 +198,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     public var display: DisplayTarget?
     /// Present for hand-written rules parsed from `config.toml` so preview preserves `role` and regex `title`.
     var rawMatch: RawMatch?
+    /// Existing `role` preserved when editing a Miri-managed rule whose literal `matcher` stays intact.
+    var preservedRole: String?
 
     public init(
         id: String = "",
@@ -214,11 +216,13 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         self.openInBackground = openInBackground
         self.display = display
         self.rawMatch = nil
+        self.preservedRole = nil
     }
 
     /// Total specificity matching Paneru's `WindowParams::specificity`.
     public var specificity: Int {
-        (bundleID.isEmpty ? 0 : 1) + (rawMatch?.kindSpecificity ?? matcher.kindSpecificity)
+        let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
+        return (bundleID.isEmpty ? 0 : 1) + kind
     }
 
     /// Whether this rule narrows to a specific kind of window (`identifier`, `role`, `subrole`, or non-wildcard `title`)
@@ -226,7 +230,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// Only kind-specific `.keepTiled` (`floating = false`) rules force-tile auto-floating helper windows
     /// (non-resizable, above-ordinary, or mounted disk images).
     public var targetsWindowKind: Bool {
-        (rawMatch?.kindSpecificity ?? matcher.kindSpecificity) > 0
+        let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
+        return kind > 0
     }
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
@@ -235,6 +240,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         if let rawMatch {
             return rawMatch.matches(window)
         }
+        if let preservedRole, window.role != preservedRole { return false }
         switch matcher {
         case .allWindows:
             return true
@@ -429,13 +435,18 @@ public enum WindowRuleSuggestion: Equatable, Sendable {
 }
 
 /// Preview entry showing how saving a rule affects one matching open window.
+/// `currentlyFloating` and `willFloat` are `nil` when the snapshot came from stopped-engine Accessibility fallback,
+/// because window-level, mounted disk image, and saved override state cannot be observed reliably without the engine.
 public struct WindowRulePreviewItem: Identifiable, Equatable, Sendable {
     public let window: OpenWindowSnapshot
-    public let currentlyFloating: Bool
-    public let willFloat: Bool
+    public let currentlyFloating: Bool?
+    public let willFloat: Bool?
 
     public var id: UInt32 { window.id }
-    public var willChange: Bool { currentlyFloating != willFloat }
+    public var willChange: Bool {
+        guard let currentlyFloating, let willFloat else { return false }
+        return currentlyFloating != willFloat
+    }
 }
 
 /// Reads and edits `[windows.miri-rule-*]` rules in a `TOMLDocument` while preserving Settings order and
@@ -515,7 +526,8 @@ public struct WindowRules: Sendable {
         }
     }
 
-    /// Resolves `candidate` with any preserved TOML matcher fields that `saving(_:)` keeps intact (such as `role`).
+    /// Resolves `candidate` with any preserved TOML matcher fields that `saving(_:)` keeps intact (such as `role`),
+    /// without routing literal matchers like `.exactTitle` through regex matching.
     private static func effectiveCandidateForPreview(
         saving candidate: WindowRule,
         replacing oldRule: WindowRule?
@@ -524,15 +536,7 @@ public struct WindowRules: Sendable {
             return candidate
         }
         var adjusted = candidate
-        let subrole: String? =
-            if case .subrole(let value) = candidate.matcher { value } else { nil }
-        let identifier: String? =
-            if case .identifier(let value) = candidate.matcher { value } else { nil }
-        adjusted.rawMatch = WindowRule.RawMatch(
-            role: preservedRole,
-            subrole: subrole,
-            identifier: identifier,
-            titlePattern: candidate.titleRegexPattern)
+        adjusted.preservedRole = preservedRole
         return adjusted
     }
 
@@ -555,17 +559,21 @@ public struct WindowRules: Sendable {
         return openWindows.filter { window in
             effectiveCandidate.matches(window) || (oldRule?.matches(window) ?? false)
         }.map { window in
+            guard window.hasLivePlacement else {
+                return WindowRulePreviewItem(
+                    window: window,
+                    currentlyFloating: nil,
+                    willFloat: nil)
+            }
             let beforeFloating = effectiveFloating(for: window, rules: existingAllRules)
             let afterFloating = effectiveFloating(for: window, rules: nextRules)
-            let currentlyFloating = window.hasLivePlacement ? window.isFloating : beforeFloating
             // Preserve explicit manual overrides: either a TileOverride recorded by the engine,
             // or a live window whose floating state already differs from Paneru's automatic placement.
-            let isManualOverride =
-                window.hasLivePlacement && (window.manualOverride ?? (window.isFloating != beforeFloating))
+            let isManualOverride = window.manualOverride ?? (window.isFloating != beforeFloating)
             let willFloat = isManualOverride ? window.isFloating : afterFloating
             return WindowRulePreviewItem(
                 window: window,
-                currentlyFloating: currentlyFloating,
+                currentlyFloating: window.isFloating,
                 willFloat: willFloat)
         }
     }

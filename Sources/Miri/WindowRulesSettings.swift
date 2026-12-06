@@ -813,10 +813,13 @@ private struct RulePreviewList: View {
     }
 
     private func statusText(for item: WindowRulePreviewItem) -> String {
-        if item.willChange {
-            return item.willFloat ? String(localized: "Will float") : String(localized: "Will tile")
+        guard let willFloat = item.willFloat else {
+            return String(localized: "Placement unknown")
         }
-        return item.willFloat ? String(localized: "Stays floating") : String(localized: "Stays tiled")
+        if item.willChange {
+            return willFloat ? String(localized: "Will float") : String(localized: "Will tile")
+        }
+        return willFloat ? String(localized: "Stays floating") : String(localized: "Stays tiled")
     }
 }
 

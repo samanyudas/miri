@@ -23,7 +23,7 @@ struct WindowRulesTests {
             bundleID: "com.example.editor", matcher: .identifier("editor-preview"), placement: .float)
         let preview = WindowRules.preview(saving: candidate, in: [], openWindows: all)
         #expect(preview.map(\.window.id) == [1, 2])
-        #expect(preview.allSatisfy { $0.willFloat && $0.willChange })
+        #expect(preview.allSatisfy { $0.willFloat == true && $0.willChange })
     }
 
     @Test func returnsUnreliableWhenNoIdentifierSubroleOrStaticTitleExists() {
@@ -534,7 +534,7 @@ struct WindowRulesTests {
         #expect(!anchoredRule.matches(multilineWin))
         #expect(!anchoredRule.matches(trailingNewlineWin))
 
-        // S5: Stopped-engine AX fallback (`hasLivePlacement == false`) must not infer manual tile override on fixed windows.
+        // S5: Stopped-engine AX fallback (`hasLivePlacement == false`) reports unknown placement rather than guessing.
         let axFixedFallback = OpenWindowSnapshot(
             id: 21, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Quick Find",
             role: "AXWindow", subrole: "AXDialog", isFloating: false, autoFloats: true,
@@ -543,21 +543,50 @@ struct WindowRulesTests {
             saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
             in: [],
             openWindows: [axFixedFallback])
-        #expect(stoppedFloatPreview.first?.currentlyFloating == true)
-        #expect(stoppedFloatPreview.first?.willFloat == true)
+        #expect(stoppedFloatPreview.first?.currentlyFloating == nil)
+        #expect(stoppedFloatPreview.first?.willFloat == nil)
+        #expect(stoppedFloatPreview.first?.willChange == false)
 
         let stoppedKeepTiledPreview = WindowRules.preview(
             saving: candidateKeepTiled,
             in: [],
             openWindows: [axFixedFallback])
-        #expect(stoppedKeepTiledPreview.first?.currentlyFloating == true)
-        #expect(stoppedKeepTiledPreview.first?.willFloat == true)
+        #expect(stoppedKeepTiledPreview.first?.currentlyFloating == nil)
+        #expect(stoppedKeepTiledPreview.first?.willFloat == nil)
+        #expect(stoppedKeepTiledPreview.first?.willChange == false)
 
         let stoppedTargetedKeepTiledPreview = WindowRules.preview(
             saving: WindowRule(bundleID: "notion.id", matcher: .subrole("AXDialog"), placement: .keepTiled),
             in: [],
             openWindows: [axFixedFallback])
-        #expect(stoppedTargetedKeepTiledPreview.first?.currentlyFloating == true)
-        #expect(stoppedTargetedKeepTiledPreview.first?.willFloat == false)
+        #expect(stoppedTargetedKeepTiledPreview.first?.currentlyFloating == nil)
+        #expect(stoppedTargetedKeepTiledPreview.first?.willFloat == nil)
+        #expect(stoppedTargetedKeepTiledPreview.first?.willChange == false)
+
+        // S6: Editing a managed rule that preserves `role` must still use literal `.exactTitle` matching (`Workspace` != `Workspace\n`).
+        let managedRoleDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-5]
+            bundle_id = "notion.id"
+            role = "AXWindow"
+            title = ".*"
+            floating = true
+            """)
+        let managedRoleRules = WindowRules(document: managedRoleDoc).allConfiguredRules
+        let exactWin = OpenWindowSnapshot(
+            id: 22, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
+            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
+        let newlineHelper = OpenWindowSnapshot(
+            id: 23, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace\n",
+            role: "AXWindow", subrole: "AXUnknown", isFloating: true, autoFloats: true)
+        let editedRoleCandidate = WindowRule(
+            id: "miri-rule-5", bundleID: "notion.id", matcher: .exactTitle("Workspace"), placement: .keepTiled)
+        let editedRolePreview = WindowRules.preview(
+            saving: editedRoleCandidate,
+            replacing: "miri-rule-5",
+            in: managedRoleRules,
+            openWindows: [exactWin, newlineHelper])
+        #expect(editedRolePreview.first { $0.id == 22 }?.willFloat == false)
+        #expect(editedRolePreview.first { $0.id == 23 }?.willFloat == true)
     }
 }
