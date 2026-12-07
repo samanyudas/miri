@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-06 on branch `fix/pin-drag-tiling-invariants-603-605`, based on `main` at `62eb64a8`
+Updated: 2026-12-07 on branch `fix/pin-deminimize-viewport-containment-597`, based on `main` at `0b84ae09`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,8 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the open v1 work under the [`v1 blocker` label](https://github.com/samanyudas/miri/issues?q=is%3Aopen+label%3A%22v1+blocker%22), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **7 Dec 2026 (Deminimize viewport containment):** Compensated strip origins and avoided focus-stealing reshuffles when unminimized windows or refused widths widen columns left of the focused column, reconciled same-pass sibling widenings and height corrections cleanly, retired superseded native-resize retries while preserving cross-display move notifications, and verified live on the desktop app (`verify-miri` run `20261207-211527`) ([#597](https://github.com/samanyudas/miri/issues/597), [engine PR #235](https://github.com/samanyudas/paneru/pull/235) merged into `miri/v0.5.3` at `dca49fae`).
 
 - **6 Dec 2026 (Drag-tiling invariants):** Cleared stale `DropUndo` across drag starts and layout/width mutations, preserved the strip origin after edge-scrolling before snap-undo capture, and retained `snap_candidate` across 1 px jitter during `Settling` ([#603](https://github.com/samanyudas/miri/issues/603), [#604](https://github.com/samanyudas/miri/issues/604), [#605](https://github.com/samanyudas/miri/issues/605), [engine PR #234](https://github.com/samanyudas/paneru/pull/234) merged into `miri/v0.5.3` at `45eea7b4`).
 - **6 Dec 2026 (Wildcard keep-tiled helper windows):** Kept auto-floating non-resizable/above-ordinary/mounted-disk-image helper windows floating under wildcard `floating = false` rules while preserving targeted fixed-size keep-tiled rules, aligned Settings > Window Rules live preview with Paneru matching and manual overrides, and exposed `auto_floats` / `manual_override` in `query state` ([#596](https://github.com/samanyudas/miri/issues/596), [engine PR #233](https://github.com/samanyudas/paneru/pull/233) merged into `miri/v0.5.3` at `68f680f`).
