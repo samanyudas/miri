@@ -4,17 +4,15 @@ import SwiftUI
 
 /// Opens Miri's windows. AppKit owns them, so the menu bar, a Dock reopen, and code all open the same window.
 final class WindowPresenter {
-    enum Kind { case settings, diagnostics, permissionExperiment, initialSetup }
+    enum Kind { case licenseGate, settings, diagnostics, initialSetup }
 
     let model: AppModel
     lazy var windowPicker = WindowPicker(model: model)
-    private let experiment: PermissionExperiment
     private var windows: [Kind: NSWindow] = [:]
     private var terminating = false
 
-    init(model: AppModel, experiment: PermissionExperiment) {
+    init(model: AppModel) {
         self.model = model
-        self.experiment = experiment
         // AppKit closes every open window after it posts this, and a quit must not count as finishing initial setup.
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -22,8 +20,9 @@ final class WindowPresenter {
     }
 
     func show(_ kind: Kind) {
-        let window = windows[kind] ?? makeWindow(kind)
-        windows[kind] = window
+        let target: Kind = model.isLicenseBlockingStart ? .licenseGate : kind
+        let window = windows[target] ?? makeWindow(target)
+        windows[target] = window
         // A closed window keeps its frame on the display it was last on, so open it on the display in use.
         if !window.isVisible, let screen = NSScreen.main, window.screen != screen {
             let area = screen.visibleFrame
@@ -48,6 +47,12 @@ final class WindowPresenter {
         windows[kind]?.close()
     }
 
+    func closeAppWindows() {
+        for kind in [Kind.settings, .diagnostics, .initialSetup] {
+            windows[kind]?.close()
+        }
+    }
+
     private struct Descriptor {
         let title: String
         let content: AnyView
@@ -58,6 +63,10 @@ final class WindowPresenter {
 
     private func descriptor(for kind: Kind) -> Descriptor {
         switch kind {
+        case .licenseGate:
+            Descriptor(
+                title: String(localized: "Activate Miri"), content: AnyView(LicenseGateView(model: model)),
+                designSize: nil, resizable: false, fullSizeContent: true)
         case .settings:
             Descriptor(
                 title: String(localized: "Miri Settings"), content: AnyView(SettingsView(model: model)),
@@ -66,11 +75,6 @@ final class WindowPresenter {
             Descriptor(
                 title: String(localized: "Copy Diagnostics"), content: AnyView(DiagnosticsView(model: model)),
                 designSize: NSSize(width: 640, height: 540), resizable: true, fullSizeContent: true)
-        case .permissionExperiment:
-            Descriptor(
-                title: String(localized: "Permission Experiment"),
-                content: AnyView(ExperimentView(experiment: experiment).frame(width: 560, height: 360)),
-                designSize: nil, resizable: false, fullSizeContent: false)
         case .initialSetup:
             Descriptor(
                 title: String(localized: "Set Up Miri"), content: AnyView(InitialSetupView(model: model)),

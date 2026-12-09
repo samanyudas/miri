@@ -83,6 +83,31 @@ languages = {"en"} | {language for entry in catalog["strings"].values() for lang
 print("".join(f"<string>{language}</string>" for language in sorted(languages)))
 PY
 )
+# Optional Kelviq client config (reads .env.local if present; never bundles server keys).
+kelviq_plist=""
+kelviq_env="${KELVIQ_ENV:-}"
+kelviq_client_key="${KELVIQ_CLIENT_API_KEY:-}"
+kelviq_product_id="${KELVIQ_PRODUCT_ID:-}"
+if [[ -f .env.local ]]; then
+    while IFS='=' read -r k v; do
+        [[ -z "$k" || "$k" == \#* ]] && continue
+        v="${v%$'\r'}"
+        case "$k" in
+            KELVIQ_ENV) [[ -z "$kelviq_env" ]] && kelviq_env="$v" ;;
+            KELVIQ_CLIENT_API_KEY) [[ -z "$kelviq_client_key" ]] && kelviq_client_key="$v" ;;
+            KELVIQ_PRODUCT_ID) [[ -z "$kelviq_product_id" ]] && kelviq_product_id="$v" ;;
+        esac
+    done < .env.local
+fi
+if [[ -n "$kelviq_client_key" ]]; then
+    kelviq_env="${kelviq_env:-sandbox}"
+    kelviq_plist="<key>KelviqEnvironment</key><string>${kelviq_env}</string>
+<key>KelviqClientAPIKey</key><string>${kelviq_client_key}</string>"
+    if [[ -n "$kelviq_product_id" ]]; then
+        kelviq_plist="${kelviq_plist}
+<key>KelviqProductID</key><string>${kelviq_product_id}</string>"
+    fi
+fi
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -101,6 +126,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSUIElement</key><true/>
+$kelviq_plist
 </dict></plist>
 PLIST
 # A stable identity keeps the Accessibility grant across rebuilds. Without one, ad-hoc signing still works.

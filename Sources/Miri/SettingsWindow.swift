@@ -4,7 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     enum Page: String, CaseIterable {
-        case setup, general, layout, windowRules, shortcuts, gestures, diagnostics
+        case setup, general, layout, windowRules, shortcuts, gestures, diagnostics, license
 
         var title: String {
             switch self {
@@ -15,6 +15,7 @@ struct SettingsView: View {
             case .shortcuts: String(localized: "Shortcuts")
             case .gestures: String(localized: "Gestures")
             case .diagnostics: String(localized: "Diagnostics")
+            case .license: String(localized: "License")
             }
         }
 
@@ -27,6 +28,7 @@ struct SettingsView: View {
             case .shortcuts: "keyboard"
             case .gestures: "hand.draw"
             case .diagnostics: "waveform.path.ecg"
+            case .license: "key"
             }
         }
     }
@@ -50,6 +52,7 @@ struct SettingsView: View {
                     case .shortcuts: ShortcutsSettings(model: model)
                     case .gestures: GestureSettings(model: model)
                     case .diagnostics: DiagnosticsSettings(model: model)
+                    case .license: LicenseSettings(model: model)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

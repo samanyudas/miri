@@ -134,11 +134,13 @@ struct SettingsPage<Trailing: View, Content: View>: View {
                             .font(.pageTitle)
                             .foregroundStyle(Palette.primaryText)
                             .accessibilityAddTraits(.isHeader)
-                        Text(subtitle)
-                            .font(.rowTitle)
-                            .foregroundStyle(Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: 520, alignment: .leading)
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.rowTitle)
+                                .foregroundStyle(Palette.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: 520, alignment: .leading)
+                        }
                     }
                     Spacer(minLength: 0)
                     trailing
