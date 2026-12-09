@@ -246,12 +246,12 @@ import ServiceManagement
         defer { licenseBusy = false }
         do {
             let client = try makeKelviqClient()
-            let instanceName = Host.current().localizedName ?? "Mac"
+            let instanceName = Host.current().localizedName ?? "Mac"  // Not interface text
             let response = try await client.activate(
                 licenseKey: key,
                 instanceName: instanceName,
                 metadata: [
-                    "app": "Miri",
+                    "app": "Miri",  // Not interface text
                     "version": Self.shortVersion,
                     "os": ProcessInfo.processInfo.operatingSystemVersionString,
                 ]
@@ -291,7 +291,7 @@ import ServiceManagement
                     String(localized: "Deactivate Miri on another Mac, then try again.")
                 )
             }
-            if statusCode == 404 || message.localizedCaseInsensitiveContains("not found") {
+            if statusCode == 404 || message.localizedCaseInsensitiveContains("not found") {  // Not interface text
                 return (
                     .error,
                     String(localized: "License key not found"),

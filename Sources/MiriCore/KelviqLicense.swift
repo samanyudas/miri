@@ -55,10 +55,10 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .oneMac: "1 Mac License"
-        case .threeMacs: "3 Macs License"
-        case .fiveMacs: "5 Macs License"
-        case .twentyMacs: "20 Macs Team License"
+        case .oneMac: String(localized: "1 Mac License")
+        case .threeMacs: String(localized: "3 Macs License")
+        case .fiveMacs: String(localized: "5 Macs License")
+        case .twentyMacs: String(localized: "20 Macs Team License")
         }
     }
 
@@ -141,7 +141,7 @@ public struct EncryptedFileLicenseStorage: LicenseStorage {
     }
 
     private var symmetricKey: SymmetricKey {
-        let material = Data("\(salt)|\(hardwareUUID)|miri-license-v1".utf8)
+        let material = Data("\(salt)|\(hardwareUUID)|miri-license-v1".utf8)  // Not interface text
         return SymmetricKey(data: SHA256.hash(data: material))
     }
 
@@ -199,15 +199,15 @@ public enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            "Kelviq client API key is not configured."
+            String(localized: "Kelviq client API key is not configured.")
         case .emptyLicenseKey:
-            "Enter a license key first."
+            String(localized: "Enter a license key first.")
         case .invalidResponse:
-            "Kelviq returned an unexpected response."
+            String(localized: "Kelviq returned an unexpected response.")
         case .rejected(_, let message):
             message
         case .network(let message):
-            "Could not reach Kelviq: \(message)"
+            String(localized: "Could not reach Kelviq: \(message)")
         }
     }
 }
@@ -457,9 +457,9 @@ public struct KelviqLicenseClient: Sendable {
         let url = environment.apiBaseURL.appending(path: path)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")  // Not interface text
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")  // Not interface text
+        request.setValue("application/json", forHTTPHeaderField: "Accept")  // Not interface text
         request.httpBody = try JSONEncoder().encode(body)
         do {
             let (data, http) = try await transport.send(request)
@@ -482,6 +482,6 @@ public struct KelviqLicenseClient: Sendable {
                 }
             }
         }
-        return "Request failed with status \(status)."
+        return String(localized: "Request failed with status \(status).")
     }
 }

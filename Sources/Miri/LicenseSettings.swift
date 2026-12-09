@@ -97,22 +97,22 @@ struct LicenseGateView: View {
                     Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                         GridRow {
                             TierCardButton(
-                                name: "1 Mac", price: MiriLicensePlan.oneMac.usdPriceLabel,
+                                name: String(localized: "1 Mac"), price: MiriLicensePlan.oneMac.usdPriceLabel,
                                 badge: nil, isDark: isDark, reduceMotion: reduceMotion
                             ) { openCheckout(.oneMac) }
                             TierCardButton(
-                                name: "3 Macs", price: MiriLicensePlan.threeMacs.usdPriceLabel,
+                                name: String(localized: "3 Macs"), price: MiriLicensePlan.threeMacs.usdPriceLabel,
                                 badge: String(localized: "Price of 2"),
                                 isDark: isDark, reduceMotion: reduceMotion
                             ) { openCheckout(.threeMacs) }
                         }
                         GridRow {
                             TierCardButton(
-                                name: "5 Macs", price: MiriLicensePlan.fiveMacs.usdPriceLabel,
+                                name: String(localized: "5 Macs"), price: MiriLicensePlan.fiveMacs.usdPriceLabel,
                                 badge: nil, isDark: isDark, reduceMotion: reduceMotion
                             ) { openCheckout(.fiveMacs) }
                             TierCardButton(
-                                name: "20 Macs", price: MiriLicensePlan.twentyMacs.usdPriceLabel,
+                                name: String(localized: "20 Macs"), price: MiriLicensePlan.twentyMacs.usdPriceLabel,
                                 badge: nil, isDark: isDark, reduceMotion: reduceMotion
                             ) { openCheckout(.twentyMacs) }
                         }
@@ -124,7 +124,10 @@ struct LicenseGateView: View {
                     HStack(spacing: 4) {
                         Text(String(localized: "Need help?"))
                             .foregroundStyle(Palette.tertiaryText)
-                        HoverLinkButton(title: "support@miriwm.app", color: Palette.secondaryText) {
+                        HoverLinkButton(
+                            title: "support@miriwm.app",  // Not interface text
+                            color: Palette.secondaryText
+                        ) {
                             NSWorkspace.shared.open(Feedback.licenseHelp)
                         }
                     }
@@ -713,7 +716,7 @@ struct LicenseSettings: View {
             Text(String(localized: "Need help?"))
                 .foregroundStyle(Palette.tertiaryText)
             HoverLinkButton(
-                title: "support@miriwm.app",
+                title: "support@miriwm.app",  // Not interface text
                 color: isDark ? Color(hex: 0x6BA5FF) : Color(hex: 0x1D68E6),
                 weight: .medium
             ) {
