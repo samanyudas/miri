@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-07 on branch `fix/pin-deminimize-viewport-containment-597`, based on `main` at `0b84ae09`
+Updated: 2026-12-09 on branch `fix/clamp-excess-window-width`, based on `main` at `fef3fe35`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **9 Dec 2026 (Clamp excess tiled column widths):** Clamped non-fullscreen, non-explicitly-oversized tiled columns to their display's tiling width before applying app-enforced `WidthLimits.min`, resolved new and re-managed window sizing (including fixed width rules) against the target strip's display, clamped restored `state.json`, `DisplayHomes`, and unmaximized column widths to viewport width, kept right edges anchored on left-edge native resizes via `Column::effective_width`, and verified live on the desktop app (`verify-miri` run `20261209-154938`) ([engine PR #236](https://github.com/samanyudas/paneru/pull/236) merged into `miri/v0.5.3` at `a24b9738`).
 - **7 Dec 2026 (Deminimize viewport containment):** Compensated strip origins and avoided focus-stealing reshuffles when unminimized windows or refused widths widen columns left of the focused column, reconciled same-pass sibling widenings and height corrections cleanly, retired superseded native-resize retries while preserving cross-display move notifications, and verified live on the desktop app (`verify-miri` run `20261207-211527`) ([#597](https://github.com/samanyudas/miri/issues/597), [engine PR #235](https://github.com/samanyudas/paneru/pull/235) merged into `miri/v0.5.3` at `dca49fae`).
 
 - **6 Dec 2026 (Drag-tiling invariants):** Cleared stale `DropUndo` across drag starts and layout/width mutations, preserved the strip origin after edge-scrolling before snap-undo capture, and retained `snap_candidate` across 1 px jitter during `Settling` ([#603](https://github.com/samanyudas/miri/issues/603), [#604](https://github.com/samanyudas/miri/issues/604), [#605](https://github.com/samanyudas/miri/issues/605), [engine PR #234](https://github.com/samanyudas/paneru/pull/234) merged into `miri/v0.5.3` at `45eea7b4`).
@@ -75,6 +76,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **9 Dec 2026 (`fix/clamp-excess-window-width`, engine `a24b9738`):** Passed `sol-loop` (3 rounds with `gpt-6.2-sol` on `high`, approved), [engine PR #236](https://github.com/samanyudas/paneru/pull/236) CI, `make pre-push` (`check-docs`, 83 harness tests, `shellcheck 0.11.0`, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make engine-lint`, `make build`, `make swift-test` (300 tests in 33 suites), `make engine-test` (45 lib + 1,888 bin passed; 60 lib + 1,979 bin with default features), `make e2e` (`observed-granted`, `recovered`), `make package`, and live `verify-miri` run `20261209-154938`.
 - **6 Dec 2026 (`fix/pin-layout-stack-geometry-598-599`, engine `02259c4`):** Passed `sol-loop` (2 rounds with `gpt-6.2-sol`, approved), `make check` (`make lint` with `check-docs` 0 and 83 harness tests, `swift format lint --strict`, `make strings` across 22 languages, `cargo fmt`, `cargo clippy --no-default-features`, `make build`, `swift test`, `make engine-test` `45 + 1833` passed, `make e2e` `observed-granted` and `recovered`, `make package` `Miri-Developer-d1c97350.dmg`), and `python3 scripts/verify-paneru-invariants.py`.
 
 - **6 Dec 2026 (`fix/pin-writer-invariants-607-609`, engine `8870b8b2`):** Passed `sol-loop` (6 rounds with `gpt-6.2-sol`, approved), `make check` (`make lint` with `check-docs` 0 and 83 harness tests, `swift format lint --strict`, `make strings` across 22 languages, `cargo fmt`, `cargo clippy --no-default-features`, `make build`, `swift test`, `make engine-test` `45 + 1825` passed, `make e2e` `observed-granted` and `recovered`, `make package`), and `python3 scripts/verify-paneru-invariants.py` (`WindowWriter.tla`, 3,888 states with zero findings).
