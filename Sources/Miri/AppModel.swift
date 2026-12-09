@@ -18,6 +18,8 @@ import ServiceManagement
     }
 
     static let stoppedKey = "managementStopped"
+    /// True while an engine is running without having completed recovery, so a force-quit or crash recovers on relaunch.
+    static let recoveryPendingKey = "windowRecoveryPending"
     static let setupPollInterval: Duration = .seconds(2)
     static let gestureVerificationKey = "gestureVerification"
     static let initialSetupKey = "initialSetupDone"
@@ -100,10 +102,17 @@ import ServiceManagement
         gestureEnvironment = GestureEnvironment(
             macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString,
             gestureSettings: GestureSettingsSnapshot(threeFingerSwipe: nil, fourFingerSwipe: nil, threeFingerDrag: nil))
+        let defaults = self.defaults
         supervisor = EngineSupervisor(
             launcher: ProcessEngineLauncher(paths: paths, log: log),
-            recoverWindows: { WindowRestorer.recover() })
-        supervisor.onChange = { [weak self] state in self?.engineState = state }
+            recoverWindows: { Self.recoverWindows(clearing: defaults) })
+        supervisor.onChange = { [weak self] state in
+            guard let self else { return }
+            if state.isRunning {
+                self.defaults.set(true, forKey: Self.recoveryPendingKey)
+            }
+            self.engineState = state
+        }
         store.gestureFingers = { [weak self] settings in
             MainActor.assumeIsolated { self?.activeGestureFingers(for: settings) }
         }
@@ -131,9 +140,18 @@ import ServiceManagement
     func launch(findWindow: @escaping () -> Void) {
         self.findWindow = findWindow
         miriDock = MiriDockController(model: self)
-        stopOrphanedEngines()
+        let stoppedOrphans = stopOrphanedEngines()
+        let hadInterruptedSession = defaults.bool(forKey: Self.recoveryPendingKey)
         // The first write of the file needs the gesture settings and conflicts, so the swipe stays on across launches.
         refreshSetup()
+        let hasCompetingManager = setupChecks.contains { $0.id == .competingManagers && $0.isBlocking }
+        if WindowRecovery.shouldRecoverOnLaunch(
+            stoppedOrphans: stoppedOrphans,
+            hadInterruptedSession: hadInterruptedSession,
+            hasCompetingManager: hasCompetingManager)
+        {
+            Self.recoverWindows(clearing: defaults)
+        }
         reloadConfiguration()
         watcher = ConfigurationWatcher(url: paths.configuration) { [weak self] in self?.reloadConfiguration() }
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -171,13 +189,20 @@ import ServiceManagement
         if !stoppedByUser { start() } else { refreshSetup() }
     }
 
-    /// Stops engines that an earlier Miri left running when it died, then recovers the windows they managed.
-    private func stopOrphanedEngines() {
+    /// Runs window recovery and clears the pending flag only when Accessibility trust lets recovery inspect windows.
+    private static func recoverWindows(clearing defaults: UserDefaults) {
+        let trusted = WindowRestorer.isTrusted
+        WindowRestorer.recover()
+        if trusted { defaults.set(false, forKey: Self.recoveryPendingKey) }
+    }
+
+    /// Stops engines that an earlier Miri left running when it died. Returns whether any orphaned engine was stopped.
+    private func stopOrphanedEngines() -> Bool {
         let orphans = OrphanedEngines.find()
-        guard !orphans.isEmpty else { return }
+        guard !orphans.isEmpty else { return false }
         log.append(Data("--- Miri stopped engines left running without an app: \(orphans) ---\n".utf8))
         OrphanedEngines.stop(orphans, timeout: EngineSupervisor.stopTimeout)
-        WindowRestorer.recover()
+        return true
     }
 
     func reloadConfiguration() {

@@ -15,11 +15,14 @@ enum WindowRestorer {
         return NSScreen.screens.map { SetupProbe.axFrame(for: $0.visibleFrame, mainMaxY: main.frame.maxY) }
     }
 
+    /// Whether Accessibility permission lets Miri inspect and move other apps' windows.
+    static var isTrusted: Bool { AXIsProcessTrusted() }
+
     /// Recovers every stranded standard window of ordinary apps. `processes` limits recovery to those processes.
     @discardableResult
     static func recover(processes: Set<pid_t>? = nil) -> Summary {
         if processes == nil { resetBrightness() }
-        guard AXIsProcessTrusted() else { return Summary() }
+        guard isTrusted else { return Summary() }
         let displays = displayFrames()
         var summary = Summary()
         for app in NSWorkspace.shared.runningApplications

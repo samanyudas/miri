@@ -44,4 +44,34 @@ struct WindowRecoveryTests {
         #expect(WindowRecovery.target(for: CGRect(x: 0, y: 0, width: 100, height: 100), displays: []) == nil)
         #expect(WindowRecovery.target(for: .zero, displays: [laptop]) == nil)
     }
+
+    @Test func recoversOnLaunchOnlyForOrphansOrInterruptedSessionsWithoutCompetingManager() {
+        // Clean launch leaves deliberately offset windows alone.
+        #expect(
+            !WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: false, hadInterruptedSession: false, hasCompetingManager: false))
+        #expect(
+            !WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: false, hadInterruptedSession: false, hasCompetingManager: true))
+        // Interrupted session recovers unless a competing window manager is active.
+        #expect(
+            WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: false, hadInterruptedSession: true, hasCompetingManager: false))
+        #expect(
+            !WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: false, hadInterruptedSession: true, hasCompetingManager: true))
+        // Stopping orphaned Miri engines always recovers regardless of prior flag or competing managers.
+        #expect(
+            WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: true, hadInterruptedSession: false, hasCompetingManager: false))
+        #expect(
+            WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: true, hadInterruptedSession: false, hasCompetingManager: true))
+        #expect(
+            WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: true, hadInterruptedSession: true, hasCompetingManager: false))
+        #expect(
+            WindowRecovery.shouldRecoverOnLaunch(
+                stoppedOrphans: true, hadInterruptedSession: true, hasCompetingManager: true))
+    }
 }

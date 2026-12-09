@@ -32,6 +32,15 @@ public enum WindowRecovery {
             width: size.width, height: size.height)
     }
 
+    /// Returns whether Miri should run window recovery at launch.
+    /// Recovery always runs after stopping orphaned Miri engines, and also runs when the previous Miri session ended
+    /// abruptly without recovering and no competing window manager is active.
+    public static func shouldRecoverOnLaunch(
+        stoppedOrphans: Bool, hadInterruptedSession: Bool, hasCompetingManager: Bool
+    ) -> Bool {
+        stoppedOrphans || (hadInterruptedSession && !hasCompetingManager)
+    }
+
     private static func area(_ rect: CGRect) -> Double {
         rect.isNull ? 0 : Double(rect.width * rect.height)
     }
