@@ -13,6 +13,7 @@ ENGINE_BASE = "24edaa97c52b785d8d1ce88d1359a088c5a865c2"
 ENGINE_BRANCH = "miri/v0.5.3"
 SUPPORTED_MACOS = "15.0"
 RELEASE_APP_ID = "io.github.samanyudas.miri"
+RELEASE_ENGINE_ID = "io.github.samanyudas.miri.engine"
 DEVELOPER_APP_ID = "io.github.samanyudas.miri.dev"
 DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
@@ -66,10 +67,16 @@ def main() -> int:
             problems.append(f"{name} is macOS {value}; release scope supports macOS {SUPPORTED_MACOS} and later")
 
     # Development builds must never share the release identity, or they share its Accessibility grant.
-    if f"<key>CFBundleIdentifier</key><string>{DEVELOPER_APP_ID}</string>" not in build:
-        problems.append(f"scripts/build-app.sh must give the app the developer identity {DEVELOPER_APP_ID}")
-    if f"--identifier {DEVELOPER_ENGINE_ID}" not in build or "--features miri-developer" not in build:
-        problems.append(f"scripts/build-app.sh must build and sign the engine as {DEVELOPER_ENGINE_ID}")
+    if f'bundle_id="{DEVELOPER_APP_ID}"' not in build or f'bundle_id="{RELEASE_APP_ID}"' not in build:
+        problems.append(
+            f"scripts/build-app.sh must assign {DEVELOPER_APP_ID} for developer builds and {RELEASE_APP_ID} for release builds"
+        )
+    if (f'engine_id="{DEVELOPER_ENGINE_ID}"' not in build
+            or f'engine_id="{RELEASE_ENGINE_ID}"' not in build
+            or "--features miri-developer" not in build):
+        problems.append(
+            f"scripts/build-app.sh must assign {DEVELOPER_ENGINE_ID} for developer builds and {RELEASE_ENGINE_ID} for release builds"
+        )
     release_scope = (ROOT / "decisions/release-scope.md").read_text()
     if f"The bundle ID is `{RELEASE_APP_ID}`" not in release_scope:
         problems.append(f"decisions/release-scope.md no longer names the release identity {RELEASE_APP_ID}")
