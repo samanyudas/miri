@@ -4,4 +4,5 @@
 .audit/
 work/
 __pycache__/
+vendor/Sparkle.xcframework/
 .env.local

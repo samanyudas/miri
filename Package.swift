@@ -14,7 +14,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "MiriCore", swiftSettings: strict),
-        .executableTarget(name: "Miri", dependencies: ["MiriCore"], swiftSettings: isolation),
+        .binaryTarget(name: "Sparkle", path: "vendor/Sparkle.xcframework"),
+        .executableTarget(
+            name: "Miri",
+            dependencies: ["MiriCore", "Sparkle"],
+            swiftSettings: isolation),
         .executableTarget(name: "AXFixture", swiftSettings: isolation),
         .testTarget(name: "MiriCoreTests", dependencies: ["MiriCore"], swiftSettings: strict),
     ]

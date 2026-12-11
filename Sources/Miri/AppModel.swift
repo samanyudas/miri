@@ -30,6 +30,7 @@ import ServiceManagement
     let paths: EnginePaths
     let log: RotatingLog
     let menuIconAnimator: MenuIconAnimator
+    let updater: AppUpdater
     private(set) var engineState: EngineState = .stopped {
         didSet {
             syncMenuIcon()
@@ -102,6 +103,8 @@ import ServiceManagement
             executable: Self.engineExecutableURL(in: bundle), support: support,
             serviceName: identifier + ".engine")
         log = RotatingLog(url: paths.logs.appending(path: "engine.log"))
+        let isSelftest = CommandLine.arguments.dropFirst().first?.hasPrefix("--") == true
+        updater = AppUpdater(bundle: bundle, startUpdater: !isSelftest)
         let layout = KeyLayout.current
         keyLayout = layout
         store = ConfigurationStore(url: paths.configuration, appBundleIdentifier: identifier, layout: layout)

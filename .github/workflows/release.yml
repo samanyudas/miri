@@ -143,12 +143,15 @@ jobs:
 
           echo "APPLE_NOTARY_KEY_PATH=$notary_key_path" >> "$GITHUB_ENV"
 
+      - name: Fetch Sparkle XCFramework
+        run: scripts/fetch-sparkle.sh
       - name: Build and sign Miri.app
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           KELVIQ_ENV: ${{ vars.KELVIQ_ENV || 'production' }}
           KELVIQ_CLIENT_API_KEY: ${{ secrets.KELVIQ_CLIENT_API_KEY }}
           KELVIQ_PRODUCT_ID: ${{ secrets.KELVIQ_PRODUCT_ID }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY || secrets.SPARKLE_PUBLIC_ED_KEY }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           scripts/build-app.sh \
@@ -193,6 +196,54 @@ jobs:
           kill "$app_pid" 2>/dev/null || true
           wait "$app_pid" 2>/dev/null || true
 
+      - name: Generate Sparkle appcast
+        id: appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
+            echo "SPARKLE_PRIVATE_KEY not configured; skipping appcast.xml generation."
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          sparkle_dir="$RUNNER_TEMP/sparkle-2.10.1"
+          mkdir -p "$sparkle_dir"
+          curl -fsSL --retry 5 --retry-delay 5 \
+            "https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz" \
+            -o "$sparkle_dir/sparkle.tar.xz"
+          printf '%s  %s\n' "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27" "$sparkle_dir/sparkle.tar.xz" | shasum -a 256 -c -
+          tar -xJf "$sparkle_dir/sparkle.tar.xz" -C "$sparkle_dir" bin/sign_update
+
+          key_file="$RUNNER_TEMP/sparkle-private.key"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$key_file"
+          chmod 600 "$key_file"
+
+          dmg=".build/Miri-${VERSION}.dmg"
+          sig_output=$("$sparkle_dir/bin/sign_update" --ed-key-file "$key_file" -p "$dmg")
+          ed_sig=$(printf '%s' "$sig_output" | tr -d '\r\n')
+          [[ -n "$ed_sig" ]] || { echo "Sparkle sign_update returned an empty signature." >&2; exit 1; }
+
+          prev_appcast="$RUNNER_TEMP/previous-appcast.xml"
+          prev_args=()
+          if curl -fsSL "https://github.com/samanyudas/miri/releases/latest/download/appcast.xml" -o "$prev_appcast" 2>/dev/null; then
+            prev_args=(--previous "$prev_appcast")
+          fi
+
+          python3 scripts/generate-appcast.py \
+            --version "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --dmg "$dmg" \
+            --ed-signature "$ed_sig" \
+            --download-url "https://github.com/samanyudas/miri/releases/download/${TAG}/Miri-${VERSION}.dmg" \
+            --release-notes-url "https://github.com/samanyudas/miri/releases/tag/${TAG}" \
+            "${prev_args[@]}" \
+            --output ".build/appcast.xml"
+          echo "generated=true" >> "$GITHUB_OUTPUT"
+
       - name: Upload verified release artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -200,6 +251,7 @@ jobs:
           path: |
             .build/Miri-${{ steps.meta.outputs.version }}.dmg
             .build/Miri-${{ steps.meta.outputs.version }}.dmg.sha256
+            .build/appcast*.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -210,11 +262,18 @@ jobs:
           TAG: ${{ steps.meta.outputs.tag }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
           COMMIT_SHA: ${{ github.sha }}
+          APPCAST_GENERATED: ${{ steps.appcast.outputs.generated }}
         run: |
-          args=(
-            release create "$TAG"
+          assets=(
             ".build/Miri-${VERSION}.dmg"
             ".build/Miri-${VERSION}.dmg.sha256"
+          )
+          if [[ "$APPCAST_GENERATED" == "true" && -f ".build/appcast.xml" ]]; then
+            assets+=(".build/appcast.xml")
+          fi
+          args=(
+            release create "$TAG"
+            "${assets[@]}"
             --draft
             --target "$COMMIT_SHA"
             --title "Miri ${VERSION}"
@@ -229,4 +288,4 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/miri-release.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/signing-cert.p12" "$RUNNER_TEMP/notary-key.p8"
+          rm -f "$RUNNER_TEMP/signing-cert.p12" "$RUNNER_TEMP/notary-key.p8" "$RUNNER_TEMP/sparkle-private.key"

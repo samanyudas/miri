@@ -96,6 +96,10 @@ struct MenuContent: View {
                 .disabled(!model.engineState.isRunning)
             Button("Settings…") { presenter.show(.settings) }
                 .keyboardShortcut(",")
+            if model.updater.supportsSparkle {
+                Button("Check for Updates…") { model.updater.checkForUpdates() }
+                    .disabled(!model.updater.canCheckForUpdates)
+            }
             if model.startBlockers.isEmpty {
                 Button(setupCheckerTitle) { presenter.showSettings(.setup) }
             }

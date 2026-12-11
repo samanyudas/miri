@@ -59,6 +59,7 @@ struct GeneralSettings: View {
                 }
                 ShowInDockRow(model: model)
             }
+            UpdatesSettingsSection(updater: model.updater)
             SettingsSection(String(localized: "Pointer")) {
                 SettingsRow(
                     title: String(localized: "Focus window under pointer"),
