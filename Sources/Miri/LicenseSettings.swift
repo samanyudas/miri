@@ -7,7 +7,7 @@ struct LicenseGateView: View {
     let model: AppModel
     @State private var keyInput = ""
     @State private var pasteError: String?
-    @FocusState private var keyFieldFocused: Bool
+    @State private var keyFieldFocused = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -75,7 +75,23 @@ struct LicenseGateView: View {
                 }
 
                 if let notice = model.licenseNotice {
-                    Banner(kind: notice.kind, title: notice.title, detail: notice.detail) {}
+                    Banner(kind: notice.kind, title: notice.title, detail: notice.detail) {
+                        if model.licenseCleanupPending {
+                            Button("Try Again") {
+                                model.retryLicenseCleanup()
+                            }
+                        }
+                    }
+                } else if model.licenseCleanupPending {
+                    Banner(
+                        kind: .warning,
+                        title: String(localized: "License is no longer valid"),
+                        detail: String(localized: "Deactivation failed")
+                    ) {
+                        Button("Try Again") {
+                            model.retryLicenseCleanup()
+                        }
+                    }
                 }
 
                 // Primary action group
@@ -156,16 +172,15 @@ struct LicenseGateView: View {
     private var activationForm: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                TextField("MIR-XXXX-XXXX-XXXX", text: $keyInput)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(Palette.primaryText)
-                    .focused($keyFieldFocused)
-                    .disabled(model.licenseBusy)
-                    .onChange(of: keyInput) { oldValue, newValue in
-                        handleKeyInputChange(oldValue: oldValue, newValue: newValue)
-                    }
-                    .onSubmit { submitKey() }
+                LicenseKeyTextField(
+                    text: $keyInput,
+                    isFocused: $keyFieldFocused,
+                    placeholder: "MIR-XXXX-XXXX-XXXX",  // Not interface text
+                    isDisabled: model.licenseBusy,
+                    onPaste: { pasteFromClipboard() },
+                    onSubmit: { submitKey() },
+                    onEdit: { pasteError = nil }
+                )
 
                 Button("Paste") {
                     pasteFromClipboard()
@@ -263,7 +278,7 @@ struct LicenseGateView: View {
             .disabled(model.licenseBusy)
 
             HoverLinkButton(title: String(localized: "Use a different license key"), color: Palette.secondaryText) {
-                model.clearExpiredLicense()
+                Task { await model.deactivateLicense() }
             }
             .font(.system(size: 12))
             .disabled(model.licenseBusy)
@@ -290,30 +305,6 @@ struct LicenseGateView: View {
         }
     }
 
-    private func handleKeyInputChange(oldValue: String, newValue: String) {
-        guard newValue != oldValue else { return }
-        if newValue.isEmpty {
-            pasteError = nil
-            return
-        }
-        let clipboard = NSPasteboard.general.string(forType: .string)
-        let isPaste = (newValue.count - oldValue.count > 1) || (clipboard != nil && newValue == clipboard)
-        if isPaste {
-            let cleaned = MiriLicenseKey.normalized(newValue)
-            guard MiriLicenseKey.hasValidPrefix(cleaned) else {
-                keyInput = oldValue
-                pasteError = String(localized: "License keys start with MIR. Copy the key from your receipt email.")
-                return
-            }
-            pasteError = nil
-            if cleaned != newValue {
-                keyInput = cleaned
-            }
-        } else {
-            pasteError = nil
-        }
-    }
-
     private func pasteFromClipboard() {
         guard let raw = NSPasteboard.general.string(forType: .string) else {
             pasteError = String(localized: "Clipboard does not contain a Miri license key.")
@@ -335,6 +326,127 @@ struct LicenseGateView: View {
         Task {
             await model.activateLicense(key: submitted)
             if model.storedLicense != nil { keyInput = "" }
+        }
+    }
+}
+
+/// AppKit-backed license field that intercepts Cmd-V before insertion so invalid pastes never enter the field.
+private struct LicenseKeyTextField: NSViewRepresentable {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    let placeholder: String
+    let isDisabled: Bool
+    let onPaste: () -> Void
+    let onSubmit: () -> Void
+    let onEdit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeNSView(context: Context) -> PasteInterceptingTextField {
+        let field = PasteInterceptingTextField()
+        let customCell = PasteInterceptingCell()
+        customCell.onPaste = { context.coordinator.parent.onPaste() }
+        field.cell = customCell
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        field.textColor = .labelColor
+        field.placeholderString = placeholder
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingHead
+        field.delegate = context.coordinator
+        field.onPaste = { context.coordinator.parent.onPaste() }
+        field.onFocusChange = { focused in
+            DispatchQueue.main.async { context.coordinator.parent.isFocused = focused }
+        }
+        return field
+    }
+
+    func updateNSView(_ field: PasteInterceptingTextField, context: Context) {
+        context.coordinator.parent = self
+        field.isEnabled = !isDisabled
+        if field.stringValue != text {
+            field.stringValue = text
+        }
+        if isFocused, let window = field.window, window.firstResponder !== field.currentEditor() {
+            window.makeFirstResponder(field)
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: LicenseKeyTextField
+        init(parent: LicenseKeyTextField) { self.parent = parent }
+
+        func controlTextDidChange(_ obj: Notification) {
+            guard let field = obj.object as? NSTextField else { return }
+            parent.text = field.stringValue
+            parent.onEdit()
+        }
+
+        func controlTextDidBeginEditing(_ obj: Notification) {
+            parent.isFocused = true
+        }
+
+        func controlTextDidEndEditing(_ obj: Notification) {
+            parent.isFocused = false
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                parent.onSubmit()
+                return true
+            }
+            return false
+        }
+    }
+
+    final class PasteInterceptingTextField: NSTextField {
+        var onPaste: (() -> Void)?
+        var onFocusChange: ((Bool) -> Void)?
+
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            if accepted { onFocusChange?(true) }
+            return accepted
+        }
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v" {
+                onPaste?()
+                return true
+            }
+            return super.performKeyEquivalent(with: event)
+        }
+    }
+
+    final class PasteInterceptingCell: NSTextFieldCell {
+        var onPaste: (() -> Void)?
+        private lazy var customEditor: PasteInterceptingTextView = {
+            let editor = PasteInterceptingTextView()
+            editor.isFieldEditor = true
+            editor.onPaste = { [weak self] in self?.onPaste?() }
+            return editor
+        }()
+
+        override func fieldEditor(for controlView: NSView) -> NSTextView? {
+            customEditor.onPaste = { [weak self] in self?.onPaste?() }
+            return customEditor
+        }
+    }
+
+    final class PasteInterceptingTextView: NSTextView {
+        var onPaste: (() -> Void)?
+
+        override func paste(_ sender: Any?) {
+            onPaste?()
+        }
+
+        override func pasteAsPlainText(_ sender: Any?) {
+            onPaste?()
         }
     }
 }

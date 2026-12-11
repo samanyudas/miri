@@ -39762,9 +39762,6 @@
         }
       }
     },
-    "MIR-XXXX-XXXX-XXXX": {
-      "shouldTranslate": false
-    },
     "Mac deactivated": {
       "localizations": {
         "ar": {

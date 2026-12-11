@@ -23,6 +23,7 @@ import ServiceManagement
     static let setupPollInterval: Duration = .seconds(2)
     static let gestureVerificationKey = "gestureVerification"
     static let initialSetupKey = "initialSetupDone"
+    static let revokedLicenseInstanceKey = "revokedLicenseInstanceID"
     /// How often Miri rereads the macOS gesture settings while a strip swipe is selected.
     static let gesturePollInterval: Duration = .seconds(5)
 
@@ -67,6 +68,8 @@ import ServiceManagement
     private var refusedScreenRecordingFeatures: Set<ScreenRecordingFeature> = []
     private(set) var storedLicense: StoredLicense?
     private(set) var licenseBusy = false
+    private(set) var licenseCleanupPending = false
+    private(set) var revokedLicenseInstanceID: String?
     private(set) var licenseNotice: (kind: NoticeKind, title: String, detail: String)?
     let kelviqEnvironment: KelviqEnvironment
     let kelviqClientAPIKey: String?
@@ -74,6 +77,10 @@ import ServiceManagement
     let licenseEnforcementActive: Bool
     @ObservationIgnored private let licenseStorage: any LicenseStorage
     @ObservationIgnored private let hardwareUUID: String
+    @ObservationIgnored private var pendingUnsavedLicenses: [String: StoredLicense] = [:]
+    @ObservationIgnored private var licenseLeaseTimer: Timer?
+    @ObservationIgnored private var licenseOperationGeneration = 0
+    @ObservationIgnored private var wasLicenseBlockingStart = false
     @ObservationIgnored var onLicenseStateChanged: (() -> Void)?
 
     @ObservationIgnored private let store: ConfigurationStore
@@ -106,16 +113,24 @@ import ServiceManagement
             initialState: stopped ? .stopped : .managing,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let env = ProcessInfo.processInfo.environment
-        kelviqEnvironment = KelviqEnvironment.fromEnvironment(
-            env, fallback: bundle.object(forInfoDictionaryKey: "KelviqEnvironment") as? String)
-        kelviqClientAPIKey =
-            env["KELVIQ_CLIENT_API_KEY"]
-            ?? (bundle.object(forInfoDictionaryKey: "KelviqClientAPIKey") as? String)
-        kelviqProductID =
-            env["KELVIQ_PRODUCT_ID"]
-            ?? (bundle.object(forInfoDictionaryKey: "KelviqProductID") as? String)
-        let skipLicense = env["MIRI_SKIP_LICENSE"] == "1"
-        let isDevWithoutKey = identifier == "io.github.samanyudas.miri.dev" && (kelviqClientAPIKey?.isEmpty ?? true)
+        let isDeveloperBuild = identifier == "io.github.samanyudas.miri.dev"
+        let plistEnvironment = bundle.object(forInfoDictionaryKey: "KelviqEnvironment") as? String
+        if isDeveloperBuild {
+            kelviqEnvironment = KelviqEnvironment.fromEnvironment(env, fallback: plistEnvironment)
+            kelviqClientAPIKey =
+                env["KELVIQ_CLIENT_API_KEY"]
+                ?? (bundle.object(forInfoDictionaryKey: "KelviqClientAPIKey") as? String)
+            kelviqProductID =
+                env["KELVIQ_PRODUCT_ID"]
+                ?? (bundle.object(forInfoDictionaryKey: "KelviqProductID") as? String)
+        } else {
+            kelviqEnvironment = KelviqEnvironment.fromEnvironment(
+                [:], fallback: plistEnvironment ?? KelviqEnvironment.production.rawValue)
+            kelviqClientAPIKey = bundle.object(forInfoDictionaryKey: "KelviqClientAPIKey") as? String
+            kelviqProductID = bundle.object(forInfoDictionaryKey: "KelviqProductID") as? String
+        }
+        let skipLicense = isDeveloperBuild && env["MIRI_SKIP_LICENSE"] == "1"
+        let isDevWithoutKey = isDeveloperBuild && (kelviqClientAPIKey?.isEmpty ?? true)
         licenseEnforcementActive = !skipLicense && !isDevWithoutKey
         hardwareUUID = DeviceIdentity.hardwareUUID()
         licenseStorage = EncryptedFileLicenseStorage(
@@ -123,7 +138,38 @@ import ServiceManagement
             hardwareUUID: hardwareUUID,
             salt: identifier
         )
-        storedLicense = licenseStorage.load()
+        let loadedLicense = licenseStorage.load()
+        let savedRevokedID = defaults.string(forKey: Self.revokedLicenseInstanceKey)
+        let resolvedStoredLicense: StoredLicense?
+        let cleanupPending: Bool
+        if let savedRevokedID, loadedLicense == nil || loadedLicense?.instanceId == savedRevokedID {
+            if (try? licenseStorage.save(nil)) != nil {
+                resolvedStoredLicense = nil
+                revokedLicenseInstanceID = nil
+                cleanupPending = false
+                defaults.removeObject(forKey: Self.revokedLicenseInstanceKey)
+            } else {
+                resolvedStoredLicense = loadedLicense
+                revokedLicenseInstanceID = savedRevokedID
+                cleanupPending = true
+            }
+        } else {
+            resolvedStoredLicense = loadedLicense
+            revokedLicenseInstanceID = nil
+            cleanupPending = false
+            if savedRevokedID != nil {
+                defaults.removeObject(forKey: Self.revokedLicenseInstanceKey)
+            }
+        }
+        storedLicense = resolvedStoredLicense
+        licenseCleanupPending = cleanupPending
+        wasLicenseBlockingStart =
+            licenseEnforcementActive
+            && (cleanupPending
+                || !LicenseAccessState.evaluate(
+                    license: resolvedStoredLicense, currentHardwareUUID: hardwareUUID,
+                    expectedEnvironment: kelviqEnvironment
+                ).isAllowedToRun)
         gestureVerification = defaults.data(forKey: Self.gestureVerificationKey).flatMap {
             try? JSONDecoder().decode(GestureVerification.self, from: $0)
         }
@@ -216,17 +262,85 @@ import ServiceManagement
         syncLoginItem()
         watchGestureSettings()
         if !stoppedByUser { start() } else { refreshSetup() }
-        if storedLicense != nil, kelviqClientAPIKey != nil {
+        startLicenseLeaseMonitor()
+        if let current = storedLicense, current.environment == kelviqEnvironment, kelviqClientAPIKey != nil {
             Task { [weak self] in await self?.validateLicense(silentOnNetworkError: true) }
         }
     }
 
+    private func startLicenseLeaseMonitor() {
+        guard licenseEnforcementActive else { return }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkLicenseLease() }
+        }
+        scheduleNextLicenseCheck()
+    }
+
+    private func scheduleNextLicenseCheck() {
+        licenseLeaseTimer?.invalidate()
+        licenseLeaseTimer = nil
+        guard licenseEnforcementActive,
+            let current = storedLicense,
+            current.environment == kelviqEnvironment
+        else { return }
+        let now = Date()
+        let deadline = current.lastValidatedAt.addingTimeInterval(StoredLicense.offlineLeaseDuration)
+        let nextRefresh = current.lastValidatedAt.addingTimeInterval(12 * 3_600)
+        let target: Date
+        if now >= deadline {
+            target = now.addingTimeInterval(1)
+        } else if now >= nextRefresh {
+            target = deadline
+        } else {
+            target = min(deadline, nextRefresh)
+        }
+        let interval = max(1, target.timeIntervalSince(now))
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkLicenseLease() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        licenseLeaseTimer = timer
+    }
+
+    private func checkLicenseLease() {
+        guard licenseEnforcementActive else { return }
+        let blockingNow = isLicenseBlockingStart
+        if blockingNow {
+            switch engineState {
+            case .running, .restarting: supervisor.stop()
+            case .stopped, .failed: break
+            }
+            if !wasLicenseBlockingStart {
+                wasLicenseBlockingStart = true
+                onLicenseStateChanged?()
+            }
+            return
+        }
+        wasLicenseBlockingStart = false
+        if let current = storedLicense,
+            current.environment == kelviqEnvironment,
+            kelviqClientAPIKey != nil,
+            !licenseBusy,
+            Date().timeIntervalSince(current.lastValidatedAt) >= 12 * 3_600
+        {
+            Task { [weak self] in await self?.validateLicense(silentOnNetworkError: true) }
+        }
+        scheduleNextLicenseCheck()
+    }
+
     var licenseAccessState: LicenseAccessState {
-        LicenseAccessState.evaluate(license: storedLicense, currentHardwareUUID: hardwareUUID)
+        LicenseAccessState.evaluate(
+            license: storedLicense,
+            currentHardwareUUID: hardwareUUID,
+            expectedEnvironment: kelviqEnvironment
+        )
     }
 
     var isLicenseBlockingStart: Bool {
-        licenseEnforcementActive && !licenseAccessState.isAllowedToRun
+        let isRevoked = storedLicense != nil && storedLicense?.instanceId == revokedLicenseInstanceID
+        return licenseEnforcementActive && (licenseCleanupPending || isRevoked || !licenseAccessState.isAllowedToRun)
     }
 
     func checkoutURL(for plan: MiriLicensePlan) -> URL? {
@@ -241,37 +355,53 @@ import ServiceManagement
     }
 
     func activateLicense(key: String) async {
+        guard !licenseBusy else { return }
+        licenseOperationGeneration += 1
         licenseBusy = true
         licenseNotice = nil
         defer { licenseBusy = false }
+        let normalizedKey = MiriLicenseKey.normalized(key).uppercased()
+        let pendingKey = "\(kelviqEnvironment.rawValue)|\(normalizedKey)"  // Not interface text
         do {
-            let client = try makeKelviqClient()
-            let instanceName = Host.current().localizedName ?? "Mac"  // Not interface text
-            let response = try await client.activate(
-                licenseKey: key,
-                instanceName: instanceName,
-                metadata: [
-                    "app": "Miri",  // Not interface text
-                    "version": Self.shortVersion,
-                    "os": ProcessInfo.processInfo.operatingSystemVersionString,
-                ]
-            )
-            let saved = StoredLicense(
-                licenseKey: response.license.licenseKey,
-                instanceId: response.instanceId,
-                hardwareUUID: hardwareUUID,
-                planIdentifier: response.license.plan?.identifier,
-                planName: response.license.plan?.name,
-                customerEmail: response.license.customer?.email,
-                activationUsage: response.license.activationUsage,
-                activationLimit: response.license.activationLimit,
-                activatedAt: response.activatedAt,
-                expiresOn: response.expiresOn,
-                lastValidatedAt: Date(),
-                environment: kelviqEnvironment
-            )
-            saveStoredLicense(saved)
+            let saved: StoredLicense
+            if let pending = pendingUnsavedLicenses[pendingKey] {
+                saved = pending
+            } else {
+                let client = try makeKelviqClient()
+                let instanceName = Host.current().localizedName ?? "Mac"  // Not interface text
+                let response = try await client.activate(
+                    licenseKey: key,
+                    instanceName: instanceName,
+                    metadata: [
+                        "app": "Miri",  // Not interface text
+                        "version": Self.shortVersion,
+                        "os": ProcessInfo.processInfo.operatingSystemVersionString,
+                    ]
+                )
+                saved = StoredLicense(
+                    licenseKey: response.license.licenseKey,
+                    instanceId: response.instanceId,
+                    hardwareUUID: hardwareUUID,
+                    planIdentifier: response.license.plan?.identifier,
+                    planName: response.license.plan?.name,
+                    customerEmail: response.license.customer?.email,
+                    activationUsage: response.license.activationUsage,
+                    activationLimit: response.license.activationLimit,
+                    activatedAt: response.activatedAt,
+                    expiresOn: response.expiresOn,
+                    lastValidatedAt: Date(),
+                    environment: kelviqEnvironment
+                )
+                pendingUnsavedLicenses[pendingKey] = saved
+            }
+            try saveStoredLicense(saved)
+            pendingUnsavedLicenses.removeValue(forKey: pendingKey)
+            revokedLicenseInstanceID = nil
+            defaults.removeObject(forKey: Self.revokedLicenseInstanceKey)
+            licenseCleanupPending = false
             licenseNotice = nil
+            wasLicenseBlockingStart = isLicenseBlockingStart
+            scheduleNextLicenseCheck()
             if !stoppedByUser { start() }
             onLicenseStateChanged?()
         } catch let error as KelviqLicenseError {
@@ -311,13 +441,17 @@ import ServiceManagement
     }
 
     func validateLicense(silentOnNetworkError: Bool = false) async {
-        guard let current = storedLicense else { return }
+        guard !licenseBusy, let current = storedLicense, current.environment == kelviqEnvironment else { return }
+        let generation = licenseOperationGeneration
         licenseBusy = true
         if !silentOnNetworkError { licenseNotice = nil }
         defer { licenseBusy = false }
         do {
             let client = try makeKelviqClient()
             let result = try await client.validate(licenseKey: current.licenseKey, instanceId: current.instanceId)
+            guard generation == licenseOperationGeneration, storedLicense?.instanceId == current.instanceId else {
+                return
+            }
             if result.valid {
                 let updated = StoredLicense(
                     licenseKey: current.licenseKey,
@@ -333,7 +467,9 @@ import ServiceManagement
                     lastValidatedAt: Date(),
                     environment: kelviqEnvironment
                 )
-                saveStoredLicense(updated)
+                try saveStoredLicense(updated)
+                wasLicenseBlockingStart = isLicenseBlockingStart
+                scheduleNextLicenseCheck()
                 if !stoppedByUser && !engineState.isRunning { start() }
                 onLicenseStateChanged?()
                 if !silentOnNetworkError {
@@ -344,8 +480,10 @@ import ServiceManagement
                     )
                 }
             } else {
-                saveStoredLicense(nil)
                 if licenseEnforcementActive { supervisor.stop() }
+                markRevokedAndClearLocal(instanceId: current.instanceId)
+                wasLicenseBlockingStart = isLicenseBlockingStart
+                scheduleNextLicenseCheck()
                 licenseNotice = (
                     .warning,
                     String(localized: "License is no longer valid"),
@@ -364,15 +502,24 @@ import ServiceManagement
     }
 
     func deactivateLicense() async {
-        guard let current = storedLicense else { return }
+        guard !licenseBusy, let current = storedLicense else { return }
+        licenseOperationGeneration += 1
         licenseBusy = true
         licenseNotice = nil
         defer { licenseBusy = false }
         do {
             let client = try makeKelviqClient()
-            _ = try await client.deactivate(licenseKey: current.licenseKey, instanceId: current.instanceId)
-            saveStoredLicense(nil)
+            do {
+                _ = try await client.deactivate(licenseKey: current.licenseKey, instanceId: current.instanceId)
+            } catch KelviqLicenseError.rejected(let statusCode, _) where statusCode == 404 {
+                // Instance already removed on Kelviq; safe to clear local record.
+            }
             if licenseEnforcementActive { supervisor.stop() }
+            if let cleanupError = markRevokedAndClearLocal(instanceId: current.instanceId) {
+                throw cleanupError
+            }
+            wasLicenseBlockingStart = isLicenseBlockingStart
+            scheduleNextLicenseCheck()
             licenseNotice = (
                 .info,
                 String(localized: "Mac deactivated"),
@@ -380,19 +527,46 @@ import ServiceManagement
             )
             onLicenseStateChanged?()
         } catch {
+            wasLicenseBlockingStart = isLicenseBlockingStart
+            scheduleNextLicenseCheck()
+            licenseNotice = (.error, String(localized: "Deactivation failed"), error.localizedDescription)
+            if isLicenseBlockingStart { onLicenseStateChanged?() }
+        }
+    }
+
+    func retryLicenseCleanup() {
+        do {
+            try saveStoredLicense(nil)
+            revokedLicenseInstanceID = nil
+            defaults.removeObject(forKey: Self.revokedLicenseInstanceKey)
+            licenseCleanupPending = false
+            licenseNotice = nil
+            wasLicenseBlockingStart = isLicenseBlockingStart
+            scheduleNextLicenseCheck()
+        } catch {
             licenseNotice = (.error, String(localized: "Deactivation failed"), error.localizedDescription)
         }
     }
 
-    func clearExpiredLicense() {
-        saveStoredLicense(nil)
-        licenseNotice = nil
-        onLicenseStateChanged?()
+    @discardableResult
+    private func markRevokedAndClearLocal(instanceId: String) -> Error? {
+        revokedLicenseInstanceID = instanceId
+        defaults.set(instanceId, forKey: Self.revokedLicenseInstanceKey)
+        do {
+            try saveStoredLicense(nil)
+            revokedLicenseInstanceID = nil
+            defaults.removeObject(forKey: Self.revokedLicenseInstanceKey)
+            licenseCleanupPending = false
+            return nil
+        } catch {
+            licenseCleanupPending = true
+            return error
+        }
     }
 
-    private func saveStoredLicense(_ license: StoredLicense?) {
+    private func saveStoredLicense(_ license: StoredLicense?) throws {
+        try licenseStorage.save(license)
         storedLicense = license
-        licenseStorage.save(license)
     }
 
     /// Runs window recovery and clears the pending flag only when Accessibility trust lets recovery inspect windows.

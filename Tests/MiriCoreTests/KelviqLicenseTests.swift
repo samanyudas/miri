@@ -125,9 +125,17 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
         LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-B", now: validatedAt) == .unlicensed
     )
 
+    // Sandbox license in production environment -> unlicensed
+    #expect(
+        LicenseAccessState.evaluate(
+            license: stored, currentHardwareUUID: "MAC-UUID-A", expectedEnvironment: .production, now: validatedAt)
+            == .unlicensed
+    )
+
     // Same Mac within 14-day offline lease -> licensed
     let dayTen = validatedAt.addingTimeInterval(10 * 86_400)
-    let active = LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-A", now: dayTen)
+    let active = LicenseAccessState.evaluate(
+        license: stored, currentHardwareUUID: "MAC-UUID-A", expectedEnvironment: .sandbox, now: dayTen)
     #expect(active == .licensed(stored))
     #expect(active.isAllowedToRun == true)
 
@@ -160,7 +168,7 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
     )
 
     let macA = EncryptedFileLicenseStorage(fileURL: fileURL, hardwareUUID: "MAC-UUID-A")
-    macA.save(stored)
+    try macA.save(stored)
     #expect(macA.load() == stored)
 
     // Copying license.dat to another Mac fails AES-GCM decryption immediately.
@@ -174,7 +182,7 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
     #expect(macA.load() == nil)
 
     // Saving nil deletes license.dat cleanly.
-    macA.save(nil)
+    try macA.save(nil)
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
 }
 

@@ -125,7 +125,7 @@ public enum DeviceIdentity {
 
 public protocol LicenseStorage: Sendable {
     func load() -> StoredLicense?
-    func save(_ license: StoredLicense?)
+    func save(_ license: StoredLicense?) throws
 }
 
 /// Stores the activated license in an AES-GCM sealed file bound to this Mac's hardware UUID (zero Keychain prompts).
@@ -153,18 +153,25 @@ public struct EncryptedFileLicenseStorage: LicenseStorage {
         return try? JSONDecoder().decode(StoredLicense.self, from: plaintext)
     }
 
-    public func save(_ license: StoredLicense?) {
+    public func save(_ license: StoredLicense?) throws {
         let fm = FileManager.default
         guard let license else {
-            try? fm.removeItem(at: fileURL)
+            do {
+                try fm.removeItem(at: fileURL)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                return
+            } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+                return
+            }
             return
         }
-        guard let plaintext = try? JSONEncoder().encode(license),
-            let sealed = try? AES.GCM.seal(plaintext, using: symmetricKey).combined
-        else { return }
+        let plaintext = try JSONEncoder().encode(license)
+        guard let sealed = try AES.GCM.seal(plaintext, using: symmetricKey).combined else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         let directory = fileURL.deletingLastPathComponent()
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? sealed.write(to: fileURL, options: .atomic)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try sealed.write(to: fileURL, options: .atomic)
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 }
@@ -353,10 +360,14 @@ public enum LicenseAccessState: Equatable, Sendable {
     public static func evaluate(
         license: StoredLicense?,
         currentHardwareUUID: String,
+        expectedEnvironment: KelviqEnvironment? = nil,
         now: Date = Date(),
         offlineLeaseDuration: TimeInterval = StoredLicense.offlineLeaseDuration
     ) -> LicenseAccessState {
         guard let license else { return .unlicensed }
+        if let expectedEnvironment, license.environment != expectedEnvironment {
+            return .unlicensed
+        }
         guard !currentHardwareUUID.isEmpty, license.hardwareUUID == currentHardwareUUID else {
             return .unlicensed
         }

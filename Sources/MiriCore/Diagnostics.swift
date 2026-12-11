@@ -33,7 +33,6 @@ public enum Feedback {
     public static let email = URL(
         string: "mailto:support@miriwm.app?subject=Feedback:%20"  // Not interface text
     )!
-    public static let formList = email
     public static let bugReport = URL(
         string: "mailto:support@miriwm.app?subject=Bug%20Report:%20"  // Not interface text
     )!
