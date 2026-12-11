@@ -4,3 +4,4 @@
 .audit/
 work/
 __pycache__/
+.env.local

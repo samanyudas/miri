@@ -19,7 +19,7 @@ struct MiriApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     let experiment = PermissionExperiment()
-    lazy var presenter = WindowPresenter(model: model, experiment: experiment)
+    lazy var presenter = WindowPresenter(model: model)
     private var quitting = false
     private var terminationSignal: DispatchSourceSignal?
 
@@ -28,8 +28,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let arguments = Array(CommandLine.arguments.dropFirst())
         // Arguments that start with a single dash are user defaults overrides, such as `-managementStopped YES`.
         guard let command = arguments.first, command.hasPrefix("--") else {
+            model.onLicenseStateChanged = { [weak self] in
+                guard let self else { return }
+                if self.model.isLicenseBlockingStart {
+                    self.presenter.closeAppWindows()
+                    self.presenter.show(.licenseGate)
+                } else {
+                    self.presenter.close(.licenseGate)
+                    if self.model.needsInitialSetup {
+                        self.model.recommendStripGesture()
+                        self.presenter.show(.initialSetup)
+                    }
+                }
+            }
             model.launch { [weak self] in self?.presenter.windowPicker.show() }
-            if model.needsInitialSetup {
+            if model.isLicenseBlockingStart {
+                presenter.show(.licenseGate)
+            } else if model.needsInitialSetup {
                 model.recommendStripGesture()
                 presenter.show(.initialSetup)
             }
@@ -39,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { presenter.show(.settings) }
+        if !hasVisibleWindows {
+            presenter.show(model.isLicenseBlockingStart ? .licenseGate : .settings)
+        }
         return true
     }
 

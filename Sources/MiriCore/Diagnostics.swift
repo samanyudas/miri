@@ -27,13 +27,18 @@ public struct Redactor: Sendable {
     }
 }
 
-/// The GitHub pages where a person reports a bug or asks for a feature.
-/// Each address names only a page or a form and fills in no field, so opening one sends nothing from the Mac.
+/// Support email addresses for feedback and bug reports.
+/// Each opens the user's own mail app with no diagnostics pre-filled, so opening one sends nothing from the Mac.
 public enum Feedback {
-    public static let formList = URL(string: "https://github.com/samanyudas/miri/issues/new/choose")!
-    static let bugReportForm = "bug_report.yml"
+    public static let email = URL(
+        string: "mailto:support@miriwm.app?subject=Feedback:%20"  // Not interface text
+    )!
     public static let bugReport = URL(
-        string: "https://github.com/samanyudas/miri/issues/new?template=\(bugReportForm)")!
+        string: "mailto:support@miriwm.app?subject=Bug%20Report:%20"  // Not interface text
+    )!
+    public static let licenseHelp = URL(
+        string: "mailto:support@miriwm.app?subject=License%20Help:%20"  // Not interface text
+    )!
 }
 
 /// The facts a diagnostics report contains. It never holds window titles, document paths, or raw configuration.

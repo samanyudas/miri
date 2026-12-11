@@ -4,25 +4,24 @@ import Testing
 @testable import MiriCore
 
 struct FeedbackTests {
-    static let templates = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../.github/ISSUE_TEMPLATE").standardized
-
-    @Test func bugReportNamesATemplateThatExists() {
-        let template = Self.templates.appending(path: Feedback.bugReportForm)
-        #expect(FileManager.default.fileExists(atPath: template.path), "missing \(template.path)")
+    @Test func feedbackEmailAddressesSupportWithSubjectPrefix() throws {
+        let components = try #require(URLComponents(url: Feedback.email, resolvingAgainstBaseURL: false))
+        #expect(components.scheme == "mailto")
+        #expect(components.path == "support@miriwm.app")
+        #expect(components.queryItems == [URLQueryItem(name: "subject", value: "Feedback: ")])
     }
 
-    @Test func bugReportOpensTheNewIssuePageWithOnlyTheTemplate() throws {
+    @Test func bugReportAddressesSupportWithSubjectPrefix() throws {
         let components = try #require(URLComponents(url: Feedback.bugReport, resolvingAgainstBaseURL: false))
-        #expect(components.scheme == "https")
-        #expect(components.host == "github.com")
-        #expect(components.path == "/samanyudas/miri/issues/new")
-        #expect(components.queryItems == [URLQueryItem(name: "template", value: Feedback.bugReportForm)])
+        #expect(components.scheme == "mailto")
+        #expect(components.path == "support@miriwm.app")
+        #expect(components.queryItems == [URLQueryItem(name: "subject", value: "Bug Report: ")])
     }
 
-    /// Copy and Open Bug Report leaves the person to paste the report into this field.
-    @Test func bugReportFormHasADiagnosticsField() throws {
-        let text = try String(contentsOf: Self.templates.appending(path: Feedback.bugReportForm), encoding: .utf8)
-        #expect(text.contains("id: diagnostics"))
+    @Test func licenseHelpAddressesSupportWithSubjectPrefix() throws {
+        let components = try #require(URLComponents(url: Feedback.licenseHelp, resolvingAgainstBaseURL: false))
+        #expect(components.scheme == "mailto")
+        #expect(components.path == "support@miriwm.app")
+        #expect(components.queryItems == [URLQueryItem(name: "subject", value: "License Help: ")])
     }
 }

@@ -831,20 +831,11 @@ struct DiagnosticsSettings: View {
             SettingsSection(String(localized: "Feedback")) {
                 SettingsRow(
                     title: String(localized: "Send feedback"),
-                    detail: String(localized: "Opens GitHub, where you pick a bug report or a feature request.")
+                    detail: String(localized: "Opens your email app addressed to support@miriwm.app.")
                 ) {
-                    Button("Send Feedback…") { NSWorkspace.shared.open(Feedback.formList) }
+                    Button("Send Feedback…") { NSWorkspace.shared.open(Feedback.email) }
                         // A long translated title stays whole, and the row's text wraps instead.
                         .fixedSize()
-                }
-            }
-            SettingsSection(String(localized: "Developer")) {
-                SettingsRow(
-                    title: String(localized: "Accessibility permission experiment"),
-                    detail: String(
-                        localized: "Checks which process macOS credits with Miri's Accessibility permission.")
-                ) {
-                    Button("Permission Experiment…") { presenter?.show(.permissionExperiment) }.fixedSize()
                 }
             }
         }
