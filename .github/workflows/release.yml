@@ -1,0 +1,232 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without leading v (for example 1.0.0 or 1.0.0-beta.1)
+        required: true
+        type: string
+      prerelease:
+        description: Mark GitHub Release as a prerelease
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign, notarize, verify, and draft release
+    environment: release
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            raw="${INPUT_VERSION#v}"
+          else
+            raw="${REF_NAME#v}"
+          fi
+          if [[ ! "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release version: $raw" >&2
+            exit 1
+          fi
+          prerelease="false"
+          if [[ "$INPUT_PRERELEASE" == "true" || "$raw" == *-* ]]; then
+            prerelease="true"
+          fi
+          {
+            echo "version=$raw"
+            echo "tag=v$raw"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate release environment secrets
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          KELVIQ_CLIENT_API_KEY: ${{ secrets.KELVIQ_CLIENT_API_KEY }}
+        run: |
+          missing=0
+          for name in \
+            APPLE_CERTIFICATE_P12_BASE64 \
+            APPLE_CERTIFICATE_PASSWORD \
+            APPLE_SIGNING_IDENTITY \
+            APPLE_NOTARY_KEY_P8_BASE64 \
+            APPLE_NOTARY_KEY_ID \
+            APPLE_NOTARY_ISSUER_ID \
+            KELVIQ_CLIENT_API_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing required release secret: $name" >&2
+              missing=1
+            fi
+          done
+          (( missing == 0 )) || exit 1
+
+      - name: Install pinned Rust
+        id: rust
+        run: |
+          rustup toolchain install
+          echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
+        with:
+          workspaces: vendor/paneru
+          save-if: false
+
+      - name: Install dmgbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild-venv"
+          "$RUNNER_TEMP/dmgbuild-venv/bin/pip" install --no-cache-dir "dmgbuild==1.6.7"
+          echo "DMGBUILD=$RUNNER_TEMP/dmgbuild-venv/bin/dmgbuild" >> "$GITHUB_ENV"
+
+      - name: Import signing certificate and notarization key
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+        run: |
+          keychain="$RUNNER_TEMP/miri-release.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          cert_path="$RUNNER_TEMP/signing-cert.p12"
+          notary_key_path="$RUNNER_TEMP/notary-key.p8"
+
+          printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$cert_path"
+          chmod 600 "$cert_path"
+          printf '%s' "$APPLE_NOTARY_KEY_P8_BASE64" | base64 --decode > "$notary_key_path"
+          chmod 600 "$notary_key_path"
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$cert_path" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+
+          # Prepend the ephemeral keychain to the search list while keeping existing system keychains.
+          existing_keychains=()
+          while IFS= read -r line; do
+            trimmed=$(echo "$line" | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')
+            [[ -n "$trimmed" ]] && existing_keychains+=("$trimmed")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${existing_keychains[@]}"
+          security find-identity -v -p codesigning "$keychain"
+
+          echo "APPLE_NOTARY_KEY_PATH=$notary_key_path" >> "$GITHUB_ENV"
+
+      - name: Build and sign Miri.app
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          KELVIQ_ENV: ${{ vars.KELVIQ_ENV || 'production' }}
+          KELVIQ_CLIENT_API_KEY: ${{ secrets.KELVIQ_CLIENT_API_KEY }}
+          KELVIQ_PRODUCT_ID: ${{ secrets.KELVIQ_PRODUCT_ID }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          scripts/build-app.sh \
+            --release \
+            --version "$VERSION" \
+            --build-number "$GITHUB_RUN_NUMBER"
+
+      - name: Package, sign, notarize, and staple DMG
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          scripts/package-dmg.sh \
+            --release \
+            --version "$VERSION" \
+            --notarize
+
+      - name: Verify installed app launch
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          dmg=".build/Miri-${VERSION}.dmg"
+          mount=$(mktemp -d)
+          install_dir=$(mktemp -d)
+          trap 'hdiutil detach -quiet "$mount" 2>/dev/null || true; rm -rf "$mount" "$install_dir"' EXIT
+
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          ditto "$mount/Miri.app" "$install_dir/Miri.app"
+          spctl --assess --type execute -vv "$install_dir/Miri.app"
+          [[ "$(lipo -archs "$install_dir/Miri.app/Contents/MacOS/Miri")" == "arm64" ]]
+          [[ "$(lipo -archs "$install_dir/Miri.app/Contents/Helpers/miri-engine")" == "arm64" ]]
+
+          "$install_dir/Miri.app/Contents/MacOS/Miri" -managementStopped YES &
+          app_pid=$!
+          sleep 4
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            echo "Miri.app exited unexpectedly during launch smoke check." >&2
+            exit 1
+          fi
+          kill "$app_pid" 2>/dev/null || true
+          wait "$app_pid" 2>/dev/null || true
+
+      - name: Upload verified release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: miri-release-${{ steps.meta.outputs.version }}
+          path: |
+            .build/Miri-${{ steps.meta.outputs.version }}.dmg
+            .build/Miri-${{ steps.meta.outputs.version }}.dmg.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          args=(
+            release create "$TAG"
+            ".build/Miri-${VERSION}.dmg"
+            ".build/Miri-${VERSION}.dmg.sha256"
+            --draft
+            --target "$COMMIT_SHA"
+            --title "Miri ${VERSION}"
+            --generate-notes
+          )
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}"
+
+      - name: Clean up ephemeral signing credentials
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/miri-release.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/signing-cert.p12" "$RUNNER_TEMP/notary-key.p8"

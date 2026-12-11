@@ -2,13 +2,65 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 development=false
-if [[ "${1:-}" == "--allow-dirty-engine" && $# == 1 ]]; then
-    development=true
-elif [[ $# != 0 ]]; then
-    echo "Usage: $0 [--allow-dirty-engine]" >&2
+release=false
+allow_adhoc=false
+version=""
+build_number=""
+sign_identity=""
+
+usage() {
+    cat >&2 <<'USAGE'
+Usage:
+  scripts/build-app.sh [--allow-dirty-engine]
+  scripts/build-app.sh --release --version <x.y.z> [--build-number <n>] [--sign-identity <id>] [--allow-adhoc]
+USAGE
     exit 2
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --allow-dirty-engine)
+            development=true
+            shift
+            ;;
+        --release)
+            release=true
+            shift
+            ;;
+        --allow-adhoc)
+            allow_adhoc=true
+            shift
+            ;;
+        --version)
+            [[ $# -ge 2 ]] || usage
+            version="$2"
+            shift 2
+            ;;
+        --build-number)
+            [[ $# -ge 2 ]] || usage
+            build_number="$2"
+            shift 2
+            ;;
+        --sign-identity)
+            [[ $# -ge 2 ]] || usage
+            sign_identity="$2"
+            shift 2
+            ;;
+        *)
+            usage
+            ;;
+    esac
+done
+
+if $release; then
+    $development && { echo "Release builds cannot use --allow-dirty-engine." >&2; exit 2; }
+    [[ -n "$version" ]] || { echo "Release builds require --version <x.y.z>." >&2; exit 2; }
+    [[ -n "$build_number" ]] || build_number="${GITHUB_RUN_NUMBER:-1}"
+else
+    [[ -z "$version" && -z "$build_number" && -z "$sign_identity" ]] || usage
+    $allow_adhoc && usage
 fi
-[[ "$(uname -m)" == arm64 ]] || { echo "This prototype requires an arm64 Mac." >&2; exit 1; }
+[[ "$(uname -m)" == arm64 ]] || { echo "Miri requires an arm64 Mac." >&2; exit 1; }
 revision=$(git -C vendor/paneru rev-parse HEAD)
 pin=$(git ls-files --stage vendor/paneru | awk '{print $2}')
 [[ "$revision" == "$pin" ]] || { echo "Engine HEAD differs from the recorded submodule pin." >&2; exit 1; }
@@ -28,11 +80,19 @@ swift_log=$(mktemp)
 cargo_log=$(mktemp)
 trap 'rm -f "$swift_log" "$cargo_log"' EXIT
 
-swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
-swift_pid=$!
-env -u CARGO_BUILD_TARGET cargo build --manifest-path vendor/paneru/Cargo.toml \
-    --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
-cargo_pid=$!
+if $release; then
+    swift build -c release -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
+    swift_pid=$!
+    env -u CARGO_BUILD_TARGET cargo build --release --manifest-path vendor/paneru/Cargo.toml \
+        --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features >"$cargo_log" 2>&1 &
+    cargo_pid=$!
+else
+    swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
+    swift_pid=$!
+    env -u CARGO_BUILD_TARGET cargo build --manifest-path vendor/paneru/Cargo.toml \
+        --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
+    cargo_pid=$!
+fi
 
 swift_status=0
 wait "$swift_pid" || swift_status=$?
@@ -41,13 +101,31 @@ wait "$cargo_pid" || cargo_status=$?
 cat "$swift_log"
 cat "$cargo_log"
 (( swift_status == 0 && cargo_status == 0 )) || exit 1
-bin=$(swift build --show-bin-path)
-bundle="$PWD/.build/app/Miri Developer.app"
+if $release; then
+    bin=$(swift build -c release --show-bin-path)
+    engine_bin="vendor/paneru/target/release/paneru"
+    bundle="$PWD/.build/app/Miri.app"
+    icon_name=AppIcon
+    bundle_id="io.github.samanyudas.miri"
+    engine_id="io.github.samanyudas.miri.engine"
+    bundle_name="Miri"
+    short_version="$version"
+    bundle_version="$build_number"
+else
+    bin=$(swift build --show-bin-path)
+    engine_bin="vendor/paneru/target/debug/paneru"
+    bundle="$PWD/.build/app/Miri Developer.app"
+    # Miri Developer uses the yellow icon so it never passes for the released Miri, which uses the blue AppIcon.icon.
+    icon_name=AppIcon-Developer
+    bundle_id="io.github.samanyudas.miri.dev"
+    engine_id="io.github.samanyudas.miri.dev.engine"
+    bundle_name="Miri Developer"
+    short_version="0.0.1"
+    bundle_version="1"
+fi
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources"
-# Miri Developer uses the yellow icon so it never passes for the released Miri, which uses the blue AppIcon.icon.
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
-icon_name=AppIcon-Developer
 icon_log="$PWD/.build/app/actool.log"
 xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
     --platform macosx --target-device mac --minimum-deployment-target 15.0 --enable-on-demand-resources NO \
@@ -61,7 +139,7 @@ xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --a
 }
 cp assets/menubar-icon.svg assets/menubar-icon-stopped.svg "$bundle/Contents/Resources/"
 cp "$bin/Miri" "$bundle/Contents/MacOS/Miri"
-cp vendor/paneru/target/debug/paneru "$bundle/Contents/Helpers/miri-engine"
+cp "$engine_bin" "$bundle/Contents/Helpers/miri-engine"
 [[ "$(lipo -archs "$bundle/Contents/MacOS/Miri")" == arm64 ]]
 [[ "$(lipo -archs "$bundle/Contents/Helpers/miri-engine")" == arm64 ]]
 linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" {print $2}')
@@ -83,12 +161,12 @@ languages = {"en"} | {language for entry in catalog["strings"].values() for lang
 print("".join(f"<string>{language}</string>" for language in sorted(languages)))
 PY
 )
-# Optional Kelviq client config (reads .env.local if present; never bundles server keys).
+# Optional Kelviq client config (reads .env.local only in dev builds; never bundles server keys).
 kelviq_plist=""
 kelviq_env="${KELVIQ_ENV:-}"
 kelviq_client_key="${KELVIQ_CLIENT_API_KEY:-}"
 kelviq_product_id="${KELVIQ_PRODUCT_ID:-}"
-if [[ -f .env.local ]]; then
+if ! $release && [[ -f .env.local ]]; then
     while IFS='=' read -r k v; do
         [[ -z "$k" || "$k" == \#* ]] && continue
         v="${v%$'\r'}"
@@ -100,7 +178,11 @@ if [[ -f .env.local ]]; then
     done < .env.local
 fi
 if [[ -n "$kelviq_client_key" ]]; then
-    kelviq_env="${kelviq_env:-sandbox}"
+    if $release; then
+        kelviq_env="${kelviq_env:-production}"
+    else
+        kelviq_env="${kelviq_env:-sandbox}"
+    fi
     kelviq_plist="<key>KelviqEnvironment</key><string>${kelviq_env}</string>
 <key>KelviqClientAPIKey</key><string>${kelviq_client_key}</string>"
     if [[ -n "$kelviq_product_id" ]]; then
@@ -112,15 +194,15 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>io.github.samanyudas.miri.dev</string>
-<key>CFBundleName</key><string>Miri Developer</string>
-<key>CFBundleDisplayName</key><string>Miri Developer</string>
+<key>CFBundleIdentifier</key><string>$bundle_id</string>
+<key>CFBundleName</key><string>$bundle_name</string>
+<key>CFBundleDisplayName</key><string>$bundle_name</string>
 <key>CFBundleIconFile</key><string>$icon_name</string>
 <key>CFBundleIconName</key><string>$icon_name</string>
 <key>CFBundleExecutable</key><string>Miri</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.0.1</string>
+<key>CFBundleVersion</key><string>$bundle_version</string>
+<key>CFBundleShortVersionString</key><string>$short_version</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array>$localizations</array>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
@@ -129,15 +211,35 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 $kelviq_plist
 </dict></plist>
 PLIST
-# A stable identity keeps the Accessibility grant across rebuilds. Without one, ad-hoc signing still works.
-identity=-
-if security unlock-keychain -p miri-developer-signing "$HOME/Library/Keychains/miri-developer-signing.keychain-db" 2>/dev/null \
-    && security find-identity -p codesigning | grep -q '"Miri Developer Local Signing"'; then
-    identity="Miri Developer Local Signing"
+if $release; then
+    identity="${sign_identity:-${APPLE_SIGNING_IDENTITY:-}}"
+    if [[ -z "$identity" ]]; then
+        if $allow_adhoc; then
+            identity=-
+        else
+            echo "Release builds require --sign-identity or APPLE_SIGNING_IDENTITY (or --allow-adhoc for local dry-runs)." >&2
+            exit 1
+        fi
+    fi
+    sign_flags=(--force --sign "$identity")
+    if [[ "$identity" != - ]]; then
+        sign_flags+=(--options runtime --timestamp)
+    fi
+    codesign "${sign_flags[@]}" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
+    codesign "${sign_flags[@]}" "$bundle"
+else
+    # A stable identity keeps the Accessibility grant across rebuilds. Without one, ad-hoc signing still works.
+    identity=-
+    if security unlock-keychain -p miri-developer-signing "$HOME/Library/Keychains/miri-developer-signing.keychain-db" 2>/dev/null \
+        && security find-identity -p codesigning | grep -q '"Miri Developer Local Signing"'; then
+        identity="Miri Developer Local Signing"
+    fi
+    codesign --force --sign "$identity" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
+    codesign --force --sign "$identity" "$bundle"
 fi
-codesign --force --sign "$identity" --identifier io.github.samanyudas.miri.dev.engine "$bundle/Contents/Helpers/miri-engine"
-codesign --force --sign "$identity" "$bundle"
-codesign --verify --strict "$bundle/Contents/Helpers/miri-engine"
-codesign --verify --strict "$bundle"
-[[ "$identity" == - ]] && echo "Signed ad-hoc. Run scripts/setup-signing.sh to keep the Accessibility grant across rebuilds."
-printf 'Built %s\nEngine source %s\nSigned with %s\n' "$bundle" "$revision" "$identity"
+codesign --verify --strict --verbose=2 "$bundle/Contents/Helpers/miri-engine"
+codesign --verify --strict --verbose=2 "$bundle"
+if ! $release && [[ "$identity" == - ]]; then
+    echo "Signed ad-hoc. Run scripts/setup-signing.sh to keep the Accessibility grant across rebuilds."
+fi
+printf 'Built %s (%s / %s)\nEngine source %s\nSigned with %s\n' "$bundle" "$short_version" "$bundle_version" "$revision" "$identity"
