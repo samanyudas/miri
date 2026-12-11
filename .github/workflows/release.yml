@@ -102,12 +102,12 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
-          save-if: false
+          save-if: true
 
       - name: Install dmgbuild
         run: |
           python3 -m venv "$RUNNER_TEMP/dmgbuild-venv"
-          "$RUNNER_TEMP/dmgbuild-venv/bin/pip" install --no-cache-dir "dmgbuild==1.6.7"
+          "$RUNNER_TEMP/dmgbuild-venv/bin/pip" install --disable-pip-version-check --no-cache-dir "dmgbuild==1.6.7"
           echo "DMGBUILD=$RUNNER_TEMP/dmgbuild-venv/bin/dmgbuild" >> "$GITHUB_ENV"
 
       - name: Import signing certificate and notarization key
