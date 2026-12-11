@@ -1,0 +1,24 @@
+changelog:
+  exclude:
+    labels:
+      - documentation
+      - docs
+      - task
+      - decision
+      - ci
+      - chore
+      - duplicate
+      - invalid
+      - wontfix
+      - question
+  categories:
+    - title: What's New
+      labels:
+        - enhancement
+        - accessibility
+    - title: Bug Fixes
+      labels:
+        - bug
+    - title: Other Changes
+      labels:
+        - "*"
