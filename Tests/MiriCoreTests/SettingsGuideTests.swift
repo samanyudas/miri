@@ -9,17 +9,23 @@ struct SettingsGuideTests {
         #expect(legacy.title == "Accessibility")
         #expect(legacy.dragTileSupported)
         #expect(legacy.instruction.contains("Drag Miri"))
+        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 15, macOSMinorVersion: 0))
+        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 26, macOSMinorVersion: 4))
 
         let renamed = SettingsGuideContent.make(for: .accessibility, macOSMajorVersion: 27, macOSMinorVersion: 2)
         #expect(renamed.title == "Device Control and Data Access")
         #expect(renamed.dragTileSupported)
         #expect(renamed.instruction.contains("Drag Miri"))
+        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 27, macOSMinorVersion: 0))
+        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 27, macOSMinorVersion: 2))
 
         let protected = SettingsGuideContent.make(for: .accessibility, macOSMajorVersion: 27, macOSMinorVersion: 3)
         #expect(protected.title == "System & App Protection Override")
         #expect(!protected.dragTileSupported)
         #expect(!protected.instruction.contains("Drag"))
         #expect(protected.instruction.contains("Privacy & Security notification"))
+        #expect(SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 27, macOSMinorVersion: 3))
+        #expect(SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 28, macOSMinorVersion: 0))
     }
 
     @Test func `login items content matches enable and disable intent`() {

@@ -799,14 +799,17 @@ import ServiceManagement
     }
 
     func openSystemSettings(for check: SetupCheck) {
-        if check.id == .accessibility {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        if check.id == .accessibility,
+            SettingsGuideContent.requiresAccessibilitySystemPrompt(
+                macOSMajorVersion: version.majorVersion, macOSMinorVersion: version.minorVersion)
+        {
             SetupProbe.promptAccessibilityTrust()
         }
         if let url = check.settingsURL {
             NSWorkspace.shared.open(url)
         }
         guard let target = SettingsGuideTarget(check: check) else { return }
-        let version = ProcessInfo.processInfo.operatingSystemVersion
         settingsGuide.show(
             target: target,
             macOSMajorVersion: version.majorVersion,
