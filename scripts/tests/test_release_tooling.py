@@ -17,6 +17,7 @@ def load_module(name: str, filename: str):
 
 APPCAST = load_module("generate_appcast", "generate-appcast.py")
 CASK = load_module("render_homebrew_cask", "render-homebrew-cask.py")
+CHANGELOG = load_module("generate_changelog", "generate-changelog.py")
 
 
 class ReleaseToolingTests(unittest.TestCase):
@@ -92,6 +93,19 @@ class ReleaseToolingTests(unittest.TestCase):
         self.assertNotIn("<script>", html_out)
         self.assertIn("Bug fixes and improvements.", APPCAST.markdown_to_release_notes_html(""))
 
+    def test_appcast_renders_two_line_bold_and_detail_bullets(self):
+        md = (
+            "### Fixed\n"
+            "- **Fixed: Duplicate Accessibility prompt**\n"
+            "  Skipped the extra prompt on macOS before 27.3.\n"
+        )
+        html_out = APPCAST.markdown_to_release_notes_html(md)
+        self.assertIn(
+            '<li><strong>Fixed: Duplicate Accessibility prompt</strong><span class="detail">Skipped the extra prompt on macOS before 27.3.</span></li>',
+            html_out,
+        )
+        self.assertNotIn("<p>Skipped", html_out)
+
     def test_render_homebrew_cask_validates_and_formats(self):
         sha = "a" * 64
         rendered = CASK.render_cask(version="v1.2.3", sha256=sha.upper())
@@ -134,6 +148,127 @@ class ReleaseToolingTests(unittest.TestCase):
             APPCAST.write_text_atomic(out, "second\n")
             self.assertEqual(out.read_text(encoding="utf-8"), "second\n")
             self.assertEqual(list(out.parent.iterdir()), [out])
+
+    def test_changelog_filters_drafts_prereleases_and_sorts_semver_descending(self):
+        releases = [
+            {
+                "tag_name": "v0.1.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-10T10:00:00Z",
+                "body": "### Added\n- **Added: Initial build**\n  First release.\n",
+            },
+            {
+                "tag_name": "v0.2.0-beta.1",
+                "draft": False,
+                "prerelease": True,
+                "published_at": "2026-12-11T10:00:00Z",
+                "body": "* feat(ui): beta tweak by @samanyudas in https://github.com/samanyudas/miri/pull/999\n",
+            },
+            {
+                "tag_name": "v0.1.2",
+                "draft": True,
+                "prerelease": False,
+                "published_at": None,
+                "body": "* fix(ci): draft item by @samanyudas in https://github.com/samanyudas/miri/pull/998\n",
+            },
+            {
+                "tag_name": "v0.1.1",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T10:00:00Z",
+                "body": "* fix(setup): skip duplicate prompt by @samanyudas in https://github.com/samanyudas/miri/pull/635\n",
+            },
+        ]
+        self.assertEqual(CHANGELOG.collect_pr_numbers(releases), [635])
+        self.assertEqual(CHANGELOG.collect_pr_numbers(releases, include_prereleases=True), [635, 999])
+
+        rendered = CHANGELOG.render_changelog(
+            releases,
+            pr_details={
+                635: {
+                    "body": "On macOS 15 through 27.2, opening Settings popped a second prompt.\n\n## Release\nSkipped the redundant Accessibility prompt on macOS before 27.3.\n"
+                }
+            },
+        )
+        self.assertNotIn("v0.2.0-beta.1", rendered)
+        self.assertNotIn("v0.1.2", rendered)
+        self.assertLess(rendered.index("## [v0.1.1]"), rendered.index("## [v0.1.0]"))
+        self.assertIn(
+            "- **Fixed: Skip duplicate prompt** ([#635](https://github.com/samanyudas/miri/pull/635))\n"
+            "  Skipped the redundant Accessibility prompt on macOS before 27.3.",
+            rendered,
+        )
+
+    def test_changelog_formats_pr_summary_fallback_and_strips_em_dash(self):
+        releases = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": (
+                    "## What's Changed\n"
+                    "### Other Changes\n"
+                    "* feat(homebrew): quit and reopen Miri on cask upgrades by @samanyudas in https://github.com/samanyudas/miri/pull/637\n"
+                    "* perf(engine): cut idle CPU usage by @samanyudas in https://github.com/samanyudas/miri/pull/638\n"
+                    "### Install\n"
+                    "- **Homebrew:** `brew install --cask samanyudas/tap/miri`\n"
+                ),
+            }
+        ]
+        rendered = CHANGELOG.render_changelog(
+            releases,
+            pr_details={
+                637: {
+                    "body": "During upgrades \u2014 Homebrew left the old process running. Second sentence ignored."
+                },
+                638: {"body": "## Release\nnone\n"},
+            },
+        )
+        self.assertNotIn("\u2014", rendered)
+        self.assertNotIn("brew install --cask", rendered)
+        self.assertIn("### Added\n\n- **Added: Quit and reopen Miri on cask upgrades**", rendered)
+        self.assertIn("  During upgrades - Homebrew left the old process running.", rendered)
+        self.assertIn("### Improved\n\n- **Improved: Cut idle CPU usage**", rendered)
+        self.assertIn("  Updated engine behavior in this release.", rendered)
+
+    def test_changelog_preserves_authored_two_line_and_narrative_entries(self):
+        releases = [
+            {
+                "tag_name": "v0.1.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T08:00:00Z",
+                "body": (
+                    "First release of **Miri**.\n\n"
+                    "### Highlights\n"
+                    "**Scrolling strip**\n"
+                    "- Infinite horizontal window strip with spring motion.\n"
+                    "- **Window Rules:** Keep specific apps tiled or floating.\n"
+                    "### Fixed\n"
+                    "- **Fixed: Stranded windows after crashes**\n"
+                    "  Miri now restores off-screen windows automatically on launch.\n"
+                ),
+            }
+        ]
+        rendered = CHANGELOG.render_changelog(releases)
+        self.assertIn("First release of **Miri**.", rendered)
+        self.assertIn(
+            "- **Added: Infinite horizontal window strip**\n"
+            "  Infinite horizontal window strip with spring motion.",
+            rendered,
+        )
+        self.assertIn(
+            "- **Added: Window Rules**\n"
+            "  Keep specific apps tiled or floating.",
+            rendered,
+        )
+        self.assertIn(
+            "- **Fixed: Stranded windows after crashes**\n"
+            "  Miri now restores off-screen windows automatically on launch.",
+            rendered,
+        )
 
 
 if __name__ == "__main__":

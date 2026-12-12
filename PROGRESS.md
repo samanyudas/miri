@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-12 on branch `docs/release-pipeline-progress`, based on `main` at `469d6c02`
+Updated: 2026-12-12 on branch `feat/82-changelog-generator`, based on `main` at `fd967152`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **12 Dec 2026 (Repeatable changelog generator):** Added `scripts/generate-changelog.py` and `.github/workflows/changelog.yml` to regenerate `CHANGELOG.md` from published GitHub Releases in a consistent two-line bold-headline + detail format without hand-editing generated files, updated `scripts/generate-appcast.py` so Sparkle inline notes render the same two-line entries cleanly, and generated the initial `CHANGELOG.md` for `v0.1.0`-`v0.1.3` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
 - **12 Dec 2026 (Release pipeline, Sparkle 2, Cloudflare R2, and Homebrew tap):** Merged [#632](https://github.com/samanyudas/miri/pull/632)-[#637](https://github.com/samanyudas/miri/pull/637) to build release `Miri.app` with Developer ID signing, Apple notarization, a branded DMG, Sparkle 2 updates with inline Light/Dark HTML release notes hosted on Cloudflare R2 (`https://releases.miriwm.app`), Homebrew install detection, automatic `samanyudas/homebrew-tap` cask syncing with native upgrade quit-and-reopen (`uninstall quit:`), and macOS `< 27.3` redundant Accessibility prompt gating.
   Live-verified on macOS 27.0.1 with pre-launch validation releases `v0.1.1`-`v0.1.3` (`KELVIQ_ENV=sandbox`), covering Homebrew `0.1.1` -> `0.1.2` upgrade relaunch, Sparkle 2 `0.1.2` -> `0.1.3` update over R2, and duplicate tag-push skip.
 

@@ -1,0 +1,81 @@
+name: Update Changelog
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      include_prereleases:
+        description: Include published prereleases in CHANGELOG.md
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog
+  cancel-in-progress: false
+
+jobs:
+  changelog:
+    name: Regenerate CHANGELOG.md from published releases
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Generate CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INCLUDE_PRERELEASES: ${{ inputs.include_prereleases }}
+        run: |
+          args=(
+            scripts/generate-changelog.py
+            --repo "$GITHUB_REPOSITORY"
+            --fetch-pr-details
+            --output CHANGELOG.md
+          )
+          if [[ "$INCLUDE_PRERELEASES" == "true" ]]; then
+            args+=(--include-prereleases)
+          fi
+          python3 "${args[@]}"
+          python3 scripts/check-docs.py
+
+      - name: Commit updated CHANGELOG.md
+        id: commit
+        run: |
+          if git diff --quiet -- CHANGELOG.md && [[ -n "$(git ls-files CHANGELOG.md)" ]]; then
+            echo "CHANGELOG.md is already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(release): update CHANGELOG.md"
+          if git push origin HEAD:main; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "pushed_branch=main" >> "$GITHUB_OUTPUT"
+          else
+            echo "Direct push to main was rejected; pushing branch chore/update-changelog instead." >&2
+            git push --force origin HEAD:refs/heads/chore/update-changelog
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "pushed_branch=chore/update-changelog" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload generated CHANGELOG.md artifact
+        if: steps.commit.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-changelog
+          path: CHANGELOG.md
+          if-no-files-found: error
+          retention-days: 14
