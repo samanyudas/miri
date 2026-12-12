@@ -1,0 +1,130 @@
+---
+name: verify-paneru-invariants
+description: Model-check Paneru focus history, drag-drop tiling, and async window writer invariants with TLA+ when changing vendor/paneru focus, drag/tiling, or window_writer code.
+---
+
+# Verify Paneru invariants
+
+Unit tests check the sequences of events someone wrote down.
+This check runs TLC over three TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, and async window writes) and verifies every invariant, liveness property, and negative mutant.
+
+## Run it
+
+From the repository root:
+
+```sh
+make verify-paneru-invariants
+```
+
+It runs `python3 scripts/verify-paneru-invariants.py` and takes about 4 seconds after the first run.
+It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/verify-engine-lifecycle.py`.
+Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later binary and `tla2tools.jar` instead.
+
+Add `--traces` to print full state values for every counterexample and mutant path:
+
+```sh
+python3 scripts/verify-paneru-invariants.py --traces
+```
+
+The script's exit status:
+
+- `0`: every rule and mutant across all three models gives its expected result.
+- `1`: at least one rule or mutant gives an `UNEXPECTED` result.
+  Read [Read the result](#read-the-result).
+- `2`: a tool or TLC run failed, or TLC ran longer than 120 seconds.
+  The output has TLC's message.
+
+## The models
+
+| Model | Spec | Distinct states | Rules | Mutants |
+| --- | --- | --- | --- | --- |
+| `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 1,865 | 6 invariants | 3 |
+| `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
+| `window-writer` | `verification/window-writer/WindowWriter.tla` | 3,888 | 5 invariants | 5 |
+
+### `focus-history` (`FocusLifecycle.tla`)
+
+Models implicit focus, `VisitHistory`, `ApplicationHidden`, and floating-survivor fallback.
+
+| Rule | It means |
+| --- | --- |
+| `FocusSingletonValid` | A focused window is always live and visible (never hidden). |
+| `VisitHistoryWellFormed` | `VisitHistory` has no consecutive duplicates and its cursor stays in bounds. |
+| `BatchNotificationSuppressed` | A same-frame `WindowFocused` notification after `FocusBack` never overwrites Back. |
+| `SteppingNeverSwallowsClick` | A later user click on a visible window is never swallowed by stale `stepping`. |
+| `HiddenAppNeverReactivated` | Hiding a multi-window app never raises or focuses another window of that same hiding app. |
+| `CloseFocusesVisibleSurvivor` | Closing the last tiled window while a floating window is visible focuses a visible survivor. |
+
+Mutants: `stale_stepping` (`SteppingNeverSwallowsClick`), `per_entity_hide` (`HiddenAppNeverReactivated`), `no_floating_survivor` (`CloseFocusesVisibleSurvivor`).
+
+### `drag-tiling` (`DragDropTiling.tla`)
+
+Models drag/drop, `DropUndo`, `drag_edge_scroll`, mid-drag despawn, and `NativeResizeStart` async snap observation.
+
+| Rule | It means |
+| --- | --- |
+| `UndoDoesNotCorruptActiveDrag` | `undo_tiled_drop` never overwrites layout or focus while a newer drag is active. |
+| `UndoOriginMatchesStrip` | `undo_tiled_drop` retargets `NativeResizeStart` to an origin matching `stripPos`. |
+| `SnapCandidateSurvivesJitter` | A detected thirds-snap candidate is not lost to jitter or expiry past `TILED_DROP_WINDOW`. |
+| `DeadWindowDropPreservesMaximized` | Dropping a window that vanished mid-drag never unmaximizes the destination column. |
+| `DragEventuallyIdle` | An active drag always eventually returns to idle. |
+
+Mutants: `keep_undo_on_new_drag` (`UndoDoesNotCorruptActiveDrag`), `stale_undo_origin` (`UndoOriginMatchesStrip`), `drop_snap_candidate_on_jitter` (`SnapCandidateSurvivesJitter`), `expire_during_settling` (`SnapCandidateSurvivesJitter`), `drop_without_home_check` (`DeadWindowDropPreservesMaximized`).
+
+### `window-writer` (`WindowWriter.tla`)
+
+Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol.
+
+| Rule | It means |
+| --- | --- |
+| `NoLostWorkOnRetire` | Retiring a writer thread never drops pending writes or questions. |
+| `BeginFinishStrictlyAlternates` | `sink.begin()` and `sink.finish()` strictly alternate without double-begin. |
+| `FlushImpliesQuiescent` | `flush()` returning true implies the writer thread is idle (not executing a question). |
+| `RetryPreservesAppliedFrom` | Merging a wholly unapplied unanswered write into a newer queued write preserves the applied `from` frame. |
+| `ExternalReadClearsSizeLimited` | An external frame read clears stale `size_limited` before a later position-only reposition. |
+
+Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`).
+
+## Read the result
+
+Run with `--traces` to inspect the full state transitions for any unexpected break, or pass the spec to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
+
+When a rule breaks unexpectedly on `Mutant = "none"`, decide which kind of break it is:
+
+- **A real bug.** Every step of the path is something the Rust code in `vendor/paneru/` allows.
+  Check each step against the source locations named in the spec comments.
+  Report the path in the code's words and the invariant it violates.
+  Do not weaken the rule or alter the model to make it pass.
+  Do not change engine code unless the user asks.
+- **A modeling error.** A step does something the Rust code cannot do, or conflates separate ECS stages or lock acquisitions.
+  Fix the model to match the code and note which step was wrong.
+
+A mutant that prints `UNEXPECTED ... holds` means the rule can no longer catch the regression that mutant represents, so the check is weaker than before.
+Find out why before proceeding.
+
+## Keep the models in step
+
+When you change Paneru focus history, drag/tiling, or async window-writer state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
+
+1. Update the matching action or invariant in the corresponding `.tla` file under `verification/`.
+2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
+3. Run `make verify-paneru-invariants` and `make harness-tests`.
+
+For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
+This revision is a review record; the harness does not enforce it.
+
+Source revision last reviewed (`sync-commit`): `a24b97383657ff7960d7561c65290418363af875` (`vendor/paneru`).
+
+### Modeled code
+
+- `focus-history`: `vendor/paneru/src/ecs/focus.rs`, `vendor/paneru/src/ecs/triggers.rs`, and `vendor/paneru/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
+- `drag-tiling`: `vendor/paneru/src/ecs/drag.rs`, `vendor/paneru/src/ecs/drag/tiling.rs`, and `vendor/paneru/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
+- `window-writer`: `vendor/paneru/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
+
+## What the check does not cover
+
+- `FocusLifecycle.tla` bounds the world to 3 windows across 2 apps and `MaxVisits = 4`.
+- `DragDropTiling.tla` abstracts wall-clock timers into `MaxClock = 4` ticks with `DropWindow = 2`, and uses 2 windows with `w2` starting maximized.
+- `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction that does not model partial application where AX position succeeds and AX size times out (`window_writer.rs` / `windows.rs`).
+- A pass covers these models, not the Rust implementation directly.
+  Keep each model in step with `vendor/paneru/`, or the pass means nothing.

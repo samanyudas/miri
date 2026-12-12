@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Model-check Paneru state-machine TLA+ specs with TLC.
 
+The steps and the meaning of each result are in .claude/skills/verify-paneru-invariants/SKILL.md.
 Reuses the pinned Temurin 21 JRE and tla2tools 1.7.4 jar cached by
 scripts/verify-engine-lifecycle.py in ~/.cache/miri/verification.
 """

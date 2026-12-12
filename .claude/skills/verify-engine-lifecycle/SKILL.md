@@ -155,7 +155,7 @@ The model describes these core lifecycle areas:
 - Per-shortcut app exclusions unregister the Stop shortcut while an excluded app is frontmost; because `YouPressStopShortcut` is optional, excluding it only narrows the set of user inputs.
 - Sparkle 2 updates (`Sources/Miri/AppUpdater.swift`) terminate the app through standard AppKit quit (`NSApp.terminate`) and do not call `EngineSupervisor` directly.
 - The model does not cover window recovery (including launch-time `windowRecoveryPending` recovery), the engine's own cleanup, `PANERU_PARENT_PID`, orphaned engines at launch, configuration loading, the Miri dock, the Settings guide panel, or the gesture test.
-- The three Paneru Rust state-machine models in `verification/` (`FocusLifecycle.tla`, `DragDropTiling.tla`, `WindowWriter.tla`) are checked by `scripts/verify-paneru-invariants.py` and do not yet have a project skill of their own.
+- The three Paneru Rust state-machine models in `verification/` (`FocusLifecycle.tla`, `DragDropTiling.tla`, `WindowWriter.tla`) are covered separately by `.claude/skills/verify-paneru-invariants/SKILL.md` (`make verify-paneru-invariants`).
 - A pass covers this model.
   It is not a test of the Swift code.
   Keep the model in step with the code, or the pass means nothing.
