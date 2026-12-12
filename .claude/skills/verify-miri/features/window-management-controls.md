@@ -13,17 +13,19 @@ The status line says what the engine does, and Miri remembers a Stop across laun
 - `saved-stop`: after a Stop, the next launch leaves windows unmanaged until Start.
 - `crash-limit`: after 3 engine crashes within five minutes, the status reads `Stopped after engine failures`, with the reason `The engine stopped unexpectedly 3 times within five minutes. Miri stopped restarting it.`
 - `waiting`: while a setup check blocks start, the status reads `Waiting for setup: <check title>`, and `Cancel Automatic Start` shows where Start would be. It stops Miri as `Stop Window Management` does. [Setup checks](setup-checks.md) drives it.
-- `menu-icon`: the menu bar icon animates between managing and stopped (Strip Uncouple & Lock, or a fade under Reduce Motion) and switches to a warning triangle when failed or waiting for setup.
-  Stopping, restarting, or failing also tears down the Miri dock and resets dimmed window brightness.
+- `license-gate`: when Kelviq license enforcement is active (release builds, or `Miri Developer` builds bundled with `KelviqClientAPIKey` from `.env.local` without `MIRI_SKIP_LICENSE=1`) and no valid local license passes validation (`isLicenseBlockingStart`), `start()` and `restart()` refuse to launch the engine (and stop it if running), `statusText` reads `License required` or `License check required`, deactivating or revoking stops the engine, and `WindowPresenter.show(_:)` redirects Settings, Diagnostics, and Set Up Miri to `Activate Miri`.
+- `menu-icon`: the menu bar icon animates between managing and stopped (Strip Uncouple & Lock, or a fade under Reduce Motion) and switches to a warning triangle when failed or waiting for setup (not when license-blocked with no `startBlockers`).
+  Stopping, restarting, or failing also tears down the Miri dock and resets dimmed window brightness; running sets `windowRecoveryPending = true` in `UserDefaults`, clean exit clears it after trusted `WindowRestorer.recover()`, and relaunching after an interrupted session or orphaned engine recovers stranded windows on launch.
 
 ## How to get to it (user POV)
 
 - The Settings sidebar button, on every page. It reads `Stop Window Management`, `Start Window Management`, `Cancel Automatic Start`, or `Restart Engine`, the same titles as the page and menu buttons.
-- Settings > General: the banner buttons while management is paused, waiting for setup, or failed.
+- Settings > General: the banner buttons while management is paused, waiting for setup, or failed, plus the `Updates` section (`Developer build` in `Miri Developer`, Sparkle 2 controls in direct release builds, or Homebrew upgrade command in Cask installs).
 - Settings > Diagnostics: `Restart Engine` while the engine runs or restarts (disabled while restarting), in the failure banner after it failed, and `Show Logs in Finder` in the `Engine log` header at all times.
 - Set Up Miri (`InitialSetupView`): `Start Window Management` when stopped with no blockers, or `Restart Engine` when failed.
 - The menu bar menu, which Sam's bar manager hides on this Mac.
-  It shows the same status and buttons, disables `Find a Window…` when the engine is not running, and shows `Configuration error on line N: …` for TOML syntax errors or `Configuration error: …` for other configuration issues.
+  When licensed (or with enforcement bypassed), it shows the same status and buttons, disables `Find a Window…` when the engine is not running, shows `Check for Updates…` only on Sparkle-configured direct release builds, and shows `Configuration error on line N: …` for TOML syntax errors or `Configuration error: …` for other configuration issues.
+  When `isLicenseBlockingStart` is true, it collapses to `statusText`, `Activate Miri…`, and `Quit Miri`.
 - The Stop shortcut, ⌃⌥Q unless `[miri].stop_shortcut` sets another chord or `[]`, unregistered while an excluded app is frontmost.
 
 ## Driving it with verify-miri
@@ -31,7 +33,7 @@ The status line says what the engine does, and Miri remembers a Stop across laun
 Preconditions:
 
 - The baseline from the [index](README.md).
-- Settings is open through `V settings` (`V settings` logs `status not shown on this page` if Settings reopens on Setup, Layout, Window Rules, Shortcuts, or Diagnostics).
+- Settings is open through `V settings` (`V settings` logs `status not shown on this page` if Settings reopens on Setup, Layout, Window Rules, Shortcuts, Diagnostics, or License).
 
 - **Show General.** Run `V ax test press General`. Then `V ax test status` prints `Managing windows`.
 - **Watch.** Start `V watch 90` in the background, with its output in a file, so it logs every engine `start` and `exit` during the steps below.
@@ -57,5 +59,5 @@ Preconditions:
   Stop right after Restart now keeps Miri stopped, Restart clears a saved Stop, and Restart while a setup check blocks start shows `Waiting for setup: <check title>`.
   Report any of the old results as a regression.
 - Every engine restart re-applies the window session and can move Sam's windows. Keep these rounds short.
-- The guard blocks `defaults write`. Clear a saved Stop with `Start Window Management` before `V end`. Never end a run while stopped: the previous build reads the same saved Stop and starts no engine, so Sam's windows stay unmanaged.
+- The guard blocks `defaults write`. Clear a saved Stop with `Start Window Management` before `V end`. Never end a run while stopped when the previous build shares the same bundle ID: the previous build reads the same saved Stop and starts no engine, so Sam's windows stay unmanaged. When swapping from `/Applications/Miri.app` (`io.github.samanyudas.miri`) to `Miri Developer.app` (`io.github.samanyudas.miri.dev`), each bundle has its own `managementStopped` default.
 - The menu bar menu opens through System Events as `menu bar item 1 of menu bar 2` of the test app's process, even while the bar manager hides it. A System Events click on a menu item lets no app take the front, not even `Settings…`. To check which app comes to the front, open the menu that way, read the item's `position` and `size`, and click its center with a mouse event posted at the HID event tap.

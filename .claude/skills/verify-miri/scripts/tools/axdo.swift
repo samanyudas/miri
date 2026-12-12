@@ -56,10 +56,9 @@ func font(_ element: AXUIElement, _ text: String) -> NSFont? {
     return name.contains("Mono") ? .monospacedSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
 }
 
-/// Where the last character of a text is drawn. A text whose VoiceOver label replaces its drawn text, such as a key
-/// cap, and a text that joins several texts, report their whole frame here instead of one character's box.
-func lastCharacterBounds(_ element: AXUIElement, _ text: String) -> CGRect? {
-    var range = CFRange(location: text.utf16.count - 1, length: 1)
+/// The bounding box of a UTF-16 character range as Accessibility lays it out.
+func rangeBounds(_ element: AXUIElement, location: Int, length: Int) -> CGRect? {
+    var range = CFRange(location: location, length: length)
     guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
     var value: CFTypeRef?
     guard AXUIElementCopyParameterizedAttributeValue(element, "AXBoundsForRange" as CFString, parameter, &value) == .success,
@@ -67,6 +66,26 @@ func lastCharacterBounds(_ element: AXUIElement, _ text: String) -> CGRect? {
     else { return nil }
     var rect = CGRect.zero
     return AXValueGetValue(value as! AXValue, .cgRect, &rect) ? rect : nil
+}
+
+/// Where the last character of a text is drawn. A text whose VoiceOver label replaces its drawn text, such as a key
+/// cap, and a text that joins several texts, report their whole frame here instead of one character's box.
+func lastCharacterBounds(_ element: AXUIElement, _ text: String) -> CGRect? {
+    rangeBounds(element, location: text.utf16.count - 1, length: 1)
+}
+
+/// Negative SwiftUI `.tracking(...)` is omitted from AXFont, so estimate it from a non-truncated leading prefix.
+func negativeTracking(_ element: AXUIElement, _ drawn: String, font: NSFont, boxWidth: CGFloat) -> CGFloat {
+    let total = drawn.utf16.count
+    guard total >= 4 else { return 0 }
+    let prefixCount = min(4, total - 1)
+    guard let prefixRect = rangeBounds(element, location: 0, length: prefixCount),
+        prefixRect.width > 0, prefixRect.width < boxWidth - 1
+    else { return 0 }
+    let prefix = (drawn as NSString).substring(to: prefixCount)
+    let untracked = (prefix as NSString).size(withAttributes: [.font: font]).width
+    let perChar = (prefixRect.width - untracked) / CGFloat(prefixCount)
+    return max(-1.0, min(0, perChar))
 }
 
 func usage() -> Never {
@@ -253,7 +272,9 @@ case "cutoff":
                 box.height < (font.ascender - font.descender + font.leading) * 1.5  // one line: a wrapped text is fine
             {
                 // A text cut off on one line keeps its whole string for Accessibility, so measure that string.
+                let tracking = negativeTracking(element, drawn, font: font, boxWidth: box.width)
                 let needed = (drawn as NSString).size(withAttributes: [.font: font]).width
+                    + tracking * CGFloat(drawn.utf16.count)
                 if needed > box.width + 2 { problem = "needs \(Int(needed)) pt on one line, has \(Int(box.width)) pt" }
             }
             if let problem {
