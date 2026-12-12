@@ -24,7 +24,8 @@ MD_PR_SUFFIX_RE = re.compile(r"\s*\(\[#\d+\]\(https://github\.com/[^)\s]+/pull/\
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 MD_CODE_RE = re.compile(r"`([^`]+)`")
 MD_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
-BOLD_ONLY_LI_RE = re.compile(r"^<li><strong>[^<]+</strong></li>$")
+BOLD_ONLY_LI_RE = re.compile(r"^<li><strong>(?:(?!</strong>).)+</strong></li>$")
+UNRESOLVED_TODO_RE = re.compile(r"\bTODO:")
 
 NOTES_STYLE = (
     "<style>"
@@ -53,6 +54,8 @@ def _format_inline_markdown(text: str) -> str:
 def markdown_to_release_notes_html(markdown: str) -> str:
     """Convert GitHub Release markdown into self-contained HTML for Sparkle's update sheet."""
     cleaned = HTML_COMMENT_RE.sub("", markdown or "").strip()
+    if UNRESOLVED_TODO_RE.search(cleaned):
+        raise ValueError("Release notes still contain an unresolved TODO: placeholder.")
     parts: list[str] = []
     in_list = False
 

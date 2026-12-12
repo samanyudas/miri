@@ -129,10 +129,16 @@ def first_sentence(text: str, *, max_chars: int = 360) -> str:
     return ensure_sentence(sentence)
 
 
-def extract_pr_release_note(body: str | None) -> str | None:
-    """Extract only the explicit `## Release` sentence from a PR body for draft-release prefill."""
+FOOTER_LINE_PREFIXES = ("model:", "reviewed with ", "created with ")
+
+
+def extract_pr_release_note(body: str | None) -> tuple[str, str | None]:
+    """Classify a PR's explicit `## Release` first paragraph for draft-release prefill.
+
+    Returns ("summary", sentence), ("internal", None), or ("missing", None).
+    """
     if not body:
-        return None
+        return ("missing", None)
     normalized = HTML_COMMENT_RE.sub("", body.replace("\r\n", "\n"))
     release_match = re.search(
         r"^#{2,3}\s+Release\s*$\n(?P<content>.*?)(?=^#{1,3}\s+|\Z)",
@@ -140,16 +146,25 @@ def extract_pr_release_note(body: str | None) -> str | None:
         flags=re.MULTILINE | re.DOTALL,
     )
     if not release_match:
-        return None
-    release_lines = [
-        line.strip()
-        for line in release_match.group("content").splitlines()
-        if line.strip() and not line.strip().startswith(">")
-    ]
-    release_text = sanitize_text(" ".join(release_lines))
-    if not release_text or release_text.lower().rstrip(".") in {"none", "n/a", "internal"}:
-        return None
-    return first_sentence(MD_LINK_RE.sub(r"\1", release_text))
+        return ("missing", None)
+    paragraph_lines: list[str] = []
+    for raw_line in release_match.group("content").splitlines():
+        line = raw_line.strip()
+        if not line:
+            if paragraph_lines:
+                break
+            continue
+        if line.startswith(">") or line.lower().startswith(FOOTER_LINE_PREFIXES):
+            if paragraph_lines:
+                break
+            continue
+        paragraph_lines.append(line)
+    release_text = sanitize_text(" ".join(paragraph_lines))
+    if not release_text:
+        return ("missing", None)
+    if release_text.lower().rstrip(".") in {"none", "n/a", "internal"}:
+        return ("internal", None)
+    return ("summary", first_sentence(MD_LINK_RE.sub(r"\1", release_text)))
 
 
 def strip_markdown_bold(text: str) -> str:
@@ -348,6 +363,8 @@ def parse_release_body(
                 pr_num = int(bold_only.group("num")) if bold_only.group("num") else None
                 pr_url = bold_only.group("url")
                 detail = ensure_sentence(joined_continuation)
+                if strict and re.search(r"\bTODO:", detail):
+                    raise ValueError(f"Release entry still contains an unresolved TODO placeholder: {detail}")
                 section = infer_section_from_headline(headline, default=current_section)
                 entries.append(
                     ChangelogEntry(
@@ -376,7 +393,10 @@ def parse_release_body(
                 if continuation_lines:
                     detail = ensure_sentence(joined_continuation)
                 elif draft_pr_bodies is not None:
-                    detail = extract_pr_release_note(draft_pr_bodies.get(pr_num)) or DRAFT_DETAIL_PLACEHOLDER
+                    kind, summary = extract_pr_release_note(draft_pr_bodies.get(pr_num))
+                    if kind == "internal":
+                        continue
+                    detail = summary or DRAFT_DETAIL_PLACEHOLDER
                 else:
                     detail = _legacy_pr_detail(scope, pr_num)
                 entries.append(
@@ -539,7 +559,17 @@ def format_draft_release_notes(
     lines: list[str] = []
     if intro:
         lines.extend([intro, ""])
-    lines.extend(render_entries_markdown(entries))
+    if not entries:
+        lines.extend(
+            [
+                "### Changed",
+                "",
+                "- **Changed: Release summary**",
+                f"  {DRAFT_DETAIL_PLACEHOLDER}",
+            ]
+        )
+    else:
+        lines.extend(render_entries_markdown(entries))
     return "\n".join(lines) + "\n"
 
 

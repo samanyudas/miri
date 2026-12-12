@@ -103,6 +103,8 @@ class ReleaseToolingTests(unittest.TestCase):
             "### Fixed\n"
             "- **Fixed: Duplicate Accessibility prompt** ([#635](https://github.com/samanyudas/miri/pull/635))\n"
             "  Skipped the extra prompt on macOS before 27.3.\n"
+            "- **Added: Selftests for `Miri.app` bundles**\n"
+            "  Release builds now verify LaunchServices startup.\n"
             "- Ordinary wrapped bullet\n"
             "  continuation line stays plain.\n"
         )
@@ -112,8 +114,18 @@ class ReleaseToolingTests(unittest.TestCase):
             '<li><strong>Fixed: Duplicate Accessibility prompt</strong><span class="detail">Skipped the extra prompt on macOS before 27.3.</span></li>',
             html_out,
         )
+        self.assertIn(
+            '<li><strong>Added: Selftests for <code>Miri.app</code> bundles</strong><span class="detail">Release builds now verify LaunchServices startup.</span></li>',
+            html_out,
+        )
         self.assertIn("<li>Ordinary wrapped bullet continuation line stays plain.</li>", html_out)
         self.assertNotIn('<span class="detail">continuation line', html_out)
+
+    def test_appcast_rejects_unresolved_todo_placeholder(self):
+        with self.assertRaises(ValueError):
+            APPCAST.markdown_to_release_notes_html(
+                "### Changed\n- **Changed: Example**\n  TODO: describe this change before publishing.\n"
+            )
 
     def test_render_homebrew_cask_validates_and_formats(self):
         sha = "a" * 64
@@ -258,7 +270,7 @@ class ReleaseToolingTests(unittest.TestCase):
             rendered,
         )
 
-    def test_changelog_strict_mode_rejects_unreviewed_entries(self):
+    def test_changelog_strict_mode_rejects_unreviewed_and_todo_entries(self):
         unreviewed = [
             {
                 "tag_name": "v1.0.0",
@@ -271,20 +283,45 @@ class ReleaseToolingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CHANGELOG.render_changelog(unreviewed, strict=True)
 
-    def test_changelog_draft_formatter_uses_pr_release_lines_and_fails_loudly_on_fetch_error(self):
+        unresolved = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": f"### Added\n- **Added: New feature**\n  {CHANGELOG.DRAFT_DETAIL_PLACEHOLDER}\n",
+            }
+        ]
+        with self.assertRaises(ValueError):
+            CHANGELOG.render_changelog(unresolved, strict=True)
+
+    def test_changelog_draft_formatter_handles_footers_internal_drops_empty_draft_and_fetch_errors(self):
         raw_notes = (
             "## What's Changed\n"
             "* feat(homebrew): quit and reopen Miri on upgrade by @samanyudas in https://github.com/samanyudas/miri/pull/637\n"
             "* fix(setup): skip redundant prompt by @dependabot[bot] in https://github.com/samanyudas/miri/pull/635\n"
+            "* docs(release): record prerequisites by @samanyudas in https://github.com/samanyudas/miri/pull/640\n"
             "## New Contributors\n"
             "* @someone made their first contribution in https://github.com/samanyudas/miri/pull/999\n"
         )
-        self.assertEqual(CHANGELOG.collect_pr_numbers_from_markdown(raw_notes), [635, 637])
+        self.assertEqual(CHANGELOG.collect_pr_numbers_from_markdown(raw_notes), [635, 637, 640])
         draft = CHANGELOG.format_draft_release_notes(
             raw_notes,
             pr_bodies={
-                637: "## Summary\nOld bug.\n\n## Release\nHomebrew now quits and reopens Miri during upgrades.\n",
-                635: "## Summary\nInternal details only.\n\n## Release\nnone\n",
+                637: (
+                    "## Summary\nOld bug.\n\n"
+                    "## Release\n\n"
+                    "Homebrew now quits and reopens Miri during upgrades.\n\n"
+                    "Model: Gemini 4 Neon (XHigh) | Harness: Antigravity (T3 Code)\n"
+                ),
+                635: "## Summary\nMissing release section.\n",
+                640: (
+                    "## Summary\nInternal docs update.\n\n"
+                    "## Release\n\n"
+                    "none\n\n"
+                    "Model: Gemini 4 Neon (XHigh) | Harness: Antigravity (T3 Code)\n\n"
+                    "Reviewed with opus-loop: 2 rounds with claude-opus-5-5 on high.\n"
+                ),
             },
         )
         self.assertIn(
@@ -297,8 +334,17 @@ class ReleaseToolingTests(unittest.TestCase):
             f"  {CHANGELOG.DRAFT_DETAIL_PLACEHOLDER}",
             draft,
         )
+        self.assertNotIn("#640", draft)
+        self.assertNotIn("Model:", draft)
+        self.assertNotIn("opus-loop", draft)
         self.assertNotIn("Old bug", draft)
-        self.assertNotIn("Internal details", draft)
+
+        all_internal = CHANGELOG.format_draft_release_notes(
+            "* docs(release): internal change by @samanyudas in https://github.com/samanyudas/miri/pull/640\n",
+            pr_bodies={640: "## Release\n\nnone\n\nModel: Gemini 4 Neon\n"},
+        )
+        self.assertIn(CHANGELOG.DRAFT_DETAIL_PLACEHOLDER, all_internal)
+        self.assertNotIn("Maintenance release", all_internal)
 
         with mock.patch.object(
             CHANGELOG.subprocess,
