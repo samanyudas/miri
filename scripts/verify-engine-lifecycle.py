@@ -33,14 +33,15 @@ INVARIANTS = [
 ]
 PROPERTIES = ["QuitFinishes"]
 # Rules that the current code breaks. Each one is a reported finding, not a modeling error.
-# LicenseStands and WaitingIsShown break on Kelviq license transitions added in PR #631 (44fc57ec, 7eaef29b).
-KNOWN_FINDINGS: set[str] = {"LicenseStands", "WaitingIsShown"}
+KNOWN_FINDINGS: set[str] = set()
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
 MUTANTS = {
     "restart_without_waiting": "OneEngine",
     "stop_reports_stopped_early": "StoppedMeansNoEngine",
     "no_kill_timer": "QuitFinishes",
     "activate_ignores_stopped": "StopStands",
+    "layout_ignores_license": "LicenseStands",
+    "license_keeps_poll": "WaitingIsShown",
 }
 
 TLA2TOOLS = (
