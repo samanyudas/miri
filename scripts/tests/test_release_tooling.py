@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -134,6 +135,28 @@ class ReleaseToolingTests(unittest.TestCase):
             APPCAST.write_text_atomic(out, "second\n")
             self.assertEqual(out.read_text(encoding="utf-8"), "second\n")
             self.assertEqual(list(out.parent.iterdir()), [out])
+
+    def test_selftest_scripts_expose_release_and_app_flags(self):
+        for name in ("test-permission-prototype.sh", "test-window-recovery.sh"):
+            script = SCRIPTS / name
+            help_run = subprocess.run(
+                [str(script), "--help"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            )
+            self.assertIn("--release", help_run.stdout)
+            self.assertIn("--app", help_run.stdout)
+            self.assertIn("--fixture", help_run.stdout)
+
+            bad_run = subprocess.run(
+                [str(script), "--not-a-flag"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertNotEqual(bad_run.returncode, 0)
 
 
 if __name__ == "__main__":
