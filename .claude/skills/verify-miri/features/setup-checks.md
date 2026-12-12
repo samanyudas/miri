@@ -4,24 +4,28 @@ Settings > Setup lists what Miri needs before it can manage windows.
 Three checks block start: Accessibility permission, Displays have separate Spaces, and Other window managers.
 Five checks only warn internally: Window-snapping apps, Stage Manager, macOS window tiling, and the four-finger and three-finger strip swipe conflicts.
 Settings > Setup and the Setup review badge show only the strip swipe check matching the active `strip_gesture` setting (so Recommended lists 3 checks when the swipe is off, or 4 when three or four fingers is chosen), while Diagnostics reports all 8 evaluated checks.
-A check that blocks start keeps the engine stopped when Miri starts it, at launch, from `Start Window Management`, or from `Restart Engine` while the engine is stopped or failed, and Miri starts it once the problem is gone.
-A blocker that appears while the engine runs does not stop it, and `Restart Engine` while running restarts directly without re-checking blockers.
+While waiting for setup, the Setup review badge counts only `startBlockers.count`; otherwise it counts only `.problem` rows in the visible checks (excluding `.notChecked` and `.unableToVerify`).
+When Kelviq license enforcement is active and no valid license is present (`isLicenseBlockingStart`), license gating takes precedence over setup checks: `start()` and `restart()` abort early without entering `Waiting for setup` (and stop a running engine), `statusText` reads `License required` or `License check required`, and opening Settings or `V relaunch --initial-setup` redirects to `Activate Miri`.
+Otherwise, a check that blocks start keeps the engine stopped when Miri starts it, at launch, from `Start Window Management`, or from `Restart Engine` while the engine is stopped or failed, and Miri starts it once the problem is gone.
+A blocker that appears while the engine runs does not stop it, and `Restart Engine` while running restarts directly without re-checking blockers (unless `isLicenseBlockingStart` is true).
 
 ## Sub-features
 
-- `competing-manager`: a running Paneru, AeroSpace, Amethyst, or yabai shows `Quit <name> before starting Miri.` and `Blocks start`.
+- `competing-manager`: a running Paneru, AeroSpace, Amethyst, or yabai shows `Quit <name> before starting Miri.` and exposes `Blocks start` as the row's `accessibilityValue` in Settings > Setup (and prepends `Blocks start.` visually in `InitialSetupView`).
   Miri finds Paneru and AeroSpace by bundle ID or process name, Amethyst by bundle ID only, and yabai by process name only ([SetupChecker.swift](../../../../Sources/MiriCore/SetupChecker.swift)).
 - `snapping-app`: a running Rectangle, Loop, or Magnet shows a warning that names it, and does not block start.
   Miri finds each app by bundle ID only, so a stand-in process cannot trigger it. Open the real app, then press `Check Again`.
   To move a window without a key press, use `open -g "rectangle://execute-action?name=maximize"` or `open -g "loop://direction/maximize"`.
 - `check-again`: `Check Again` reruns every check. It only refreshes the rows, and does not stop an engine that already runs.
-  While a strip swipe is enabled, Miri also refreshes setup every 5 s in the background (`gesturePollInterval`).
+  Whenever a strip swipe is selected (`strip_gesture != "off"`), Miri also refreshes setup every 5 s in the background (`gesturePollInterval`).
 - `auto-start`: Miri reruns the checks every 2 s while it waits, and starts the engine without a click when no check blocks start.
 - `permissions`: the Accessibility row names the Privacy & Security pane for the running macOS version (`Accessibility` before macOS 27, `Device Control and Data Access` on 27.0 to 27.2, `System & App Protection Override` on 27.3+).
+  Pressing `Open System Settings` for Accessibility invokes `SetupProbe.promptAccessibilityTrust()` only on macOS 27.3+ (`SettingsGuideContent.requiresAccessibilitySystemPrompt`) and skips the redundant system prompt on macOS before 27.3.
   Never change it: the command guard blocks `tccutil reset`, and the permission selftest covers it.
   Screen Recording permission is not a Setup row; Miri checks it on demand for Layout's `Slide pictures of windows` and `Show window contents on edges next to another display` switches and turns them off with an inline notice if revoked.
-- `settings-guide`: pressing `Open System Settings`, `Open Trackpad Settings`, `Open Screen Recording Settings`, or `Open Login Items` opens System Settings and docks a non-activating floating guide panel (`SettingsGuideController.swift`) with a `Dismiss guide` button.
-  When Three Finger Drag is on, `Three-finger strip swipe` links to Pointer Control with `Open System Settings` instead of `Open Trackpad Settings`.
+- `settings-guide`: pressing `Open System Settings`, `Open Trackpad Settings`, `Open Screen Recording Settings`, or `Open Login Items` opens System Settings and docks a non-activating floating guide panel (`SettingsGuideController.swift`) with a `Dismiss guide` button that auto-hides behind modal sheets and security prompts.
+  For Accessibility, the guide docks below System Settings with a draggable app tile on macOS before 27.3, and above System Settings without a drag tile on 27.3+.
+  Non-passing gesture checks on Settings > Setup also expose `Open Gestures`; when Three Finger Drag is on, `Three-finger strip swipe` links to Pointer Control with `Open System Settings` instead of `Open Trackpad Settings`.
 
 ## How to get to it (user POV)
 
@@ -41,8 +45,8 @@ Preconditions:
 - **Clean state and active-gesture filtering.** Run `V ax test press Setup`, then `V ax test dump`. Verify the 3 required checks (`Accessibility permission`, `Displays have separate Spaces`, `Other window managers` as `Passed`) and that Recommended lists `Window-snapping apps`, `Stage Manager`, `macOS window tiling`, plus only the strip swipe check matching `strip_gesture` in `config.toml` (neither if `off`).
 - **Add a blocker.** Run `V standin yabai`, then `V ax test press "Check Again"`. The dump shows `Quit yabai before starting Miri. Miri leaves yabai's configuration untouched.` and `Blocks start`.
 - **Check Again leaves the engine running.** Run `V ax test press General`. `V ax test status` still prints `Managing windows`.
-- **Blocked start.** Run `V ax test press "Stop Window Management"`, wait until `V ax test status` prints `Stopped by you`, then run `V ax test press "Start Window Management"` in a separate call. `V ax test status` prints `Waiting for setup: Other window managers`, the General page shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), the Setup page shows its `Waiting for setup` banner, and `V doctor` shows no engine.
-- **Auto-start.** Stop the stand-in by its process ID, which `log.txt` records. Within 4 s a new engine runs, and the status reads `Managing windows`. On 2026-11-25 and 2026-12-05 it took about 1 s.
+- **Blocked start.** Run `V ax test press "Stop Window Management"`, wait until `V ax test status` prints `Stopped by you`, then run `V ax test press "Start Window Management"` in a separate call. `V ax test status` prints `Waiting for setup: Other window managers`, the General page shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), the Setup page shows its `Waiting for setup` banner, Diagnostics shows `Waiting for setup` in its `Engine` fact card, and `V doctor` reports no running engine (expected exit 1).
+- **Auto-start.** Stop the stand-in by its process ID, which `log.txt` records. Within 4 s a new engine runs, and the status reads `Managing windows`. On 2026-11-25, 2026-12-05, and 2026-12-12 it took about 1 s.
 
 ## Gotchas
 

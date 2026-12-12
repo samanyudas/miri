@@ -3,9 +3,9 @@
 A window that opens while Miri runs joins the strip for the Space where macOS placed it (falling back to the active display's strip when macOS has not reported a Space yet), unless a `[windows]` rule routes it to another display.
 Miri writes `new_window_width = 0.5` under `[options]` in `config.toml` whenever the key is missing, so by default a new column is half the display's tiling area ([#460](https://github.com/samanyudas/miri/issues/460)).
 When the key holds no ratio above 0 and up to 1, such as `0`, the window keeps the width it opens with.
-Either way an initial arrival column is never wider than the tiling area, so focusing it shows the whole window ([#410](https://github.com/samanyudas/miri/issues/410)).
-A `[windows]` rule's `width` wins over `new_window_width` ([#464](https://github.com/samanyudas/miri/issues/464)), and a `[windows]` rule's `display` moves the new window to that display and sizes it against the target viewport.
-A window that the user widens past the display afterwards (by dragging its edge, since Miri's width presets and resize shortcuts cap at `1.0`) keeps that width and pans.
+Either way, layout continuously clamps every non-fullscreen, non-explicitly-oversized tiled column to the display's tiling width before applying any app-enforced minimum width (`WidthLimits.min`), so focusing an ordinary column shows the whole window ([#410](https://github.com/samanyudas/miri/issues/410), [#629](https://github.com/samanyudas/miri/pull/629)).
+A `[windows]` rule's `width` wins over `new_window_width` ([#464](https://github.com/samanyudas/miri/issues/464)) and is also clamped to the target viewport's tiling width, and a `[windows]` rule's `display` moves the new window to that display and sizes it against the target viewport.
+Widening a window past the display by dragging its edge (`adopt_native_size`) clears `OversizedWidth` and is clamped back to the tiling width on layout; a tiled column exceeds the tiling width only via explicit `> 1.0` width commands or presets (Miri's own `MiriSettings` caps presets at `1.0`) or when the app enforces a larger `WidthLimits.min`.
 
 The tiling area is the display's visible width, which excludes a Dock on the left or right, minus the left and right `[padding]`.
 
@@ -32,10 +32,10 @@ Preconditions:
 - **Open two half-width windows.** Focus the display under test, check `V query active`, then run `V fixture --count 2` and `V snapshot two-open`.
   Each fixture's `frame.width` is half the tiling width.
   The left fixture's `frame.x` is the display's left edge plus the left `[padding]`, and the right fixture's `frame.x + frame.width` is the right edge minus the right `[padding]`, each within 1 point.
-  On 2026-12-05, on the 2048-point built-in display with 3-point padding, the fixtures were 1021 points wide at x 3 and 1024.
+  On 2026-12-05 and 2026-12-12, on the 2048-point built-in display with 3-point padding (`outer_gap = 7`; default `outer_gap = 8` gives 4-point padding), the fixtures were 1021 points wide.
 - **Column number.** Read each fixture's zero-based `"column"` from `V query state` and press `ctrl+alt-<column+1>` with `V focused --wait-for` to confirm both columns.
-- **Move the two half-width fixtures to the other display (two displays only).** With the other display's strip empty, focus each of the two half-width fixtures and move it across with `ctrl+alt-n` (`window_nextdisplay`, which works for both side-by-side and stacked displays) or `ctrl+alt+cmd+shift-<direction>` (for side-by-side displays, `ctrl+alt+shift-leftarrow` or `-rightarrow` from an end column also crosses horizontally touching displays).
-  Check the same half-width edges on that display.
+- **Move a half-width fixture to the other display (two displays only).** With the other display's strip empty (or checking the moved fixture's width on that display), focus a half-width fixture and move it across with `ctrl+alt-n` (`window_nextdisplay`, which works for both side-by-side and stacked displays) or `ctrl+alt+cmd+shift-uparrow`/`downarrow` for stacked displays (`ctrl+alt+cmd+shift-leftarrow`/`rightarrow` are `window_swap_first`/`last`; for side-by-side displays, `ctrl+alt+shift-leftarrow` or `-rightarrow` from an end column crosses horizontally touching displays).
+  Check the scaled half-width on that display (on 2026-12-12, moving from 2048-point display 1 to 2560-point display 2 with 3-point padding scaled `1021 pt` to `1277 pt`).
 - **Open a wide window with focus.** Run `V fixture --width 2560` and `V focused --wait-for` it. Its `frame.width` is half the tiling width, not 2560.
 - **Open a wide window in the background.** Run `V fixture --width 2560 --background`, then `V snapshot wide`. `V query state` lists the fixture in the active strip, at half the tiling width, and `V focused` still shows the fixture that had focus.
   With two displays, adding `--display <other display ID>` requests macOS to place the window on the other display's Space, so `home_strip` appends it to that display's strip (falling back to the active strip only if macOS has not reported its Space yet).

@@ -14,9 +14,10 @@ Every command below runs from the repository root of the checkout you test.
 
 ## Rules
 
-- There is one desktop and one Miri Developer.
-  Two builds cannot run side by side, because they share the engine's Mach service, the window session file, and user defaults.
-  A run therefore replaces Sam's running build, and must put it back.
+- There is one desktop and one active window manager.
+  Two builds cannot run side by side, because their engines fight over windows and input taps (and builds with the same bundle ID share their Mach service, window session file, and user defaults).
+  `Miri.app` (`io.github.samanyudas.miri`) and `Miri Developer.app` (`io.github.samanyudas.miri.dev`) keep separate `Application Support/<CFBundleName>/` folders, Mach services, and defaults, so `V` reads each bundle's `Info.plist` to target the right paths.
+  A run replaces Sam's running build, and must put it back.
 - Every drive runs between `V begin` and `V end`.
   `end` and `renew` take the same `--owner` as `begin`, and refuse a run that another thread owns, because the run record is shared by every thread on this Mac.
   When `begin` fails because another thread's run is in progress, wait for the lock. Never run `end` for it.
@@ -39,7 +40,7 @@ Every command below runs from the repository root of the checkout you test.
 1. Build the test bundle with the repository's own command.
    `make build` writes `.build/app/Miri Developer.app` and `.build/debug/AXFixture`.
    On this Mac's nearly full disk, run `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 make build`.
-   A fresh worktree needs `git submodule update --init vendor/paneru` first. Its first engine build takes several minutes.
+   A fresh worktree needs `git submodule update --init vendor/paneru` and `scripts/fetch-sparkle.sh` (or `make setup`) first. Its first engine build takes several minutes.
 2. Run `V doctor`. Every line must be `ok`.
 3. Run `V begin --owner "<thread name and id>" --minutes 15 --task "<what the run does>"`.
    Pass `--app <bundle>` to test another build.
@@ -47,16 +48,16 @@ Every command below runs from the repository root of the checkout you test.
 `begin` does these steps and logs each one:
 
 - Takes the lock, or stops and prints the holder.
-- Copies `config.toml` and the app's user defaults to `<run>/backup/`.
+- Copies the test bundle's `config.toml` and user defaults to `<run>/backup/` (and the previous bundle's defaults to `previous-defaults.plist` when swapping across bundles, such as `/Applications/Miri.app` to `Miri Developer.app`).
 - Records the running build's bundle path.
 - Records every strip of the running build in `<run>/backup/layout.json`: each window by window ID and app name, with its Space, row, display, and position in the row.
 - Quits the running build with SIGTERM, and waits for its app and engine to exit.
-- Copies `state.json` (the window session) to `<run>/backup/`. The engine saves the session when it exits, so this copy comes after the quit.
-- Opens the test bundle and waits until it is usable: the engine runs, logs `Session restore applied`, and answers `query active`.
+- Copies `state.json` (the window session) to `<run>/backup/` (and `previous-state.json` when the previous build uses another bundle's support folder). The engine saves the session when it exits, so this copy comes after the quit.
+- Opens the test bundle (passing `-managementStopped NO` if the test bundle was stopped while a different bundle such as `/Applications/Miri.app` was running) and waits until it is usable: the engine runs, logs `Session restore applied`, and answers `query active`.
   A launch prints a line such as `ready after 2.3 s: Session restore applied: matched=12, strips=2, missing=0`.
 
 When the test build starts no engine, `begin` fails with the Settings status.
-The usual causes are a saved Stop (`managementStopped = 1`) or a setup check that blocks start.
+The usual causes are a saved Stop (`managementStopped = 1`), a setup check that blocks start, or a Kelviq license gate (when built with `.env.local` present and without `MIRI_SKIP_LICENSE=1` or a valid license, which also redirects `V settings` to `Activate Miri`).
 Run `V end --owner "<thread name and id>"` at once in that case.
 
 ## Doctor
@@ -100,7 +101,7 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 Use stable handles:
 
 - Fixtures by name and window ID, never by position or another app's title.
-- Settings controls by title: the sidebar pages `Setup`, `General`, `Layout`, `Window Rules`, `Shortcuts`, `Gestures`, `Diagnostics`, and buttons such as `Start Window Management`, `Stop Window Management`, `Restart Engine` (on Diagnostics), `Check Again` (on Setup).
+- Settings controls by title: the sidebar pages `Setup`, `General`, `Layout`, `Window Rules`, `Shortcuts`, `Gestures`, `Diagnostics`, `License`, and buttons such as `Start Window Management`, `Stop Window Management`, `Restart Engine` (on Diagnostics), `Check Again` (on Setup).
   When several buttons share a title, use the help text that `dump` shows, such as `Add a shortcut for Focus column right`.
 - Shortcuts by the chord in `config.toml`, which [Bindings.swift](../../../Sources/MiriCore/Bindings.swift) writes.
 
@@ -190,6 +191,7 @@ The layout check in step 6 is the proof.
 - Find processes by executable path, never by name or by a match anywhere in the command line. A shell whose command line contains a Miri path matches `pgrep -f`. In a 2026-11-05 run, such a match most likely killed the run's own shell. Compare the executable column of `ps -axo pid=,comm=` with the full path.
 - Synthetic Control-Arrow does not switch Spaces, and synthetic title-bar drags and trackpad swipes do not act like Sam's hands. Ask Sam for those checks, after you launch the build under test as [Hand a check to Sam](../../../docs/AI-CONTRIBUTIONS.md#hand-a-check-to-sam) says.
 - macOS can renumber Spaces, for example after the Dock restarts, so a restored session can name a Space that no longer exists. Compare the restore line's `missing` count with the count at `begin` before you trust a restore.
+- When swapping from `/Applications/Miri.app` (`Miri/config.toml`) to `Miri Developer.app` (`Miri Developer/config.toml`), leftover `[windows]` display rules in `Miri Developer/config.toml` can move Sam's windows to another display or native Space. `end` catches those moves with `MOVED:` lines, and windows moved out of a non-active native Space need Sam to move them back or confirm `--accept-layout`.
 
 ## Helpers
 
