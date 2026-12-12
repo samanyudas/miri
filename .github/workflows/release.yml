@@ -24,23 +24,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, sign, notarize, verify, and draft release
-    environment: release
-    runs-on: xcode-27
-    timeout-minutes: 45
-    permissions:
-      contents: write
+  decide:
+    name: Resolve release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.meta.outputs.should_run }}
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: true
-          fetch-depth: 0
-
-      - name: Resolve release version
+      - name: Resolve release version and skip already-published tag pushes
         id: meta
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.version }}
@@ -55,15 +52,41 @@ jobs:
             echo "Invalid release version: $raw" >&2
             exit 1
           fi
+          tag="v$raw"
           prerelease="false"
           if [[ "$INPUT_PRERELEASE" == "true" || "$raw" == *-* ]]; then
             prerelease="true"
           fi
+          should_run="true"
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            is_draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null || true)
+            if [[ "$is_draft" == "false" ]]; then
+              echo "Release $tag is already published; skipping duplicate tag-push build."
+              should_run="false"
+            fi
+          fi
           {
+            echo "should_run=$should_run"
             echo "version=$raw"
-            echo "tag=v$raw"
+            echo "tag=$tag"
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Build, sign, notarize, verify, and draft release
+    needs: decide
+    if: needs.decide.outputs.should_run == 'true'
+    environment: release
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
 
       - name: Validate release environment secrets
         env:
@@ -149,6 +172,7 @@ jobs:
 
       - name: Fetch Sparkle XCFramework
         run: scripts/fetch-sparkle.sh
+
       - name: Build and sign Miri.app
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -156,7 +180,8 @@ jobs:
           KELVIQ_CLIENT_API_KEY: ${{ secrets.KELVIQ_CLIENT_API_KEY }}
           KELVIQ_PRODUCT_ID: ${{ secrets.KELVIQ_PRODUCT_ID }}
           SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY || secrets.SPARKLE_PUBLIC_ED_KEY }}
-          VERSION: ${{ steps.meta.outputs.version }}
+          SPARKLE_FEED_URL: ${{ vars.SPARKLE_FEED_URL || 'https://releases.miriwm.app/appcast.xml' }}
+          VERSION: ${{ needs.decide.outputs.version }}
         run: |
           scripts/build-app.sh \
             --release \
@@ -168,7 +193,7 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
-          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION: ${{ needs.decide.outputs.version }}
         run: |
           scripts/package-dmg.sh \
             --release \
@@ -177,7 +202,7 @@ jobs:
 
       - name: Verify installed app launch
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
+          VERSION: ${{ needs.decide.outputs.version }}
         run: |
           dmg=".build/Miri-${VERSION}.dmg"
           mount=$(mktemp -d)
@@ -200,11 +225,10 @@ jobs:
           kill "$app_pid" 2>/dev/null || true
           wait "$app_pid" 2>/dev/null || true
 
-      - name: Generate Sparkle appcast
+      - name: Sign DMG for Sparkle
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ needs.decide.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           sparkle_dir="$RUNNER_TEMP/sparkle-2.10.1"
@@ -224,46 +248,48 @@ jobs:
           ed_sig=$(printf '%s' "$sig_output" | tr -d '\r\n')
           [[ -n "$ed_sig" ]] || { echo "Sparkle sign_update returned an empty signature." >&2; exit 1; }
 
-          prev_appcast="$RUNNER_TEMP/previous-appcast.xml"
-          prev_args=()
-          if curl -fsSL "https://github.com/samanyudas/miri/releases/latest/download/appcast.xml" -o "$prev_appcast" 2>/dev/null; then
-            prev_args=(--previous "$prev_appcast")
-          fi
+          ED_SIG="$ed_sig" DMG_PATH="$dmg" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
 
-          python3 scripts/generate-appcast.py \
-            --version "$VERSION" \
-            --build-number "$BUILD_NUMBER" \
-            --dmg "$dmg" \
-            --ed-signature "$ed_sig" \
-            --download-url "https://github.com/samanyudas/miri/releases/download/${TAG}/Miri-${VERSION}.dmg" \
-            --release-notes-url "https://github.com/samanyudas/miri/releases/tag/${TAG}" \
-            "${prev_args[@]}" \
-            --output ".build/appcast.xml"
+          dmg = Path(os.environ["DMG_PATH"])
+          payload = {
+              "version": os.environ["VERSION"],
+              "buildNumber": os.environ["BUILD_NUMBER"],
+              "edSignature": os.environ["ED_SIG"],
+              "length": dmg.stat().st_size,
+          }
+          Path(f".build/Miri-{os.environ['VERSION']}.sparkle.json").write_text(
+              json.dumps(payload, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
 
       - name: Upload verified release artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: miri-release-${{ steps.meta.outputs.version }}
+          name: miri-release-${{ needs.decide.outputs.version }}
           path: |
-            .build/Miri-${{ steps.meta.outputs.version }}.dmg
-            .build/Miri-${{ steps.meta.outputs.version }}.dmg.sha256
-            .build/appcast.xml
+            .build/Miri-${{ needs.decide.outputs.version }}.dmg
+            .build/Miri-${{ needs.decide.outputs.version }}.dmg.sha256
+            .build/Miri-${{ needs.decide.outputs.version }}.sparkle.json
           if-no-files-found: error
           retention-days: 14
 
       - name: Create Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          PRERELEASE: ${{ needs.decide.outputs.prerelease }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           args=(
             release create "$TAG"
             ".build/Miri-${VERSION}.dmg"
             ".build/Miri-${VERSION}.dmg.sha256"
-            ".build/appcast.xml"
+            ".build/Miri-${VERSION}.sparkle.json"
             --draft
             --target "$COMMIT_SHA"
             --title "Miri ${VERSION}"
