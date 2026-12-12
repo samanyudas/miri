@@ -163,9 +163,9 @@ The [triage labels](docs/agents/triage-labels.md) describe the next states.
 
 ## Releases
 
-Miri has no release yet.
-The accepted release path is a Developer ID signed and notarized DMG with Sparkle updates and a Homebrew cask.
-Until that pipeline exists, CI builds an ad-hoc signed development DMG as a workflow artifact.
+Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.3`) are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
+The release path builds a Developer ID signed and notarized DMG with Sparkle 2 updates hosted on Cloudflare R2 and a Homebrew cask in `samanyudas/homebrew-tap`.
+See [the release guide](docs/release.md) for prerequisites, credential owners, workflow steps, and remaining acceptance gaps.
 Pushing a tag or publishing a release is Sam's decision, and the command guard blocks both for agents.
 
 ## Agent-assisted work
