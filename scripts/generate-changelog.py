@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Generate CHANGELOG.md from published GitHub Releases.
+"""Generate CHANGELOG.md from published GitHub Releases and format draft release notes.
 
-Each changelog entry renders in a consistent two-line format:
-- **Added: ...** (or **Fixed: ...** / **Improved: ...** / **Changed: ...**)
+Each changelog entry uses a two-line format:
+- **Added: ...** (or **Fixed: ...** / **Improved: ...** / **Changed: ...** / **Breaking: ...**)
   One concise sentence explaining what changed.
+
+Published releases are the single source of truth for both Sparkle release notes and CHANGELOG.md.
 """
 
 from __future__ import annotations
@@ -15,7 +17,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 from typing import Any
 
@@ -26,10 +27,10 @@ SEMVER_RE = re.compile(
     r"^v?(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:-(?P<pre>[0-9A-Za-z.-]+))?$"
 )
 PR_BULLET_RE = re.compile(
-    r"^(?P<title>.+?)\s+by\s+@[A-Za-z0-9_-]+\s+in\s+(?P<url>https://github\.com/[^/\s]+/[^/\s]+/pull/(?P<number>\d+))\s*$"
+    r"^(?P<title>.+?)\s+by\s+@[\w.\-\[\]]+\s+in\s+(?P<url>https://github\.com/[^/\s]+/[^/\s]+/pull/(?P<number>\d+))\s*$"
 )
 CONVENTIONAL_RE = re.compile(
-    r"^(?P<type>[a-zA-Z]+)(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?:\s*(?P<subject>.+)$"
+    r"^(?P<type>[a-zA-Z]+)(?P<breaking_pre>!)?(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?:\s*(?P<subject>.+)$"
 )
 BOLD_ONLY_RE = re.compile(
     r"^\*\*(?P<headline>[^*]+)\*\*(?:\s*\(\[#(?P<num>\d+)\]\((?P<url>https://[^)\s]+)\)\))?\s*$"
@@ -72,9 +73,11 @@ HEADING_SECTION_MAP: dict[str, tuple[str, str]] = {
     "other changes": ("Changed", "Changed"),
 }
 
-IGNORED_SECTIONS = {"install", "installation", "downloads", "checksums"}
+IGNORED_SECTIONS = {"install", "installation", "downloads", "checksums", "new contributors"}
 
-KNOWN_VERBS = ("added", "fixed", "improved", "changed", "removed")
+KNOWN_VERBS = ("added", "fixed", "improved", "changed", "removed", "breaking")
+
+DRAFT_DETAIL_PLACEHOLDER = "TODO: describe this user-visible change in one sentence before publishing."
 
 
 @dataclass(frozen=True)
@@ -103,7 +106,7 @@ def capitalize_first(text: str) -> str:
 
 
 def ensure_sentence(text: str) -> str:
-    cleaned = sanitize_text(text)
+    cleaned = capitalize_first(sanitize_text(text))
     if not cleaned:
         return ""
     if cleaned[-1] not in ".!?":
@@ -112,12 +115,10 @@ def ensure_sentence(text: str) -> str:
 
 
 def first_sentence(text: str, *, max_chars: int = 360) -> str:
-    """Extract the first complete sentence from a paragraph without splitting on version dots."""
+    """Extract the first complete sentence without splitting on version dots or filenames."""
     cleaned = sanitize_text(text)
     if not cleaned:
         return ""
-    # Split on sentence-ending punctuation followed by whitespace and an uppercase/quote/backtick start,
-    # avoiding decimal version numbers like 27.3 or filenames like Miri.app.
     match = re.search(r"(?<![A-Z0-9])([.!?])(?=\s+(?:[A-Z\"'`(]|$))", cleaned)
     sentence = cleaned[: match.end(1)].strip() if match else cleaned
     if len(sentence) > max_chars:
@@ -128,63 +129,27 @@ def first_sentence(text: str, *, max_chars: int = 360) -> str:
     return ensure_sentence(sentence)
 
 
-def extract_pr_detail(body: str | None, *, scope: str | None = None, pr_number: int | None = None) -> str:
-    """Extract a single readable sentence describing a PR from its body."""
-    if body:
-        normalized = HTML_COMMENT_RE.sub("", body.replace("\r\n", "\n"))
-        # 1. Prefer the dedicated `## Release` one-sentence summary from the PR template.
-        release_match = re.search(
-            r"^#{2,3}\s+Release\s*$\n(?P<content>.*?)(?=^#{1,3}\s+|\Z)",
-            normalized,
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        if release_match:
-            release_lines = [
-                line.strip()
-                for line in release_match.group("content").splitlines()
-                if line.strip() and not line.strip().startswith(">")
-            ]
-            release_text = sanitize_text(" ".join(release_lines))
-            if release_text and release_text.lower().rstrip(".") not in {"none", "n/a", "internal"}:
-                return first_sentence(release_text)
-            normalized = normalized[: release_match.start()] + normalized[release_match.end() :]
-
-        # 2. Fall back to the opening summary paragraph (skipping quote callouts, headings, lists, and code).
-        paragraph: list[str] = []
-        in_fence = False
-        for raw_line in normalized.splitlines():
-            line = raw_line.strip()
-            if line.startswith(("```", "~~~")):
-                in_fence = not in_fence
-                continue
-            if in_fence:
-                continue
-            if not line:
-                if paragraph:
-                    break
-                continue
-            if line.startswith((">", "#", "-", "*", "|")) or re.match(r"^\d+\.\s", line):
-                if paragraph:
-                    break
-                continue
-            if line.startswith(("Model:", "Reviewed with ", "Created with ", "Refs #", "Part of #")):
-                continue
-            if line.lower().rstrip(".") in {"none", "n/a", "internal", "no visible change"}:
-                continue
-            paragraph.append(line)
-
-        if paragraph:
-            # Strip inline markdown links to keep the one-line detail concise and self-contained.
-            plain = MD_LINK_RE.sub(r"\1", " ".join(paragraph))
-            extracted = first_sentence(plain)
-            if extracted:
-                return extracted
-
-    if scope:
-        return ensure_sentence(f"Updated {scope} behavior in this release")
-    if pr_number is not None:
-        return ensure_sentence(f"Included in pull request #{pr_number}")
-    return "Included in this release."
+def extract_pr_release_note(body: str | None) -> str | None:
+    """Extract only the explicit `## Release` sentence from a PR body for draft-release prefill."""
+    if not body:
+        return None
+    normalized = HTML_COMMENT_RE.sub("", body.replace("\r\n", "\n"))
+    release_match = re.search(
+        r"^#{2,3}\s+Release\s*$\n(?P<content>.*?)(?=^#{1,3}\s+|\Z)",
+        normalized,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    if not release_match:
+        return None
+    release_lines = [
+        line.strip()
+        for line in release_match.group("content").splitlines()
+        if line.strip() and not line.strip().startswith(">")
+    ]
+    release_text = sanitize_text(" ".join(release_lines))
+    if not release_text or release_text.lower().rstrip(".") in {"none", "n/a", "internal"}:
+        return None
+    return first_sentence(MD_LINK_RE.sub(r"\1", release_text))
 
 
 def strip_markdown_bold(text: str) -> str:
@@ -192,7 +157,7 @@ def strip_markdown_bold(text: str) -> str:
 
 
 def derive_narrative_headline(bullet: str, verb: str) -> str:
-    """Derive a concise bold headline from a plain narrative bullet sentence."""
+    """Derive a concise bold headline from a legacy plain narrative bullet."""
     clean_plain = sanitize_text(strip_markdown_bold(bullet))
     lead_match = BOLD_LEAD_RE.match(bullet.strip())
     if lead_match:
@@ -200,7 +165,6 @@ def derive_narrative_headline(bullet: str, verb: str) -> str:
         if label:
             return format_headline(verb, label)
 
-    # Otherwise take the concise leading subject phrase before qualifiers.
     candidate = clean_plain
     for sep in (" (", " with ", " to ", " for ", " so ", " across ", ", "):
         idx = candidate.find(sep)
@@ -223,29 +187,82 @@ def format_headline(verb: str, subject: str) -> str:
     return f"{verb}: {capitalize_first(cleaned)}"
 
 
-def parse_semver_key(tag_name: str, published_at: str) -> tuple[int, int, int, int, str, str]:
+def _prerelease_sort_key(pre: str) -> tuple[tuple[int, int | str], ...]:
+    """Compare SemVer 2.0.0 prerelease identifiers (numeric parts numerically, below alphanumeric)."""
+    if not pre:
+        return ()
+    parts: list[tuple[int, int | str]] = []
+    for part in pre.split("."):
+        if part.isdigit():
+            parts.append((0, int(part)))
+        else:
+            parts.append((1, part))
+    return tuple(parts)
+
+
+def parse_semver_key(
+    tag_name: str, published_at: str
+) -> tuple[int, int, int, int, tuple[tuple[int, int | str], ...], str]:
     match = SEMVER_RE.match(tag_name.strip())
     if not match:
-        return (0, 0, 0, 0, "", published_at)
+        return (0, 0, 0, 0, (), published_at)
     pre = match.group("pre") or ""
-    # Final releases sort above prereleases of the same version number.
     is_final = 1 if not pre else 0
     return (
         int(match.group("major")),
         int(match.group("minor")),
         int(match.group("patch")),
         is_final,
-        pre,
+        _prerelease_sort_key(pre),
         published_at,
     )
+
+
+def infer_section_from_headline(headline: str, *, default: str) -> str:
+    lowered = headline.lower()
+    if lowered.startswith(("added:", "added ")):
+        return "Added"
+    if lowered.startswith(("fixed:", "fixed ")):
+        return "Fixed"
+    if lowered.startswith(("improved:", "improved ")):
+        return "Improved"
+    if lowered.startswith(("changed:", "changed ", "removed:", "removed ", "breaking:", "breaking ")):
+        return "Changed"
+    return default
+
+
+def _parse_pr_bullet_fields(
+    raw_title: str,
+    *,
+    default_section: str,
+    default_verb: str,
+) -> tuple[str, str, str | None]:
+    conv = CONVENTIONAL_RE.match(raw_title)
+    scope: str | None = None
+    if conv:
+        commit_type = conv.group("type").lower()
+        scope = conv.group("scope")
+        subject = conv.group("subject").strip()
+        if conv.group("breaking") == "!" or conv.group("breaking_pre") == "!":
+            return "Changed", format_headline("Breaking", subject), scope
+        section, verb = TYPE_MAP.get(commit_type, ("Changed", "Changed"))
+        return section, format_headline(verb, subject), scope
+    return default_section, format_headline(default_verb, raw_title), None
+
+
+def _legacy_pr_detail(scope: str | None, pr_number: int) -> str:
+    if scope:
+        return ensure_sentence(f"{capitalize_first(scope)} update included in pull request #{pr_number}")
+    return ensure_sentence(f"Included in pull request #{pr_number}")
 
 
 def parse_release_body(
     body: str,
     *,
-    pr_details: dict[int, dict[str, Any]] | None = None,
+    draft_pr_bodies: dict[int, str] | None = None,
+    strict: bool = False,
 ) -> tuple[str | None, list[ChangelogEntry]]:
-    """Parse a GitHub Release markdown body into an optional intro line and structured entries."""
+    """Parse a GitHub Release markdown body into an optional intro line and two-line entries."""
     cleaned = HTML_COMMENT_RE.sub("", (body or "").replace("\r\n", "\n")).strip()
     if not cleaned:
         return None, []
@@ -290,8 +307,7 @@ def parse_release_body(
         if ignored_section:
             continue
 
-        bold_group = STANDALONE_BOLD_RE.match(line)
-        if bold_group:
+        if STANDALONE_BOLD_RE.match(line):
             seen_heading_or_bullet = True
             continue
 
@@ -299,26 +315,39 @@ def parse_release_body(
             seen_heading_or_bullet = True
             item_text = line[2:].strip()
 
-            # Check for explicit indented continuation detail line directly below the bullet.
+            # Collect indented continuation lines (including indented sub-bullets) belonging to this item.
             continuation_lines: list[str] = []
+            continuation_is_sub_bullets = False
             while idx < len(lines):
                 next_raw = lines[idx]
                 next_stripped = next_raw.strip()
                 if not next_stripped:
                     break
-                if next_raw.startswith(("  ", "\t")) and not next_stripped.startswith(("- ", "* ")):
-                    continuation_lines.append(next_stripped)
+                if next_raw.startswith(("  ", "\t")):
+                    if next_stripped.startswith(("- ", "* ")):
+                        continuation_is_sub_bullets = True
+                        continuation_lines.append(next_stripped[2:].strip().rstrip(".;"))
+                    else:
+                        continuation_lines.append(next_stripped)
                     idx += 1
                 else:
                     break
 
-            # 1. Explicit two-line format: `- **Headline**` + indented detail line.
+            joined_continuation = (
+                "; ".join(continuation_lines) if continuation_is_sub_bullets else " ".join(continuation_lines)
+            )
+
+            # 1. Reviewed two-line entry: `- **Headline**` + indented detail line.
             bold_only = BOLD_ONLY_RE.match(item_text)
-            if bold_only and continuation_lines:
+            if bold_only:
+                if not continuation_lines:
+                    if strict:
+                        raise ValueError(f"Release entry is missing its one-line detail: {item_text}")
+                    continue
                 headline = sanitize_text(bold_only.group("headline"))
                 pr_num = int(bold_only.group("num")) if bold_only.group("num") else None
                 pr_url = bold_only.group("url")
-                detail = ensure_sentence(" ".join(continuation_lines))
+                detail = ensure_sentence(joined_continuation)
                 section = infer_section_from_headline(headline, default=current_section)
                 entries.append(
                     ChangelogEntry(
@@ -334,26 +363,22 @@ def parse_release_body(
             # 2. GitHub auto-generated PR bullet: `* feat(scope): subject by @user in https://.../pull/N`.
             pr_match = PR_BULLET_RE.match(item_text)
             if pr_match:
+                if strict and draft_pr_bodies is None:
+                    raise ValueError(f"Unreviewed auto-generated PR bullet in release body: {item_text}")
                 raw_title = pr_match.group("title").strip()
                 pr_num = int(pr_match.group("number"))
                 pr_url = pr_match.group("url")
-                conv = CONVENTIONAL_RE.match(raw_title)
-                scope: str | None = None
-                if conv:
-                    commit_type = conv.group("type").lower()
-                    scope = conv.group("scope")
-                    subject = conv.group("subject").strip()
-                    section, verb = TYPE_MAP.get(commit_type, ("Changed", "Changed"))
-                else:
-                    subject = raw_title
-                    section, verb = current_section, current_verb
-
-                headline = format_headline(verb, subject)
+                section, headline, scope = _parse_pr_bullet_fields(
+                    raw_title,
+                    default_section=current_section,
+                    default_verb=current_verb,
+                )
                 if continuation_lines:
-                    detail = ensure_sentence(" ".join(continuation_lines))
+                    detail = ensure_sentence(joined_continuation)
+                elif draft_pr_bodies is not None:
+                    detail = extract_pr_release_note(draft_pr_bodies.get(pr_num)) or DRAFT_DETAIL_PLACEHOLDER
                 else:
-                    pr_info = (pr_details or {}).get(pr_num, {})
-                    detail = extract_pr_detail(pr_info.get("body"), scope=scope, pr_number=pr_num)
+                    detail = _legacy_pr_detail(scope, pr_num)
                 entries.append(
                     ChangelogEntry(
                         section=section,
@@ -365,13 +390,16 @@ def parse_release_body(
                 )
                 continue
 
-            # 3. Inline bold-colon bullet: `- **Label:** Detail.`
+            if strict:
+                raise ValueError(f"Release entry is not in two-line bold-headline format: {item_text}")
+
+            # 3. Inline bold-colon bullet: `- **Label:** Detail.` or `- **Label** - Detail.`
             bold_colon = BOLD_COLON_RE.match(item_text)
             if bold_colon:
                 label = sanitize_text(bold_colon.group("label")).rstrip(":")
                 detail_text = bold_colon.group("detail")
                 if continuation_lines:
-                    detail_text = f"{detail_text} {' '.join(continuation_lines)}"
+                    detail_text = f"{detail_text} {joined_continuation}"
                 headline = format_headline(current_verb, label)
                 section = infer_section_from_headline(headline, default=current_section)
                 entries.append(
@@ -383,11 +411,11 @@ def parse_release_body(
                 )
                 continue
 
-            # 4. Plain narrative bullet: derive concise bold headline and keep full sentence as detail.
+            # 4. Legacy plain narrative bullet.
             headline = derive_narrative_headline(item_text, current_verb)
             detail_source = item_text
             if continuation_lines:
-                detail_source = f"{detail_source} {' '.join(continuation_lines)}"
+                detail_source = f"{detail_source} {joined_continuation}"
             detail = ensure_sentence(strip_markdown_bold(detail_source))
             entries.append(
                 ChangelogEntry(
@@ -402,19 +430,6 @@ def parse_release_body(
             intro = ensure_sentence(line)
 
     return intro, entries
-
-
-def infer_section_from_headline(headline: str, *, default: str) -> str:
-    lowered = headline.lower()
-    if lowered.startswith(("added:", "added ")):
-        return "Added"
-    if lowered.startswith(("fixed:", "fixed ")):
-        return "Fixed"
-    if lowered.startswith(("improved:", "improved ")):
-        return "Improved"
-    if lowered.startswith(("changed:", "changed ", "removed:", "removed ")):
-        return "Changed"
-    return default
 
 
 def filter_releases(
@@ -436,20 +451,21 @@ def filter_releases(
     return filtered
 
 
-def collect_pr_numbers(
-    releases: list[dict[str, Any]],
-    *,
-    include_prereleases: bool = False,
-) -> list[int]:
+def collect_pr_numbers_from_markdown(markdown: str) -> list[int]:
     numbers: set[int] = set()
-    for release in filter_releases(releases, include_prereleases=include_prereleases):
-        body = (release.get("body") or "").replace("\r\n", "\n")
-        for line in body.splitlines():
-            stripped = line.strip()
-            if stripped.startswith(("- ", "* ")):
-                match = PR_BULLET_RE.match(stripped[2:].strip())
-                if match:
-                    numbers.add(int(match.group("number")))
+    cleaned = HTML_COMMENT_RE.sub("", (markdown or "").replace("\r\n", "\n"))
+    ignored = False
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if line.startswith(("# ", "## ", "### ", "#### ")):
+            heading = re.sub(r"^#{1,4}\s+", "", line).strip().lower()
+            ignored = heading in IGNORED_SECTIONS
+            continue
+        if ignored or not line.startswith(("- ", "* ")):
+            continue
+        match = PR_BULLET_RE.match(line[2:].strip())
+        if match:
+            numbers.add(int(match.group("number")))
     return sorted(numbers)
 
 
@@ -457,6 +473,7 @@ def fetch_releases_from_github(repo: str) -> list[dict[str, Any]]:
     raw = subprocess.check_output(
         ["gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases"],
         text=True,
+        stderr=subprocess.PIPE,
         timeout=60,
     )
     pages = json.loads(raw)
@@ -467,21 +484,63 @@ def fetch_releases_from_github(repo: str) -> list[dict[str, Any]]:
     return releases
 
 
-def fetch_pr_details_from_github(repo: str, pr_numbers: list[int]) -> dict[int, dict[str, Any]]:
-    details: dict[int, dict[str, Any]] = {}
+def fetch_pr_bodies_from_github(repo: str, pr_numbers: list[int]) -> dict[int, str]:
+    """Fetch PR bodies for draft-release prefill. Fails loudly on API or permission errors."""
+    bodies: dict[int, str] = {}
     for number in pr_numbers:
-        try:
-            raw = subprocess.check_output(
-                ["gh", "api", f"repos/{repo}/pulls/{number}"],
-                text=True,
-                stderr=subprocess.PIPE,
-                timeout=30,
-            )
-            data = json.loads(raw)
-            details[number] = {"title": data.get("title", ""), "body": data.get("body", "")}
-        except (subprocess.SubprocessError, json.JSONDecodeError) as exc:
-            print(f"Warning: could not fetch PR #{number}: {exc}", file=sys.stderr)
-    return details
+        raw = subprocess.check_output(
+            ["gh", "api", f"repos/{repo}/pulls/{number}"],
+            text=True,
+            stderr=subprocess.PIPE,
+            timeout=30,
+        )
+        data = json.loads(raw)
+        bodies[number] = str(data.get("body") or "")
+    return bodies
+
+
+def render_entries_markdown(entries: list[ChangelogEntry]) -> list[str]:
+    if not entries:
+        return [
+            "### Changed",
+            "",
+            "- **Changed: Maintenance release**",
+            "  Bug fixes and improvements.",
+        ]
+
+    grouped: dict[str, list[ChangelogEntry]] = {}
+    for entry in entries:
+        grouped.setdefault(entry.section, []).append(entry)
+
+    ordered_sections = [s for s in SECTION_ORDER if s in grouped] + [
+        s for s in grouped if s not in SECTION_ORDER
+    ]
+    lines: list[str] = []
+    for section in ordered_sections:
+        if lines:
+            lines.append("")
+        lines.extend([f"### {section}", ""])
+        for entry in grouped[section]:
+            suffix = ""
+            if entry.pr_number is not None and entry.pr_url:
+                suffix = f" ([#{entry.pr_number}]({entry.pr_url}))"
+            lines.append(f"- **{entry.headline}**{suffix}")
+            lines.append(f"  {entry.detail}")
+    return lines
+
+
+def format_draft_release_notes(
+    raw_markdown: str,
+    *,
+    pr_bodies: dict[int, str] | None = None,
+) -> str:
+    """Convert GitHub's generated draft notes into reviewed two-line bold-headline + detail entries."""
+    intro, entries = parse_release_body(raw_markdown, draft_pr_bodies=pr_bodies or {})
+    lines: list[str] = []
+    if intro:
+        lines.extend([intro, ""])
+    lines.extend(render_entries_markdown(entries))
+    return "\n".join(lines) + "\n"
 
 
 def render_changelog(
@@ -489,7 +548,7 @@ def render_changelog(
     *,
     repo: str = DEFAULT_REPO,
     include_prereleases: bool = False,
-    pr_details: dict[int, dict[str, Any]] | None = None,
+    strict: bool = False,
 ) -> str:
     filtered = filter_releases(releases, include_prereleases=include_prereleases)
 
@@ -513,37 +572,11 @@ def render_changelog(
 
         lines.extend(["", f"## [{tag}]({release_url}) - {date_str}"])
 
-        intro, entries = parse_release_body(release.get("body") or "", pr_details=pr_details)
+        intro, entries = parse_release_body(release.get("body") or "", strict=strict)
         if intro:
             lines.extend(["", intro])
-
-        if not entries:
-            lines.extend(
-                [
-                    "",
-                    "### Changed",
-                    "",
-                    "- **Changed: Maintenance release**",
-                    "  Bug fixes and improvements.",
-                ]
-            )
-            continue
-
-        grouped: dict[str, list[ChangelogEntry]] = {}
-        for entry in entries:
-            grouped.setdefault(entry.section, []).append(entry)
-
-        ordered_sections = [s for s in SECTION_ORDER if s in grouped] + [
-            s for s in grouped if s not in SECTION_ORDER
-        ]
-        for section in ordered_sections:
-            lines.extend(["", f"### {section}", ""])
-            for entry in grouped[section]:
-                suffix = ""
-                if entry.pr_number is not None and entry.pr_url:
-                    suffix = f" ([#{entry.pr_number}]({entry.pr_url}))"
-                lines.append(f"- **{entry.headline}**{suffix}")
-                lines.append(f"  {entry.detail}")
+        lines.append("")
+        lines.extend(render_entries_markdown(entries))
 
     return "\n".join(lines) + "\n"
 
@@ -564,9 +597,26 @@ def write_text_atomic(output: Path, text: str) -> None:
         raise
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repository in owner/name form")
+    parser.add_argument(
+        "--format-draft",
+        action="store_true",
+        help="Format raw GitHub generated release notes into two-line draft entries using PR ## Release lines",
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=None,
+        help="Input Markdown file for --format-draft",
+    )
+    parser.add_argument(
+        "--pr-bodies-file",
+        type=Path,
+        default=None,
+        help="Optional JSON map of PR number strings to body text (used with --format-draft; defaults to gh api)",
+    )
     parser.add_argument(
         "--releases-file",
         type=Path,
@@ -574,48 +624,47 @@ def main() -> int:
         help="Optional JSON file containing GitHub Releases API output (defaults to fetching with gh api)",
     )
     parser.add_argument(
-        "--pr-details-file",
-        type=Path,
-        default=None,
-        help="Optional JSON file mapping PR number strings to {title, body} objects",
-    )
-    parser.add_argument(
-        "--fetch-pr-details",
-        action="store_true",
-        help="Fetch PR descriptions via gh api for raw auto-generated PR bullets",
-    )
-    parser.add_argument(
         "--include-prereleases",
         action="store_true",
         help="Include published prereleases in the generated changelog",
     )
     parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail if any release entry is not in the reviewed two-line bold-headline format",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=Path("CHANGELOG.md"),
-        help="Destination path for the generated changelog (default: CHANGELOG.md)",
+        help="Destination path for the generated file (default: CHANGELOG.md)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    if args.format_draft:
+        if args.input is None:
+            parser.error("--format-draft requires --input")
+        raw_markdown = args.input.read_text(encoding="utf-8")
+        if args.pr_bodies_file is not None:
+            raw_map = json.loads(args.pr_bodies_file.read_text(encoding="utf-8"))
+            pr_bodies = {int(k): str(v) for k, v in raw_map.items()}
+        else:
+            pr_numbers = collect_pr_numbers_from_markdown(raw_markdown)
+            pr_bodies = fetch_pr_bodies_from_github(args.repo, pr_numbers) if pr_numbers else {}
+        rendered = format_draft_release_notes(raw_markdown, pr_bodies=pr_bodies)
+        write_text_atomic(args.output, rendered)
+        return 0
 
     if args.releases_file is not None:
         releases = json.loads(args.releases_file.read_text(encoding="utf-8"))
     else:
         releases = fetch_releases_from_github(args.repo)
 
-    pr_details: dict[int, dict[str, Any]] = {}
-    if args.pr_details_file is not None:
-        raw_map = json.loads(args.pr_details_file.read_text(encoding="utf-8"))
-        pr_details = {int(k): v for k, v in raw_map.items()}
-    elif args.fetch_pr_details:
-        pr_numbers = collect_pr_numbers(releases, include_prereleases=args.include_prereleases)
-        if pr_numbers:
-            pr_details = fetch_pr_details_from_github(args.repo, pr_numbers)
-
     rendered = render_changelog(
         releases,
         repo=args.repo,
         include_prereleases=args.include_prereleases,
-        pr_details=pr_details,
+        strict=args.strict,
     )
     write_text_atomic(args.output, rendered)
     return 0

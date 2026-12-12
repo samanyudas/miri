@@ -9,21 +9,21 @@ All notable changes to Miri are generated here from published GitHub Releases.
 ### Added
 
 - **Added: Quit and reopen Miri on cask upgrades when running** ([#637](https://github.com/samanyudas/miri/pull/637))
-  During `brew upgrade --cask miri`, Homebrew previously replaced `Miri.app` on disk without quitting the running `Miri.app` / `miri-engine` process, leaving the old version running in memory until the user manually quit and reopened Miri.
+  Homebrew update included in pull request #637.
 
 ## [v0.1.2](https://github.com/samanyudas/miri/releases/tag/v0.1.2) - 2026-12-12
 
 ### Added
 
 - **Added: Publish DMG and inline-notes appcast to Cloudflare R2** ([#636](https://github.com/samanyudas/miri/pull/636))
-  Sparkle updates were loading the full GitHub release webpage inside the update window (which also breaks once the source repo becomes private), Homebrew 5 emitted a deprecation warning for `depends_on macos: ">= :sequoia"`, and publishing a `workflow_dispatch` draft release created a `v*` tag that triggered a duplicate `release.yml` build.
+  Release update included in pull request #636.
 
 ## [v0.1.1](https://github.com/samanyudas/miri/releases/tag/v0.1.1) - 2026-12-12
 
 ### Fixed
 
 - **Fixed: Skip redundant accessibility prompt on macOS before 27.3** ([#635](https://github.com/samanyudas/miri/pull/635))
-  On macOS 15 through 27.2, clicking **Open System Settings** for Accessibility calls `SetupProbe.promptAccessibilityTrust()` (`AXTrustedCheckOptionPrompt: true`) at the same time it opens System Settings and Miri's bottom drag-and-drop guide bar.
+  Setup update included in pull request #635.
 
 ## [v0.1.0](https://github.com/samanyudas/miri/releases/tag/v0.1.0) - 2026-12-12
 

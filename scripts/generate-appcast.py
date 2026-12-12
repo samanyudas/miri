@@ -19,10 +19,12 @@ ET.register_namespace("sparkle", SPARKLE_NS)
 ET.register_namespace("dc", DC_NS)
 
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-PR_LINK_RE = re.compile(r"\s+by\s+@[A-Za-z0-9-]+\s+in\s+https://github\.com/\S+")
+PR_LINK_RE = re.compile(r"\s+by\s+@[\w.\-\[\]]+\s+in\s+https://github\.com/\S+")
+MD_PR_SUFFIX_RE = re.compile(r"\s*\(\[#\d+\]\(https://github\.com/[^)\s]+/pull/\d+\)\)\s*$")
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 MD_CODE_RE = re.compile(r"`([^`]+)`")
 MD_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
+BOLD_ONLY_LI_RE = re.compile(r"^<li><strong>[^<]+</strong></li>$")
 
 NOTES_STYLE = (
     "<style>"
@@ -85,15 +87,18 @@ def markdown_to_release_notes_html(markdown: str) -> str:
             parts.append(f"<h3>{_format_inline_markdown(line[2:].strip())}</h3>")
             continue
         if line.startswith(("- ", "* ")):
-            item_text = PR_LINK_RE.sub("", line[2:].strip())
+            item_text = MD_PR_SUFFIX_RE.sub("", PR_LINK_RE.sub("", line[2:].strip()))
             if not in_list:
                 parts.append("<ul>")
                 in_list = True
             parts.append(f"<li>{_format_inline_markdown(item_text)}</li>")
             continue
         if in_list and raw_line.startswith(("  ", "\t")) and parts and parts[-1].endswith("</li>"):
-            detail_html = f'<span class="detail">{_format_inline_markdown(line)}</span>'
-            parts[-1] = parts[-1][:-5] + detail_html + "</li>"
+            if BOLD_ONLY_LI_RE.match(parts[-1]):
+                detail_html = f'<span class="detail">{_format_inline_markdown(line)}</span>'
+                parts[-1] = parts[-1][:-5] + detail_html + "</li>"
+            else:
+                parts[-1] = parts[-1][:-5] + " " + _format_inline_markdown(line) + "</li>"
             continue
         close_list()
         parts.append(f"<p>{_format_inline_markdown(line)}</p>")

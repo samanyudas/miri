@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-12 on branch `feat/82-changelog-generator`, based on `main` at `fd967152`
+Updated: 2026-12-12 on branch `feat/82-changelog-generator`, based on `main` at `origin/main` (after `#642` and `#640`)
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,7 +13,9 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
-- **12 Dec 2026 (Repeatable changelog generator):** Added `scripts/generate-changelog.py` and `.github/workflows/changelog.yml` to regenerate `CHANGELOG.md` from published GitHub Releases in a consistent two-line bold-headline + detail format without hand-editing generated files, updated `scripts/generate-appcast.py` so Sparkle inline notes render the same two-line entries cleanly, and generated the initial `CHANGELOG.md` for `v0.1.0`-`v0.1.3` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
+- **12 Dec 2026 (Repeatable changelog generator):** Added `scripts/generate-changelog.py` (with `--format-draft` wired into `.github/workflows/release.yml` and single-source published-release rendering) and `.github/workflows/changelog.yml` to regenerate `CHANGELOG.md` from published GitHub Releases without hand-editing generated files, updated `scripts/generate-appcast.py` so Sparkle inline notes style two-line bold-headline entries cleanly without breaking wrapped bullets, and synced `docs/release.md` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
+- **12 Dec 2026 (Release prerequisites guide and limitations sync):** Merged [#640](https://github.com/samanyudas/miri/pull/640) adding `docs/release.md` and updating stale release/Sparkle rows in `docs/limitations.md` and `CONTRIBUTING.md` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
+- **12 Dec 2026 (Release-bundle selftests):** Merged [#642](https://github.com/samanyudas/miri/pull/642) adding `--release`, `--app`, and `--fixture` support to `scripts/test-permission-prototype.sh` and `scripts/test-window-recovery.sh` and wiring both selftests into `.github/workflows/release.yml` against the notarized `Miri.app` bundle (Refs [#395](https://github.com/samanyudas/miri/issues/395), Part of [#82](https://github.com/samanyudas/miri/issues/82)).
 - **12 Dec 2026 (Release pipeline, Sparkle 2, Cloudflare R2, and Homebrew tap):** Merged [#632](https://github.com/samanyudas/miri/pull/632)-[#637](https://github.com/samanyudas/miri/pull/637) to build release `Miri.app` with Developer ID signing, Apple notarization, a branded DMG, Sparkle 2 updates with inline Light/Dark HTML release notes hosted on Cloudflare R2 (`https://releases.miriwm.app`), Homebrew install detection, automatic `samanyudas/homebrew-tap` cask syncing with native upgrade quit-and-reopen (`uninstall quit:`), and macOS `< 27.3` redundant Accessibility prompt gating.
   Live-verified on macOS 27.0.1 with pre-launch validation releases `v0.1.1`-`v0.1.3` (`KELVIQ_ENV=sandbox`), covering Homebrew `0.1.1` -> `0.1.2` upgrade relaunch, Sparkle 2 `0.1.2` -> `0.1.3` update over R2, and duplicate tag-push skip.
 
@@ -81,6 +83,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **12 Dec 2026 (`feat/395-release-selftests`, base `fd967152`, engine `a24b9738`):** Passed `make pre-push` (`check-docs`: 0 problems, 90/90 harness tests, `shellcheck 0.11.0`, `actionlint 1.7.12`, `check-compat`, `swift format`, `cargo fmt`), `scripts/build-app.sh --release --version 0.0.0-test --allow-adhoc`, `make build`, and live selftest verification under `scripts/live-lock.py` across all three lanes: built release `Miri.app` (`observed-ungranted`, `skipped-ungranted`), copy of Developer-ID-signed notarized `/Applications/Miri.app` (`v0.1.3`, `observed-granted`, `recovered`), and default `Miri Developer.app` (`observed-granted`, `recovered`).
 - **12 Dec 2026 (`main` at `469d6c02`, engine `a24b9738`, PRs [#632](https://github.com/samanyudas/miri/pull/632)-[#637](https://github.com/samanyudas/miri/pull/637)):** Passed `sol-loop` on [#634](https://github.com/samanyudas/miri/pull/634) (2 rounds, `gpt-6.2-sol` on `high`) and `opus-loop` on [#637](https://github.com/samanyudas/miri/pull/637) (2 rounds, `claude-opus-5-5` on `high`, approved).
   Release run `49004081377` and Publish Release run `49006075796` built, signed (`H5FD6BJZW9`), notarized, stapled, and published `v0.1.3` (`Miri-0.1.3.dmg`, `sha256:895404291b9216b3a1ab7fd77f1f0d56a1ab3c8a3c21064d2d17c18b0e117b21`) to Cloudflare R2 (`https://releases.miriwm.app`) and `samanyudas/homebrew-tap`.
   Sam verified live on macOS 27.0.1: Homebrew `0.1.1` -> `0.1.2` clean quit, install, and relaunch with zero deprecation warnings, and Sparkle 2 `0.1.2` -> `0.1.3` update over `https://releases.miriwm.app/appcast.xml`.
