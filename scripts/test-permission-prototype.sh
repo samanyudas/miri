@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
+caller_pwd="$PWD"
 cd "$(dirname "$0")/.."
-exec python3 - <<'PY'
+CALLER_PWD="$caller_pwd" exec python3 - "$@" <<'PY'
+import argparse
 import hashlib
 import json
 import os
@@ -14,10 +16,49 @@ import subprocess
 import tempfile
 import time
 
+def resolve_input_path(raw: str) -> Path:
+    path = Path(raw)
+    if path.is_absolute():
+        return path
+    return Path(os.environ.get('CALLER_PWD', str(Path.cwd()))) / path
+
+parser = argparse.ArgumentParser(
+    prog='scripts/test-permission-prototype.sh',
+    description='Run the LaunchServices permission and helper selftest against a built Miri bundle.',
+)
+parser.add_argument(
+    '--release',
+    action='store_true',
+    help='Verify the stable Miri.app bundle and release engine identity instead of Miri Developer.app.',
+)
+parser.add_argument('--app', type=resolve_input_path, default=None, help='Path to the .app bundle to verify.')
+parser.add_argument('--fixture', type=resolve_input_path, default=None, help='Path to the AXFixture binary.')
+args = parser.parse_args()
+
 root = Path.cwd()
-app = root / '.build/app/Miri Developer.app'
+if args.release:
+    app = args.app or (root / '.build/app/Miri.app')
+    app_id = 'io.github.samanyudas.miri'
+    engine_id = 'io.github.samanyudas.miri.engine'
+    default_fixture = root / '.build/release/AXFixture'
+    build_hint = 'Run scripts/build-app.sh --release first'
+else:
+    app = args.app or (root / '.build/app/Miri Developer.app')
+    app_id = 'io.github.samanyudas.miri.dev'
+    engine_id = 'io.github.samanyudas.miri.dev.engine'
+    default_fixture = root / '.build/debug/AXFixture'
+    build_hint = 'Run scripts/build-app.sh first'
+
 engine = app / 'Contents/Helpers/miri-engine'
-fixture = root / '.build/debug/AXFixture'
+if args.fixture is not None:
+    fixture = args.fixture
+elif default_fixture.is_file():
+    fixture = default_fixture
+else:
+    cfg = ['swift', 'build', '-c', 'release', '--show-bin-path'] if args.release else ['swift', 'build', '--show-bin-path']
+    fixture = Path(subprocess.check_output(cfg, text=True, timeout=20).strip()) / 'AXFixture'
+
+assert app.is_dir() and engine.is_file() and fixture.is_file(), build_hint
 evidence = Path(tempfile.mkdtemp(prefix='miri-permission-', dir='/tmp'))
 owned_apps = {}
 
@@ -97,7 +138,6 @@ def observe(bundle, name, target):
             launch.kill()
         launch.wait(timeout=5)
 
-assert engine.is_file() and fixture.is_file(), 'Run build-app.sh first'
 metadata = {
     'macOS': run('sw_vers'), 'swift': run('swift', '--version'),
     'rust': run('rustc', '--version'), 'cargo': run('cargo', '--version'), 'appPath': str(app),
@@ -109,8 +149,8 @@ metadata = {
     'appSignature': run('codesign', '-dvv', str(app)),
     'engineSignature': run('codesign', '-dvv', str(engine)),
 }
-assert 'Identifier=io.github.samanyudas.miri.dev\n' in metadata['appSignature']
-assert 'Identifier=io.github.samanyudas.miri.dev.engine\n' in metadata['engineSignature']
+assert f'Identifier={app_id}\n' in metadata['appSignature']
+assert f'Identifier={engine_id}\n' in metadata['engineSignature']
 run('codesign', '--verify', '--strict', str(app))
 run('codesign', '--verify', '--strict', str(engine))
 plist_dump = run('otool', '-X', '-s', '__TEXT', '__info_plist', str(engine))
@@ -120,7 +160,7 @@ for line in plist_dump.splitlines():
     if fields and re.fullmatch(r'[0-9a-f]{8,16}', fields[0]):
         sections.extend(field for field in fields[1:] if re.fullmatch(r'(?:[0-9a-f]{8}|[0-9a-f]{2})', field))
 embedded = plistlib.loads(b''.join(bytes.fromhex(word)[::-1] for word in sections).rstrip(b'\x00'))
-assert embedded['CFBundleIdentifier'] == 'io.github.samanyudas.miri.dev.engine'
+assert embedded['CFBundleIdentifier'] == engine_id
 metadata['engineEmbeddedPlist'] = embedded
 (evidence / 'provenance.json').write_text(json.dumps(metadata, indent=2))
 fixture_process = None
@@ -143,8 +183,8 @@ try:
         assert Path(result['bundlePath']).resolve(strict=True) == bundle.resolve(strict=True)
         assert result['engineRevision'] == metadata['engineSource']
         for key, identifier, executable in [
-            ('app', 'io.github.samanyudas.miri.dev', bundle / 'Contents/MacOS/Miri'),
-            ('engine', 'io.github.samanyudas.miri.dev.engine', bundle / 'Contents/Helpers/miri-engine'),
+            ('app', app_id, bundle / 'Contents/MacOS/Miri'),
+            ('engine', engine_id, bundle / 'Contents/Helpers/miri-engine'),
         ]:
             value = result[key]
             assert value['schemaVersion'] == 1 and value['targetPid'] == target
