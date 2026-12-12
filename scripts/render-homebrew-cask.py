@@ -51,56 +51,6 @@ def render_cask(
 
   uninstall quit: "io.github.samanyudas.miri"
 
-  uninstall_preflight do
-    target = "#{{appdir}}/Miri.app/Contents/MacOS/Miri"
-    running = system_command(
-      "/usr/bin/pgrep",
-      args: ["-qx", "-f", "^#{{Regexp.escape(target)}}( |$)"],
-      must_succeed: false,
-      print_stderr: false,
-    ).success?
-    File.write(File.join(ENV.fetch("TMPDIR", "/tmp"), "miri-brew-relaunch-#{{Process.uid}}"), "1") if running
-  end
-
-  preflight do
-    target = "#{{appdir}}/Miri.app/Contents/MacOS/Miri"
-    running = system_command(
-      "/usr/bin/pgrep",
-      args: ["-qx", "-f", "^#{{Regexp.escape(target)}}( |$)"],
-      must_succeed: false,
-      print_stderr: false,
-    ).success?
-    next unless running
-
-    File.write(File.join(ENV.fetch("TMPDIR", "/tmp"), "miri-brew-relaunch-#{{Process.uid}}"), "1")
-    system_command(
-      "/usr/bin/osascript",
-      args: ["-e", 'tell application id "io.github.samanyudas.miri" to quit'],
-      must_succeed: false,
-      print_stderr: false,
-    )
-    20.times do
-      still_running = system_command(
-        "/usr/bin/pgrep",
-        args: ["-qx", "-f", "^#{{Regexp.escape(target)}}( |$)"],
-        must_succeed: false,
-        print_stderr: false,
-      ).success?
-      break unless still_running
-
-      sleep 0.25
-    end
-  end
-
-  postflight do
-    marker = File.join(ENV.fetch("TMPDIR", "/tmp"), "miri-brew-relaunch-#{{Process.uid}}")
-    if File.exist?(marker)
-      recent = (Time.now - File.mtime(marker)) < 120
-      File.delete(marker)
-      system_command "/usr/bin/open", args: ["#{{appdir}}/Miri.app"] if recent
-    end
-  end
-
   zap trash: [
     "~/Library/Application Support/Miri",
     "~/Library/Preferences/io.github.samanyudas.miri.plist",
