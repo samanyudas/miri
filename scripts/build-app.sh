@@ -147,7 +147,8 @@ if [[ ! -d "$sparkle_src" ]]; then
     exit 1
 fi
 ditto "$sparkle_src" "$bundle/Contents/Frameworks/Sparkle.framework"
-if ! otool -l "$bundle/Contents/MacOS/Miri" | grep -Fq "@executable_path/../Frameworks"; then
+load_commands=$(otool -l "$bundle/Contents/MacOS/Miri")
+if ! grep -Fq "@executable_path/../Frameworks" <<< "$load_commands"; then
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$bundle/Contents/MacOS/Miri"
 fi
 [[ "$(lipo -archs "$bundle/Contents/MacOS/Miri")" == arm64 ]]
@@ -268,7 +269,8 @@ else
     # A stable identity keeps the Accessibility grant across rebuilds. Without one, ad-hoc signing still works.
     identity=-
     if security unlock-keychain -p miri-developer-signing "$HOME/Library/Keychains/miri-developer-signing.keychain-db" 2>/dev/null \
-        && security find-identity -p codesigning | grep -q '"Miri Developer Local Signing"'; then
+        && identities=$(security find-identity -p codesigning) \
+        && grep -Fq '"Miri Developer Local Signing"' <<< "$identities"; then
         identity="Miri Developer Local Signing"
     fi
     sign_flags=(--force --sign "$identity")

@@ -200,7 +200,7 @@ jobs:
             --version "$VERSION" \
             --notarize
 
-      - name: Verify installed app launch
+      - name: Verify installed app and run selftests
         env:
           VERSION: ${{ needs.decide.outputs.version }}
         run: |
@@ -215,6 +215,9 @@ jobs:
           [[ "$(lipo -archs "$install_dir/Miri.app/Contents/MacOS/Miri")" == "arm64" ]]
           [[ "$(lipo -archs "$install_dir/Miri.app/Contents/Helpers/miri-engine")" == "arm64" ]]
 
+          scripts/test-permission-prototype.sh --release --app "$install_dir/Miri.app"
+          scripts/test-window-recovery.sh --release --app "$install_dir/Miri.app"
+
           "$install_dir/Miri.app/Contents/MacOS/Miri" -managementStopped YES &
           app_pid=$!
           sleep 4
@@ -224,6 +227,17 @@ jobs:
           fi
           kill "$app_pid" 2>/dev/null || true
           wait "$app_pid" 2>/dev/null || true
+
+      - name: Upload selftest evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-selftest-evidence-${{ needs.decide.outputs.version }}
+          path: |
+            /tmp/miri-permission-*/
+            /tmp/miri-recovery-*/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Sign DMG for Sparkle
         env:
