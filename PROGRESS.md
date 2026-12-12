@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-09 on branch `fix/clamp-excess-window-width`, based on `main` at `fef3fe35`
+Updated: 2026-12-12 on branch `docs/release-pipeline-progress`, based on `main` at `469d6c02`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,9 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the open v1 work under the [`v1 blocker` label](https://github.com/samanyudas/miri/issues?q=is%3Aopen+label%3A%22v1+blocker%22), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **12 Dec 2026 (Release pipeline, Sparkle 2, Cloudflare R2, and Homebrew tap):** Merged [#632](https://github.com/samanyudas/miri/pull/632)-[#637](https://github.com/samanyudas/miri/pull/637) to build release `Miri.app` with Developer ID signing, Apple notarization, a branded DMG, Sparkle 2 updates with inline Light/Dark HTML release notes hosted on Cloudflare R2 (`https://releases.miriwm.app`), Homebrew install detection, automatic `samanyudas/homebrew-tap` cask syncing with native upgrade quit-and-reopen (`uninstall quit:`), and macOS `< 27.3` redundant Accessibility prompt gating.
+  Live-verified on macOS 27.0.1 with pre-launch validation releases `v0.1.1`-`v0.1.3` (`KELVIQ_ENV=sandbox`), covering Homebrew `0.1.1` -> `0.1.2` upgrade relaunch, Sparkle 2 `0.1.2` -> `0.1.3` update over R2, and duplicate tag-push skip.
 
 - **9 Dec 2026 (Clamp excess tiled column widths):** Clamped non-fullscreen, non-explicitly-oversized tiled columns to their display's tiling width before applying app-enforced `WidthLimits.min`, resolved new and re-managed window sizing (including fixed width rules) against the target strip's display, clamped restored `state.json`, `DisplayHomes`, and unmaximized column widths to viewport width, kept right edges anchored on left-edge native resizes via `Column::effective_width`, and verified live on the desktop app (`verify-miri` run `20261209-154938`) ([engine PR #236](https://github.com/samanyudas/paneru/pull/236) merged into `miri/v0.5.3` at `a24b9738`).
 - **7 Dec 2026 (Deminimize viewport containment):** Compensated strip origins and avoided focus-stealing reshuffles when unminimized windows or refused widths widen columns left of the focused column, reconciled same-pass sibling widenings and height corrections cleanly, retired superseded native-resize retries while preserving cross-display move notifications, and verified live on the desktop app (`verify-miri` run `20261207-211527`) ([#597](https://github.com/samanyudas/miri/issues/597), [engine PR #235](https://github.com/samanyudas/paneru/pull/235) merged into `miri/v0.5.3` at `dca49fae`).
@@ -64,17 +67,22 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
    - Record acceptance check S-1 on the frozen release candidate (Sam's hand check of both swipe targets passed on 13 November 2026, `#212`).
    - Run the stack overflow (S-5) and stack limit (S-7) hardware checks, and record them against the frozen release candidate.
    - Verify every Strip gestures checklist item and the settling behavior on a real trackpad.
-2. Build the public release path, in parallel with phase 1.
-   Integrate Sparkle updates, then production signing, notarization, the release DMG, and the Homebrew cask.
-   Verify install, upgrade, and Accessibility attribution on the released bundle.
+2. Finish the remaining v1 release-readiness items in [#82](https://github.com/samanyudas/miri/issues/82) and [#395](https://github.com/samanyudas/miri/issues/395).
+   The public release path (Developer ID signing, Apple notarization, Cloudflare R2 DMG/appcast hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap`) is built and live-verified on pre-launch `v0.1.1`-`v0.1.3` (`KELVIQ_ENV=sandbox`).
+   Before `v1.0.0`, add release-bundle selftests ([#395](https://github.com/samanyudas/miri/issues/395)), switch `KELVIQ_ENV` to `production` with production credentials, wire `miriwm.app` download links, and verify automatic background installs and interrupted-update recovery.
 3. Freeze one release candidate, then run the complete app and multi-monitor acceptance checklists on that bundle with Accessibility granted.
 4. Define the engine memory-stability rule, complete the endurance period, and have Sam decide Q6 at the final check before publishing v1.
 
 ## Blockers
 
-- Developer ID enrollment is pending and blocks signed, notarized releases.
+- None.
+  Developer ID signing, Apple notarization, Cloudflare R2 release hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap` are live.
 
 ## Last verification
+
+- **12 Dec 2026 (`main` at `469d6c02`, engine `a24b9738`, PRs [#632](https://github.com/samanyudas/miri/pull/632)-[#637](https://github.com/samanyudas/miri/pull/637)):** Passed `sol-loop` on [#634](https://github.com/samanyudas/miri/pull/634) (2 rounds, `gpt-6.2-sol` on `high`) and `opus-loop` on [#637](https://github.com/samanyudas/miri/pull/637) (2 rounds, `claude-opus-5-5` on `high`, approved).
+  Release run `49004081377` and Publish Release run `49006075796` built, signed (`H5FD6BJZW9`), notarized, stapled, and published `v0.1.3` (`Miri-0.1.3.dmg`, `sha256:895404291b9216b3a1ab7fd77f1f0d56a1ab3c8a3c21064d2d17c18b0e117b21`) to Cloudflare R2 (`https://releases.miriwm.app`) and `samanyudas/homebrew-tap`.
+  Sam verified live on macOS 27.0.1: Homebrew `0.1.1` -> `0.1.2` clean quit, install, and relaunch with zero deprecation warnings, and Sparkle 2 `0.1.2` -> `0.1.3` update over `https://releases.miriwm.app/appcast.xml`.
 
 - **9 Dec 2026 (`fix/clamp-excess-window-width`, engine `a24b9738`):** Passed `sol-loop` (3 rounds with `gpt-6.2-sol` on `high`, approved), [engine PR #236](https://github.com/samanyudas/paneru/pull/236) CI, `make pre-push` (`check-docs`, 83 harness tests, `shellcheck 0.11.0`, `actionlint`, `check-compat`, `swift-format`, `cargo fmt`), `make strings` (22 languages, 0 missing), `make engine-lint`, `make build`, `make swift-test` (300 tests in 33 suites), `make engine-test` (45 lib + 1,888 bin passed; 60 lib + 1,979 bin with default features), `make e2e` (`observed-granted`, `recovered`), `make package`, and live `verify-miri` run `20261209-154938`.
 - **6 Dec 2026 (`fix/pin-layout-stack-geometry-598-599`, engine `02259c4`):** Passed `sol-loop` (2 rounds with `gpt-6.2-sol`, approved), `make check` (`make lint` with `check-docs` 0 and 83 harness tests, `swift format lint --strict`, `make strings` across 22 languages, `cargo fmt`, `cargo clippy --no-default-features`, `make build`, `swift test`, `make engine-test` `45 + 1833` passed, `make e2e` `observed-granted` and `recovered`, `make package` `Miri-Developer-d1c97350.dmg`), and `python3 scripts/verify-paneru-invariants.py`.
