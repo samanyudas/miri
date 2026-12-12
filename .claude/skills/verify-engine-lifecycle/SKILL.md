@@ -17,7 +17,7 @@ make verify-engine-lifecycle
 ```
 
 It runs `scripts/verify-engine-lifecycle.py --mutants` and takes about 3 seconds after the first run, which downloads the tools.
-It checks 524 distinct states.
+It checks 750 distinct states.
 The first run downloads TLC 1.7.4 and a Temurin 21 Java runtime, both pinned by SHA-256, into `~/.cache/miri/verification`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later and `tla2tools.jar` instead.
 
@@ -47,6 +47,7 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 | `StoppedMeansNoEngine` | When the status says stopped or failed, no engine runs. | The status hides an engine that still moves windows. |
 | `WaitingIsShown` | While Miri waits for setup to start the engine, the status says it is waiting. | Setup polling runs in the background while the status says failed or license required, with no Cancel Automatic Start button. |
 | `QuitFinishes` | A quit always finishes. | Quit hangs. |
+| `BlockedPollStops` | Setup polling does not stay stuck behind the license gate. | Setup polling keeps running forever after a 14-day offline lease expires until a license is activated or verified. |
 
 ### Known findings
 
@@ -84,7 +85,13 @@ When a new finding appears, list its rule there, so it prints as `finding` and d
 6. `WaitingIsShown` (fixed, introduced in `44fc57ec` / `7eaef29b`): while Miri is stopped and polling for a setup blocker (`setupPoll != nil`, `startBlockers` non-empty), `checkLicenseLease()`, `validateLicense()` (invalid), or `deactivateLicense()` transitioned into the license gate without calling `cancelSetupPoll()`.
    `statusText` (`Sources/Miri/Views.swift:13`) changed to "License required" or "License check required" and the menu hid `Cancel Automatic Start`, while `setupPoll` kept running and `menuIcon` kept showing the warning triangle from stale `startBlockers`.
    A second path also broke `WaitingIsShown`: if `activateLicense()` succeeded during the 3-second stop window after a license stop while a setup blocker was present, `activateLicense()` called `start()` while `engineState` was still `.running`, starting `setupPoll`; a subsequent `restart()` did not cancel `setupPoll`, and if the relaunch failed (`engineState == .failed`), `setupPoll` kept polling behind "Stopped after engine failures".
-   Fixed in `Sources/Miri/AppModel.swift`: `checkLicenseLease()`, `validateLicense()` (invalid), `deactivateLicense()`, `restart()`, and `pollSetupUntilReady()` now cancel setup polling and clear `startBlockers` on those transitions, and `WaitingIsShown` holds.
+   Fixed in [#645](https://github.com/samanyudas/miri/pull/645): `checkLicenseLease()`, `validateLicense()` (invalid), `deactivateLicense()`, `restart()`, and `pollSetupUntilReady()` now cancel setup polling and clear `startBlockers` on those transitions, and `WaitingIsShown` holds.
+7. `LicenseStands` (fixed): separating wall-clock 14-day lease expiry (`LicenseClockExpires`) from `checkLicenseLease()` (`CheckLicenseLease`) showed that `EngineSupervisor.start()` could still launch an engine from `pendingRestart` (after a crash) or `restartAfterStop` (during an in-flight manual restart) after `Date()` passed the lease deadline and before `checkLicenseLease()` ran.
+   In addition, `AppModel.start()` and `AppModel.restart()` only stopped `.running` and left `.restarting` armed when `isLicenseBlockingStart` was true.
+   Fixed in `Sources/MiriCore/Engine.swift` and `Sources/Miri/AppModel.swift`: `EngineSupervisor.start()` now checks a `shouldStart` predicate (`!stoppedByUser && !isLicenseBlockingStart && startBlockers.isEmpty`), and `enforceLicenseBlock()` stops both `.running` and `.restarting` from `checkLicenseLease()`, `start()`, and `restart()`.
+8. `WaitingIsShown` (fixed): if `activateLicense()` called `start()` while an engine was still `.running` (for example after wall-clock lease expiry before `checkLicenseLease()` ran) and a setup blocker was present, `AppModel.start()` checked `if engineState.isRunning { return }` only after starting `pollSetupUntilReady()`.
+   If that running engine later hit the crash limit, `engineState` became `.failed` while `setupPoll` kept polling behind "Stopped after engine failures".
+   Fixed in `Sources/Miri/AppModel.swift`: `start()` now returns early when `engineState.isRunning` before `refreshSetup()` and `pollSetupUntilReady()`, so setup polling only starts when no engine is running.
 
 Findings 1 to 3 had one cause: for up to 3 seconds after a stop begins, `engineState` stays `.running`, and a restart in that time queued a `start` that no later Stop or Quit removed.
 When a fix lands, the rule it fixes prints `UNEXPECTED ... holds`.
@@ -128,16 +135,16 @@ For a maintenance review, diff the modeled code and its callers from the reviewe
 Update the reviewed revision after checking the diff and rerunning the model checker.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `fd96715298025d87cc7f373b95e35b583f098641`.
+Source revision last reviewed (`sync-commit`): `e90422a86e204cb1e8724e6cf7429951361f08b5`.
 
 ### Modeled code
 
 The model describes these core lifecycle areas:
 
-- `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor.start()`, `restartManually()`, `stop(completion:)`, and `exited(status:)`.
+- `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `start()`, `restartManually()`, `stop(completion:)`, and `exited(status:)`).
 - `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` and `RunningEngine.kill()`.
 - `Sources/MiriCore/KelviqLicense.swift`: `LicenseAccessState.isAllowedToRun` and 14-day offline lease evaluation.
-- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `checkLicenseLease()`, `isLicenseBlockingStart`, `activateLicense(key:)`, `validateLicense(silentOnNetworkError:)`, `deactivateLicense()`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
+- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `enforceLicenseBlock()`, `checkLicenseLease()`, `isLicenseBlockingStart`, `activateLicense(key:)`, `validateLicense(silentOnNetworkError:)`, `deactivateLicense()`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
 - `Sources/Miri/App.swift`: `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
 - `Sources/Miri/ApplicationShortcuts.swift`: the Carbon hot key handler that calls `stopFromShortcut()`.
 - `Sources/Miri/WindowPresenter.swift`, `Sources/Miri/LicenseSettings.swift`, `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/SettingsPages.swift`, and `Sources/Miri/InitialSetup.swift`: status text, license-gate window redirection, and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
@@ -150,8 +157,7 @@ The model describes these core lifecycle areas:
   If AppKit returns first, the later completions run too, and finding 3 still holds because `start` runs before the reply.
 - After you choose Quit, the model allows no more clicks or keyboard layout changes.
 - The model assumes the kill timer can end the current engine process and that its exit callback eventually runs; it does not cover a failed `SIGKILL` or a lost exit callback.
-- The model folds wall-clock 14-day lease expiry and `checkLicenseLease()` into one step; it does not cover a crash-restart timer firing in the gap after `Date()` passes the lease deadline before `licenseLeaseTimer` or `didWakeNotification` runs `checkLicenseLease()`.
-- Quit during the `--permission-observation` selftest takes a separate path in `App.swift` (`experiment.state == .checking`) that cancels the experiment and cancels app termination; `ExperimentView` was removed in `44fc57ec`, and the model covers quit after the app accepts the request.
+- Quit during the `--permission-observation` selftest takes a separate path in `App.swift` (`experiment.state == .checking`) that cancels the experiment and cancels app termination; `ExperimentView` was removed in `44fc57ec`, so `--permission-observation` and normal `AppModel.launch` are mutually exclusive process modes.
 - Per-shortcut app exclusions unregister the Stop shortcut while an excluded app is frontmost; because `YouPressStopShortcut` is optional, excluding it only narrows the set of user inputs.
 - Sparkle 2 updates (`Sources/Miri/AppUpdater.swift`) terminate the app through standard AppKit quit (`NSApp.terminate`) and do not call `EngineSupervisor` directly.
 - The model does not cover window recovery (including launch-time `windowRecoveryPending` recovery), the engine's own cleanup, `PANERU_PARENT_PID`, orphaned engines at launch, configuration loading, the Miri dock, the Settings guide panel, or the gesture test.

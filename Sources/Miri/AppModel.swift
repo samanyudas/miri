@@ -183,7 +183,11 @@ import ServiceManagement
         let defaults = self.defaults
         supervisor = EngineSupervisor(
             launcher: ProcessEngineLauncher(paths: paths, log: log),
-            recoverWindows: { Self.recoverWindows(clearing: defaults) })
+            recoverWindows: { Self.recoverWindows(clearing: defaults) },
+            shouldStart: { [weak self] in
+                guard let self else { return false }
+                return !self.stoppedByUser && !self.isLicenseBlockingStart && self.startBlockers.isEmpty
+            })
         supervisor.onChange = { [weak self] state in
             guard let self else { return }
             if state.isRunning {
@@ -307,19 +311,23 @@ import ServiceManagement
         licenseLeaseTimer = timer
     }
 
+    private func enforceLicenseBlock() {
+        cancelSetupPoll()
+        switch engineState {
+        case .running, .restarting: supervisor.stop()
+        case .stopped, .failed: break
+        }
+        if !wasLicenseBlockingStart {
+            wasLicenseBlockingStart = true
+            onLicenseStateChanged?()
+        }
+    }
+
     private func checkLicenseLease() {
         guard licenseEnforcementActive else { return }
         let blockingNow = isLicenseBlockingStart
         if blockingNow {
-            cancelSetupPoll()
-            switch engineState {
-            case .running, .restarting: supervisor.stop()
-            case .stopped, .failed: break
-            }
-            if !wasLicenseBlockingStart {
-                wasLicenseBlockingStart = true
-                onLicenseStateChanged?()
-            }
+            enforceLicenseBlock()
             return
         }
         wasLicenseBlockingStart = false
@@ -995,20 +1003,19 @@ import ServiceManagement
         stoppedByUser = false
         defaults.set(false, forKey: Self.stoppedKey)
         guard !isLicenseBlockingStart else {
-            cancelSetupPoll()
-            if engineState.isRunning { supervisor.stop() }
+            enforceLicenseBlock()
             return
         }
+        if engineState.isRunning { return }
         refreshSetup()
         startBlockers = setupChecks.filter(\.isBlocking)
         guard startBlockers.isEmpty else {
-            if !engineState.isRunning { supervisor.stop() }
+            supervisor.stop()
             pollSetupUntilReady()
             return
         }
         setupPoll?.cancel()
         setupPoll = nil
-        if engineState.isRunning { return }
         reloadConfiguration()
         supervisor.restartManually()
     }
@@ -1029,8 +1036,7 @@ import ServiceManagement
         stoppedByUser = false
         defaults.set(false, forKey: Self.stoppedKey)
         guard !isLicenseBlockingStart else {
-            cancelSetupPoll()
-            if engineState.isRunning { supervisor.stop() }
+            enforceLicenseBlock()
             return
         }
         if engineState.isRunning {

@@ -54,6 +54,7 @@ public enum EngineState: Equatable, Sendable {
 
     private let launcher: any EngineLauncher
     private let recoverWindows: () -> Void
+    private let shouldStart: () -> Bool
     private var process: (any EngineProcess)?
     private var policy = CrashPolicy()
     private var stopRequested = false
@@ -64,16 +65,27 @@ public enum EngineState: Equatable, Sendable {
     private let now: () -> Date
     private let sleep: @Sendable (Duration) async -> Void
 
-    public convenience init(launcher: ProcessEngineLauncher, recoverWindows: @escaping () -> Void) {
-        self.init(launcher: launcher as any EngineLauncher, recoverWindows: recoverWindows)
+    public convenience init(
+        launcher: ProcessEngineLauncher,
+        recoverWindows: @escaping () -> Void,
+        shouldStart: @escaping () -> Bool = { true }
+    ) {
+        self.init(
+            launcher: launcher as any EngineLauncher,
+            recoverWindows: recoverWindows,
+            shouldStart: shouldStart)
     }
 
     init(
-        launcher: any EngineLauncher, recoverWindows: @escaping () -> Void, now: @escaping () -> Date = Date.init,
+        launcher: any EngineLauncher,
+        recoverWindows: @escaping () -> Void,
+        shouldStart: @escaping () -> Bool = { true },
+        now: @escaping () -> Date = Date.init,
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.launcher = launcher
         self.recoverWindows = recoverWindows
+        self.shouldStart = shouldStart
         self.now = now
         self.sleep = sleep
     }
@@ -83,6 +95,10 @@ public enum EngineState: Equatable, Sendable {
         pendingRestart?.cancel()
         pendingRestart = nil
         stopRequested = false
+        guard shouldStart() else {
+            state = .stopped
+            return
+        }
         do {
             let launched = try launcher.launch { [weak self] status in self?.exited(status: status) }
             process = launched

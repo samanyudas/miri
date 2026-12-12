@@ -45,10 +45,13 @@ import Testing
     let launcher = FakeLauncher()
 
     private func supervisor(
-        recovered: @escaping () -> Void = {}, now: @escaping () -> Date = { .now },
+        recovered: @escaping () -> Void = {},
+        shouldStart: @escaping () -> Bool = { true },
+        now: @escaping () -> Date = { .now },
         sleep: @escaping @Sendable (Duration) async -> Void = { _ in await Task.yield() }
     ) -> EngineSupervisor {
-        EngineSupervisor(launcher: launcher, recoverWindows: recovered, now: now, sleep: sleep)
+        EngineSupervisor(
+            launcher: launcher, recoverWindows: recovered, shouldStart: shouldStart, now: now, sleep: sleep)
     }
 
     @Test func startsAndStopsCleanlyAndRecoversWindows() async {
@@ -156,6 +159,32 @@ import Testing
         #expect(launchesAtCompletion == 1)
         #expect(launcher.engines.count == 1)
         #expect(engine.state == .stopped)
+    }
+
+    @Test func pendingRestartSkipsLaunchWhenShouldStartBecomesFalse() async throws {
+        var allowed = true
+        let engine = supervisor(
+            shouldStart: { allowed },
+            sleep: { _ in try? await Task.sleep(for: .milliseconds(20)) })
+        engine.start()
+        launcher.engines[0].crash()
+        #expect(engine.state == .restarting(crashes: 1))
+        allowed = false
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(engine.state == .stopped)
+        #expect(launcher.engines.count == 1)
+    }
+
+    @Test func manualRestartSkipsRelaunchWhenShouldStartBecomesFalseBeforeExit() {
+        var allowed = true
+        let engine = supervisor(shouldStart: { allowed })
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        engine.restartManually()
+        allowed = false
+        launcher.engines[0].onExit(0)
+        #expect(engine.state == .stopped)
+        #expect(launcher.engines.count == 1)
     }
 
     @Test func reportsALaunchFailure() {
