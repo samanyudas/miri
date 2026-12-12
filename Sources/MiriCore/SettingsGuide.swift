@@ -34,10 +34,21 @@ public struct SettingsGuideContent: Equatable, Sendable {
     /// macOS 27.3's System & App Protection Override rejects dragged tiles.
     public let dragTileSupported: Bool
 
+    /// Whether macOS requires the system Accessibility prompt (`AXTrustedCheckOptionPrompt`)
+    /// to register the app instead of accepting drag-and-drop in System Settings.
+    /// True only on macOS 27.3+ (System & App Protection Override); on earlier macOS versions,
+    /// firing that prompt opens a duplicate system dialog and pre-inserts Miri as off, which blocks drag-and-drop.
+    public static func requiresAccessibilitySystemPrompt(
+        macOSMajorVersion: Int, macOSMinorVersion: Int
+    ) -> Bool {
+        macOSMajorVersion > 27 || (macOSMajorVersion == 27 && macOSMinorVersion >= 3)
+    }
+
     public static func make(
         for target: SettingsGuideTarget, macOSMajorVersion: Int, macOSMinorVersion: Int
     ) -> SettingsGuideContent {
-        let isProtected273 = macOSMajorVersion > 27 || (macOSMajorVersion == 27 && macOSMinorVersion >= 3)
+        let isProtected273 = requiresAccessibilitySystemPrompt(
+            macOSMajorVersion: macOSMajorVersion, macOSMinorVersion: macOSMinorVersion)
         switch target {
         case .accessibility:
             if isProtected273 {
