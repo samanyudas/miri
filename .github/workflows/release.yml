@@ -81,6 +81,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -299,6 +300,17 @@ jobs:
           PRERELEASE: ${{ needs.decide.outputs.prerelease }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
+          raw_notes="$RUNNER_TEMP/raw-release-notes.md"
+          draft_notes="$RUNNER_TEMP/draft-release-notes.md"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$TAG" \
+            -f target_commitish="$COMMIT_SHA" \
+            -q .body > "$raw_notes"
+          python3 scripts/generate-changelog.py \
+            --format-draft \
+            --repo "$GITHUB_REPOSITORY" \
+            --input "$raw_notes" \
+            --output "$draft_notes"
           args=(
             release create "$TAG"
             ".build/Miri-${VERSION}.dmg"
@@ -307,7 +319,7 @@ jobs:
             --draft
             --target "$COMMIT_SHA"
             --title "Miri ${VERSION}"
-            --generate-notes
+            --notes-file "$draft_notes"
           )
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)

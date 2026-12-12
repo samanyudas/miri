@@ -1,8 +1,11 @@
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -12,12 +15,14 @@ def load_module(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, SCRIPTS / filename)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
 APPCAST = load_module("generate_appcast", "generate-appcast.py")
 CASK = load_module("render_homebrew_cask", "render-homebrew-cask.py")
+CHANGELOG = load_module("generate_changelog", "generate-changelog.py")
 
 
 class ReleaseToolingTests(unittest.TestCase):
@@ -93,6 +98,35 @@ class ReleaseToolingTests(unittest.TestCase):
         self.assertNotIn("<script>", html_out)
         self.assertIn("Bug fixes and improvements.", APPCAST.markdown_to_release_notes_html(""))
 
+    def test_appcast_styles_detail_only_for_bold_headline_entries_and_strips_pr_links(self):
+        md = (
+            "### Fixed\n"
+            "- **Fixed: Duplicate Accessibility prompt** ([#635](https://github.com/samanyudas/miri/pull/635))\n"
+            "  Skipped the extra prompt on macOS before 27.3.\n"
+            "- **Added: Selftests for `Miri.app` bundles**\n"
+            "  Release builds now verify LaunchServices startup.\n"
+            "- Ordinary wrapped bullet\n"
+            "  continuation line stays plain.\n"
+        )
+        html_out = APPCAST.markdown_to_release_notes_html(md)
+        self.assertNotIn("github.com/samanyudas/miri", html_out)
+        self.assertIn(
+            '<li><strong>Fixed: Duplicate Accessibility prompt</strong><span class="detail">Skipped the extra prompt on macOS before 27.3.</span></li>',
+            html_out,
+        )
+        self.assertIn(
+            '<li><strong>Added: Selftests for <code>Miri.app</code> bundles</strong><span class="detail">Release builds now verify LaunchServices startup.</span></li>',
+            html_out,
+        )
+        self.assertIn("<li>Ordinary wrapped bullet continuation line stays plain.</li>", html_out)
+        self.assertNotIn('<span class="detail">continuation line', html_out)
+
+    def test_appcast_rejects_unresolved_todo_placeholder(self):
+        with self.assertRaises(ValueError):
+            APPCAST.markdown_to_release_notes_html(
+                "### Changed\n- **Changed: Example**\n  TODO: describe this change before publishing.\n"
+            )
+
     def test_render_homebrew_cask_validates_and_formats(self):
         sha = "a" * 64
         rendered = CASK.render_cask(version="v1.2.3", sha256=sha.upper())
@@ -135,6 +169,216 @@ class ReleaseToolingTests(unittest.TestCase):
             APPCAST.write_text_atomic(out, "second\n")
             self.assertEqual(out.read_text(encoding="utf-8"), "second\n")
             self.assertEqual(list(out.parent.iterdir()), [out])
+
+    def test_changelog_filters_drafts_prereleases_and_sorts_semver_including_prerelease_numbers(self):
+        releases = [
+            {
+                "tag_name": "v0.1.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-10T10:00:00Z",
+                "body": "### Added\n- **Added: Initial build**\n  First release.\n",
+            },
+            {
+                "tag_name": "v1.0.0-rc.2",
+                "draft": False,
+                "prerelease": True,
+                "published_at": "2026-12-11T10:00:00Z",
+                "body": "### Fixed\n- **Fixed: RC 2 fix**\n  Second candidate.\n",
+            },
+            {
+                "tag_name": "v1.0.0-rc.10",
+                "draft": False,
+                "prerelease": True,
+                "published_at": "2026-12-11T12:00:00Z",
+                "body": "### Fixed\n- **Fixed: RC 10 fix**\n  Tenth candidate.\n",
+            },
+            {
+                "tag_name": "v0.1.2",
+                "draft": True,
+                "prerelease": False,
+                "published_at": None,
+                "body": "### Fixed\n- **Fixed: Draft item**\n  Should be ignored.\n",
+            },
+            {
+                "tag_name": "v0.1.1",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T10:00:00Z",
+                "body": "### Fixed\n- **Fixed: Skip duplicate prompt** ([#635](https://github.com/samanyudas/miri/pull/635))\n  Skipped the redundant Accessibility prompt on macOS before 27.3.\n",
+            },
+        ]
+        rendered = CHANGELOG.render_changelog(releases)
+        self.assertNotIn("v1.0.0-rc.2", rendered)
+        self.assertNotIn("v1.0.0-rc.10", rendered)
+        self.assertNotIn("v0.1.2", rendered)
+        self.assertLess(rendered.index("## [v0.1.1]"), rendered.index("## [v0.1.0]"))
+        self.assertIn(
+            "- **Fixed: Skip duplicate prompt** ([#635](https://github.com/samanyudas/miri/pull/635))\n"
+            "  Skipped the redundant Accessibility prompt on macOS before 27.3.",
+            rendered,
+        )
+
+        with_pre = CHANGELOG.render_changelog(releases, include_prereleases=True)
+        self.assertLess(with_pre.index("## [v1.0.0-rc.10]"), with_pre.index("## [v1.0.0-rc.2]"))
+
+    def test_changelog_handles_bot_authors_new_contributors_breaking_changes_and_sub_bullets(self):
+        releases = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": (
+                    "## What's Changed\n"
+                    "* fix(engine): stop crash on resize by @dependabot[bot] in https://github.com/samanyudas/miri/pull/700\n"
+                    "* feat(platform)!: drop macOS 14 support by @samanyudas in https://github.com/samanyudas/miri/pull/701\n"
+                    "### Fixed\n"
+                    "- **Fixed: Window focus after hide**\n"
+                    "  - avoids empty focus on hide\n"
+                    "  - keeps floating windows reachable\n"
+                    "### Added\n"
+                    "- **Smart gaps** - Keeps outer padding \u2014 even on secondary displays.\n"
+                    "## New Contributors\n"
+                    "* @newbie made their first contribution in https://github.com/samanyudas/miri/pull/702\n"
+                    "### Install\n"
+                    "- **Homebrew:** `brew install --cask samanyudas/tap/miri`\n"
+                ),
+            }
+        ]
+        rendered = CHANGELOG.render_changelog(releases)
+        self.assertNotIn("\u2014", rendered)
+        self.assertNotIn("newbie", rendered)
+        self.assertNotIn("brew install --cask", rendered)
+        self.assertIn(
+            "- **Fixed: Stop crash on resize** ([#700](https://github.com/samanyudas/miri/pull/700))\n"
+            "  Engine update included in pull request #700.",
+            rendered,
+        )
+        self.assertIn(
+            "### Changed\n\n- **Breaking: Drop macOS 14 support** ([#701](https://github.com/samanyudas/miri/pull/701))",
+            rendered,
+        )
+        self.assertIn(
+            "- **Fixed: Window focus after hide**\n"
+            "  Avoids empty focus on hide; keeps floating windows reachable.",
+            rendered,
+        )
+        self.assertIn(
+            "- **Added: Smart gaps**\n"
+            "  Keeps outer padding - even on secondary displays.",
+            rendered,
+        )
+
+    def test_changelog_strict_mode_rejects_unreviewed_and_todo_entries(self):
+        unreviewed = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": "* feat(ui): raw bullet by @samanyudas in https://github.com/samanyudas/miri/pull/710\n",
+            }
+        ]
+        with self.assertRaises(ValueError):
+            CHANGELOG.render_changelog(unreviewed, strict=True)
+
+        unresolved = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": f"### Added\n- **Added: New feature**\n  {CHANGELOG.DRAFT_DETAIL_PLACEHOLDER}\n",
+            }
+        ]
+        with self.assertRaises(ValueError):
+            CHANGELOG.render_changelog(unresolved, strict=True)
+
+    def test_changelog_draft_formatter_handles_footers_internal_drops_empty_draft_and_fetch_errors(self):
+        raw_notes = (
+            "## What's Changed\n"
+            "* feat(homebrew): quit and reopen Miri on upgrade by @samanyudas in https://github.com/samanyudas/miri/pull/637\n"
+            "* fix(setup): skip redundant prompt by @dependabot[bot] in https://github.com/samanyudas/miri/pull/635\n"
+            "* docs(release): record prerequisites by @samanyudas in https://github.com/samanyudas/miri/pull/640\n"
+            "## New Contributors\n"
+            "* @someone made their first contribution in https://github.com/samanyudas/miri/pull/999\n"
+        )
+        self.assertEqual(CHANGELOG.collect_pr_numbers_from_markdown(raw_notes), [635, 637, 640])
+        draft = CHANGELOG.format_draft_release_notes(
+            raw_notes,
+            pr_bodies={
+                637: (
+                    "## Summary\nOld bug.\n\n"
+                    "## Release\n\n"
+                    "Homebrew now quits and reopens Miri during upgrades.\n\n"
+                    "Model: Gemini 4 Neon (XHigh) | Harness: Antigravity (T3 Code)\n"
+                ),
+                635: "## Summary\nMissing release section.\n",
+                640: (
+                    "## Summary\nInternal docs update.\n\n"
+                    "## Release\n\n"
+                    "none\n\n"
+                    "Model: Gemini 4 Neon (XHigh) | Harness: Antigravity (T3 Code)\n\n"
+                    "Reviewed with opus-loop: 2 rounds with claude-opus-5-5 on high.\n"
+                ),
+            },
+        )
+        self.assertIn(
+            "- **Added: Quit and reopen Miri on upgrade** ([#637](https://github.com/samanyudas/miri/pull/637))\n"
+            "  Homebrew now quits and reopens Miri during upgrades.",
+            draft,
+        )
+        self.assertIn(
+            "- **Fixed: Skip redundant prompt** ([#635](https://github.com/samanyudas/miri/pull/635))\n"
+            f"  {CHANGELOG.DRAFT_DETAIL_PLACEHOLDER}",
+            draft,
+        )
+        self.assertNotIn("#640", draft)
+        self.assertNotIn("Model:", draft)
+        self.assertNotIn("opus-loop", draft)
+        self.assertNotIn("Old bug", draft)
+
+        all_internal = CHANGELOG.format_draft_release_notes(
+            "* docs(release): internal change by @samanyudas in https://github.com/samanyudas/miri/pull/640\n",
+            pr_bodies={640: "## Release\n\nnone\n\nModel: Gemini 4 Neon\n"},
+        )
+        self.assertIn(CHANGELOG.DRAFT_DETAIL_PLACEHOLDER, all_internal)
+        self.assertNotIn("Maintenance release", all_internal)
+
+        with mock.patch.object(
+            CHANGELOG.subprocess,
+            "check_output",
+            side_effect=subprocess.CalledProcessError(1, "gh"),
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                CHANGELOG.fetch_pr_bodies_from_github("samanyudas/miri", [637])
+
+    def test_changelog_cli_main_writes_atomically_from_releases_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            releases_file = tmp_dir / "releases.json"
+            output_file = tmp_dir / "out" / "CHANGELOG.md"
+            releases_file.write_text(
+                json.dumps(
+                    [
+                        {
+                            "tag_name": "v1.0.0",
+                            "draft": False,
+                            "prerelease": False,
+                            "published_at": "2026-12-12T18:00:00Z",
+                            "body": "### Added\n- **Added: First stable release**\n  Miri v1.0.0 is ready for daily use.\n",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            rc = CHANGELOG.main(["--releases-file", str(releases_file), "--output", str(output_file)])
+            self.assertEqual(rc, 0)
+            text = output_file.read_text(encoding="utf-8")
+            self.assertIn("## [v1.0.0](https://github.com/samanyudas/miri/releases/tag/v1.0.0) - 2026-12-12", text)
+            self.assertIn("  Miri v1.0.0 is ready for daily use.", text)
+            self.assertEqual(list(output_file.parent.iterdir()), [output_file])
 
     def test_selftest_scripts_expose_release_and_app_flags(self):
         for name in ("test-permission-prototype.sh", "test-window-recovery.sh"):

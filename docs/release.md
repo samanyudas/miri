@@ -43,10 +43,11 @@ These variables are unset in the `release` environment today and fall back to th
 
 1. Confirm `main` passes CI and pins the reviewed `vendor/paneru` commit on `miri/v0.5.3`.
 2. Run [Release](../.github/workflows/release.yml) via `workflow_dispatch` with the version number (for example `1.0.0`), or push tag `v1.0.0`.
-   The `release` job runs on `xcode-27`, builds `Miri.app` and `miri-engine` in release mode without `miri-developer`, signs the app bundle with hardened runtime and timestamps, packages and signs the branded DMG with a timestamp via [`scripts/package-dmg.sh`](../scripts/package-dmg.sh), notarizes and staples the DMG, runs Gatekeeper and launch checks, signs the DMG for Sparkle, and creates a Draft GitHub Release with notes generated from [`.github/release.yml`](../.github/release.yml).
-3. Review the Draft GitHub Release notes against the built artifact and rewrite or edit them by hand before publishing, because `--generate-notes` produces raw pull-request bullets.
+   The `release` job runs on `xcode-27`, builds `Miri.app` and `miri-engine` in release mode without `miri-developer`, signs the app bundle with hardened runtime and timestamps, packages and signs the branded DMG with a timestamp via [`scripts/package-dmg.sh`](../scripts/package-dmg.sh), notarizes and staples the DMG, runs Gatekeeper checks and release selftests, signs the DMG for Sparkle, and creates a Draft GitHub Release formatted into two-line bold-headline and detail entries from `.github/release.yml` and each PR's `## Release` line via [`scripts/generate-changelog.py`](../scripts/generate-changelog.py).
+3. Review the Draft GitHub Release notes against the built artifact and edit any `TODO:` detail lines or wording before publishing.
 4. Publish the GitHub Release.
    Publishing a non-prerelease release triggers [Publish Release](../.github/workflows/publish-release.yml), which verifies the DMG checksum, uploads the immutable DMG and `.sha256` to Cloudflare R2, updates `appcast.xml` via [`scripts/generate-appcast.py`](../scripts/generate-appcast.py), and syncs `Casks/miri.rb` in `samanyudas/homebrew-tap` via [`scripts/render-homebrew-cask.py`](../scripts/render-homebrew-cask.py).
+   Publishing or editing a non-prerelease release also triggers [Update Changelog](../.github/workflows/changelog.yml), which regenerates [`CHANGELOG.md`](../CHANGELOG.md) from the published release bodies alone so GitHub Releases, Sparkle notes, and `CHANGELOG.md` stay aligned.
    Prereleases (versions containing `-` or runs with `prerelease` enabled) skip [Publish Release](../.github/workflows/publish-release.yml).
    [Publish Release](../.github/workflows/publish-release.yml) refuses any tag that does not match the latest published stable release, and Sam can rerun it by hand via `workflow_dispatch` with a `tag` input.
    A duplicate tag push after publication is skipped automatically by the `decide` job in [Release](../.github/workflows/release.yml).
@@ -61,7 +62,6 @@ Checks `AR-1` through `AR-3` (including `AR-3` distributed source and license no
 The following items remain before `v1.0.0` is complete:
 
 - Switch `KELVIQ_ENV` from `sandbox` to `production` (or remove it) with production Kelviq credentials, cut the frozen release candidate, and record its version, app revision, engine revision, and artifact hashes in [#82](https://github.com/samanyudas/miri/issues/82) and the [acceptance ledger](acceptance-ledger.md#release-candidate).
-- Add a rerunnable workflow that generates release notes and a versioned changelog from published release records without hand-editing generated files ([#82](https://github.com/samanyudas/miri/issues/82)).
-- Run release-bundle selftests against the stable `Miri.app` in the release workflow ([#395](https://github.com/samanyudas/miri/issues/395)).
+- Verify the release-bundle selftests in a [Release](../.github/workflows/release.yml) workflow run on `main` ([#395](https://github.com/samanyudas/miri/issues/395)).
 - Verify silent automatic background updates (`AU-2`), settings preservation, recovery after a failed or interrupted update, and distributed source and license notices (`AR-3`) ([#82](https://github.com/samanyudas/miri/issues/82)).
 - Complete the remaining app, multi-monitor, hardware ([#376](https://github.com/samanyudas/miri/issues/376), [#417](https://github.com/samanyudas/miri/issues/417)), and endurance checks recorded in the [acceptance ledger](acceptance-ledger.md).
