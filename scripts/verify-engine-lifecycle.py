@@ -31,7 +31,7 @@ INVARIANTS = [
     "StoppedMeansNoEngine",
     "WaitingIsShown",
 ]
-PROPERTIES = ["QuitFinishes"]
+PROPERTIES = ["QuitFinishes", "BlockedPollStops"]
 # Rules that the current code breaks. Each one is a reported finding, not a modeling error.
 KNOWN_FINDINGS: set[str] = set()
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
@@ -40,7 +40,7 @@ MUTANTS = {
     "stop_reports_stopped_early": "StoppedMeansNoEngine",
     "no_kill_timer": "QuitFinishes",
     "activate_ignores_stopped": "StopStands",
-    "layout_ignores_license": "LicenseStands",
+    "supervisor_ignores_license": "LicenseStands",
     "license_keeps_poll": "WaitingIsShown",
 }
 
@@ -142,6 +142,7 @@ FIELDS = [
     "exitQueued",
     "stoppedByUser",
     "licenseBlocked",
+    "leaseCheckPending",
     "polling",
     "restartAfterStop",
     "completions",
