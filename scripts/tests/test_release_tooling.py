@@ -102,6 +102,7 @@ class ReleaseToolingTests(unittest.TestCase):
         self.assertIn('app "Miri.app"', rendered)
         self.assertIn("depends_on arch: :arm64", rendered)
         self.assertIn("depends_on macos: :sequoia", rendered)
+        self.assertIn('uninstall quit: "io.github.samanyudas.miri"', rendered)
         self.assertNotIn(">= :sequoia", rendered)
         self.assertNotIn("auto_updates true", rendered)
 
