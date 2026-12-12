@@ -1,0 +1,145 @@
+name: Publish Release (R2 & Homebrew)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag to publish to R2 and Homebrew (for example v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish DMG & appcast to R2 and sync Homebrew tap
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Publish release assets to R2 and sync Homebrew tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'samanyudas/homebrew-tap' }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID || secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'miri-releases' }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RELEASES_BASE_URL: ${{ vars.RELEASES_BASE_URL || 'https://releases.miriwm.app' }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          missing=0
+          for name in \
+            R2_ACCOUNT_ID \
+            R2_BUCKET \
+            R2_ACCESS_KEY_ID \
+            R2_SECRET_ACCESS_KEY \
+            HOMEBREW_TAP_TOKEN; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing required release setting: $name" >&2
+              missing=1
+            fi
+          done
+          (( missing == 0 )) || exit 1
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$RELEASE_TAG"
+          fi
+          latest_tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
+          if [[ -z "$latest_tag" || "$tag" != "$latest_tag" ]]; then
+            echo "Refusing to publish ${tag}: latest published stable release is ${latest_tag:-none}." >&2
+            exit 1
+          fi
+          version="${tag#v}"
+          base_url="${RELEASES_BASE_URL%/}"
+
+          work="$RUNNER_TEMP/publish-${version}"
+          mkdir -p "$work"
+          gh release download "$tag" \
+            --pattern "Miri-${version}.dmg" \
+            --pattern "Miri-${version}.dmg.sha256" \
+            --pattern "Miri-${version}.sparkle.json" \
+            --dir "$work"
+          (cd "$work" && sha256sum -c "Miri-${version}.dmg.sha256")
+
+          sha256=$(awk '{print $1}' "$work/Miri-${version}.dmg.sha256")
+          [[ -n "$sha256" ]] || { echo "Failed to read SHA-256." >&2; exit 1; }
+
+          build_number=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["buildNumber"])' "$work/Miri-${version}.sparkle.json")
+          ed_sig=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["edSignature"])' "$work/Miri-${version}.sparkle.json")
+          [[ -n "$build_number" && -n "$ed_sig" ]] || { echo "Missing Sparkle signature metadata." >&2; exit 1; }
+
+          gh release view "$tag" --json body -q .body > "$work/release-notes.md"
+
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+
+          # Upload immutable DMG and checksum first so download URLs are live before updating appcast.xml or Homebrew.
+          aws s3 cp "$work/Miri-${version}.dmg" "s3://${R2_BUCKET}/v${version}/Miri-${version}.dmg" \
+            --endpoint-url "$endpoint" \
+            --content-type "application/x-apple-diskimage" \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp "$work/Miri-${version}.dmg.sha256" "s3://${R2_BUCKET}/v${version}/Miri-${version}.dmg.sha256" \
+            --endpoint-url "$endpoint" \
+            --content-type "text/plain; charset=utf-8" \
+            --cache-control "public, max-age=31536000, immutable"
+
+          prev_args=()
+          if aws s3 cp "s3://${R2_BUCKET}/appcast.xml" "$work/previous-appcast.xml" --endpoint-url "$endpoint" 2>/dev/null; then
+            prev_args=(--previous "$work/previous-appcast.xml")
+          fi
+
+          python3 scripts/generate-appcast.py \
+            --version "$version" \
+            --build-number "$build_number" \
+            --dmg "$work/Miri-${version}.dmg" \
+            --ed-signature "$ed_sig" \
+            --download-url "${base_url}/v${version}/Miri-${version}.dmg" \
+            --release-notes-file "$work/release-notes.md" \
+            "${prev_args[@]}" \
+            --output "$work/appcast.xml"
+
+          aws s3 cp "$work/appcast.xml" "s3://${R2_BUCKET}/appcast.xml" \
+            --endpoint-url "$endpoint" \
+            --content-type "application/xml; charset=utf-8" \
+            --cache-control "public, max-age=60, must-revalidate"
+
+          tap_dir="$work/homebrew-tap"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" "$tap_dir"
+          python3 scripts/render-homebrew-cask.py \
+            --version "$version" \
+            --sha256 "$sha256" \
+            --base-url "$base_url" \
+            --output "$tap_dir/Casks/miri.rb"
+
+          cd "$tap_dir"
+          if git diff --quiet -- Casks/miri.rb && [[ -n "$(git ls-files Casks/miri.rb)" ]]; then
+            echo "Casks/miri.rb is already up to date for ${version}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/miri.rb
+          git commit -m "chore(miri): update cask to ${version}"
+          git push origin HEAD

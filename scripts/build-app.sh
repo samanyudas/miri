@@ -203,7 +203,7 @@ if [[ -n "$kelviq_client_key" ]]; then
 fi
 sparkle_plist=""
 sparkle_public_key="${SPARKLE_PUBLIC_ED_KEY:-}"
-sparkle_feed_url="${SPARKLE_FEED_URL:-https://github.com/samanyudas/miri/releases/latest/download/appcast.xml}"
+sparkle_feed_url="${SPARKLE_FEED_URL:-https://releases.miriwm.app/appcast.xml}"
 if $release && [[ -n "$sparkle_public_key" ]]; then
     sparkle_plist="<key>SUFeedURL</key><string>${sparkle_feed_url}</string>
 <key>SUPublicEDKey</key><string>${sparkle_public_key}</string>

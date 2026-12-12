@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import email.utils
+import html
 import os
+import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +18,86 @@ DC_NS = "http://purl.org/dc/elements/1.1/"
 ET.register_namespace("sparkle", SPARKLE_NS)
 ET.register_namespace("dc", DC_NS)
 
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+PR_LINK_RE = re.compile(r"\s+by\s+@[A-Za-z0-9-]+\s+in\s+https://github\.com/\S+")
+MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+MD_CODE_RE = re.compile(r"`([^`]+)`")
+MD_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
+
+NOTES_STYLE = (
+    "<style>"
+    "body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;line-height:1.5;"
+    "color:#1d1d1f;margin:0;padding:4px 2px;}"
+    "h3{font-size:14px;font-weight:600;margin:12px 0 6px;}h3:first-child{margin-top:0;}"
+    "h4{font-size:13px;font-weight:600;margin:10px 0 4px;}"
+    "p{margin:0 0 8px;}ul{margin:0 0 10px;padding-left:18px;}li{margin:3px 0;}"
+    "code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;"
+    "background:rgba(127,127,127,0.14);padding:1px 4px;border-radius:4px;}"
+    "a{color:#0066cc;text-decoration:none;}"
+    "@media(prefers-color-scheme:dark){body{color:#f5f5f7;}a{color:#4da3ff;}}"
+    "</style>"
+)
+
+
+def _format_inline_markdown(text: str) -> str:
+    escaped = html.escape(text, quote=True)
+    escaped = MD_CODE_RE.sub(r"<code>\1</code>", escaped)
+    escaped = MD_BOLD_RE.sub(r"<strong>\1</strong>", escaped)
+    escaped = MD_LINK_RE.sub(r'<a href="\2">\1</a>', escaped)
+    return escaped
+
+
+def markdown_to_release_notes_html(markdown: str) -> str:
+    """Convert GitHub Release markdown into self-contained HTML for Sparkle's update sheet."""
+    cleaned = HTML_COMMENT_RE.sub("", markdown or "").strip()
+    parts: list[str] = []
+    in_list = False
+
+    def close_list() -> None:
+        nonlocal in_list
+        if in_list:
+            parts.append("</ul>")
+            in_list = False
+
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line:
+            close_list()
+            continue
+        # Drop GitHub's Full Changelog link so notes stay clean and work if the source repo is private.
+        if line.startswith("**Full Changelog**:"):
+            close_list()
+            continue
+        if line.startswith("### "):
+            close_list()
+            heading = line[4:].strip()
+            if heading.lower() == "other changes":
+                continue
+            parts.append(f"<h4>{_format_inline_markdown(heading)}</h4>")
+            continue
+        if line.startswith("## "):
+            close_list()
+            parts.append(f"<h3>{_format_inline_markdown(line[3:].strip())}</h3>")
+            continue
+        if line.startswith("# "):
+            close_list()
+            parts.append(f"<h3>{_format_inline_markdown(line[2:].strip())}</h3>")
+            continue
+        if line.startswith(("- ", "* ")):
+            item_text = PR_LINK_RE.sub("", line[2:].strip())
+            if not in_list:
+                parts.append("<ul>")
+                in_list = True
+            parts.append(f"<li>{_format_inline_markdown(item_text)}</li>")
+            continue
+        close_list()
+        parts.append(f"<p>{_format_inline_markdown(line)}</p>")
+
+    close_list()
+    if not parts:
+        parts.append("<p>Bug fixes and improvements.</p>")
+    return NOTES_STYLE + "".join(parts)
+
 
 def build_item(
     *,
@@ -25,7 +107,7 @@ def build_item(
     ed_signature: str,
     length: int,
     minimum_macos: str,
-    release_notes_url: str,
+    release_notes_markdown: str,
     pub_date: str,
 ) -> ET.Element:
     item = ET.Element("item")
@@ -34,7 +116,7 @@ def build_item(
     ET.SubElement(item, f"{{{SPARKLE_NS}}}version").text = build_number
     ET.SubElement(item, f"{{{SPARKLE_NS}}}shortVersionString").text = short_version
     ET.SubElement(item, f"{{{SPARKLE_NS}}}minimumSystemVersion").text = minimum_macos
-    ET.SubElement(item, f"{{{SPARKLE_NS}}}releaseNotesLink").text = release_notes_url
+    ET.SubElement(item, "description").text = markdown_to_release_notes_html(release_notes_markdown)
     ET.SubElement(
         item,
         "enclosure",
@@ -56,7 +138,7 @@ def render_appcast(
     ed_signature: str,
     length: int,
     minimum_macos: str = "15.0",
-    release_notes_url: str = "",
+    release_notes_markdown: str = "",
     pub_date: str | None = None,
     previous_xml: str | None = None,
     max_items: int = 20,
@@ -67,7 +149,7 @@ def render_appcast(
     rss = ET.Element("rss", {"version": "2.0"})
     channel = ET.SubElement(rss, "channel")
     ET.SubElement(channel, "title").text = "Miri"
-    ET.SubElement(channel, "link").text = "https://github.com/samanyudas/miri"
+    ET.SubElement(channel, "link").text = "https://miriwm.app"
     ET.SubElement(channel, "description").text = "Miri macOS scrolling window manager releases."
     ET.SubElement(channel, "language").text = "en"
 
@@ -78,7 +160,7 @@ def render_appcast(
         ed_signature=ed_signature,
         length=length,
         minimum_macos=minimum_macos,
-        release_notes_url=release_notes_url or f"https://github.com/samanyudas/miri/releases/tag/v{short_version}",
+        release_notes_markdown=release_notes_markdown,
         pub_date=pub_date,
     )
     channel.append(new_item)
@@ -126,7 +208,12 @@ def main() -> int:
     parser.add_argument("--ed-signature", required=True, help="Sparkle Ed25519 signature")
     parser.add_argument("--download-url", required=True, help="Direct HTTPS download URL for the DMG")
     parser.add_argument("--minimum-macos", default="15.0")
-    parser.add_argument("--release-notes-url", default="")
+    parser.add_argument(
+        "--release-notes-file",
+        type=Path,
+        default=None,
+        help="Optional Markdown file rendered inline as Sparkle release notes",
+    )
     parser.add_argument("--previous", type=Path, default=None, help="Optional existing appcast.xml to preserve older items")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -135,6 +222,10 @@ def main() -> int:
     if args.previous and args.previous.is_file():
         previous_xml = args.previous.read_text(encoding="utf-8")
 
+    release_notes_markdown = ""
+    if args.release_notes_file and args.release_notes_file.is_file():
+        release_notes_markdown = args.release_notes_file.read_text(encoding="utf-8")
+
     xml_text = render_appcast(
         short_version=args.version,
         build_number=args.build_number,
@@ -142,7 +233,7 @@ def main() -> int:
         ed_signature=args.ed_signature,
         length=args.dmg.stat().st_size,
         minimum_macos=args.minimum_macos,
-        release_notes_url=args.release_notes_url,
+        release_notes_markdown=release_notes_markdown,
         previous_xml=previous_xml,
     )
     write_text_atomic(args.output, xml_text)
