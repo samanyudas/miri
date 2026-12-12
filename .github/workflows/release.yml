@@ -34,7 +34,7 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
-      - name: Resolve release version and skip already-published tag pushes
+      - name: Resolve release version and skip published releases
         id: meta
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,12 +58,13 @@ jobs:
             prerelease="true"
           fi
           should_run="true"
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            is_draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null || true)
-            if [[ "$is_draft" == "false" ]]; then
-              echo "Release $tag is already published; skipping duplicate tag-push build."
-              should_run="false"
-            fi
+          if response=$(gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1); then
+            echo "Release $tag is already published. Skipping the build."
+            should_run="false"
+          elif [[ "$response" != *"(HTTP 404)"* ]]; then
+            echo "Could not check whether release $tag is published." >&2
+            printf '%s\n' "$response" >&2
+            exit 1
           fi
           {
             echo "should_run=$should_run"

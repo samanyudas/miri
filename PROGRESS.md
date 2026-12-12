@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-12 on branch `feat/82-changelog-generator`, based on `main` at `origin/main` (after `#642` and `#640`)
+Updated: 2026-12-13 on branch `fix/release-pipeline-follow-ups`, based on `main` at `7cf63ac3`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the open v1 work under the [`v1 blocker` label](https:/
 
 ## Done
 
+- **13 Dec 2026 (Release pipeline follow-ups):** Ported the reviewed release-pipeline fixes onto `main` at `7cf63ac3`: enabled daily Sparkle update checks by default in release builds (`SUEnableAutomaticChecks = true` in `scripts/build-app.sh`, leaving auto-install opt-in), guarded Cloudflare R2 `appcast.xml` history reads with `aws s3api list-objects-v2 --output json` in `.github/workflows/publish-release.yml`, skipped already-published releases across both `push` and `workflow_dispatch` with fail-closed API error handling in `.github/workflows/release.yml`, and omitted unlabeled internal PR types (`chore`, `ci`, `docs`, `test`, non-breaking, without an explicit `## Release` note) in `scripts/generate-changelog.py --format-draft` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
 - **12 Dec 2026 (Repeatable changelog generator):** Added `scripts/generate-changelog.py` (with `--format-draft` wired into `.github/workflows/release.yml` and single-source published-release rendering) and `.github/workflows/changelog.yml` to regenerate `CHANGELOG.md` from published GitHub Releases without hand-editing generated files, updated `scripts/generate-appcast.py` so Sparkle inline notes style two-line bold-headline entries cleanly without breaking wrapped bullets, and synced `docs/release.md` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
 - **12 Dec 2026 (Release prerequisites guide and limitations sync):** Merged [#640](https://github.com/samanyudas/miri/pull/640) adding `docs/release.md` and updating stale release/Sparkle rows in `docs/limitations.md` and `CONTRIBUTING.md` (Part of [#82](https://github.com/samanyudas/miri/issues/82)).
 - **12 Dec 2026 (Release-bundle selftests):** Merged [#642](https://github.com/samanyudas/miri/pull/642) adding `--release`, `--app`, and `--fixture` support to `scripts/test-permission-prototype.sh` and `scripts/test-window-recovery.sh` and wiring both selftests into `.github/workflows/release.yml` against the notarized `Miri.app` bundle (Refs [#395](https://github.com/samanyudas/miri/issues/395), Part of [#82](https://github.com/samanyudas/miri/issues/82)).
@@ -83,6 +84,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **13 Dec 2026 (`fix/release-pipeline-follow-ups`, base `7cf63ac3`, engine `a24b9738`):** Passed `make pre-push` (`check-docs`: 0 problems, 101/101 harness tests, `shellcheck 0.12.0`, `actionlint 1.7.12`, `check-compat`, `swift format`, `cargo fmt`), `make strings` (22 languages, 0 missing), and `make swift-test` (316 tests in 34 suites).
+  Built an ad-hoc release `Miri.app` (`scripts/build-app.sh --release --version 0.0.0-test --allow-adhoc`) and confirmed `Info.plist` passed `plutil -lint` with `SUEnableAutomaticChecks = true`, `SUScheduledCheckInterval = 86400`, `SUFeedURL = https://releases.miriwm.app/appcast.xml`, and `SUAutomaticallyUpdate` unset.
+  Verified `scripts/generate-changelog.py --format-draft` against live GitHub `generate-notes` for `v0.1.3...7cf63ac3` (omitting unlabeled `#638` and `#641` while keeping `#645` and `#646`), and stub-tested both the R2 `list-objects-v2` history guard and the `release.yml` published-tag skip across 200, 404, and 500 responses.
 - **12 Dec 2026 (`feat/395-release-selftests`, base `fd967152`, engine `a24b9738`):** Passed `make pre-push` (`check-docs`: 0 problems, 90/90 harness tests, `shellcheck 0.11.0`, `actionlint 1.7.12`, `check-compat`, `swift format`, `cargo fmt`), `scripts/build-app.sh --release --version 0.0.0-test --allow-adhoc`, `make build`, and live selftest verification under `scripts/live-lock.py` across all three lanes: built release `Miri.app` (`observed-ungranted`, `skipped-ungranted`), copy of Developer-ID-signed notarized `/Applications/Miri.app` (`v0.1.3`, `observed-granted`, `recovered`), and default `Miri Developer.app` (`observed-granted`, `recovered`).
 - **12 Dec 2026 (`main` at `469d6c02`, engine `a24b9738`, PRs [#632](https://github.com/samanyudas/miri/pull/632)-[#637](https://github.com/samanyudas/miri/pull/637)):** Passed `sol-loop` on [#634](https://github.com/samanyudas/miri/pull/634) (2 rounds, `gpt-6.2-sol` on `high`) and `opus-loop` on [#637](https://github.com/samanyudas/miri/pull/637) (2 rounds, `claude-opus-5-5` on `high`, approved).
   Release run `49004081377` and Publish Release run `49006075796` built, signed (`H5FD6BJZW9`), notarized, stapled, and published `v0.1.3` (`Miri-0.1.3.dmg`, `sha256:895404291b9216b3a1ab7fd77f1f0d56a1ab3c8a3c21064d2d17c18b0e117b21`) to Cloudflare R2 (`https://releases.miriwm.app`) and `samanyudas/homebrew-tap`.

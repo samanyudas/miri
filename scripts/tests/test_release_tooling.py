@@ -402,6 +402,62 @@ class ReleaseToolingTests(unittest.TestCase):
             )
             self.assertNotEqual(bad_run.returncode, 0)
 
+    def test_changelog_draft_formatter_omits_unlabeled_internal_types_unless_breaking_or_explicit(self):
+        raw_notes = (
+            "## What's Changed\n"
+            "* docs: update PROGRESS.md by @samanyudas in https://github.com/samanyudas/miri/pull/638\n"
+            "* chore(ci): bump ShellCheck pin by @samanyudas in https://github.com/samanyudas/miri/pull/641\n"
+            "* ci: tighten cache key by @samanyudas in https://github.com/samanyudas/miri/pull/648\n"
+            "* test(core): add coverage by @samanyudas in https://github.com/samanyudas/miri/pull/649\n"
+            "* chore(deps): upgrade Sparkle by @samanyudas in https://github.com/samanyudas/miri/pull/650\n"
+            "* chore(platform)!: require macOS 15.4 by @samanyudas in https://github.com/samanyudas/miri/pull/651\n"
+            "* fix(licensing): guard restarts by @samanyudas in https://github.com/samanyudas/miri/pull/646\n"
+        )
+        draft = CHANGELOG.format_draft_release_notes(
+            raw_notes,
+            pr_bodies={
+                638: "## Summary\nUpdated progress notes.\n",
+                641: "## Summary\nCI pin bump.\n",
+                648: "",
+                649: "## Summary\nUnit test only.\n",
+                650: "## Release\nUpdated Sparkle updater framework.\n",
+                651: "## Summary\nMinimum OS bump.\n",
+                646: "## Release\nStopped engine restarts after an offline lease expires.\n",
+            },
+        )
+        for omitted in ("#638", "#641", "#648", "#649"):
+            self.assertNotIn(omitted, draft)
+        self.assertIn(
+            "- **Changed: Upgrade Sparkle** ([#650](https://github.com/samanyudas/miri/pull/650))\n"
+            "  Updated Sparkle updater framework.",
+            draft,
+        )
+        self.assertIn(
+            "- **Breaking: Require macOS 15.4** ([#651](https://github.com/samanyudas/miri/pull/651))\n"
+            f"  {CHANGELOG.DRAFT_DETAIL_PLACEHOLDER}",
+            draft,
+        )
+        self.assertIn(
+            "- **Fixed: Guard restarts** ([#646](https://github.com/samanyudas/miri/pull/646))\n"
+            "  Stopped engine restarts after an offline lease expires.",
+            draft,
+        )
+
+    def test_release_build_script_and_workflows_keep_sparkle_and_publish_guards(self):
+        repo_root = SCRIPTS.parent
+        build_app = (SCRIPTS / "build-app.sh").read_text(encoding="utf-8")
+        self.assertIn("<key>SUEnableAutomaticChecks</key><true/>", build_app)
+        self.assertNotIn("<key>SUAutomaticallyUpdate</key><true/>", build_app)
+
+        publish_wf = (repo_root / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
+        self.assertIn("aws s3api list-objects-v2", publish_wf)
+        self.assertIn("--output json", publish_wf)
+        self.assertNotIn('if aws s3 cp "s3://${R2_BUCKET}/appcast.xml"', publish_wf)
+
+        release_wf = (repo_root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn('gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/$tag"', release_wf)
+        self.assertIn('"(HTTP 404)"', release_wf)
+
 
 if __name__ == "__main__":
     unittest.main()
