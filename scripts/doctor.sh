@@ -27,8 +27,8 @@ check "engine checkout matches the pin" "git submodule update --init" \
 if [[ "$profile" != native ]]; then
     check "python3 3.11+: $(version python3)" "brew install python" \
         python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
-    check "shellcheck 0.11.0" "brew install shellcheck, or match the version CI pins in .github/workflows/ci.yml" \
-        test "$(shellcheck --version 2>/dev/null | sed -n 's/^version: //p')" = 0.11.0
+    check "shellcheck 0.12.0" "brew install shellcheck, or match the version CI pins in .github/workflows/ci.yml" \
+        test "$(shellcheck --version 2>/dev/null | sed -n 's/^version: //p')" = 0.12.0
     check "actionlint 1.7.12" "brew install actionlint, or match the version CI pins in .github/workflows/ci.yml" \
         test "$(actionlint --version 2>/dev/null | head -1)" = 1.7.12
 fi
