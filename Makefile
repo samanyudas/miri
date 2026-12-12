@@ -8,6 +8,7 @@ SHELL_SCRIPTS := $(shell git ls-files '*.sh' .githooks)
 
 setup:
 	git submodule update --init
+	scripts/fetch-sparkle.sh
 	git config core.hooksPath .githooks
 	rustup toolchain install
 	scripts/setup-signing.sh
@@ -49,9 +50,11 @@ swift-lint:
 # Fails on interface text in Sources that is not localized where it stands, or when Localization/Localizable.xcstrings
 # differs from the strings the compiler extracts. `make strings-update` fixes the catalog. It needs macOS.
 strings:
+	scripts/fetch-sparkle.sh
 	scripts/sync-strings.sh --check
 
 strings-update:
+	scripts/fetch-sparkle.sh
 	scripts/sync-strings.sh
 
 engine-format:
@@ -66,6 +69,7 @@ build:
 test: swift-test engine-test
 
 swift-test:
+	scripts/fetch-sparkle.sh
 	swift test
 
 engine-test:

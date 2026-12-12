@@ -61,6 +61,7 @@ else
     $allow_adhoc && usage
 fi
 [[ "$(uname -m)" == arm64 ]] || { echo "Miri requires an arm64 Mac." >&2; exit 1; }
+scripts/fetch-sparkle.sh
 revision=$(git -C vendor/paneru rev-parse HEAD)
 pin=$(git ls-files --stage vendor/paneru | awk '{print $2}')
 [[ "$revision" == "$pin" ]] || { echo "Engine HEAD differs from the recorded submodule pin." >&2; exit 1; }
@@ -124,7 +125,7 @@ else
     bundle_version="1"
 fi
 rm -rf "$bundle"
-mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
 icon_log="$PWD/.build/app/actool.log"
 xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
@@ -140,6 +141,15 @@ xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --a
 cp assets/menubar-icon.svg assets/menubar-icon-stopped.svg "$bundle/Contents/Resources/"
 cp "$bin/Miri" "$bundle/Contents/MacOS/Miri"
 cp "$engine_bin" "$bundle/Contents/Helpers/miri-engine"
+sparkle_src="$bin/Sparkle.framework"
+if [[ ! -d "$sparkle_src" ]]; then
+    echo "Sparkle.framework not found at $sparkle_src." >&2
+    exit 1
+fi
+ditto "$sparkle_src" "$bundle/Contents/Frameworks/Sparkle.framework"
+if ! otool -l "$bundle/Contents/MacOS/Miri" | grep -Fq "@executable_path/../Frameworks"; then
+    install_name_tool -add_rpath "@executable_path/../Frameworks" "$bundle/Contents/MacOS/Miri"
+fi
 [[ "$(lipo -archs "$bundle/Contents/MacOS/Miri")" == arm64 ]]
 [[ "$(lipo -archs "$bundle/Contents/Helpers/miri-engine")" == arm64 ]]
 linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" {print $2}')
@@ -149,6 +159,7 @@ linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" 
 }
 cp LICENSE "$bundle/Contents/Resources/Miri-GPL-3.0.txt"
 cp vendor/paneru/LICENSE.txt "$bundle/Contents/Resources/Paneru-MIT.txt"
+cp vendor/Sparkle.xcframework/LICENSE "$bundle/Contents/Resources/Sparkle-LICENSE.txt"
 printf '%s\n' "$revision" > "$bundle/Contents/Resources/engine-revision.txt"
 # The string catalog becomes one .lproj folder per language. English needs only the plural forms,
 # because each English string is its own key.
@@ -190,6 +201,14 @@ if [[ -n "$kelviq_client_key" ]]; then
 <key>KelviqProductID</key><string>${kelviq_product_id}</string>"
     fi
 fi
+sparkle_plist=""
+sparkle_public_key="${SPARKLE_PUBLIC_ED_KEY:-}"
+sparkle_feed_url="${SPARKLE_FEED_URL:-https://github.com/samanyudas/miri/releases/latest/download/appcast.xml}"
+if $release && [[ -n "$sparkle_public_key" ]]; then
+    sparkle_plist="<key>SUFeedURL</key><string>${sparkle_feed_url}</string>
+<key>SUPublicEDKey</key><string>${sparkle_public_key}</string>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>"
+fi
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -209,8 +228,25 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <key>NSHighResolutionCapable</key><true/>
 <key>LSUIElement</key><true/>
 $kelviq_plist
+$sparkle_plist
 </dict></plist>
 PLIST
+sign_sparkle() {
+    local framework="$bundle/Contents/Frameworks/Sparkle.framework"
+    local xpc
+    for xpc in "$framework"/Versions/B/XPCServices/*.xpc; do
+        [[ -d "$xpc" ]] || continue
+        codesign "${sign_flags[@]}" --preserve-metadata=entitlements "$xpc"
+    done
+    if [[ -f "$framework/Versions/B/Autoupdate" ]]; then
+        codesign "${sign_flags[@]}" "$framework/Versions/B/Autoupdate"
+    fi
+    if [[ -d "$framework/Versions/B/Updater.app" ]]; then
+        codesign "${sign_flags[@]}" "$framework/Versions/B/Updater.app"
+    fi
+    codesign "${sign_flags[@]}" "$framework"
+}
+
 if $release; then
     identity="${sign_identity:-${APPLE_SIGNING_IDENTITY:-}}"
     if [[ -z "$identity" ]]; then
@@ -225,6 +261,7 @@ if $release; then
     if [[ "$identity" != - ]]; then
         sign_flags+=(--options runtime --timestamp)
     fi
+    sign_sparkle
     codesign "${sign_flags[@]}" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
     codesign "${sign_flags[@]}" "$bundle"
 else
@@ -234,11 +271,14 @@ else
         && security find-identity -p codesigning | grep -q '"Miri Developer Local Signing"'; then
         identity="Miri Developer Local Signing"
     fi
-    codesign --force --sign "$identity" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
-    codesign --force --sign "$identity" "$bundle"
+    sign_flags=(--force --sign "$identity")
+    sign_sparkle
+    codesign "${sign_flags[@]}" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
+    codesign "${sign_flags[@]}" "$bundle"
 fi
+codesign --verify --strict --verbose=2 "$bundle/Contents/Frameworks/Sparkle.framework"
 codesign --verify --strict --verbose=2 "$bundle/Contents/Helpers/miri-engine"
-codesign --verify --strict --verbose=2 "$bundle"
+codesign --verify --deep --strict --verbose=2 "$bundle"
 if ! $release && [[ "$identity" == - ]]; then
     echo "Signed ad-hoc. Run scripts/setup-signing.sh to keep the Accessibility grant across rebuilds."
 fi

@@ -132,7 +132,7 @@ try:
     target = int(ready.read_text())
     assert target == fixture_process.pid
     tmp_app = evidence / 'PathAlias.app'
-    shutil.copytree(app, tmp_app)
+    shutil.copytree(app, tmp_app, symlinks=True)
     assert tmp_app != tmp_app.resolve(), 'The regression requires the macOS /tmp path alias'
     observations = []
     for bundle, name in [(app, 'observation'), (tmp_app, 'tmp-path'),
@@ -171,7 +171,7 @@ try:
                                   env=hostile, capture_output=True, timeout=5)
         assert rejected.returncode != 0 and not rejected.stdout
     broken = evidence / 'MissingEngine.app'
-    shutil.copytree(app, broken)
+    shutil.copytree(app, broken, symlinks=True)
     (broken / 'Contents/Helpers/miri-engine').unlink()
     run('codesign', '--force', '--sign', '-', str(broken))
     run('codesign', '--verify', '--strict', str(broken))
