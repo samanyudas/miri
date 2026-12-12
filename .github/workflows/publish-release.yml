@@ -110,7 +110,11 @@ jobs:
             --cache-control "public, max-age=31536000, immutable"
 
           prev_args=()
-          if aws s3 cp "s3://${R2_BUCKET}/appcast.xml" "$work/previous-appcast.xml" --endpoint-url "$endpoint" 2>/dev/null; then
+          previous_count=$(aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix appcast.xml \
+            --endpoint-url "$endpoint" --output json \
+            --query "length(Contents[?Key == 'appcast.xml'] || \`[]\`)")
+          if [[ "$previous_count" != "0" ]]; then
+            aws s3 cp "s3://${R2_BUCKET}/appcast.xml" "$work/previous-appcast.xml" --endpoint-url "$endpoint"
             prev_args=(--previous "$work/previous-appcast.xml")
           fi
 

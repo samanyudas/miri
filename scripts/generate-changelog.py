@@ -75,6 +75,8 @@ HEADING_SECTION_MAP: dict[str, tuple[str, str]] = {
 
 IGNORED_SECTIONS = {"install", "installation", "downloads", "checksums", "new contributors"}
 
+INTERNAL_CONVENTIONAL_TYPES = frozenset({"chore", "ci", "docs", "test"})
+
 KNOWN_VERBS = ("added", "fixed", "improved", "changed", "removed", "breaking")
 
 DRAFT_DETAIL_PLACEHOLDER = "TODO: describe this user-visible change in one sentence before publishing."
@@ -246,6 +248,15 @@ def infer_section_from_headline(headline: str, *, default: str) -> str:
     return default
 
 
+def _is_internal_pr_title(raw_title: str) -> bool:
+    conv = CONVENTIONAL_RE.match(raw_title)
+    if not conv:
+        return False
+    if conv.group("breaking") == "!" or conv.group("breaking_pre") == "!":
+        return False
+    return conv.group("type").lower() in INTERNAL_CONVENTIONAL_TYPES
+
+
 def _parse_pr_bullet_fields(
     raw_title: str,
     *,
@@ -395,6 +406,8 @@ def parse_release_body(
                 elif draft_pr_bodies is not None:
                     kind, summary = extract_pr_release_note(draft_pr_bodies.get(pr_num))
                     if kind == "internal":
+                        continue
+                    if kind == "missing" and _is_internal_pr_title(raw_title):
                         continue
                     detail = summary or DRAFT_DETAIL_PLACEHOLDER
                 else:
