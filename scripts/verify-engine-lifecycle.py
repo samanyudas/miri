@@ -22,15 +22,25 @@ ROOT = Path(__file__).resolve().parent.parent
 MODEL = ROOT / "verification" / "engine-lifecycle"
 SPEC = MODEL / "EngineLifecycle.tla"
 
-INVARIANTS = ["StopStands", "SavedStopMatches", "QuitLeavesNoEngine", "OneEngine", "StoppedMeansNoEngine", "WaitingIsShown"]
+INVARIANTS = [
+    "StopStands",
+    "LicenseStands",
+    "SavedStopMatches",
+    "QuitLeavesNoEngine",
+    "OneEngine",
+    "StoppedMeansNoEngine",
+    "WaitingIsShown",
+]
 PROPERTIES = ["QuitFinishes"]
 # Rules that the current code breaks. Each one is a reported finding, not a modeling error.
-KNOWN_FINDINGS: set[str] = set()
+# LicenseStands and WaitingIsShown break on Kelviq license transitions added in PR #631 (44fc57ec, 7eaef29b).
+KNOWN_FINDINGS: set[str] = {"LicenseStands", "WaitingIsShown"}
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
 MUTANTS = {
     "restart_without_waiting": "OneEngine",
     "stop_reports_stopped_early": "StoppedMeansNoEngine",
     "no_kill_timer": "QuitFinishes",
+    "activate_ignores_stopped": "StopStands",
 }
 
 TLA2TOOLS = (
@@ -123,7 +133,18 @@ def _run_tlc(java: str, jar: str, rule: str, mutant: str, kind: str) -> tuple[st
 
 
 STATE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
-FIELDS = ["app", "engine", "proc", "alive", "exitQueued", "stoppedByUser", "polling", "completions"]
+FIELDS = [
+    "app",
+    "engine",
+    "proc",
+    "alive",
+    "exitQueued",
+    "stoppedByUser",
+    "licenseBlocked",
+    "polling",
+    "restartAfterStop",
+    "completions",
+]
 
 
 def trace(output: str) -> list[str]:
