@@ -14,13 +14,11 @@ public enum AppInstallChannel: Equatable, Sendable {
         URL(fileURLWithPath: "/opt/homebrew/Caskroom/miri", isDirectory: true),  // Not interface text
         URL(fileURLWithPath: "/usr/local/Caskroom/miri", isDirectory: true),  // Not interface text
     ]
-    public static let defaultApplicationsPath = "/Applications/Miri.app"  // Not interface text
 
     public static func detect(
         bundleIdentifier: String?,
         bundleURL: URL,
         caskroomRoots: [URL] = defaultCaskroomRoots,
-        applicationsPath: String = defaultApplicationsPath,
         fileManager: FileManager = .default
     ) -> AppInstallChannel {
         if bundleIdentifier == "io.github.samanyudas.miri.dev" {
@@ -29,20 +27,39 @@ public enum AppInstallChannel: Equatable, Sendable {
 
         let resolvedBundlePath = bundleURL.resolvingSymlinksInPath().standardizedFileURL.path
         let standardizedBundlePath = bundleURL.standardizedFileURL.path
-        let standardizedApplicationsPath = URL(fileURLWithPath: applicationsPath).standardizedFileURL.path
+        let bundleName = bundleURL.lastPathComponent
 
         for root in caskroomRoots {
             let rootPath = root.standardizedFileURL.path
+            let resolvedRootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
             let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+            let resolvedPrefix = resolvedRootPath.hasSuffix("/") ? resolvedRootPath : resolvedRootPath + "/"
 
-            if resolvedBundlePath.hasPrefix(prefix) || standardizedBundlePath.hasPrefix(prefix) {
+            if resolvedBundlePath.hasPrefix(resolvedPrefix) || standardizedBundlePath.hasPrefix(prefix) {
                 return .homebrew(upgradeCommand: defaultHomebrewUpgradeCommand)
             }
 
-            if standardizedBundlePath == standardizedApplicationsPath {
-                let metadataPath = root.appendingPathComponent(".metadata", isDirectory: true).path
-                var isDirectory: ObjCBool = false
-                if fileManager.fileExists(atPath: metadataPath, isDirectory: &isDirectory), isDirectory.boolValue {
+            guard
+                let entries = try? fileManager.contentsOfDirectory(
+                    at: root,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )
+            else {
+                continue
+            }
+
+            for versionDir in entries {
+                let versionDirURL = URL(fileURLWithPath: versionDir.path, isDirectory: true)
+                let stagedApp = versionDirURL.appendingPathComponent(bundleName)
+                guard let destination = try? fileManager.destinationOfSymbolicLink(atPath: stagedApp.path) else {
+                    continue
+                }
+                let targetURL = URL(fileURLWithPath: destination, relativeTo: versionDirURL)
+                let resolvedTargetPath = targetURL.resolvingSymlinksInPath().standardizedFileURL.path
+                if resolvedTargetPath == resolvedBundlePath
+                    || targetURL.standardizedFileURL.path == standardizedBundlePath
+                {
                     return .homebrew(upgradeCommand: defaultHomebrewUpgradeCommand)
                 }
             }

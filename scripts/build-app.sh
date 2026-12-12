@@ -159,6 +159,7 @@ linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" 
 }
 cp LICENSE "$bundle/Contents/Resources/Miri-GPL-3.0.txt"
 cp vendor/paneru/LICENSE.txt "$bundle/Contents/Resources/Paneru-MIT.txt"
+cp vendor/Sparkle.xcframework/LICENSE "$bundle/Contents/Resources/Sparkle-LICENSE.txt"
 printf '%s\n' "$revision" > "$bundle/Contents/Resources/engine-revision.txt"
 # The string catalog becomes one .lproj folder per language. English needs only the plural forms,
 # because each English string is its own key.
@@ -206,8 +207,7 @@ sparkle_feed_url="${SPARKLE_FEED_URL:-https://github.com/samanyudas/miri/release
 if $release && [[ -n "$sparkle_public_key" ]]; then
     sparkle_plist="<key>SUFeedURL</key><string>${sparkle_feed_url}</string>
 <key>SUPublicEDKey</key><string>${sparkle_public_key}</string>
-<key>SUScheduledCheckInterval</key><integer>86400</integer>
-<key>SUEnableInstallerLauncherService</key><true/>"
+<key>SUScheduledCheckInterval</key><integer>86400</integer>"
 fi
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

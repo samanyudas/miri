@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import email.utils
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -100,6 +102,22 @@ def render_appcast(
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(rss, encoding="unicode") + "\n"
 
 
+def write_text_atomic(output: Path, text: str) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{output.name}.", suffix=".tmp", dir=output.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, output)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, help="Short semver string without leading v")
@@ -127,7 +145,7 @@ def main() -> int:
         release_notes_url=args.release_notes_url,
         previous_xml=previous_xml,
     )
-    args.output.write_text(xml_text, encoding="utf-8")
+    write_text_atomic(args.output, xml_text)
     return 0
 
 

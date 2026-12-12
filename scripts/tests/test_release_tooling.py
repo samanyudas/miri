@@ -101,6 +101,15 @@ class ReleaseToolingTests(unittest.TestCase):
             )
             self.assertIn('length="1234"', xml_text)
 
+    def test_write_text_atomic_replaces_file_without_leaving_temp_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "nested" / "appcast.xml"
+            APPCAST.write_text_atomic(out, "first\n")
+            self.assertEqual(out.read_text(encoding="utf-8"), "first\n")
+            APPCAST.write_text_atomic(out, "second\n")
+            self.assertEqual(out.read_text(encoding="utf-8"), "second\n")
+            self.assertEqual(list(out.parent.iterdir()), [out])
+
 
 if __name__ == "__main__":
     unittest.main()

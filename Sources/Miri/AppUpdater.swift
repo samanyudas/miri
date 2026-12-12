@@ -14,7 +14,7 @@ import SwiftUI
     private(set) var automaticallyDownloadsUpdates = false
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
-    @ObservationIgnored private var canCheckCancellable: AnyCancellable?
+    @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
 
     var supportsSparkle: Bool {
         installChannel == .direct && isSparkleConfigured
@@ -44,13 +44,26 @@ import SwiftUI
             updaterDelegate: nil,
             userDriverDelegate: nil)
         controller = updaterController
-        automaticallyChecksForUpdates = updaterController.updater.automaticallyChecksForUpdates
-        automaticallyDownloadsUpdates = updaterController.updater.automaticallyDownloadsUpdates
-        canCheckForUpdates = updaterController.updater.canCheckForUpdates
-        canCheckCancellable = updaterController.updater.publisher(for: \.canCheckForUpdates)
+        let updater = updaterController.updater
+        automaticallyChecksForUpdates = updater.automaticallyChecksForUpdates
+        automaticallyDownloadsUpdates = updater.automaticallyDownloadsUpdates
+        canCheckForUpdates = updater.canCheckForUpdates
+
+        updater.publisher(for: \.canCheckForUpdates)
             .sink { [weak self] value in
                 self?.canCheckForUpdates = value
             }
+            .store(in: &cancellables)
+        updater.publisher(for: \.automaticallyChecksForUpdates)
+            .sink { [weak self] value in
+                self?.automaticallyChecksForUpdates = value
+            }
+            .store(in: &cancellables)
+        updater.publisher(for: \.automaticallyDownloadsUpdates)
+            .sink { [weak self] value in
+                self?.automaticallyDownloadsUpdates = value
+            }
+            .store(in: &cancellables)
     }
 
     func setAutomaticallyChecksForUpdates(_ enabled: Bool) {

@@ -74,6 +74,8 @@ jobs:
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
           KELVIQ_CLIENT_API_KEY: ${{ secrets.KELVIQ_CLIENT_API_KEY }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY || secrets.SPARKLE_PUBLIC_ED_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           missing=0
           for name in \
@@ -83,9 +85,11 @@ jobs:
             APPLE_NOTARY_KEY_P8_BASE64 \
             APPLE_NOTARY_KEY_ID \
             APPLE_NOTARY_ISSUER_ID \
-            KELVIQ_CLIENT_API_KEY; do
+            KELVIQ_CLIENT_API_KEY \
+            SPARKLE_PUBLIC_ED_KEY \
+            SPARKLE_PRIVATE_KEY; do
             if [[ -z "${!name}" ]]; then
-              echo "Missing required release secret: $name" >&2
+              echo "Missing required release setting: $name" >&2
               missing=1
             fi
           done
@@ -197,19 +201,12 @@ jobs:
           wait "$app_pid" 2>/dev/null || true
 
       - name: Generate Sparkle appcast
-        id: appcast
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           VERSION: ${{ steps.meta.outputs.version }}
           TAG: ${{ steps.meta.outputs.tag }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
-            echo "SPARKLE_PRIVATE_KEY not configured; skipping appcast.xml generation."
-            echo "generated=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           sparkle_dir="$RUNNER_TEMP/sparkle-2.10.1"
           mkdir -p "$sparkle_dir"
           curl -fsSL --retry 5 --retry-delay 5 \
@@ -242,7 +239,6 @@ jobs:
             --release-notes-url "https://github.com/samanyudas/miri/releases/tag/${TAG}" \
             "${prev_args[@]}" \
             --output ".build/appcast.xml"
-          echo "generated=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload verified release artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -251,7 +247,7 @@ jobs:
           path: |
             .build/Miri-${{ steps.meta.outputs.version }}.dmg
             .build/Miri-${{ steps.meta.outputs.version }}.dmg.sha256
-            .build/appcast*.xml
+            .build/appcast.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -262,18 +258,12 @@ jobs:
           TAG: ${{ steps.meta.outputs.tag }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
           COMMIT_SHA: ${{ github.sha }}
-          APPCAST_GENERATED: ${{ steps.appcast.outputs.generated }}
         run: |
-          assets=(
-            ".build/Miri-${VERSION}.dmg"
-            ".build/Miri-${VERSION}.dmg.sha256"
-          )
-          if [[ "$APPCAST_GENERATED" == "true" && -f ".build/appcast.xml" ]]; then
-            assets+=(".build/appcast.xml")
-          fi
           args=(
             release create "$TAG"
-            "${assets[@]}"
+            ".build/Miri-${VERSION}.dmg"
+            ".build/Miri-${VERSION}.dmg.sha256"
+            ".build/appcast.xml"
             --draft
             --target "$COMMIT_SHA"
             --title "Miri ${VERSION}"

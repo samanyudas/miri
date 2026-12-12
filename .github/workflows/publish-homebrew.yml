@@ -39,14 +39,19 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           if [[ -z "$HOMEBREW_TAP_TOKEN" ]]; then
-            echo "HOMEBREW_TAP_TOKEN is not configured in the release environment; skipping Homebrew tap update."
-            exit 0
+            echo "Missing required release secret: HOMEBREW_TAP_TOKEN" >&2
+            exit 1
           fi
 
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             tag="$INPUT_TAG"
           else
             tag="$RELEASE_TAG"
+          fi
+          latest_tag=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
+          if [[ -z "$latest_tag" || "$tag" != "$latest_tag" ]]; then
+            echo "Refusing to sync ${tag}: latest published stable release is ${latest_tag:-none}." >&2
+            exit 1
           fi
           version="${tag#v}"
 
