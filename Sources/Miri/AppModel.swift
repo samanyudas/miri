@@ -311,6 +311,7 @@ import ServiceManagement
         guard licenseEnforcementActive else { return }
         let blockingNow = isLicenseBlockingStart
         if blockingNow {
+            cancelSetupPoll()
             switch engineState {
             case .running, .restarting: supervisor.stop()
             case .stopped, .failed: break
@@ -483,7 +484,10 @@ import ServiceManagement
                     )
                 }
             } else {
-                if licenseEnforcementActive { supervisor.stop() }
+                if licenseEnforcementActive {
+                    cancelSetupPoll()
+                    supervisor.stop()
+                }
                 markRevokedAndClearLocal(instanceId: current.instanceId)
                 wasLicenseBlockingStart = isLicenseBlockingStart
                 scheduleNextLicenseCheck()
@@ -517,7 +521,10 @@ import ServiceManagement
             } catch KelviqLicenseError.rejected(let statusCode, _) where statusCode == 404 {
                 // Instance already removed on Kelviq; safe to clear local record.
             }
-            if licenseEnforcementActive { supervisor.stop() }
+            if licenseEnforcementActive {
+                cancelSetupPoll()
+                supervisor.stop()
+            }
             if let cleanupError = markRevokedAndClearLocal(instanceId: current.instanceId) {
                 throw cleanupError
             }
@@ -628,7 +635,9 @@ import ServiceManagement
         store.layout = layout
         reloadConfiguration()
         // The engine reads the layout only when it starts, so it restarts to bind the same keys as Stop and the recorder.
-        if engineState.isRunning && !stoppedByUser { supervisor.restartManually() }
+        if engineState.isRunning && !stoppedByUser && !isLicenseBlockingStart && startBlockers.isEmpty {
+            supervisor.restartManually()
+        }
     }
 
     enum ShortcutAddOutcome {
@@ -1024,7 +1033,12 @@ import ServiceManagement
             if engineState.isRunning { supervisor.stop() }
             return
         }
-        if engineState.isRunning { supervisor.restartManually() } else { start() }
+        if engineState.isRunning {
+            cancelSetupPoll()
+            supervisor.restartManually()
+        } else {
+            start()
+        }
     }
 
     /// Stops the engine and recovers windows before the app exits. It does not change the saved stopped state.
@@ -1066,6 +1080,10 @@ import ServiceManagement
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.setupPollInterval)
                 guard let self, !Task.isCancelled, !self.stoppedByUser else { return }
+                if self.isLicenseBlockingStart {
+                    self.cancelSetupPoll()
+                    return
+                }
                 self.refreshSetup()
                 self.startBlockers = self.setupChecks.filter(\.isBlocking)
                 if self.startBlockers.isEmpty {

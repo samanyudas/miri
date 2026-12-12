@@ -17,7 +17,7 @@ make verify-engine-lifecycle
 ```
 
 It runs `scripts/verify-engine-lifecycle.py --mutants` and takes about 3 seconds after the first run, which downloads the tools.
-It checks 1,410 distinct states.
+It checks 524 distinct states.
 The first run downloads TLC 1.7.4 and a Temurin 21 Java runtime, both pinned by SHA-256, into `~/.cache/miri/verification`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later and `tla2tools.jar` instead.
 
@@ -52,7 +52,8 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 
 The model found four findings on 2026-11-01, and a live run on a `main` build at `bbe31c28` checked each one the same day.
 The fixes for #234, #235, and #236 fixed findings 1 to 4.
-A maintenance pass on 2026-12-12 against `fd967152` modeled the Kelviq license gate from [#631](https://github.com/samanyudas/miri/pull/631) (`44fc57ec`, `7eaef29b`) and found two open findings (`LicenseStands` and `WaitingIsShown`), listed in `KNOWN_FINDINGS` in `scripts/verify-engine-lifecycle.py`.
+A maintenance pass on 2026-12-12 against `fd967152` modeled the Kelviq license gate from [#631](https://github.com/samanyudas/miri/pull/631) (`44fc57ec`, `7eaef29b`) and found findings 5 and 6 (`LicenseStands` and `WaitingIsShown`), both fixed in `AppModel.swift`.
+`KNOWN_FINDINGS` in `scripts/verify-engine-lifecycle.py` is empty.
 When a new finding appears, list its rule there, so it prints as `finding` and does not fail the run.
 
 1. `StopStands` (fixed): you press Restart and then Stop within 3 seconds, or you press Stop and the keyboard layout changes within 3 seconds.
@@ -75,13 +76,15 @@ When a new finding appears, list its rule there, so it prints as `finding` and d
    `AppModel.start()` begins the setup poll, but `engineState` stays `.failed`, so `statusText` says "Stopped after engine failures" and the menu shows no Stop button to cancel the wait.
    Reproduced live: [#236](https://github.com/samanyudas/miri/issues/236).
    Fixed in [#241](https://github.com/samanyudas/miri/pull/241): `start()` stops a supervisor that does not run before it polls, and Start becomes Stop while a check blocks start, so the rule holds.
-5. `LicenseStands` (open, introduced in `44fc57ec` / `7eaef29b`): while the engine is `.running` and `!stoppedByUser`, the license lease expires (`checkLicenseLease()`), fails validation (`validateLicense()`), or is deactivated (`deactivateLicense()`), which sets `isLicenseBlockingStart` and calls `supervisor.stop()`.
+5. `LicenseStands` (fixed, introduced in `44fc57ec` / `7eaef29b`): while the engine is `.running` and `!stoppedByUser`, the license lease expires (`checkLicenseLease()`), fails validation (`validateLicense()`), or is deactivated (`deactivateLicense()`), which sets `isLicenseBlockingStart` and calls `supervisor.stop()`.
    For up to 3 seconds while the engine exits, `engineState` stays `.running` and `stoppedByUser` stays `false`.
-   If the keyboard layout changes in that window, `keyboardLayoutChanged()` (`Sources/Miri/AppModel.swift:631`) checks `engineState.isRunning && !stoppedByUser` without checking `!isLicenseBlockingStart` and calls `supervisor.restartManually()`, setting `restartAfterStop = true`.
+   If the keyboard layout changes in that window, `keyboardLayoutChanged()` checked `engineState.isRunning && !stoppedByUser` without checking `!isLicenseBlockingStart` and called `supervisor.restartManually()`, setting `restartAfterStop = true`.
    When the old engine exits, `exited(status:)` launches a new engine while `isLicenseBlockingStart` is `true` and the menu bar hides Stop Window Management.
-6. `WaitingIsShown` (open, introduced in `44fc57ec` / `7eaef29b`): while Miri is stopped and polling for a setup blocker (`setupPoll != nil`, `startBlockers` non-empty), `checkLicenseLease()`, `validateLicense()` (invalid), or `deactivateLicense()` transitions into the license gate without calling `cancelSetupPoll()`.
-   `statusText` (`Sources/Miri/Views.swift:13`) changes to "License required" or "License check required" and the menu hides `Cancel Automatic Start`, while `setupPoll` keeps running and `menuIcon` keeps showing the warning triangle from stale `startBlockers`.
-   A second path also breaks `WaitingIsShown`: if `activateLicense()` succeeds during the 3-second stop window after a license stop while a setup blocker is present, `activateLicense()` calls `start()` while `engineState` is still `.running`, starting `setupPoll`; a subsequent `restart()` does not cancel `setupPoll`, and if the relaunch fails (`engineState == .failed`), `setupPoll` keeps polling behind "Stopped after engine failures".
+   Fixed in `Sources/Miri/AppModel.swift`: `keyboardLayoutChanged()` now restarts only when `!isLicenseBlockingStart && startBlockers.isEmpty`, and `LicenseStands` holds.
+6. `WaitingIsShown` (fixed, introduced in `44fc57ec` / `7eaef29b`): while Miri is stopped and polling for a setup blocker (`setupPoll != nil`, `startBlockers` non-empty), `checkLicenseLease()`, `validateLicense()` (invalid), or `deactivateLicense()` transitioned into the license gate without calling `cancelSetupPoll()`.
+   `statusText` (`Sources/Miri/Views.swift:13`) changed to "License required" or "License check required" and the menu hid `Cancel Automatic Start`, while `setupPoll` kept running and `menuIcon` kept showing the warning triangle from stale `startBlockers`.
+   A second path also broke `WaitingIsShown`: if `activateLicense()` succeeded during the 3-second stop window after a license stop while a setup blocker was present, `activateLicense()` called `start()` while `engineState` was still `.running`, starting `setupPoll`; a subsequent `restart()` did not cancel `setupPoll`, and if the relaunch failed (`engineState == .failed`), `setupPoll` kept polling behind "Stopped after engine failures".
+   Fixed in `Sources/Miri/AppModel.swift`: `checkLicenseLease()`, `validateLicense()` (invalid), `deactivateLicense()`, `restart()`, and `pollSetupUntilReady()` now cancel setup polling and clear `startBlockers` on those transitions, and `WaitingIsShown` holds.
 
 Findings 1 to 3 had one cause: for up to 3 seconds after a stop begins, `engineState` stays `.running`, and a restart in that time queued a `start` that no later Stop or Quit removed.
 When a fix lands, the rule it fixes prints `UNEXPECTED ... holds`.

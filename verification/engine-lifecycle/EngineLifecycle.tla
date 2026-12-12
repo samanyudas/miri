@@ -10,7 +10,7 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANT Mutant  \* "none" checks the code as it is. Other values break one rule on purpose.
 
-Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped"}
+Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "layout_ignores_license", "license_keeps_poll"}
 ASSUME Mutant \in Mutants
 
 Ids == 1..3        \* Process identities. An identity is reused only after the process is gone.
@@ -112,10 +112,10 @@ Exited(t, ok) ==
 (* AppModel, Sources/Miri/AppModel.swift.                                   *)
 (***************************************************************************)
 
-\* cancelSetupPoll(), AppModel.swift:1080.
+\* cancelSetupPoll(), AppModel.swift:1098.
 CancelPoll(t) == [t EXCEPT !.polling = FALSE, !.blockersShown = FALSE]
 
-\* start(), AppModel.swift:985. Checks isLicenseBlockingStart, then refreshSetup() reads t.blocked.
+\* start(), AppModel.swift:994. Checks isLicenseBlockingStart, then refreshSetup() reads t.blocked.
 \* While blocked, a supervisor that does not run is stopped, which cancels a pending crash restart.
 AppStart(t, ok) ==
   LET u == [t EXCEPT !.stoppedByUser = FALSE] IN
@@ -129,18 +129,18 @@ AppStart(t, ok) ==
        ELSE LET w == [v EXCEPT !.polling = FALSE] IN \* setupPoll?.cancel(); setupPoll = nil
             IF w.engine = "running" THEN w ELSE RestartManually(w, ok)
 
-\* stop(), AppModel.swift:1007.
+\* stop(), AppModel.swift:1016.
 AppStop(t, ok) == SupStop(CancelPoll([t EXCEPT !.stoppedByUser = TRUE]), "none", ok)
 
-\* restart(), AppModel.swift:1019.
+\* restart(), AppModel.swift:1028.
 AppRestart(t, ok) ==
   LET u == [t EXCEPT !.stoppedByUser = FALSE] IN
   IF u.licenseBlocked
   THEN LET c == CancelPoll(u) IN
        IF c.engine = "running" THEN SupStop(c, "none", ok) ELSE c
-  ELSE IF u.engine = "running" THEN RestartManually(u, ok) ELSE AppStart(u, ok)
+  ELSE IF u.engine = "running" THEN RestartManually(CancelPoll(u), ok) ELSE AppStart(u, ok)
 
-\* prepareToQuit(completion:), AppModel.swift:1031, with AppDelegate's reply as the completion.
+\* prepareToQuit(completion:), AppModel.swift:1045, with AppDelegate's reply as the completion.
 PrepareToQuit(t, ok) == SupStop(CancelPoll(t), "quitReply", ok)
 
 (***************************************************************************)
@@ -177,28 +177,36 @@ YouPressStop == Open /\ ~s.licenseBlocked
 YouPressRestart == Open /\ ~s.licenseBlocked /\ s.engine \in {"running", "failed"}
                    /\ \E ok \in BOOLEAN : Step(AppRestart(You("restart"), ok))
 
-\* The Stop window manager shortcut, ApplicationShortcuts.swift, calls stopFromShortcut(), AppModel.swift:1014.
+\* The Stop window manager shortcut, ApplicationShortcuts.swift, calls stopFromShortcut(), AppModel.swift:1023.
 YouPressStopShortcut == Open /\ ~s.stoppedByUser /\ \E ok \in BOOLEAN : Step(AppStop(You("stop"), ok))
 
-\* keyboardLayoutChanged(), AppModel.swift:624. The model gives every change a new layout.
+\* keyboardLayoutChanged(), AppModel.swift:631. The model gives every change a new layout.
 LayoutChanges == Open /\ \E ok \in BOOLEAN :
-  Step(IF s.engine = "running" /\ ~s.stoppedByUser THEN RestartManually(s, ok) ELSE s)
+  Step(IF s.engine = "running" /\ ~s.stoppedByUser
+          /\ (Mutant = "layout_ignores_license" \/ (~s.licenseBlocked /\ ~s.blockersShown))
+       THEN RestartManually(s, ok)
+       ELSE s)
 
 \* checkLicenseLease(), AppModel.swift:310: the 14-day offline lease expires while running or waiting.
 LicenseLeaseExpires == Open /\ ~s.licenseBlocked /\ \E ok \in BOOLEAN :
-  LET u == [s EXCEPT !.licenseBlocked = TRUE] IN
+  LET u == IF Mutant = "license_keeps_poll"
+           THEN [s EXCEPT !.licenseBlocked = TRUE]
+           ELSE CancelPoll([s EXCEPT !.licenseBlocked = TRUE]) IN
   Step(IF u.engine \in {"running", "restarting"} THEN SupStop(u, "none", ok) ELSE u)
 
-\* validateLicense() invalid branch, AppModel.swift:485, or deactivateLicense(), AppModel.swift:520.
+\* validateLicense() invalid branch, AppModel.swift:486, or deactivateLicense(), AppModel.swift:524.
 LicenseRevoked == Open /\ ~s.licenseBlocked /\ \E ok \in BOOLEAN :
-  Step(SupStop([s EXCEPT !.licenseBlocked = TRUE], "none", ok))
+  LET u == IF Mutant = "license_keeps_poll"
+           THEN [s EXCEPT !.licenseBlocked = TRUE]
+           ELSE CancelPoll([s EXCEPT !.licenseBlocked = TRUE]) IN
+  Step(SupStop(u, "none", ok))
 
-\* activateLicense(), AppModel.swift:400: activation succeeds and starts management unless the user stopped it.
+\* activateLicense(), AppModel.swift:401: activation succeeds and starts management unless the user stopped it.
 LicenseActivated == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == [s EXCEPT !.licenseBlocked = FALSE] IN
   Step(IF Mutant = "activate_ignores_stopped" \/ ~u.stoppedByUser THEN AppStart(u, ok) ELSE u)
 
-\* validateLicense() valid branch, AppModel.swift:473: re-verifying an expired lease clears the gate.
+\* validateLicense() valid branch, AppModel.swift:474: re-verifying an expired lease clears the gate.
 LicenseVerified == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == [s EXCEPT !.licenseBlocked = FALSE] IN
   Step(IF ~u.stoppedByUser /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
@@ -227,9 +235,11 @@ KillTimerFires == s.app # "quit" /\ s.killArmed /\
 RestartTimerFires == s.app # "quit" /\ s.restartArmed /\ \E ok \in BOOLEAN :
   Step(SupStart([s EXCEPT !.restartArmed = FALSE], ok))
 
-\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:1063.
+\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:1077.
 PollTick == s.app # "quit" /\ s.polling /\ \E ok \in BOOLEAN :
-  Step(IF s.blocked
+  Step(IF s.licenseBlocked
+       THEN CancelPoll(s)
+       ELSE IF s.blocked
        THEN [s EXCEPT !.blockersShown = TRUE]
        ELSE AppStart([s EXCEPT !.blockersShown = FALSE, !.polling = FALSE], ok))
 
