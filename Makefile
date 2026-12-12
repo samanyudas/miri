@@ -4,7 +4,7 @@
 ENGINE := --manifest-path vendor/paneru/Cargo.toml --target-dir vendor/paneru/target --locked --no-default-features
 SHELL_SCRIPTS := $(shell git ls-files '*.sh' .githooks)
 
-.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify-engine-lifecycle
+.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify-engine-lifecycle verify-paneru-invariants
 
 setup:
 	git submodule update --init
@@ -92,3 +92,7 @@ format:
 # Model-checks the engine lifecycle. .claude/skills/verify-engine-lifecycle/SKILL.md says when and how to read it.
 verify-engine-lifecycle:
 	python3 scripts/verify-engine-lifecycle.py --mutants
+
+# Model-checks Paneru focus, drag/tiling, and window-writer invariants. .claude/skills/verify-paneru-invariants/SKILL.md says when and how to read it.
+verify-paneru-invariants:
+	python3 scripts/verify-paneru-invariants.py

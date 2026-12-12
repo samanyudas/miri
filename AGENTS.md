@@ -28,7 +28,7 @@ The developer's preferences should be able to override anything here.
 | --- | --- |
 | `Sources/AXFixture/` | Harmless window that selftests read and move. |
 | `vendor/paneru/` | Engine submodule pinned on `samanyudas/paneru` branch `miri/v0.5.3`. Start engine PRs from `miri/v0.5.3`, not from `testing` in `vendor/paneru/AGENTS.md`. |
-| `verification/` | TLA+ models checked via `.claude/skills/verify-engine-lifecycle/`. |
+| `verification/` | TLA+ models checked via `.claude/skills/verify-engine-lifecycle/` and `.claude/skills/verify-paneru-invariants/`. |
 | `docs/acceptance-ledger.md` | Recorded result of every v1 acceptance check. |
 | `docs/limitations.md` | Confirmed limitations with evidence; add when confirmed, remove when verified fixed. |
 | `GLOSSARY.md` | Domain vocabulary; use its terms. |
@@ -49,6 +49,7 @@ If your change contradicts an ADR, state it explicitly instead of overriding it.
 | `make build`, `make test`, `make e2e`, `make package` | Individual `make native` stages (`make test` = `make swift-test` + `make engine-test`). |
 | `make format` | Formats Swift sources with `.swift-format`. |
 | `make verify-engine-lifecycle` | Model-checks engine start, stop, restart, and quit. |
+| `make verify-paneru-invariants` | Model-checks Paneru focus history, drag-drop tiling, and async window writer invariants. |
 
 Run `cargo` from the repo root (including engine checks from `vendor/paneru/AGENTS.md`) so `rust-toolchain.toml` and `.cargo/config.toml` apply.
 Fix pre-push hook failures instead of skipping them.
