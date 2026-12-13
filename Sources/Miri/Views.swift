@@ -11,7 +11,7 @@ extension AppModel {
         case .failed: String(localized: "Stopped after engine failures")
         case .stopped:
             if isLicenseBlockingStart {
-                if case .leaseExpired = licenseAccessState {
+                if case .leaseExpired = license.accessState {
                     String(localized: "License check required")
                 } else {
                     String(localized: "License required")
@@ -29,8 +29,9 @@ extension AppModel {
         case .running, .restarting: Image(nsImage: menuIconAnimator.image)
         case .failed: Image(systemName: "exclamationmark.triangle")
         case .stopped:
-            startBlockers.isEmpty
-                ? Image(nsImage: menuIconAnimator.image) : Image(systemName: "exclamationmark.triangle")
+            !isLicenseBlockingStart && !startBlockers.isEmpty
+                ? Image(systemName: "exclamationmark.triangle")
+                : Image(nsImage: menuIconAnimator.image)
         }
     }
 

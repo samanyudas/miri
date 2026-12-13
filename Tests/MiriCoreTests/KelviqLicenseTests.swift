@@ -25,16 +25,32 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
     #expect(KelviqEnvironment.fromEnvironment([:], fallback: "production") == .production)
 }
 
-@Test func checkoutLinkBuildsSandboxAndProductionStaticURLs() {
-    let sandbox = KelviqCheckoutLinks.checkoutURL(for: .threeMacs, environment: .sandbox)?.absoluteString ?? ""
-    #expect(sandbox.contains("https://www.kelviq.com/sandbox/buy/\(KelviqCheckoutLinks.sandboxProductID)/"))
-    #expect(sandbox.contains("enabled=miri-3-macs"))
-    #expect(sandbox.contains("plan_identifier=miri-3-macs"))
-    #expect(sandbox.contains("charge_period=ONE_TIME"))
+@Test func checkoutLinkBuildsSandboxAndProductionStaticURLs() throws {
+    let sandbox = try #require(KelviqCheckoutLinks.checkoutURL(for: .threeMacs, environment: .sandbox))
+    #expect(
+        sandbox.absoluteString
+            == "https://www.kelviq.com/sandbox/buy/f7100fa2-a623-4e3e-a38d-4ba29e9ba11a/?enabled=miri-3-macs&plan_identifier=miri-3-macs&charge_period=ONE_TIME&discounts_enabled=false"
+    )
 
-    let prod = KelviqCheckoutLinks.checkoutURL(for: .oneMac, environment: .production)?.absoluteString ?? ""
-    #expect(prod.contains("https://www.kelviq.com/buy/\(KelviqCheckoutLinks.productionProductID)/"))
-    #expect(prod.contains("enabled=miri-1-mac"))
+    let production = try #require(KelviqCheckoutLinks.checkoutURL(for: .oneMac, environment: .production))
+    #expect(
+        production.absoluteString
+            == "https://www.kelviq.com/buy/6c422dee-3d58-4055-bed4-bd5f48bc4f12/?enabled=miri-1-mac&plan_identifier=miri-1-mac&charge_period=ONE_TIME&discounts_enabled=false"
+    )
+
+    let override = try #require(
+        KelviqCheckoutLinks.checkoutURL(for: .fiveMacs, environment: .sandbox, productID: "custom-product-id"))
+    #expect(
+        override.absoluteString
+            == "https://www.kelviq.com/sandbox/buy/custom-product-id/?enabled=miri-5-macs&plan_identifier=miri-5-macs&charge_period=ONE_TIME&discounts_enabled=false"
+    )
+
+    let emptyFallback = try #require(
+        KelviqCheckoutLinks.checkoutURL(for: .twentyMacs, environment: .production, productID: ""))
+    #expect(
+        emptyFallback.absoluteString
+            == "https://www.kelviq.com/buy/6c422dee-3d58-4055-bed4-bd5f48bc4f12/?enabled=miri-20-macs&plan_identifier=miri-20-macs&charge_period=ONE_TIME&discounts_enabled=false"
+    )
 }
 
 @Test func activateDecodesInstanceAndPlan() async throws {
@@ -100,6 +116,29 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
     #expect(result.code == "INSTANCE_NOT_FOUND")
 }
 
+@Test func deactivateHandlesSuccess404AndServerErrors() async throws {
+    let transport = MockKelviqTransport()
+    let client = KelviqLicenseClient(environment: .sandbox, clientAPIKey: "client-test", transport: transport)
+
+    transport.nextStatusCode = 200
+    transport.nextBody = Data(#"{"message":"Deactivated","deactivatedAt":"2026-12-10T00:00:00Z"}"#.utf8)
+    let ok = try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
+    #expect(ok.message == "Deactivated")
+    #expect(ok.deactivatedAt == "2026-12-10T00:00:00Z")
+
+    // Already removed on Kelviq: 404 resolves cleanly without throwing.
+    transport.nextStatusCode = 404
+    transport.nextBody = Data(#"{"detail":"Instance not found."}"#.utf8)
+    let alreadyGone = try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-gone")
+    #expect(alreadyGone == KelviqDeactivationResponse(message: nil, deactivatedAt: nil))
+
+    transport.nextStatusCode = 500
+    transport.nextBody = Data(#"{"error":"Server unavailable"}"#.utf8)
+    await #expect(throws: KelviqLicenseError.rejected(statusCode: 500, message: "Server unavailable")) {
+        _ = try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
+    }
+}
+
 @Test func licenseEvaluationEnforcesHardwareBindingAndOfflineLease() {
     let validatedAt = Date(timeIntervalSince1970: 1_700_000_000)
     let stored = StoredLicense(
@@ -132,14 +171,37 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
             == .unlicensed
     )
 
-    // Same Mac within 14-day offline lease -> licensed
     let dayTen = validatedAt.addingTimeInterval(10 * 86_400)
     let active = LicenseAccessState.evaluate(
         license: stored, currentHardwareUUID: "MAC-UUID-A", expectedEnvironment: .sandbox, now: dayTen)
     #expect(active == .licensed(stored))
     #expect(active.isAllowedToRun == true)
 
-    // Same Mac after 14 days offline (e.g. blocked by firewall) -> leaseExpired
+    let oneSecondBeforeDeadline = stored.leaseDeadline().addingTimeInterval(-1)
+    #expect(
+        LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-A", now: oneSecondBeforeDeadline)
+            == .licensed(stored)
+    )
+
+    // Lease expires at the exact 14-day deadline so timer scheduling needs no margin offset.
+    let exactDeadline = stored.leaseDeadline()
+    #expect(
+        LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-A", now: exactDeadline)
+            == .leaseExpired(stored)
+    )
+
+    let backdatedWithinSkew = validatedAt.addingTimeInterval(-StoredLicense.maxClockSkew)
+    #expect(
+        LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-A", now: backdatedWithinSkew)
+            == .licensed(stored)
+    )
+
+    let backdatedBeyondSkew = validatedAt.addingTimeInterval(-StoredLicense.maxClockSkew - 1)
+    #expect(
+        LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-A", now: backdatedBeyondSkew)
+            == .leaseExpired(stored)
+    )
+
     let dayFifteen = validatedAt.addingTimeInterval(15 * 86_400)
     let expired = LicenseAccessState.evaluate(license: stored, currentHardwareUUID: "MAC-UUID-A", now: dayFifteen)
     #expect(expired == .leaseExpired(stored))

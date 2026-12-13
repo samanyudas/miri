@@ -117,17 +117,17 @@ Exited(t, ok) ==
 (* AppModel, Sources/Miri/AppModel.swift.                                   *)
 (***************************************************************************)
 
-\* cancelSetupPoll(), AppModel.swift:1104.
+\* cancelSetupPoll(), AppModel.swift:801.
 CancelPoll(t) == [t EXCEPT !.polling = FALSE, !.blockersShown = FALSE]
 
-\* enforceLicenseBlock(), AppModel.swift:314. Stops running or restarting engines and notifies the gate UI.
+\* enforceLicenseBlock(), AppModel.swift:242. Stops running or restarting engines and notifies the gate UI.
 EnforceLicenseBlock(t, ok) ==
   LET c == IF Mutant = "license_keeps_poll"
            THEN [t EXCEPT !.leaseCheckPending = FALSE]
            ELSE CancelPoll([t EXCEPT !.leaseCheckPending = FALSE]) IN
   IF c.engine \in {"running", "restarting"} THEN SupStop(c, "none", ok) ELSE c
 
-\* start(), AppModel.swift:1002. Checks isLicenseBlockingStart, returns if already running, then refreshSetup() reads t.blocked.
+\* start(), AppModel.swift:680. Checks isLicenseBlockingStart, returns if already running, then refreshSetup() reads t.blocked.
 \* While blocked, the supervisor is stopped (which cancels a pending crash restart) before polling begins.
 AppStart(t, ok) ==
   LET u == [t EXCEPT !.stoppedByUser = FALSE] IN
@@ -139,17 +139,17 @@ AppStart(t, ok) ==
        THEN [SupStop(v, "none", ok) EXCEPT !.polling = TRUE] \* pollSetupUntilReady keeps a running poll.
        ELSE RestartManually([v EXCEPT !.polling = FALSE], ok)
 
-\* stop(), AppModel.swift:1023.
+\* stop(), AppModel.swift:701.
 AppStop(t, ok) == SupStop(CancelPoll([t EXCEPT !.stoppedByUser = TRUE]), "none", ok)
 
-\* restart(), AppModel.swift:1035.
+\* restart(), AppModel.swift:713.
 AppRestart(t, ok) ==
   LET u == [t EXCEPT !.stoppedByUser = FALSE] IN
   IF u.licenseBlocked
   THEN EnforceLicenseBlock(u, ok)
   ELSE IF u.engine = "running" THEN RestartManually(CancelPoll(u), ok) ELSE AppStart(u, ok)
 
-\* prepareToQuit(completion:), AppModel.swift:1051, with AppDelegate's reply as the completion.
+\* prepareToQuit(completion:), AppModel.swift:729, with AppDelegate's reply as the completion.
 PrepareToQuit(t, ok) == SupStop(CancelPoll(t), "quitReply", ok)
 
 (***************************************************************************)
@@ -163,66 +163,66 @@ Step(t) == s' = t /\ Len(t.completions) <= MaxPending
 \* Records your command before the code runs, so the rules can compare the result with it.
 You(command) == [s EXCEPT !.wantsStopped = (command = "stop")]
 
-\* applicationDidFinishLaunching -> AppModel.launch(findWindow:), AppModel.swift:222.
+\* applicationDidFinishLaunching -> AppModel.launch(findWindow:), AppModel.swift:169.
 AppLaunches == s.app = "launching" /\ \E ok \in BOOLEAN :
   Step(IF s.stoppedByUser THEN [s EXCEPT !.app = "open"] ELSE AppStart([s EXCEPT !.app = "open"], ok))
 
 \* The menu, the Settings sidebar, Settings > General, and Set Up Miri show Start only
-\* while the license is not blocking start (or before checkLicenseLease() has redrawn the UI),
+\* while the license is not blocking start (or before LicenseManager.checkLease() has redrawn the UI),
 \* the engine is stopped, and nothing blocks start.
-\* Views.swift:63, :92, SettingsWindow.swift:161, SettingsPages.swift:161, InitialSetup.swift:79.
+\* Views.swift:64, :93, SettingsWindow.swift:161, SettingsPages.swift:161, InitialSetup.swift:79.
 YouPressStart == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending) /\ s.engine = "stopped" /\ ~s.blockersShown
                  /\ \E ok \in BOOLEAN : Step(AppStart(You("start"), ok))
 
-\* Stop shows while the license is not blocking start (or before checkLicenseLease() has redrawn the UI)
+\* Stop shows while the license is not blocking start (or before LicenseManager.checkLease() has redrawn the UI)
 \* and the engine runs or restarts, or while it is stopped and Miri waits for setup.
-\* Views.swift:63, :81, :89, SettingsWindow.swift:155, :159, SettingsPages.swift:147.
+\* Views.swift:64, :82, :90, SettingsWindow.swift:155, :159, SettingsPages.swift:147.
 YouPressStop == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending)
                 /\ (s.engine \in {"running", "restarting"} \/ (s.engine = "stopped" /\ s.blockersShown))
                 /\ \E ok \in BOOLEAN : Step(AppStop(You("stop"), ok))
 
-\* Restart is enabled only while the license is not blocking start (or before checkLicenseLease() has redrawn the UI)
+\* Restart is enabled only while the license is not blocking start (or before LicenseManager.checkLease() has redrawn the UI)
 \* and the engine runs or has failed.
 \* While it restarts after a crash, the menu and Settings > Diagnostics disable Restart, and the other places hide it.
-\* Views.swift:63, :79, :85, SettingsWindow.swift:157, SettingsPages.swift:133, :793, :857, InitialSetup.swift:83.
+\* Views.swift:64, :80, :86, SettingsWindow.swift:157, SettingsPages.swift:133, :793, :857, InitialSetup.swift:83.
 YouPressRestart == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending) /\ s.engine \in {"running", "failed"}
                    /\ \E ok \in BOOLEAN : Step(AppRestart(You("restart"), ok))
 
-\* The Stop window manager shortcut, ApplicationShortcuts.swift, calls stopFromShortcut(), AppModel.swift:1030.
+\* The Stop window manager shortcut, ApplicationShortcuts.swift, calls stopFromShortcut(), AppModel.swift:708.
 YouPressStopShortcut == Open /\ ~s.stoppedByUser /\ \E ok \in BOOLEAN : Step(AppStop(You("stop"), ok))
 
-\* keyboardLayoutChanged(), AppModel.swift:639. The model gives every change a new layout.
+\* keyboardLayoutChanged(), AppModel.swift:300. The model gives every change a new layout.
 LayoutChanges == Open /\ \E ok \in BOOLEAN :
   Step(IF s.engine = "running" /\ ~s.stoppedByUser /\ ~s.licenseBlocked /\ ~s.blockersShown
        THEN RestartManually(s, ok)
        ELSE s)
 
-\* Wall-clock 14-day offline lease expiry: Date() passes offlineLeaseDuration before licenseLeaseTimer or wake runs.
+\* Wall-clock 14-day offline lease expiry: Date() passes offlineLeaseDuration before leaseTimer or wake runs.
 LicenseClockExpires == Open /\ ~s.licenseBlocked /\
   Step([s EXCEPT !.licenseBlocked = TRUE, !.leaseCheckPending = TRUE])
 
-\* checkLicenseLease(), AppModel.swift:326: fires on licenseLeaseTimer at deadline or on didWakeNotification.
+\* LicenseManager.checkLease(), LicenseManager.swift:296 -> AppModel.handleLicenseGateChange(), AppModel.swift:231.
 CheckLicenseLease == Open /\ s.leaseCheckPending /\ \E ok \in BOOLEAN :
   Step(EnforceLicenseBlock(s, ok))
 
-\* validateLicense() invalid branch, AppModel.swift:495, or deactivateLicense(), AppModel.swift:532.
+\* LicenseManager.validate() invalid branch, LicenseManager.swift:381, or deactivate(), LicenseManager.swift:453.
 LicenseRevoked == Open /\ ~s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == IF Mutant = "license_keeps_poll"
            THEN [s EXCEPT !.licenseBlocked = TRUE, !.leaseCheckPending = FALSE]
            ELSE CancelPoll([s EXCEPT !.licenseBlocked = TRUE, !.leaseCheckPending = FALSE]) IN
   Step(SupStop(u, "none", ok))
 
-\* activateLicense(), AppModel.swift: activation succeeds and starts management unless stopped or already running.
+\* LicenseManager.activate(), LicenseManager.swift:331 -> AppModel.handleLicenseGateChange(), AppModel.swift:231.
 LicenseActivated == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE] IN
   Step(IF (Mutant = "activate_ignores_stopped" \/ ~u.stoppedByUser) /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
 
-\* validateLicense() valid branch or checkLicenseLease() clock restoration clears the gate.
+\* LicenseManager.validate() valid branch or checkLease() clock restoration clears the gate.
 LicenseVerified == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE] IN
   Step(IF ~u.stoppedByUser /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
 
-\* Quit Miri or SIGTERM -> applicationShouldTerminate, App.swift:63. A second quit does nothing.
+\* Quit Miri or SIGTERM -> applicationShouldTerminate, App.swift:53. A second quit does nothing.
 YouQuit == Open /\ \E ok \in BOOLEAN : Step(PrepareToQuit([s EXCEPT !.app = "quitting"], ok))
 
 \* A setup check starts or stops blocking, such as Accessibility permission.
@@ -246,7 +246,7 @@ KillTimerFires == s.app # "quit" /\ s.killArmed /\
 RestartTimerFires == s.app # "quit" /\ s.restartArmed /\ \E ok \in BOOLEAN :
   Step(SupStart([s EXCEPT !.restartArmed = FALSE], ok))
 
-\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:1083.
+\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:780.
 PollTick == s.app # "quit" /\ s.polling /\ \E ok \in BOOLEAN :
   Step(IF s.licenseBlocked
        THEN CancelPoll(s)

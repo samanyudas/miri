@@ -4,9 +4,19 @@ import SwiftUI
 
 private let licenseSupportEmail = "support@miriwm.app"  // Not interface text
 
-/// Dedicated activation window shown before granting access to Miri when no valid license is active.
+extension LicenseNotice.Severity {
+    fileprivate var noticeKind: NoticeKind {
+        switch self {
+        case .success: .success
+        case .info: .info
+        case .warning: .warning
+        case .error: .error
+        }
+    }
+}
+
 struct LicenseGateView: View {
-    let model: AppModel
+    let license: LicenseManager
     @State private var keyInput = ""
     @State private var pasteError: String?
     @State private var keyFieldFocused = false
@@ -17,7 +27,7 @@ struct LicenseGateView: View {
         trimmedKey.count >= MiriLicenseKey.requiredPrefix.count && !MiriLicenseKey.hasValidPrefix(trimmedKey)
     }
     private var canActivate: Bool {
-        !model.licenseBusy && MiriLicenseKey.hasValidPrefix(trimmedKey)
+        !license.isBusy && MiriLicenseKey.hasValidPrefix(trimmedKey)
     }
     private var inlineValidationMessage: String? {
         if let pasteError { return pasteError }
@@ -39,7 +49,7 @@ struct LicenseGateView: View {
             // Top bar sits beside the transparent macOS traffic lights.
             HStack {
                 Spacer()
-                if model.kelviqEnvironment == .sandbox {
+                if license.environment == .sandbox {
                     SandboxPill()
                 }
             }
@@ -48,7 +58,6 @@ struct LicenseGateView: View {
             .padding(.top, 6)
 
             VStack(spacing: 20) {
-                // Centered hero icon + optical typography
                 VStack(spacing: 10) {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable()
@@ -71,29 +80,28 @@ struct LicenseGateView: View {
                     }
                 }
 
-                if let notice = model.licenseNotice {
-                    Banner(kind: notice.kind, title: notice.title, detail: notice.detail) {
-                        if model.licenseCleanupPending {
+                if let notice = license.notice {
+                    Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {
+                        if license.cleanupPending {
                             Button("Try Again") {
-                                model.retryLicenseCleanup()
+                                license.retryCleanup()
                             }
                         }
                     }
-                } else if model.licenseCleanupPending {
+                } else if license.cleanupPending {
                     Banner(
                         kind: .warning,
                         title: String(localized: "License is no longer valid"),
                         detail: String(localized: "Deactivation failed")
                     ) {
                         Button("Try Again") {
-                            model.retryLicenseCleanup()
+                            license.retryCleanup()
                         }
                     }
                 }
 
-                // Primary action group
-                if case .leaseExpired(let license) = model.licenseAccessState {
-                    leaseExpiredSection(for: license)
+                if case .leaseExpired(let expiredLicense) = license.accessState {
+                    leaseExpiredSection(for: expiredLicense)
                 } else {
                     activationForm
                 }
@@ -102,7 +110,6 @@ struct LicenseGateView: View {
                     .fill(Palette.divider)
                     .frame(height: 1)
 
-                // Compact 2x2 lifetime tier grid
                 VStack(alignment: .leading, spacing: 10) {
                     Text(String(localized: "Buy a lifetime license"))
                         .font(.detail.weight(.medium))
@@ -132,7 +139,6 @@ struct LicenseGateView: View {
                     }
                 }
 
-                // Footer: clickable support email + quiet Quit action
                 HStack {
                     HStack(spacing: 4) {
                         Text(String(localized: "Need help?"))
@@ -173,7 +179,7 @@ struct LicenseGateView: View {
                     text: $keyInput,
                     isFocused: $keyFieldFocused,
                     placeholder: "MIR-XXXX-XXXX-XXXX",  // Not interface text
-                    isDisabled: model.licenseBusy,
+                    isDisabled: license.isBusy,
                     onPaste: { pasteFromClipboard() },
                     onSubmit: { submitKey() },
                     onEdit: { pasteError = nil }
@@ -183,7 +189,7 @@ struct LicenseGateView: View {
                     pasteFromClipboard()
                 }
                 .buttonStyle(InlinePasteButtonStyle(reduceMotion: reduceMotion))
-                .disabled(model.licenseBusy)
+                .disabled(license.isBusy)
             }
             .padding(.leading, 12)
             .padding(.trailing, 8)
@@ -213,12 +219,12 @@ struct LicenseGateView: View {
                 submitKey()
             } label: {
                 HStack(spacing: 8) {
-                    if model.licenseBusy {
+                    if license.isBusy {
                         ProgressView()
                             .controlSize(.small)
                             .tint(.white)
                     }
-                    Text(model.licenseBusy ? String(localized: "Activating…") : String(localized: "Activate"))
+                    Text(license.isBusy ? String(localized: "Activating…") : String(localized: "Activate"))
                         .font(.rowTitle.weight(.semibold))
                 }
                 .foregroundStyle(.white)
@@ -235,12 +241,12 @@ struct LicenseGateView: View {
         }
     }
 
-    private func leaseExpiredSection(for license: StoredLicense) -> some View {
+    private func leaseExpiredSection(for expiredLicense: StoredLicense) -> some View {
         VStack(spacing: 12) {
             Text(
                 String(
                     localized:
-                        "Key \(license.maskedKey) hasn't been verified online in over 14 days. Connect to the internet and verify to resume."
+                        "Key \(expiredLicense.maskedKey) hasn't been verified online in over 14 days. Connect to the internet and verify to resume."
                 )
             )
             .font(.detail)
@@ -249,13 +255,13 @@ struct LicenseGateView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             Button {
-                Task { await model.validateLicense() }
+                Task { await license.validate() }
             } label: {
                 HStack(spacing: 8) {
-                    if model.licenseBusy {
+                    if license.isBusy {
                         ProgressView().controlSize(.small).tint(.white)
                     }
-                    Text(model.licenseBusy ? String(localized: "Verifying…") : String(localized: "Verify Now"))
+                    Text(license.isBusy ? String(localized: "Verifying…") : String(localized: "Verify Now"))
                         .font(.rowTitle.weight(.semibold))
                 }
                 .foregroundStyle(.white)
@@ -265,32 +271,32 @@ struct LicenseGateView: View {
                 .contentShape(.rect(cornerRadius: 10))
             }
             .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
-            .disabled(model.licenseBusy)
+            .disabled(license.isBusy)
 
             HoverLinkButton(title: String(localized: "Use a different license key"), color: Palette.secondaryText) {
-                Task { await model.deactivateLicense() }
+                Task { await license.deactivate() }
             }
             .font(.detail)
-            .disabled(model.licenseBusy)
+            .disabled(license.isBusy)
         }
     }
 
     private var headerTitle: String {
-        if case .leaseExpired = model.licenseAccessState {
+        if case .leaseExpired = license.accessState {
             return String(localized: "Verify your Miri license")
         }
         return String(localized: "Activate Miri")
     }
 
     private var headerSubtitle: String? {
-        if case .leaseExpired = model.licenseAccessState {
+        if case .leaseExpired = license.accessState {
             return String(localized: "Reconnect to the internet to verify your license.")
         }
         return nil
     }
 
     private func openCheckout(_ plan: MiriLicensePlan) {
-        if let url = model.checkoutURL(for: plan) {
+        if let url = license.checkoutURL(for: plan) {
             NSWorkspace.shared.open(url)
         }
     }
@@ -311,11 +317,11 @@ struct LicenseGateView: View {
 
     private func submitKey() {
         let submitted = trimmedKey
-        guard MiriLicenseKey.hasValidPrefix(submitted), !model.licenseBusy else { return }
+        guard MiriLicenseKey.hasValidPrefix(submitted), !license.isBusy else { return }
         pasteError = nil
         Task {
-            await model.activateLicense(key: submitted)
-            if model.storedLicense != nil { keyInput = "" }
+            await license.activate(key: submitted)
+            if license.storedLicense != nil { keyInput = "" }
         }
     }
 }
@@ -565,13 +571,20 @@ private struct PressScaleButtonStyle: ButtonStyle {
     }
 }
 
-/// Post-activation license view inside Settings -> License.
 struct LicenseSettings: View {
-    let model: AppModel
+    let license: LicenseManager
     @State private var copiedKey = false
     @State private var resetCopiedKey: Task<Void, Never>?
     @State private var confirmDeactivate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(license: LicenseManager) {
+        self.license = license
+    }
+
+    init(model: AppModel) {
+        self.license = model.license
+    }
 
     private var macName: String { Host.current().localizedName ?? String(localized: "This Mac") }
 
@@ -580,25 +593,25 @@ struct LicenseSettings: View {
             title: String(localized: "License"),
             subtitle: ""
         ) {
-            if model.storedLicense?.environment == .sandbox || model.kelviqEnvironment == .sandbox {
+            if license.storedLicense?.environment == .sandbox || license.environment == .sandbox {
                 SandboxPill()
                     .padding(.top, 4)
             }
         } content: {
-            if let notice = model.licenseNotice {
-                Banner(kind: notice.kind, title: notice.title, detail: notice.detail) {}
+            if let notice = license.notice {
+                Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {}
             }
-            if let license = model.storedLicense {
+            if let stored = license.storedLicense {
                 VStack(alignment: .leading, spacing: 16) {
-                    heroCard(for: license)
-                    detailsGroup(for: license)
+                    heroCard(for: stored)
+                    detailsGroup(for: stored)
                     deactivateGroup
                     supportFooter
                         .padding(.top, 6)
                 }
                 .alert(String(localized: "Deactivate Miri on this Mac?"), isPresented: $confirmDeactivate) {
                     Button(String(localized: "Deactivate"), role: .destructive) {
-                        Task { await model.deactivateLicense() }
+                        Task { await license.deactivate() }
                     }
                     Button(String(localized: "Cancel"), role: .cancel) {}
                 } message: {
@@ -676,15 +689,15 @@ struct LicenseSettings: View {
         )
     }
 
-    private func detailsGroup(for license: StoredLicense) -> some View {
+    private func detailsGroup(for stored: StoredLicense) -> some View {
         SettingsGroup {
             SettingsRow(
                 title: String(localized: "License key"),
-                detail: license.maskedKey,
+                detail: stored.maskedKey,
                 monospacedDetail: true
             ) {
                 Button {
-                    copyLicenseKey(license.licenseKey)
+                    copyLicenseKey(stored.licenseKey)
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: copiedKey ? "checkmark" : "doc.on.doc")
@@ -706,14 +719,14 @@ struct LicenseSettings: View {
                 title: macName,
                 detail: String(
                     localized:
-                        "Verified \(license.lastValidatedAt.formatted(date: .abbreviated, time: .shortened))"
+                        "Verified \(stored.lastValidatedAt.formatted(date: .abbreviated, time: .shortened))"
                 )
             ) {
                 Button {
-                    Task { await model.validateLicense() }
+                    Task { await license.validate() }
                 } label: {
                     HStack(spacing: 5) {
-                        if model.licenseBusy {
+                        if license.isBusy {
                             ProgressView()
                                 .controlSize(.mini)
                         } else {
@@ -721,7 +734,7 @@ struct LicenseSettings: View {
                                 .font(.small.weight(.medium))
                                 .foregroundStyle(Palette.secondaryText)
                         }
-                        Text(model.licenseBusy ? String(localized: "Verifying…") : String(localized: "Verify"))
+                        Text(license.isBusy ? String(localized: "Verifying…") : String(localized: "Verify"))
                             .font(.detail.weight(.medium))
                             .foregroundStyle(Palette.primaryText)
                     }
@@ -730,7 +743,7 @@ struct LicenseSettings: View {
                     .frame(height: 28)
                 }
                 .buttonStyle(LicenseRowButtonStyle(reduceMotion: reduceMotion))
-                .disabled(model.licenseBusy)
+                .disabled(license.isBusy)
             }
         }
     }
@@ -754,7 +767,7 @@ struct LicenseSettings: View {
                         .contentShape(.rect(cornerRadius: 7))
                 }
                 .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
-                .disabled(model.licenseBusy)
+                .disabled(license.isBusy)
             }
         }
     }

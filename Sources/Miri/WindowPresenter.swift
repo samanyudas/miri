@@ -3,21 +3,16 @@ import MiriCore
 import SwiftUI
 
 /// Opens Miri's windows. AppKit owns them, so the menu bar, a Dock reopen, and code all open the same window.
-final class WindowPresenter {
+final class WindowPresenter: NSObject, NSWindowDelegate {
     enum Kind { case licenseGate, settings, diagnostics, initialSetup }
 
     let model: AppModel
     lazy var windowPicker = WindowPicker(model: model)
     private var windows: [Kind: NSWindow] = [:]
-    private var terminating = false
-    private var suppressingInitialSetupFinish = false
 
     init(model: AppModel) {
         self.model = model
-        // AppKit closes every open window after it posts this, and a quit must not count as finishing initial setup.
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.terminating = true } }
+        super.init()
     }
 
     func show(_ kind: Kind) {
@@ -45,15 +40,34 @@ final class WindowPresenter {
     }
 
     func close(_ kind: Kind) {
+        if kind == .initialSetup, !model.isLicenseBlockingStart {
+            model.finishInitialSetup()
+        }
         windows[kind]?.close()
     }
 
-    func closeAppWindows() {
-        suppressingInitialSetupFinish = true
-        defer { suppressingInitialSetupFinish = false }
-        for kind in [Kind.settings, .diagnostics, .initialSetup] {
-            windows[kind]?.close()
+    func applyLicenseGate(_ state: LicenseGateState) {
+        switch state {
+        case .blocked:
+            for kind in [Kind.settings, .diagnostics, .initialSetup] {
+                windows[kind]?.close()
+            }
+            show(.licenseGate)
+        case .allowed:
+            windows[.licenseGate]?.close()
+            if model.needsInitialSetup {
+                model.recommendStripGesture()
+                show(.initialSetup)
+            }
         }
+    }
+
+    // AppKit calls this only for user-initiated closes, not programmatic close() or app termination.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === windows[.initialSetup], !model.isLicenseBlockingStart {
+            model.finishInitialSetup()
+        }
+        return true
     }
 
     private struct Descriptor {
@@ -81,7 +95,7 @@ final class WindowPresenter {
 
     @ViewBuilder private func content(for kind: Kind) -> some View {
         switch kind {
-        case .licenseGate: LicenseGateView(model: model)
+        case .licenseGate: LicenseGateView(license: model.license)
         case .settings: SettingsView(model: model)
         case .diagnostics: DiagnosticsView(model: model)
         case .initialSetup: InitialSetupView(model: model)
@@ -140,16 +154,7 @@ final class WindowPresenter {
             window.keepMinimumSize(designSize)
         }
         if kind == .initialSetup {
-            NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, !self.terminating, !self.suppressingInitialSetupFinish,
-                        !self.model.isLicenseBlockingStart
-                    else { return }
-                    self.model.finishInitialSetup()
-                }
-            }
+            window.delegate = self
         }
         return window
     }
