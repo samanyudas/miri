@@ -471,33 +471,45 @@ struct EngineQueryStateTests {
 
 private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
     private let lock = NSLock()
-    var requests: [[String]] = []
+    private var _requests: [[String]] = []
+    var requests: [[String]] { lock.withLock { _requests } }
     var requestHandler: @Sendable ([String], Duration) async throws -> Data = { _, _ in
         Data(#"{"virtual_workspaces":[]}"#.utf8)
     }
-    var streamScripts: [(lines: [Data], keepOpen: Bool)] = []
-    private(set) var openedStreams = 0
+    var streamScripts: [(lines: [Data], keepOpen: Bool, delayBeforeClose: Duration?)] = []
+    private var _openedStreams = 0
+    var openedStreams: Int { lock.withLock { _openedStreams } }
     private var _terminatedStreams = 0
     var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
 
     func request(_ arguments: [String], timeout: Duration) async throws -> Data {
-        lock.withLock { requests.append(arguments) }
+        lock.withLock { _requests.append(arguments) }
         return try await requestHandler(arguments, timeout)
     }
 
     func openEventStream(_ arguments: [String]) -> AsyncStream<Data> {
-        let script: (lines: [Data], keepOpen: Bool) = lock.withLock {
-            openedStreams += 1
-            return streamScripts.isEmpty ? ([], false) : streamScripts.removeFirst()
+        let script: (lines: [Data], keepOpen: Bool, delayBeforeClose: Duration?) = lock.withLock {
+            _openedStreams += 1
+            return streamScripts.isEmpty ? ([], false, nil) : streamScripts.removeFirst()
         }
         return AsyncStream { continuation in
+            let delayTask: Task<Void, Never>?
+            if let delay = script.delayBeforeClose {
+                delayTask = Task {
+                    try? await Task.sleep(for: delay)
+                    continuation.finish()
+                }
+            } else {
+                delayTask = nil
+            }
             continuation.onTermination = { [weak self] _ in
+                delayTask?.cancel()
                 self?.lock.withLock { self?._terminatedStreams += 1 }
             }
             for line in script.lines {
                 continuation.yield(line)
             }
-            if !script.keepOpen {
+            if !script.keepOpen && script.delayBeforeClose == nil {
                 continuation.finish()
             }
         }
@@ -563,21 +575,22 @@ struct EngineClientTests {
     @Test(.timeLimit(.minutes(1))) func subscribeReconnectsWithBoundedBackoffAndResetsAfterEvents() async {
         let transport = FakeEngineTransport()
         transport.streamScripts = [
-            ([], false),
-            ([], false),
-            ([], false),
+            ([], false, nil),
+            ([], false, nil),
+            ([], false, nil),
+            ([], false, .milliseconds(40)),
             (
                 [
                     Data("not-json".utf8),
                     Data(#"{"event":"window_focused","window_id":12}"#.utf8),
                 ],
-                false
+                false, nil
             ),
             (
                 [
                     Data(#"{"event":"windows_changed"}"#.utf8)
                 ],
-                true
+                true, nil
             ),
         ]
         let sleeps = SleepRecorder()
@@ -585,6 +598,7 @@ struct EngineClientTests {
             transport: transport,
             subscribeInitialBackoff: .milliseconds(10),
             subscribeMaxBackoff: .milliseconds(25),
+            subscribeHealthyDuration: .milliseconds(25),
             sleep: { duration in
                 sleeps.record(duration)
                 await Task.yield()
@@ -603,11 +617,13 @@ struct EngineClientTests {
                 .milliseconds(20),
                 .milliseconds(25),
                 .milliseconds(10),
+                .milliseconds(10),
             ])
-        for _ in 0..<50 where transport.terminatedStreams < 5 {
-            await Task.yield()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while transport.terminatedStreams < 6 && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
         }
-        #expect(transport.terminatedStreams == 5)
+        #expect(transport.terminatedStreams == 6)
     }
 }
 

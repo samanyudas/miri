@@ -18,25 +18,29 @@ public protocol EngineTransport: Sendable {
 public struct EngineClient: Sendable {
     public static let defaultRequestTimeout: Duration = .seconds(1)
     public static let defaultSubscribeInitialBackoff: Duration = .milliseconds(250)
-    public static let defaultSubscribeMaxBackoff: Duration = .seconds(4)
+    public static let defaultSubscribeMaxBackoff: Duration = .seconds(1)
+    public static let defaultSubscribeHealthyDuration: Duration = .seconds(1)
 
     private let transport: any EngineTransport
     private let requestTimeout: Duration
     private let subscribeInitialBackoff: Duration
     private let subscribeMaxBackoff: Duration
+    private let subscribeHealthyDuration: Duration
     private let sleep: @Sendable (Duration) async -> Void
 
     public init(
         paths: EnginePaths,
         requestTimeout: Duration = defaultRequestTimeout,
         subscribeInitialBackoff: Duration = defaultSubscribeInitialBackoff,
-        subscribeMaxBackoff: Duration = defaultSubscribeMaxBackoff
+        subscribeMaxBackoff: Duration = defaultSubscribeMaxBackoff,
+        subscribeHealthyDuration: Duration = defaultSubscribeHealthyDuration
     ) {
         self.init(
             transport: ProcessEngineTransport(paths: paths),
             requestTimeout: requestTimeout,
             subscribeInitialBackoff: subscribeInitialBackoff,
-            subscribeMaxBackoff: subscribeMaxBackoff)
+            subscribeMaxBackoff: subscribeMaxBackoff,
+            subscribeHealthyDuration: subscribeHealthyDuration)
     }
 
     public init(
@@ -44,6 +48,7 @@ public struct EngineClient: Sendable {
         requestTimeout: Duration = defaultRequestTimeout,
         subscribeInitialBackoff: Duration = defaultSubscribeInitialBackoff,
         subscribeMaxBackoff: Duration = defaultSubscribeMaxBackoff,
+        subscribeHealthyDuration: Duration = defaultSubscribeHealthyDuration,
         sleep: @escaping @Sendable (Duration) async -> Void = { duration in
             try? await Task.sleep(for: duration)
         }
@@ -52,6 +57,7 @@ public struct EngineClient: Sendable {
         self.requestTimeout = requestTimeout
         self.subscribeInitialBackoff = subscribeInitialBackoff
         self.subscribeMaxBackoff = subscribeMaxBackoff
+        self.subscribeHealthyDuration = subscribeHealthyDuration
         self.sleep = sleep
     }
 
@@ -78,11 +84,14 @@ public struct EngineClient: Sendable {
         let transport = self.transport
         let initialBackoff = self.subscribeInitialBackoff
         let maxBackoff = self.subscribeMaxBackoff
+        let healthyDuration = self.subscribeHealthyDuration
         let sleep = self.sleep
         return AsyncStream { continuation in
             let task = Task {
+                let clock = ContinuousClock()
                 var backoff = initialBackoff
                 while !Task.isCancelled {
+                    let openedAt = clock.now
                     var receivedLine = false
                     let lines = transport.openEventStream(["subscribe", "--json"])
                     for await line in lines {
@@ -94,7 +103,9 @@ public struct EngineClient: Sendable {
                         }
                     }
                     if Task.isCancelled { break }
-                    if receivedLine {
+                    let stayedHealthy = receivedLine || (clock.now - openedAt) >= healthyDuration
+                    if stayedHealthy {
+                        backoff = initialBackoff
                         await sleep(initialBackoff)
                     } else {
                         await sleep(backoff)

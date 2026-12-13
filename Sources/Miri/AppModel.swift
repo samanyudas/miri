@@ -267,7 +267,7 @@ import ServiceManagement
     }
 
     private func syncFromStore(clearingIssue: Bool = false) {
-        if settings != store.settings { settings = store.settings }
+        settings = store.settings
         configurationIssue = clearingIssue ? nil : store.issue
         shortcuts = store.shortcuts
         windowRules = store.windowRules
@@ -418,7 +418,6 @@ import ServiceManagement
         do {
             try store.update(reduceMotion: reduceMotion, change)
             syncFromStore(clearingIssue: true)
-            registerApplicationShortcuts()
             dropStaleGestureVerification()
         } catch {
             reloadConfiguration()
@@ -660,7 +659,7 @@ import ServiceManagement
     private func applyGestureFingers() {
         do {
             let wrote = try store.applyGestureFingers(reduceMotion: reduceMotion)
-            if wrote { syncFromStore() }
+            if wrote, store.issue == nil { configurationIssue = nil }
         } catch {
             configurationIssue = error
         }
