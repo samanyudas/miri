@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 77 **Pass**, 2 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed), and 26 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 79 **Pass**, 3 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed; `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656)), and 23 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -222,9 +222,9 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 | HD-1 | Unplug and replug the external display 50 times. | | | | | Pending | |
 | HD-2 | Close and open the lid 20 times with two external displays connected. | | | | | Pending | |
 | HD-3 | Sleep and wake 50 times, including at least one overnight sleep. | | | | | Pending | |
-| HD-4 | Rearrange displays in **System Settings > Displays** while Miri runs. | | | | | Pending | |
-| HD-5 | Change the main display while Miri runs. | | | | | Pending | |
-| HD-6 | Change the resolution and scaling of a connected display. | | | | | Pending | |
+| HD-4 | Rearrange displays in **System Settings > Displays** while Miri runs. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): rearranging displays while Miri ran kept windows reachable and tiled. |
+| HD-5 | Change the main display while Miri runs. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): changing main display kept both strips intact as they were. |
+| HD-6 | Change the resolution and scaling of a connected display. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Hardware check (Sam, 14 Dec 2026, [#656](https://github.com/samanyudas/miri/issues/656), `.audit/v0.1.3-acceptance.md`): side by side, changing resolution/scaling on one display made windows on the unchanged display jump repeatedly. |
 | HD-7 | Unplug a display that shows a native fullscreen window. | | | | | Pending | |
 
 ### Engine recovery
