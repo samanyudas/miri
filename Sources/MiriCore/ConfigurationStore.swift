@@ -75,11 +75,7 @@ public final class ConfigurationStore {
             let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
             let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
             if case .usable = bindings {
-                syncShortcutState(
-                    from: parsed,
-                    updateStop: stopIssue == nil,
-                    updateFindWindow: findIssue == nil,
-                    updateKeptDefaults: false)
+                syncApplicationShortcuts(from: parsed, stopIssue: stopIssue, findIssue: findIssue)
             }
             let read = try MiriSettings(document: parsed)
             if let issue = bindings.issue ?? stopIssue ?? findIssue { throw issue }
@@ -216,24 +212,27 @@ public final class ConfigurationStore {
         syncShortcutState(from: next)
     }
 
-    private func syncShortcutState(
+    private func syncShortcutState(from document: TOMLDocument) {
+        let shortcuts = syncApplicationShortcuts(from: document, stopIssue: nil, findIssue: nil)
+        keptDefaults = shortcuts.keptDefaults()
+    }
+
+    @discardableResult
+    private func syncApplicationShortcuts(
         from document: TOMLDocument,
-        updateStop: Bool = true,
-        updateFindWindow: Bool = true,
-        updateKeptDefaults: Bool = true
-    ) {
+        stopIssue: ConfigurationIssue?,
+        findIssue: ConfigurationIssue?
+    ) -> Shortcuts {
         let shortcuts = Shortcuts(document: document, layout: layout)
-        if updateStop {
+        if stopIssue == nil {
             stopChordsToRegister = shortcuts.chordsToRegister(for: .stop)
             stopChordExclusions = Self.exclusions(for: stopChordsToRegister, using: shortcuts)
         }
-        if updateFindWindow {
+        if findIssue == nil {
             findWindowChordsToRegister = shortcuts.chordsToRegister(for: .findWindow)
             findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
         }
-        if updateKeptDefaults {
-            keptDefaults = shortcuts.keptDefaults()
-        }
+        return shortcuts
     }
 
     private static func exclusions(for chords: [Chord], using shortcuts: Shortcuts) -> [Chord: Set<String>] {

@@ -483,9 +483,14 @@ final class DefaultBindingsTests {
     }
 
     @Test(arguments: [
-        "ctrl+alt-lefarrow", "ctrl+alt-", "ctrl+alt-H", "hyper-h", "Ctrl-h", "ctrl-alt-h",
+        ("ctrl+alt-lefarrow", "names the key \"lefarrow\""),
+        ("ctrl+alt-", "names the key \"\""),
+        ("ctrl+alt-H", "names the key \"H\""),
+        ("hyper-h", "names the modifier \"hyper\""),
+        ("Ctrl-h", "names the modifier \"Ctrl\""),
+        ("ctrl-alt-h", "has more than one dash"),
     ])
-    func reportsABindingTheEngineCannotReadWithoutWriting(chord: String) throws {
+    func reportsABindingTheEngineCannotReadWithoutWriting(chord: String, problem: String) throws {
         let original = "[bindings]\nwindow_focus_west = [\"ctrl+alt-h\", \"\(chord)\"]\n"
         let (store, _) = try load(original)
         guard case .invalidValue(let key, let message) = store.issue else {
@@ -494,6 +499,7 @@ final class DefaultBindingsTests {
         }
         #expect(key == "bindings.window_focus_west")
         #expect(message.contains(chord))
+        #expect(message.contains(problem))
         #expect(try String(contentsOf: url, encoding: .utf8) == original)
     }
 

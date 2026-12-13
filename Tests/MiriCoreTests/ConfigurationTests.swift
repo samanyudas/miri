@@ -254,8 +254,36 @@ final class ConfigurationStoreTests {
             return
         }
         #expect(reportedKey == "\(section).\(key)")
-        #expect(!message.isEmpty)
+        #expect(message.contains("\(section).\(key)"))
         #expect(try contents() == text)
+    }
+
+    @Test func reportsExactMessagesAcrossTypedSettingHelpers() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cases: [(toml: String, expected: ConfigurationIssue)] = [
+            (
+                "[miri]\nshow_in_dock = 0\n",
+                .invalidValue(key: "miri.show_in_dock", message: "miri.show_in_dock must be true or false.")
+            ),
+            (
+                "[options]\nmaximized_window_side = \"up\"\n",
+                .invalidValue(
+                    key: "options.maximized_window_side",
+                    message: "options.maximized_window_side must be \"left\" or \"right\".")
+            ),
+            (
+                "[miri]\ndim_inactive_percent = 95\n",
+                .invalidValue(
+                    key: "miri.dim_inactive_percent",
+                    message: "miri.dim_inactive_percent must be a whole number from 10 to 80.")
+            ),
+        ]
+        for (toml, expected) in cases {
+            try toml.write(to: url, atomically: true, encoding: .utf8)
+            let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+            store.load(reduceMotion: false)
+            #expect(store.issue == expected)
+        }
     }
 
     @Test func displayLayoutDefaultsToRestoreWithoutTransfer() throws {

@@ -82,6 +82,10 @@ public struct ShortcutSearch: Sendable {
             self.bundle = bundle
         }
 
+        var isBuilt: Bool {
+            state.withLock { $0 != nil }
+        }
+
         func titlesByAction() -> [ShortcutAction: [IndexedText]] {
             if let cached = state.withLock({ $0 }) {
                 return cached
@@ -99,6 +103,8 @@ public struct ShortcutSearch: Sendable {
     public static let shared = ShortcutSearch(bundle: .main)
 
     private let cache: IndexCache
+
+    var isIndexBuilt: Bool { cache.isBuilt }
 
     /// Lazily indexes every editable action's title in the current locale, English, and every localization in `bundle`.
     init(bundle: Bundle = .main) {
