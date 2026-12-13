@@ -3,14 +3,6 @@ import ApplicationServices
 import MiriCore
 import SwiftUI
 
-// Not interface text
-@_silgen_name("_AXUIElementGetWindow")
-private func axUIElementGetWindow(_ element: AXUIElement, _ out: UnsafeMutablePointer<CGWindowID>) -> AXError
-
-// Not interface text
-@_silgen_name("CGDisplayCreateUUIDFromDisplayID")
-private func cgDisplayCreateUUIDFromDisplayID(_ display: CGDirectDisplayID) -> Unmanaged<CFUUID>?
-
 struct WindowRulesSettings: View {
     private enum ActiveSheet: Identifiable {
         case pickWindow([OpenWindowSnapshot])
@@ -29,6 +21,7 @@ struct WindowRulesSettings: View {
     let model: AppModel
     @State private var activeSheet: ActiveSheet?
     @State private var ruleToDelete: WindowRule?
+    @State private var connectedDisplays = AccessibilityWindows.connectedDisplays()
 
     var body: some View {
         SettingsPage(
@@ -99,6 +92,7 @@ struct WindowRulesSettings: View {
                 PickOpenWindowSheet(
                     existingRules: allRules,
                     openWindows: openWindows,
+                    displays: connectedDisplays,
                     onSave: { rule in
                         model.saveWindowRule(rule)
                         activeSheet = nil
@@ -114,6 +108,7 @@ struct WindowRulesSettings: View {
                     initialRule: nil,
                     existingRules: allRules,
                     openWindows: openWindows,
+                    displays: connectedDisplays,
                     onSave: { rule in
                         model.saveWindowRule(rule)
                         activeSheet = nil
@@ -125,6 +120,7 @@ struct WindowRulesSettings: View {
                     initialRule: rule,
                     existingRules: allRules,
                     openWindows: openWindows,
+                    displays: connectedDisplays,
                     onSave: { updated in
                         model.saveWindowRule(updated)
                         activeSheet = nil
@@ -132,6 +128,10 @@ struct WindowRulesSettings: View {
                     onCancel: { activeSheet = nil }
                 )
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) {
+            _ in
+            connectedDisplays = AccessibilityWindows.connectedDisplays()
         }
         .alert(
             String(localized: "Remove window rule?"),
@@ -151,16 +151,16 @@ struct WindowRulesSettings: View {
     }
 
     private func ruleRow(_ rule: WindowRule, index: Int, count: Int) -> some View {
-        let app = InstalledApp.resolve(bundleID: rule.bundleID)
+        let app = rule.bundleID.isEmpty ? nil : InstalledApp.resolve(bundleID: rule.bundleID)
         return HStack(spacing: 12) {
-            if let icon = app.icon {
+            if let icon = app?.icon {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(rule.bundleID.isEmpty ? String(localized: "Any App") : app.name)
+                Text(app?.name ?? String(localized: "Any App"))
                     .font(.rowTitle.weight(.medium))
                     .foregroundStyle(Palette.primaryText)
                 Text(Self.matcherSummary(rule.matcher))
@@ -179,7 +179,7 @@ struct WindowRulesSettings: View {
                     RuleBadge(text: String(localized: "Open in background"))
                 }
                 if let display = rule.display {
-                    RuleBadge(text: DisplayTargetPicker.label(for: display))
+                    RuleBadge(text: DisplayTargetPicker.label(for: display, displays: connectedDisplays))
                 }
             }
             HStack(spacing: 2) {
@@ -244,12 +244,11 @@ struct WindowRulesSettings: View {
     }
 }
 
-/// Chooses the display a rule sends its windows to: any display, a display kind, or a connected display.
 private struct DisplayTargetPicker: View {
     @Binding var selection: WindowRule.DisplayTarget?
+    let displays: [ConnectedDisplay]
 
     var body: some View {
-        let displays = Self.connectedDisplays()
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Display")
@@ -273,36 +272,12 @@ private struct DisplayTargetPicker: View {
         }
     }
 
-    static func label(for target: WindowRule.DisplayTarget) -> String {
-        label(for: target, displays: connectedDisplays())
-    }
-
-    private static func label(for target: WindowRule.DisplayTarget, displays: [ConnectedDisplay]) -> String {
+    static func label(for target: WindowRule.DisplayTarget, displays: [ConnectedDisplay]) -> String {
         switch target {
         case .builtIn: String(localized: "Built-in display")
         case .external: String(localized: "External display")
         case .main: String(localized: "Main display")
         case .named(let name): WindowRule.DisplayTarget.displayLabel(for: name, among: displays)
-        }
-    }
-
-    private static func connectedDisplays() -> [ConnectedDisplay] {
-        NSScreen.screens.map { screen in
-            // Not interface text
-            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-            let id = number.map { CGDirectDisplayID($0.uint32Value) } ?? 0
-            let uuid: String? =
-                if id != 0, let cfUUID = cgDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
-                    CFUUIDCreateString(nil, cfUUID) as String
-                } else {
-                    nil
-                }
-            return ConnectedDisplay(
-                name: screen.localizedName,
-                uuid: uuid,
-                minX: screen.frame.minX,
-                minY: screen.frame.minY,
-                id: id)
         }
     }
 
@@ -323,6 +298,82 @@ private struct DisplayTargetPicker: View {
     }
 }
 
+private enum PlacementChoice: String, CaseIterable {
+    case float
+    case keepTiled
+    case unchanged
+
+    init(placement: WindowRule.Placement?, defaultForNew: Bool = false) {
+        switch placement {
+        case .float: self = .float
+        case .keepTiled: self = .keepTiled
+        case nil: self = defaultForNew ? .float : .unchanged
+        }
+    }
+
+    var placement: WindowRule.Placement? {
+        switch self {
+        case .float: .float
+        case .keepTiled: .keepTiled
+        case .unchanged: nil
+        }
+    }
+}
+
+extension WindowRule {
+    fileprivate var isValidToSave: Bool {
+        guard !bundleID.isEmpty else { return false }
+        switch matcher {
+        case .allWindows: break
+        case .identifier(let value), .subrole(let value), .exactTitle(let value), .titleContains(let value):
+            if value.isEmpty { return false }
+        }
+        return placement != nil || openInBackground || display != nil
+    }
+}
+
+private struct RuleActionSection: View {
+    @Binding var placement: PlacementChoice
+    @Binding var openInBackground: Bool
+    @Binding var display: WindowRule.DisplayTarget?
+    let displays: [ConnectedDisplay]
+    let candidate: WindowRule?
+    var replacingRuleID: String?
+    let existingRules: [WindowRule]
+    let openWindows: [OpenWindowSnapshot]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Placement")
+                        .font(.rowTitle)
+                    Spacer()
+                    Picker("Placement", selection: $placement) {
+                        Text("Float").tag(PlacementChoice.float)
+                        Text("Keep tiled").tag(PlacementChoice.keepTiled)
+                        Text("No change").tag(PlacementChoice.unchanged)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 260)
+                }
+                Toggle("Open in background", isOn: $openInBackground)
+                    .toggleStyle(.switch)
+                DisplayTargetPicker(selection: $display, displays: displays)
+            }
+            if let candidate {
+                RulePreviewList(
+                    items: WindowRules.preview(
+                        saving: candidate,
+                        replacing: replacingRuleID,
+                        in: existingRules,
+                        openWindows: openWindows))
+            }
+        }
+    }
+}
+
 private struct RuleBadge: View {
     let text: String
 
@@ -336,7 +387,6 @@ private struct RuleBadge: View {
     }
 }
 
-/// Sheet for picking an open window as an example, showing Miri's suggested match or fallback choices and live preview.
 private struct PickOpenWindowSheet: View {
     private enum FallbackChoice: String, CaseIterable {
         case allWindows
@@ -346,6 +396,7 @@ private struct PickOpenWindowSheet: View {
 
     let existingRules: [WindowRule]
     let openWindows: [OpenWindowSnapshot]
+    let displays: [ConnectedDisplay]
     let onSave: (WindowRule) -> Void
     let onFloatOnce: (OpenWindowSnapshot) -> Void
     let onCancel: () -> Void
@@ -356,20 +407,6 @@ private struct PickOpenWindowSheet: View {
     @State private var placementSelection: PlacementChoice = .float
     @State private var openInBackground = false
     @State private var display: WindowRule.DisplayTarget?
-
-    private enum PlacementChoice: String, CaseIterable {
-        case float
-        case keepTiled
-        case unchanged
-
-        var placement: WindowRule.Placement? {
-            switch self {
-            case .float: .float
-            case .keepTiled: .keepTiled
-            case .unchanged: nil
-            }
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -484,31 +521,14 @@ private struct PickOpenWindowSheet: View {
                 }
 
                 if suggestion != .unreliable || fallbackChoice != .floatOnce {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Placement")
-                                .font(.rowTitle)
-                            Spacer()
-                            Picker("Placement", selection: $placementSelection) {
-                                Text("Float").tag(PlacementChoice.float)
-                                Text("Keep tiled").tag(PlacementChoice.keepTiled)
-                                Text("No change").tag(PlacementChoice.unchanged)
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
-                            .frame(width: 260)
-                        }
-                        Toggle("Open in background", isOn: $openInBackground)
-                            .toggleStyle(.switch)
-                        DisplayTargetPicker(selection: $display)
-                    }
-                    if let candidate {
-                        RulePreviewList(
-                            items: WindowRules.preview(
-                                saving: candidate,
-                                in: existingRules,
-                                openWindows: openWindows))
-                    }
+                    RuleActionSection(
+                        placement: $placementSelection,
+                        openInBackground: $openInBackground,
+                        display: $display,
+                        displays: displays,
+                        candidate: candidate,
+                        existingRules: existingRules,
+                        openWindows: openWindows)
                 } else {
                     Text("Floats this open window now without creating a saved rule.")
                         .font(.detail)
@@ -532,7 +552,7 @@ private struct PickOpenWindowSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Palette.accentFill)
-                .disabled(!canSave(candidate))
+                .disabled(candidate?.isValidToSave != true)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -567,15 +587,8 @@ private struct PickOpenWindowSheet: View {
             openInBackground: openInBackground,
             display: display)
     }
-
-    private func canSave(_ candidate: WindowRule?) -> Bool {
-        guard let candidate else { return false }
-        if case .titleContains(let needle) = candidate.matcher, needle.isEmpty { return false }
-        return candidate.placement != nil || candidate.openInBackground || candidate.display != nil
-    }
 }
 
-/// Sheet for adding an app-level rule or editing an existing rule.
 private struct WindowRuleEditorSheet: View {
     private enum MatcherKind: String, CaseIterable {
         case allWindows
@@ -585,23 +598,10 @@ private struct WindowRuleEditorSheet: View {
         case titleContains
     }
 
-    private enum PlacementChoice: String, CaseIterable {
-        case float
-        case keepTiled
-        case unchanged
-
-        var placement: WindowRule.Placement? {
-            switch self {
-            case .float: .float
-            case .keepTiled: .keepTiled
-            case .unchanged: nil
-            }
-        }
-    }
-
     let initialRule: WindowRule?
     let existingRules: [WindowRule]
     let openWindows: [OpenWindowSnapshot]
+    let displays: [ConnectedDisplay]
     let onSave: (WindowRule) -> Void
     let onCancel: () -> Void
 
@@ -617,12 +617,14 @@ private struct WindowRuleEditorSheet: View {
         initialRule: WindowRule?,
         existingRules: [WindowRule],
         openWindows: [OpenWindowSnapshot],
+        displays: [ConnectedDisplay],
         onSave: @escaping (WindowRule) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.initialRule = initialRule
         self.existingRules = existingRules
         self.openWindows = openWindows
+        self.displays = displays
         self.onSave = onSave
         self.onCancel = onCancel
         _bundleID = State(initialValue: initialRule?.bundleID ?? "")
@@ -644,16 +646,8 @@ private struct WindowRuleEditorSheet: View {
             _matcherKind = State(initialValue: .titleContains)
             _matcherValue = State(initialValue: needle)
         }
-        switch initialRule?.placement {
-        case .float:
-            _placementSelection = State(initialValue: .float)
-        case nil where initialRule == nil:
-            _placementSelection = State(initialValue: .float)
-        case .keepTiled:
-            _placementSelection = State(initialValue: .keepTiled)
-        case nil:
-            _placementSelection = State(initialValue: .unchanged)
-        }
+        _placementSelection = State(
+            initialValue: PlacementChoice(placement: initialRule?.placement, defaultForNew: initialRule == nil))
         _openInBackground = State(initialValue: initialRule?.openInBackground ?? false)
         _display = State(initialValue: initialRule?.display)
     }
@@ -701,31 +695,15 @@ private struct WindowRuleEditorSheet: View {
                         }
                     }
 
-                    HStack {
-                        Text("Placement")
-                            .font(.rowTitle)
-                        Spacer()
-                        Picker("Placement", selection: $placementSelection) {
-                            Text("Float").tag(PlacementChoice.float)
-                            Text("Keep tiled").tag(PlacementChoice.keepTiled)
-                            Text("No change").tag(PlacementChoice.unchanged)
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .frame(width: 260)
-                    }
-
-                    Toggle("Open in background", isOn: $openInBackground)
-                        .toggleStyle(.switch)
-
-                    DisplayTargetPicker(selection: $display)
-
-                    RulePreviewList(
-                        items: WindowRules.preview(
-                            saving: candidate,
-                            replacing: initialRule?.id,
-                            in: existingRules,
-                            openWindows: openWindows))
+                    RuleActionSection(
+                        placement: $placementSelection,
+                        openInBackground: $openInBackground,
+                        display: $display,
+                        displays: displays,
+                        candidate: candidate,
+                        replacingRuleID: initialRule?.id,
+                        existingRules: existingRules,
+                        openWindows: openWindows)
                 }
             }
 
@@ -736,7 +714,7 @@ private struct WindowRuleEditorSheet: View {
                 Button("Save Rule") { onSave(candidate) }
                     .buttonStyle(.borderedProminent)
                     .tint(Palette.accentFill)
-                    .disabled(!canSave(candidate))
+                    .disabled(!candidate.isValidToSave)
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -765,16 +743,6 @@ private struct WindowRuleEditorSheet: View {
             placement: placementSelection.placement,
             openInBackground: openInBackground,
             display: display)
-    }
-
-    private func canSave(_ rule: WindowRule) -> Bool {
-        guard !rule.bundleID.isEmpty else { return false }
-        switch rule.matcher {
-        case .allWindows: break
-        case .identifier(let v), .subrole(let v), .exactTitle(let v), .titleContains(let v):
-            if v.isEmpty { return false }
-        }
-        return rule.placement != nil || rule.openInBackground || rule.display != nil
     }
 }
 
@@ -909,51 +877,28 @@ enum OpenWindowInspector {
     }
 
     private static func inspectViaAccessibility() -> [OpenWindowSnapshot] {
-        guard AXIsProcessTrusted() else { return [] }
-        let ownPID = getpid()
-        var snapshots: [OpenWindowSnapshot] = []
-        for app in NSWorkspace.shared.runningApplications
-        where app.activationPolicy == .regular && app.processIdentifier != ownPID {
-            guard let bundleID = app.bundleIdentifier, !bundleID.isEmpty else { continue }
+        AccessibilityWindows.openWindowsOfRegularApps().compactMap { app, window in
+            guard let bundleID = app.bundleIdentifier, !bundleID.isEmpty else { return nil }
             let appName = app.localizedName ?? bundleID
-            let element = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetMessagingTimeout(element, 0.25)
-            guard let axWindows = attribute(kAXWindowsAttribute, of: element) as? [AXUIElement] else { continue }
-            for window in axWindows {
-                if attribute(kAXMinimizedAttribute, of: window) as? Bool == true { continue }
-                var windowID: CGWindowID = 0
-                if axUIElementGetWindow(window, &windowID) != .success {
-                    windowID = 0
-                }
-                let role = attribute(kAXRoleAttribute, of: window) as? String
-                let subrole = attribute(kAXSubroleAttribute, of: window) as? String
-                let title = (attribute(kAXTitleAttribute, of: window) as? String) ?? ""
-                let rawIdentifier = attribute("AXIdentifier", of: window) as? String  // Not interface text
-                let identifier = rawIdentifier?.isEmpty == false ? rawIdentifier : nil
-                var sizeSettable = DarwinBoolean(true)
-                let autoFloats =
-                    AXUIElementIsAttributeSettable(window, kAXSizeAttribute as CFString, &sizeSettable) == .success
-                    && !sizeSettable.boolValue
-                snapshots.append(
-                    OpenWindowSnapshot(
-                        id: windowID,
-                        pid: app.processIdentifier,
-                        bundleID: bundleID,
-                        appName: appName,
-                        title: title,
-                        role: role,
-                        subrole: subrole,
-                        identifier: identifier,
-                        isFloating: false,
-                        autoFloats: autoFloats,
-                        hasLivePlacement: false))
-            }
+            let role = AccessibilityWindows.attribute(kAXRoleAttribute, of: window) as? String
+            let subrole = AccessibilityWindows.attribute(kAXSubroleAttribute, of: window) as? String
+            let title = (AccessibilityWindows.attribute(kAXTitleAttribute, of: window) as? String) ?? ""
+            // Not interface text
+            let rawIdentifier = AccessibilityWindows.attribute("AXIdentifier", of: window) as? String
+            let identifier = rawIdentifier?.isEmpty == false ? rawIdentifier : nil
+            let autoFloats = AccessibilityWindows.isAttributeSettable(kAXSizeAttribute, of: window) == false
+            return OpenWindowSnapshot(
+                id: AccessibilityWindows.windowID(of: window),
+                pid: app.processIdentifier,
+                bundleID: bundleID,
+                appName: appName,
+                title: title,
+                role: role,
+                subrole: subrole,
+                identifier: identifier,
+                isFloating: false,
+                autoFloats: autoFloats,
+                hasLivePlacement: false)
         }
-        return snapshots
-    }
-
-    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 }

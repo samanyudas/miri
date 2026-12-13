@@ -444,24 +444,77 @@ struct Banner<Actions: View>: View {
     }
 }
 
-/// Buttons at the trailing end of a row. When their titles are too long for one row, as in some translations,
-/// they stack at the trailing edge instead of being cut off.
-struct ButtonRow<Content: View>: View {
+/// Buttons at the trailing end of a row, with optional leading content. When titles are too long for one row,
+/// as in some translations, leading content moves above and trailing buttons stack instead of being cut off.
+struct ButtonRow<Leading: View, Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var leading: Leading
     @ViewBuilder var content: Content
 
     var body: some View {
-        Group(subviews: content) { buttons in
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    ForEach(buttons) { $0.fixedSize() }
+        Group(subviews: leading) { leadingViews in
+            Group(subviews: content) { buttons in
+                if leadingViews.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: spacing) {
+                            Spacer(minLength: 0)
+                            ForEach(buttons) { $0.fixedSize() }
+                        }
+                        VStack(alignment: .trailing, spacing: spacing) {
+                            ForEach(buttons) { $0.fixedSize() }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: spacing) {
+                            ForEach(leadingViews) { $0.fixedSize() }
+                            Spacer(minLength: 0)
+                            ForEach(buttons) { $0.fixedSize() }
+                        }
+                        VStack(alignment: .trailing, spacing: spacing) {
+                            HStack(spacing: spacing) {
+                                ForEach(leadingViews) { $0.fixedSize() }
+                                Spacer(minLength: 0)
+                            }
+                            HStack(spacing: spacing) {
+                                ForEach(buttons) { $0.fixedSize() }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        VStack(alignment: .trailing, spacing: spacing) {
+                            HStack(spacing: spacing) {
+                                ForEach(leadingViews) { $0.fixedSize() }
+                                Spacer(minLength: 0)
+                            }
+                            ForEach(buttons) { $0.fixedSize() }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
-                VStack(alignment: .trailing, spacing: 8) {
-                    ForEach(buttons) { $0.fixedSize() }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+}
+
+extension ButtonRow where Leading == EmptyView {
+    init(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
+        self.init(spacing: spacing, leading: { EmptyView() }, content: content)
+    }
+}
+
+/// Text that keeps VoiceOver current inside a control's label, such as a `Stepper` or a `LabeledContent`.
+/// On macOS 27, such a control keeps the first accessibility value of its label, so this text restates its string as its value.
+/// Use plain `Text` elsewhere: it updates by itself, and a restated value makes VoiceOver read the text twice.
+struct LiveText: View {
+    let string: String
+
+    init(_ string: String) {
+        self.string = string
+    }
+
+    var body: some View {
+        Text(string).accessibilityValue(string)
     }
 }
 

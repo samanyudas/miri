@@ -591,7 +591,7 @@ private struct ScreenRecordingNoticeRow: View {
                         "Off because Miri does not have Screen Recording permission. Turn on Miri there, then switch this on again."
                 )
         ) {
-            if SetupProbe.screenRecordingSettingsURL != nil {
+            if SetupChecker.screenRecordingURL != nil {
                 Button("Open Screen Recording Settings") { model.openScreenRecordingSettings() }
             }
         }
@@ -668,9 +668,6 @@ struct SetupSettings: View {
 }
 
 extension SetupCheck {
-    /// A gesture check only looks for conflicts. Only a gesture test turns the swipe on, so it never says Passed.
-    fileprivate var isGestureCheck: Bool { id == .fourFingerGesture || id == .threeFingerGesture }
-
     fileprivate var needsAttention: Bool { status != .passed }
 }
 
@@ -703,9 +700,8 @@ struct SetupCheckItem: View {
                         if check.isGestureCheck, let openGestures {
                             Button("Open Gestures", action: openGestures)
                         }
-                        if let url = check.settingsURL {
-                            Button(url == SetupChecker.trackpadURL ? "Open Trackpad Settings" : "Open System Settings")
-                            {
+                        if let label = check.settingsButtonTitle {
+                            Button(label) {
                                 model.openSystemSettings(for: check)
                             }
                             .help("Open the System Settings page for \(check.title)")

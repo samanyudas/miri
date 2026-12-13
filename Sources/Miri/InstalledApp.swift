@@ -1,0 +1,97 @@
+import AppKit
+
+/// An app shown in the shortcut exceptions and window rules pickers.
+/// Resolved metadata and icons are cached in memory on the main actor so SwiftUI `body` evaluations
+/// do not hit `NSWorkspace`, `Bundle`, or disk synchronously on every redraw.
+struct InstalledApp: Identifiable, Hashable {
+    let bundleID: String
+    let name: String
+    let path: String?
+
+    var id: String { bundleID }
+
+    var icon: NSImage? {
+        guard let path else { return nil }
+        if let cached = Self.iconCache[path] { return cached }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        Self.iconCache[path] = image
+        return image
+    }
+
+    private static var resolvedCache: [String: InstalledApp] = [:]
+    private static var iconCache: [String: NSImage] = [:]
+
+    static func resolve(bundleID: String) -> InstalledApp {
+        guard !bundleID.isEmpty else {
+            return InstalledApp(bundleID: "", name: "", path: nil)
+        }
+        if let cached = resolvedCache[bundleID] {
+            return cached
+        }
+        let resolved: InstalledApp
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            let name = displayName(for: url) ?? bundleID
+            resolved = InstalledApp(bundleID: bundleID, name: name, path: url.path)
+        } else if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID })
+        {
+            let path = running.bundleURL?.path
+            let name = running.localizedName ?? bundleID
+            resolved = InstalledApp(bundleID: bundleID, name: name, path: path)
+        } else {
+            resolved = InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
+        }
+        resolvedCache[bundleID] = resolved
+        return resolved
+    }
+
+    static func allInstalled() -> [InstalledApp] {
+        let ownBundleID = Bundle.main.bundleIdentifier
+        var byID: [String: InstalledApp] = [:]
+
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let bundleID = app.bundleIdentifier, bundleID != ownBundleID else { continue }
+            let path = app.bundleURL?.path
+            let name = app.localizedName ?? app.bundleURL.flatMap(displayName(for:)) ?? bundleID
+            byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: path)
+        }
+
+        let roots = [
+            URL(fileURLWithPath: "/Applications"),  // Not interface text
+            URL(fileURLWithPath: "/System/Applications"),  // Not interface text
+            URL(fileURLWithPath: "/System/Applications/Utilities"),  // Not interface text
+            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"),  // Not interface text
+        ]
+        for root in roots {
+            guard
+                let items = try? FileManager.default.contentsOfDirectory(
+                    at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+            else { continue }
+            for url in items where url.pathExtension == "app" {
+                guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier,
+                    bundleID != ownBundleID, byID[bundleID] == nil
+                else { continue }
+                let name = displayName(for: url) ?? bundleID
+                byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: url.path)
+            }
+        }
+        for (bundleID, app) in byID {
+            resolvedCache[bundleID] = app
+        }
+        return byID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private static func displayName(for url: URL) -> String? {
+        if let bundle = Bundle(url: url) {
+            for dictionary in [bundle.localizedInfoDictionary, bundle.infoDictionary] {
+                if let display = dictionary?["CFBundleDisplayName"] as? String, !display.isEmpty {
+                    return display
+                }
+                if let name = dictionary?["CFBundleName"] as? String, !name.isEmpty {
+                    return name
+                }
+            }
+        }
+        let stem = url.deletingPathExtension().lastPathComponent
+        return stem.isEmpty ? nil : stem
+    }
+}

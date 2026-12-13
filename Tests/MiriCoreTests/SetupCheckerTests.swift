@@ -72,14 +72,21 @@ struct SetupCheckerTests {
     }
 
     @Test(arguments: [
-        (15, 0, "Accessibility"),
-        (26, 4, "Accessibility"),
-        (27, 0, "Device Control and Data Access"),
-        (27, 2, "Device Control and Data Access"),
-        (27, 3, "System & App Protection Override"),
-        (28, 0, "System & App Protection Override"),
+        (15, 0, "Accessibility", false),
+        (26, 4, "Accessibility", false),
+        (27, 0, "Device Control and Data Access", false),
+        (27, 2, "Device Control and Data Access", false),
+        (27, 3, "System & App Protection Override", true),
+        (28, 0, "System & App Protection Override", true),
     ])
-    func namesThePermissionPaneOfEachMacOSVersion(major: Int, minor: Int, pane: String) {
+    func accessibilityPanePolicyAdaptsAcrossMacOSTiers(
+        major: Int, minor: Int, expectedName: String, requiresSystemPrompt: Bool
+    ) {
+        let pane = AccessibilityPane(macOSMajorVersion: major, macOSMinorVersion: minor)
+        #expect(pane.name == expectedName)
+        #expect(pane.requiresSystemPrompt == requiresSystemPrompt)
+        #expect(pane.dragTileSupported == !requiresSystemPrompt)
+
         var observation = ready
         observation.accessibilityTrusted = false
         observation.macOSMajorVersion = major
@@ -88,7 +95,34 @@ struct SetupCheckerTests {
             Issue.record("Expected an Accessibility problem")
             return
         }
-        #expect(message.contains("System Settings > Privacy & Security > \(pane). Miri"))
+        #expect(message.contains("System Settings > Privacy & Security > \(expectedName). Miri"))
+    }
+
+    @Test func isGestureCheckIdentifiesOnlyStripSwipeChecks() {
+        let checks = SetupChecker.evaluate(ready)
+        #expect(checks.filter(\.isGestureCheck).map(\.id) == [.fourFingerGesture, .threeFingerGesture])
+    }
+
+    @Test func systemSettingsURLsAndButtonTitlesMatchTargetPanes() {
+        #expect(SetupChecker.accessibilityURL?.scheme == "x-apple.systempreferences")
+        #expect(SetupChecker.accessibilityURL?.absoluteString.contains("Privacy_Accessibility") == true)
+        #expect(SetupChecker.screenRecordingURL?.scheme == "x-apple.systempreferences")
+        #expect(SetupChecker.screenRecordingURL?.absoluteString.contains("Privacy_ScreenCapture") == true)
+        #expect(SetupChecker.trackpadURL?.scheme == "x-apple.systempreferences")
+        #expect(SetupChecker.trackpadURL?.absoluteString.contains("Trackpad-Settings") == true)
+
+        let readyChecks = Dictionary(uniqueKeysWithValues: SetupChecker.evaluate(ready).map { ($0.id, $0) })
+        #expect(readyChecks[.accessibility]?.settingsButtonTitle == "Open System Settings")
+        #expect(readyChecks[.separateSpaces]?.settingsButtonTitle == "Open System Settings")
+        #expect(readyChecks[.fourFingerGesture]?.settingsButtonTitle == "Open Trackpad Settings")
+        #expect(readyChecks[.threeFingerGesture]?.settingsButtonTitle == "Open Trackpad Settings")
+        #expect(readyChecks[.competingManagers]?.settingsButtonTitle == nil)
+        #expect(readyChecks[.snappingApps]?.settingsButtonTitle == nil)
+
+        var dragObservation = ready
+        dragObservation.threeFingerDrag = true
+        let threeFingerDrag = SetupChecker.evaluate(dragObservation).first { $0.id == .threeFingerGesture }
+        #expect(threeFingerDrag?.settingsButtonTitle == "Open System Settings")
     }
 
     @Test func neverReportsAnUnreadableSettingAsPassed() {
@@ -215,9 +249,7 @@ struct SetupCheckerTests {
         observation.fourFingerSwipe = snapshot.fourFingerSwipe
         observation.threeFingerDrag = snapshot.threeFingerDrag
 
-        let full = SetupChecker.evaluate(observation).filter {
-            $0.id == .fourFingerGesture || $0.id == .threeFingerGesture
-        }
+        let full = SetupChecker.evaluate(observation).filter(\.isGestureCheck)
         #expect(SetupChecker.evaluateGestures(snapshot) == full)
     }
 }

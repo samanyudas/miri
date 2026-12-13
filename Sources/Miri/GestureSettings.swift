@@ -150,9 +150,9 @@ struct StripSwipeConflictRow: View {
         if case .conflict(let message) = model.gestureState {
             NoticeRow(kind: .warning, text: message) {
                 if let check = model.settings.stripGesture.fingers.flatMap(model.gestureCheck),
-                    let url = check.settingsURL
+                    let label = check.settingsButtonTitle
                 {
-                    Button(url == SetupChecker.trackpadURL ? "Open Trackpad Settings" : "Open System Settings") {
+                    Button(label) {
                         model.openSystemSettings(for: check)
                     }
                 }
