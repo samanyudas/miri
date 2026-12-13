@@ -53,15 +53,6 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
     case fiveMacs = "miri-5-macs"
     case twentyMacs = "miri-20-macs"
 
-    public var displayName: String {
-        switch self {
-        case .oneMac: String(localized: "1 Mac License")
-        case .threeMacs: String(localized: "3 Macs License")
-        case .fiveMacs: String(localized: "5 Macs License")
-        case .twentyMacs: String(localized: "20 Macs Team License")
-        }
-    }
-
     public var usdPriceLabel: String {
         switch self {
         case .oneMac: "$19.99"
@@ -70,18 +61,8 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
         case .twentyMacs: "$299.99"
         }
     }
-
-    public var activationLimit: Int {
-        switch self {
-        case .oneMac: 1
-        case .threeMacs: 3
-        case .fiveMacs: 5
-        case .twentyMacs: 20
-        }
-    }
 }
 
-/// Builds Kelviq static hosted checkout URLs for Miri plans.
 public enum KelviqCheckoutLinks {
     public static let sandboxProductID = "f7100fa2-a623-4e3e-a38d-4ba29e9ba11a"
     public static let productionProductID = "6c422dee-3d58-4055-bed4-bd5f48bc4f12"
@@ -89,8 +70,7 @@ public enum KelviqCheckoutLinks {
     public static func checkoutURL(
         for plan: MiriLicensePlan,
         environment: KelviqEnvironment,
-        productID: String? = nil,
-        discountsEnabled: Bool = false
+        productID: String? = nil
     ) -> URL? {
         let defaultID = environment == .production ? productionProductID : sandboxProductID
         let resolvedID = (productID?.isEmpty == false) ? productID! : defaultID
@@ -101,7 +81,7 @@ public enum KelviqCheckoutLinks {
             URLQueryItem(name: "enabled", value: plan.rawValue),
             URLQueryItem(name: "plan_identifier", value: plan.rawValue),
             URLQueryItem(name: "charge_period", value: "ONE_TIME"),
-            URLQueryItem(name: "discounts_enabled", value: discountsEnabled ? "true" : "false"),
+            URLQueryItem(name: "discounts_enabled", value: "false"),
         ]
         return components.url
     }
@@ -134,7 +114,11 @@ public struct EncryptedFileLicenseStorage: LicenseStorage {
     public let hardwareUUID: String
     public let salt: String
 
-    public init(fileURL: URL, hardwareUUID: String, salt: String = "io.github.samanyudas.miri") {
+    public init(
+        fileURL: URL,
+        hardwareUUID: String,
+        salt: String = LicenseConfiguration.defaultBundleIdentifier
+    ) {
         self.fileURL = fileURL
         self.hardwareUUID = hardwareUUID
         self.salt = salt
@@ -294,9 +278,11 @@ public struct KelviqDeactivationResponse: Codable, Equatable, Sendable {
     public let deactivatedAt: String?
 }
 
-/// Persisted local license state stored in Keychain after activation, bound to this Mac's hardware UUID.
+/// Activated license record persisted locally and bound to this Mac's hardware UUID.
 public struct StoredLicense: Codable, Equatable, Sendable {
     public static let offlineLeaseDuration: TimeInterval = 14 * 86_400
+    public static let refreshInterval: TimeInterval = 12 * 3_600
+    public static let maxClockSkew: TimeInterval = 3_600
 
     public let licenseKey: String
     public let instanceId: String
@@ -339,6 +325,78 @@ public struct StoredLicense: Codable, Equatable, Sendable {
         self.environment = environment
     }
 
+    public init(
+        activation: KelviqActivationResponse,
+        hardwareUUID: String,
+        environment: KelviqEnvironment,
+        validatedAt: Date
+    ) {
+        self.init(
+            licenseKey: activation.license.licenseKey,
+            instanceId: activation.instanceId,
+            hardwareUUID: hardwareUUID,
+            details: activation.license,
+            fallback: nil,
+            activatedAt: activation.activatedAt,
+            expiresOn: activation.expiresOn ?? activation.license.expiresOn,
+            lastValidatedAt: validatedAt,
+            environment: environment
+        )
+    }
+
+    public func refreshed(
+        with details: KelviqLicenseDetails?,
+        hardwareUUID: String,
+        validatedAt: Date
+    ) -> StoredLicense {
+        StoredLicense(
+            licenseKey: licenseKey,
+            instanceId: instanceId,
+            hardwareUUID: hardwareUUID,
+            details: details,
+            fallback: self,
+            activatedAt: activatedAt,
+            expiresOn: details?.expiresOn ?? expiresOn,
+            lastValidatedAt: validatedAt,
+            environment: environment
+        )
+    }
+
+    private init(
+        licenseKey: String,
+        instanceId: String,
+        hardwareUUID: String,
+        details: KelviqLicenseDetails?,
+        fallback: StoredLicense?,
+        activatedAt: String,
+        expiresOn: String?,
+        lastValidatedAt: Date,
+        environment: KelviqEnvironment
+    ) {
+        self.init(
+            licenseKey: licenseKey,
+            instanceId: instanceId,
+            hardwareUUID: hardwareUUID,
+            planIdentifier: details?.plan?.identifier ?? fallback?.planIdentifier,
+            planName: details?.plan?.name ?? fallback?.planName,
+            customerEmail: details?.customer?.email ?? fallback?.customerEmail,
+            activationUsage: details?.activationUsage ?? fallback?.activationUsage,
+            activationLimit: details?.activationLimit ?? fallback?.activationLimit,
+            activatedAt: activatedAt,
+            expiresOn: expiresOn,
+            lastValidatedAt: lastValidatedAt,
+            environment: environment
+        )
+    }
+
+    public func leaseDeadline(duration: TimeInterval = Self.offlineLeaseDuration) -> Date {
+        lastValidatedAt.addingTimeInterval(duration)
+    }
+
+    public func nextRefreshDate(interval: TimeInterval = Self.refreshInterval) -> Date {
+        lastValidatedAt.addingTimeInterval(interval)
+    }
+
     public var maskedKey: String {
         let trimmed = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > 8 else { return trimmed }
@@ -372,8 +430,8 @@ public enum LicenseAccessState: Equatable, Sendable {
             return .unlicensed
         }
         let elapsed = now.timeIntervalSince(license.lastValidatedAt)
-        // Reject leases older than 14 days (defeats permanent firewall blocking) or grossly backdated clocks.
-        if elapsed > offlineLeaseDuration || elapsed < -3_600 {
+        // Reject leases at or past 14 days (defeats permanent firewall blocking) or grossly backdated clocks.
+        if elapsed >= offlineLeaseDuration || elapsed < -StoredLicense.maxClockSkew {
             return .leaseExpired(license)
         }
         return .licensed(license)
@@ -432,6 +490,9 @@ public struct KelviqLicenseClient: Sendable {
         {
             return decoded
         }
+        if (200..<300).contains(status) {
+            throw KelviqLicenseError.invalidResponse
+        }
         throw KelviqLicenseError.rejected(
             statusCode: status, message: Self.parseErrorMessage(from: data, status: status))
     }
@@ -443,10 +504,24 @@ public struct KelviqLicenseClient: Sendable {
             let licenseKey: String
             let instanceId: String
         }
-        return try await post(
+        let (data, status) = try await postRaw(
             path: "license/deactivate/",
             body: Body(licenseKey: trimmed, instanceId: instanceId)
         )
+        // Kelviq returns 404 when the instance is already deactivated or removed on the server.
+        if status == 404 {
+            return (try? JSONDecoder().decode(KelviqDeactivationResponse.self, from: data))
+                ?? KelviqDeactivationResponse(message: nil, deactivatedAt: nil)
+        }
+        guard (200..<300).contains(status) else {
+            throw KelviqLicenseError.rejected(
+                statusCode: status, message: Self.parseErrorMessage(from: data, status: status))
+        }
+        do {
+            return try JSONDecoder().decode(KelviqDeactivationResponse.self, from: data)
+        } catch {
+            throw KelviqLicenseError.invalidResponse
+        }
     }
 
     private func post<Body: Encodable, Response: Decodable>(path: String, body: Body) async throws -> Response {

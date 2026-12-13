@@ -17,39 +17,30 @@ struct MiriApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = AppModel()
+    private let selftestArguments: [String]?
+    let model: AppModel
     let experiment = PermissionExperiment()
     lazy var presenter = WindowPresenter(model: model)
     private var quitting = false
-    private var wasLicenseBlocked: Bool?
     private var terminationSignal: DispatchSourceSignal?
+
+    override init() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        // Arguments that start with a single dash are user defaults overrides, such as `-managementStopped YES`.
+        selftestArguments = arguments.first?.hasPrefix("--") == true ? arguments : nil
+        model = AppModel(startUpdater: selftestArguments == nil)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         quitOnTerminationSignal()
-        let arguments = Array(CommandLine.arguments.dropFirst())
-        // Arguments that start with a single dash are user defaults overrides, such as `-managementStopped YES`.
-        guard let command = arguments.first, command.hasPrefix("--") else {
-            model.onLicenseStateChanged = { [weak self] in self?.syncGateAndSetupWindows() }
-            model.launch { [weak self] in self?.presenter.windowPicker.show() }
-            syncGateAndSetupWindows()
+        if let arguments = selftestArguments {
+            runSelftest(arguments)
             return
         }
-        runSelftest(arguments)
-    }
-
-    private func syncGateAndSetupWindows() {
-        let blocked = model.isLicenseBlockingStart
-        defer { wasLicenseBlocked = blocked }
-        if blocked {
-            presenter.closeAppWindows()
-            presenter.show(.licenseGate)
-        } else {
-            presenter.close(.licenseGate)
-            if wasLicenseBlocked != false, model.needsInitialSetup {
-                model.recommendStripGesture()
-                presenter.show(.initialSetup)
-            }
-        }
+        model.onLicenseGateChanged = { [weak self] state in self?.presenter.applyLicenseGate(state) }
+        model.launch { [weak self] in self?.presenter.windowPicker.show() }
+        presenter.applyLicenseGate(model.license.gateState)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
