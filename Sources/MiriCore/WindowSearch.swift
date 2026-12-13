@@ -1,7 +1,7 @@
 import Foundation
 
 public struct WindowSearch: Sendable {
-    public struct Window: Decodable, Identifiable, Sendable {
+    public struct Window: Equatable, Identifiable, Sendable {
         public let windowId: Int32
         public let bundleId: String
         public let appName: String
@@ -13,22 +13,22 @@ public struct WindowSearch: Sendable {
         public var id: Int32 { windowId }
     }
 
-    private struct Snapshot: Decodable {
-        struct Workspace: Decodable {
-            let windows: [Window]
-        }
-        let virtualWorkspaces: [Workspace]
-    }
-
     private let windows: [Window]
 
-    public init(json: Data, excludingBundle bundleId: String?) throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let snapshot = try decoder.decode(Snapshot.self, from: json)
+    public init(state: EngineQueryState, excludingBundle bundleId: String?) {
         var seen: Set<Int32> = []
-        windows = snapshot.virtualWorkspaces.flatMap(\.windows)
+        windows = state.virtualWorkspaces.flatMap(\.windows)
             .filter { ($0.column != nil || $0.floating) && $0.bundleId != bundleId && seen.insert($0.id).inserted }
+            .map { window in
+                Window(
+                    windowId: window.windowId,
+                    bundleId: window.bundleId,
+                    appName: window.appName,
+                    title: EngineQueryState.normalizedTitle(window.title),
+                    focused: window.focused,
+                    floating: window.floating,
+                    column: window.column)
+            }
             .sorted {
                 if $0.focused != $1.focused { return $0.focused }
                 let appOrder = $0.appName.localizedStandardCompare($1.appName)
@@ -37,6 +37,10 @@ public struct WindowSearch: Sendable {
                 if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
                 return $0.id < $1.id
             }
+    }
+
+    public init(json: Data, excludingBundle bundleId: String?) throws {
+        self.init(state: try EngineQueryState(json: json), excludingBundle: bundleId)
     }
 
     public func matching(_ query: String) -> [Window] {

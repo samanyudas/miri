@@ -111,19 +111,6 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             columns: updatedColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
     }
 
-    /// Returns `-1` when the strip scrolled left/west, `+1` when scrolled right/east, or `0` when unchanged.
-    public func scrollDirection(from previous: MiriDockSnapshot) -> Int {
-        if let curr = visibleColumnRange, let prev = previous.visibleColumnRange, curr != prev {
-            if curr.lowerBound != prev.lowerBound { return curr.lowerBound > prev.lowerBound ? 1 : -1 }
-            if curr.upperBound != prev.upperBound { return curr.upperBound > prev.upperBound ? 1 : -1 }
-        }
-        if let currX = leadingFrameX, let prevX = previous.leadingFrameX, abs(currX - prevX) > 2 {
-            // Strip moving left (decreasing x) means the viewport scrolled right (+1).
-            return currX < prevX ? 1 : -1
-        }
-        return 0
-    }
-
     /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
     public func adjacentColumnWindowId(step: Int) -> Int32? {
         guard step != 0, !columns.isEmpty else { return nil }
@@ -147,37 +134,31 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return windows[nextIndex].id
     }
 
-    /// Parses `miri-engine query state --json` into the active monitor's dock columns.
+    /// Projects decoded engine state into the active monitor's dock columns.
     /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
     /// partly visible columns clipped by the display edge from fully visible columns.
     public static func project(
-        json: Data, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
-    ) throws -> MiriDockSnapshot {
-        try project(json: json, excludingBundle: bundleId, displayBoundsFor: { _ in displayBounds })
-    }
-
-    /// Parses `miri-engine query state --json` once and resolves display bounds from the decoded active display ID.
-    public static func project(
-        json: Data, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
-    ) throws -> MiriDockSnapshot {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let raw = try decoder.decode(RawQueryState.self, from: json)
-        return project(raw: raw, excludingBundle: bundleId, displayBounds: displayBoundsFor(raw.active.displayId))
-    }
-
-    private static func project(
-        raw: RawQueryState, excludingBundle bundleId: String?, displayBounds: CGRect?
+        state: EngineQueryState, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
     ) -> MiriDockSnapshot {
+        project(state: state, excludingBundle: bundleId, displayBoundsFor: { _ in displayBounds })
+    }
+
+    /// Projects decoded engine state once and resolves display bounds from the active display ID.
+    public static func project(
+        state: EngineQueryState, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
+    ) -> MiriDockSnapshot {
+        let displayBounds = displayBoundsFor(state.active.displayId)
         let workspace =
-            raw.virtualWorkspaces.first(where: \.active)
-            ?? raw.virtualWorkspaces.first(where: {
-                raw.active.nativeWorkspaceId != nil && $0.nativeWorkspaceId == raw.active.nativeWorkspaceId && $0.shown
+            state.virtualWorkspaces.first(where: \.active)
+            ?? state.virtualWorkspaces.first(where: {
+                state.active.nativeWorkspaceId != nil
+                    && $0.nativeWorkspaceId == state.active.nativeWorkspaceId
+                    && $0.shown
             })
         guard let workspace else {
             return MiriDockSnapshot(
-                displayId: raw.active.displayId, nativeWorkspaceId: raw.active.nativeWorkspaceId,
-                focusedWindowId: raw.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+                displayId: state.active.displayId, nativeWorkspaceId: state.active.nativeWorkspaceId,
+                focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil)
         }
 
         let tiled = workspace.windows.filter { window in
@@ -185,8 +166,8 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
         guard !tiled.isEmpty else {
             return MiriDockSnapshot(
-                displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
-                focusedWindowId: raw.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+                displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
+                focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil)
         }
 
         let groupedByColumn = Dictionary(grouping: tiled) { $0.column ?? 0 }
@@ -200,7 +181,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             let anyClipped: Bool
         }
 
-        let focusedId = raw.active.focusedWindowId
+        let focusedId = state.active.focusedWindowId
         let preliminary: [PreliminaryColumn] = sortedColumnKeys.map { columnIndex in
             let sortedWindows = (groupedByColumn[columnIndex] ?? []).sorted { lhs, rhs in
                 let lhsRow = lhs.row ?? 0
@@ -291,9 +272,21 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
 
         return MiriDockSnapshot(
-            displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
-            focusedWindowId: raw.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
+            displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
+            focusedWindowId: state.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
             leadingFrameX: leadingFrameX)
+    }
+
+    public static func project(
+        json: Data, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
+    ) throws -> MiriDockSnapshot {
+        project(state: try EngineQueryState(json: json), excludingBundle: bundleId, displayBounds: displayBounds)
+    }
+
+    public static func project(
+        json: Data, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
+    ) throws -> MiriDockSnapshot {
+        project(state: try EngineQueryState(json: json), excludingBundle: bundleId, displayBoundsFor: displayBoundsFor)
     }
 }
 
@@ -378,12 +371,8 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
     public let secondaryLabel: String?
     public let isFocused: Bool
 
-    /// Collapses embedded newlines into spaces and trims outer whitespace so single-line titles never clip early.
     public static func normalizedTitle(_ raw: String) -> String {
-        raw.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        EngineQueryState.normalizedTitle(raw)
     }
 
     public static func items(for windows: [MiriDockWindow], maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
@@ -503,7 +492,6 @@ public enum MiriDockGeometry {
         let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
         let edgeFraction: CGFloat = 0.35
 
-        // Collect every edge zone whose 35% band contains the pointer, ranked by normalized distance to its edge.
         var candidates: [(placement: MiriDockPlacement, score: CGFloat)] = []
         if nx <= edgeFraction && ny >= 1 - edgeFraction {
             candidates.append((.topLeft, hypot(nx, 1 - ny)))
@@ -561,75 +549,4 @@ public enum MiriDockGeometry {
             x: point.x + (target.midX - point.x) * pull,
             y: point.y + (target.midY - point.y) * pull)
     }
-}
-
-/// Decoded line from `miri-engine subscribe --json`.
-public enum MiriDockEngineEvent: Equatable, Sendable {
-    case windowFocused(windowId: Int32?)
-    case onScreenChanged(visibleWindowIds: Set<Int32>, focusedWindowId: Int32?)
-    case layoutChanged
-
-    public static func parse(line: Data) -> MiriDockEngineEvent? {
-        struct WindowRef: Decodable {
-            let windowId: Int32
-        }
-        struct ActiveRef: Decodable {
-            let focusedWindowId: Int32?
-        }
-        struct Envelope: Decodable {
-            let event: String
-            let windowId: Int32?
-            let windows: [WindowRef]?
-            let active: ActiveRef?
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let envelope = try? decoder.decode(Envelope.self, from: line) else { return nil }
-        return switch envelope.event {
-        case "window_focused": .windowFocused(windowId: envelope.windowId)
-        case "on_screen_changed":
-            .onScreenChanged(
-                visibleWindowIds: Set((envelope.windows ?? []).map(\.windowId)),
-                focusedWindowId: envelope.active?.focusedWindowId)
-        default: .layoutChanged
-        }
-    }
-}
-
-private struct RawQueryState: Decodable {
-    struct Active: Decodable {
-        let displayId: UInt32?
-        let nativeWorkspaceId: UInt64?
-        let focusedWindowId: Int32?
-    }
-
-    struct Workspace: Decodable {
-        let nativeWorkspaceId: UInt64
-        let active: Bool
-        let shown: Bool
-        let windows: [Window]
-    }
-
-    struct Frame: Decodable {
-        let x: Int
-        let y: Int
-        let width: Int
-        let height: Int
-    }
-
-    struct Window: Decodable {
-        let windowId: Int32
-        let bundleId: String
-        let appName: String
-        let title: String
-        let focused: Bool
-        let floating: Bool
-        let frame: Frame?
-        let visible: Bool
-        let column: UInt32?
-        let row: UInt32?
-    }
-
-    let active: Active
-    let virtualWorkspaces: [Workspace]
 }

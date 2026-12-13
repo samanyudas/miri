@@ -27,6 +27,7 @@ import ServiceManagement
     static let gesturePollInterval: Duration = .seconds(5)
 
     let paths: EnginePaths
+    let engineClient: EngineClient
     let log: RotatingLog
     let menuIconAnimator: MenuIconAnimator
     let updater: AppUpdater
@@ -87,6 +88,7 @@ import ServiceManagement
         paths = EnginePaths(
             executable: Self.engineExecutableURL(in: bundle), support: support,
             serviceName: identifier + ".engine")
+        engineClient = EngineClient(paths: paths)
         log = RotatingLog(url: paths.logs.appending(path: "engine.log"))
         updater = AppUpdater(bundle: bundle, startUpdater: startUpdater)
         let layout = KeyLayout.current
@@ -264,14 +266,18 @@ import ServiceManagement
         return true
     }
 
-    func reloadConfiguration() {
-        let previousLaunchAtLogin = settings.launchAtLogin
-        store.load(reduceMotion: reduceMotion)
-        settings = store.settings
-        configurationIssue = store.issue
+    private func syncFromStore(clearingIssue: Bool = false) {
+        if settings != store.settings { settings = store.settings }
+        configurationIssue = clearingIssue ? nil : store.issue
         shortcuts = store.shortcuts
         windowRules = store.windowRules
         keptDefaults = store.keptDefaults
+    }
+
+    func reloadConfiguration() {
+        let previousLaunchAtLogin = settings.launchAtLogin
+        store.load(reduceMotion: reduceMotion)
+        syncFromStore()
         registerApplicationShortcuts()
         dropStaleGestureVerification()
         if watcher != nil, settings.launchAtLogin != previousLaunchAtLogin {
@@ -375,18 +381,17 @@ import ServiceManagement
     /// Floats one open window once by its native window ID without creating a rule.
     func floatWindowOnce(_ window: OpenWindowSnapshot) {
         guard case .running = engineState, window.id != 0, !window.isFloating else { return }
-        let paths = self.paths
+        let client = engineClient
         let targetID = window.id
         Task {
-            _ = await paths.request(["send-cmd", "window", "float", "id", String(targetID)])
+            try? await client.floatWindow(id: targetID)
         }
     }
 
     private func applyWindowRule(_ edit: WindowRuleEdit) {
         do {
             try store.apply(edit)
-            configurationIssue = nil
-            windowRules = store.windowRules
+            syncFromStore(clearingIssue: true)
         } catch {
             reloadConfiguration()
             configurationIssue = configurationIssue ?? error
@@ -396,10 +401,7 @@ import ServiceManagement
     private func apply(_ edit: ShortcutEdit) -> ShortcutAddOutcome {
         do {
             try store.apply(edit)
-            configurationIssue = nil
-            shortcuts = store.shortcuts
-            windowRules = store.windowRules
-            keptDefaults = store.keptDefaults
+            syncFromStore(clearingIssue: true)
             registerApplicationShortcuts()
             return .added
         } catch let rejection as ShortcutRejection {
@@ -415,8 +417,8 @@ import ServiceManagement
     func update(_ change: (inout MiriSettings) -> Void) {
         do {
             try store.update(reduceMotion: reduceMotion, change)
-            settings = store.settings
-            configurationIssue = nil
+            syncFromStore(clearingIssue: true)
+            registerApplicationShortcuts()
             dropStaleGestureVerification()
         } catch {
             reloadConfiguration()
@@ -658,7 +660,7 @@ import ServiceManagement
     private func applyGestureFingers() {
         do {
             let wrote = try store.applyGestureFingers(reduceMotion: reduceMotion)
-            if wrote, store.issue == nil { configurationIssue = nil }
+            if wrote { syncFromStore() }
         } catch {
             configurationIssue = error
         }

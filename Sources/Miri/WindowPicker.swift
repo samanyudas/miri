@@ -14,11 +14,11 @@ final class WindowPicker: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        guard case .running(let pid) = model.engineState else { return }
         if panel != nil {
             close()
             return
         }
+        guard case .running(let pid) = model.engineState else { return }
         let panel = PickerPanel(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 376),
             styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
@@ -31,7 +31,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.delegate = self
         panel.cancel = { [weak self] in self?.close() }
-        let session = PickerSession(paths: model.paths) { [weak self] window in
+        let session = PickerSession(client: model.engineClient) { [weak self] window in
             self?.focus(window, enginePid: pid)
         }
         panel.moveSelection = { session.moveSelection(by: $0) }
@@ -90,9 +90,9 @@ final class WindowPicker: NSObject, NSWindowDelegate {
     private func focus(_ window: WindowSearch.Window, enginePid: Int32) {
         close()
         guard model.engineState == .running(pid: enginePid) else { return }
-        let paths = model.paths
+        let client = model.engineClient
         Task {
-            _ = await paths.request(["send-cmd", "window", "focus", "id", String(window.id)])
+            try? await client.focusWindow(id: window.id)
         }
     }
 
@@ -124,7 +124,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
 }
 
 @Observable private final class PickerSession: NSObject, NSTextFieldDelegate {
-    let paths: EnginePaths
+    let client: EngineClient
     let select: (WindowSearch.Window) -> Void
 
     var query = "" {
@@ -143,14 +143,14 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         results.indices.contains(selection) ? results[selection] : nil
     }
 
-    init(paths: EnginePaths, select: @escaping (WindowSearch.Window) -> Void) {
-        self.paths = paths
+    init(client: EngineClient, select: @escaping (WindowSearch.Window) -> Void) {
+        self.client = client
         self.select = select
     }
 
     func load() async {
-        if let data = await paths.request(["query", "state", "--json"]), !Task.isCancelled {
-            search = try? WindowSearch(json: data, excludingBundle: Bundle.main.bundleIdentifier)
+        if let state = try? await client.queryState(), !Task.isCancelled {
+            search = WindowSearch(state: state, excludingBundle: Bundle.main.bundleIdentifier)
         }
         results = search?.matching(query) ?? []
         loading = false

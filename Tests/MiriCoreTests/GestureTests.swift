@@ -116,8 +116,9 @@ struct GestureStateTests {
 
 struct StripMovementTests {
     /// A `miri-engine query state --json` document with one window per entry on the active row of workspace 7.
-    private func snapshot(_ windows: [(id: Int, x: Int, width: Int)], activeRow: Int = 1) throws -> EngineStateSnapshot
-    {
+    private func snapshot(
+        _ windows: [(id: Int, x: Int, width: Int)], activeRow: Int = 1, focusedWindowId: Int32? = nil
+    ) throws -> EngineQueryState {
         let rows = windows.map { window in
             """
             {"window_id":\(window.id),"bundle_id":"com.apple.TextEdit","app_name":"TextEdit","title":"Notes",\
@@ -125,20 +126,21 @@ struct StripMovementTests {
             "frame":{"x":\(window.x),"y":33,"width":\(window.width),"height":800},"visible":true}
             """
         }.joined(separator: ",")
+        let focused = focusedWindowId.map(String.init) ?? "null"
         let json = """
             {"version":1,"timestamp":1760000000,\
             "active":{"display_id":1,"native_workspace_id":7,"virtual_workspace_number":\(activeRow),\
-            "focused_window_id":null,"focused_bundle_id":null,"focused_app_name":null,"focused_window_title":null},\
+            "focused_window_id":\(focused),"focused_bundle_id":null,"focused_app_name":null,"focused_window_title":null},\
             "virtual_workspaces":[\
             {"number":1,"native_workspace_id":7,"active":\(activeRow == 1),"windows":[\(rows)]},\
             {"number":2,"native_workspace_id":7,"active":\(activeRow == 2),"windows":[]}]}
             """
-        return try EngineStateSnapshot(json: Data(json.utf8))
+        return try EngineQueryState(json: Data(json.utf8))
     }
 
-    @Test func seesTheStripMoveLeftAndRight() throws {
-        let start = try snapshot([(1, 8, 600), (2, 616, 600)])
-        let left = try snapshot([(1, -120, 600), (2, 488, 600)])
+    @Test func seesTheStripMoveLeftAndRightEvenWhenFocusChanges() throws {
+        let start = try snapshot([(1, 8, 600), (2, 616, 600)], focusedWindowId: 1)
+        let left = try snapshot([(1, -120, 600), (2, 488, 600)], focusedWindowId: 2)
         #expect(StripMovement.between(start, left) == .left)
         #expect(StripMovement.between(left, start) == .right)
     }
@@ -158,7 +160,7 @@ struct StripMovementTests {
         let start = try snapshot([(1, 8, 600)])
         let added = try snapshot([(1, 8, 600), (2, 616, 600)])
         #expect(StripMovement.between(start, added) == nil)
-        let noFrame = try EngineStateSnapshot(
+        let noFrame = try EngineQueryState(
             json: Data(
                 #"{"active":{"native_workspace_id":7,"virtual_workspace_number":1},"virtual_workspaces":[{"number":1,"native_workspace_id":7,"active":true,"windows":[{"window_id":1,"frame":null}]}]}"#
                     .utf8))
