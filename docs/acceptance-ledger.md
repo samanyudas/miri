@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 82 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed; `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656); `HD-7`), and 19 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 82 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed; `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656); `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 19 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -225,7 +225,7 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 | HD-4 | Rearrange displays in **System Settings > Displays** while Miri runs. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): rearranging displays while Miri ran kept windows reachable and tiled. |
 | HD-5 | Change the main display while Miri runs. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): changing main display kept both strips intact as they were. |
 | HD-6 | Change the resolution and scaling of a connected display. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Hardware check (Sam, 14 Dec 2026, [#656](https://github.com/samanyudas/miri/issues/656), `.audit/v0.1.3-acceptance.md`): side by side, changing resolution/scaling on one display made windows on the unchanged display jump repeatedly. |
-| HD-7 | Unplug a display that shows a native fullscreen window. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): failed unplugging a display showing a native fullscreen window (details pending for bug issue). |
+| HD-7 | Unplug a display that shows a native fullscreen window. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Hardware check (Sam, 14 Dec 2026, [#657](https://github.com/samanyudas/miri/issues/657), `.audit/v0.1.3-acceptance.md`): migrated windows jittered and some became inaccessible on unplug; after replug (`display_homes.rs:323` no strip), exiting native fullscreen made the window invisible and detached until engine restart. |
 
 ### Engine recovery
 
