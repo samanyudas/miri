@@ -81,6 +81,7 @@ import SwiftUI
     }
 
     func sync() {
+        cachedActiveScreen = nil
         guard let model, model.settings.miriDock, model.engineState.isRunning else {
             teardown()
             return
@@ -161,7 +162,7 @@ import SwiftUI
 
     // MARK: - Slot interactions
 
-    func activate(group: MiriDockAppGroup, anchorRect: CGRect? = nil) {
+    func activate(group: MiriDockAppGroup) {
         if group.count <= 1 {
             closePicker()
             if let window = group.windows.first {
@@ -177,7 +178,7 @@ import SwiftUI
             closePicker()
         } else {
             // 2nd click while already focused opens the stack picker to choose another window in the stack.
-            showPicker(for: group, anchorRect: anchorRect ?? dockAnchoredRectForPointer())
+            showPicker(for: group, anchorRect: dockAnchoredRectForPointer())
         }
     }
 
@@ -283,7 +284,7 @@ import SwiftUI
         }
     }
 
-    func setHoveredSlot(_ label: String?, group: MiriDockAppGroup? = nil, anchorRect: CGRect? = nil) {
+    func setHoveredSlot(_ label: String?, group: MiriDockAppGroup? = nil) {
         tooltipWarmupTask?.cancel()
         tooltipWarmupTask = nil
         pickerHoverTask?.cancel()
@@ -297,7 +298,7 @@ import SwiftUI
             }
             return
         }
-        let anchor = anchorRect ?? dockAnchoredRectForPointer()
+        let anchor = dockAnchoredRectForPointer()
         // Same-app stacks open the Stack Picker on deliberate hover (350 ms) in addition to 2nd click.
         if let group, group.count > 1 {
             hideTooltip()

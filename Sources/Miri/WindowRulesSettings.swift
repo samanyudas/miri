@@ -800,7 +800,7 @@ enum OpenWindowInspector {
         if let state = try? await client.queryState() {
             var seen: Set<Int32> = []
             engineWindows = state.virtualWorkspaces.flatMap(\.windows).filter {
-                ($0.column != nil || $0.floating) && $0.bundleId != ownBundleID
+                ($0.column != nil || $0.floating) && !$0.bundleId.isEmpty && $0.bundleId != ownBundleID
                     && seen.insert($0.windowId).inserted
             }
         } else {
