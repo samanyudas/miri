@@ -20,14 +20,15 @@ This file owns only the recorded result for each check.
 
 ## Release candidate
 
-No release candidate is frozen yet.
-Every check below is **Pending**.
+On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
+Results below cover 56 **Pass**, 1 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`), and 48 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
-| App revision | Not frozen |
-| Engine pin | Not frozen |
-| Signing | Developer ID signed and notarized, required for public-release checks |
+| Release tag | [`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3) (`Miri-0.1.3.dmg`, `sha256:895404291b9216b3a1ab7fd77f1f0d56a1ab3c8a3c21064d2d17c18b0e117b21`) |
+| App revision | `469d6c02` (build `12`) |
+| Engine pin | `a24b9738` |
+| Signing | Developer ID (`H5FD6BJZW9`) signed, timestamped, Apple notarized, and stapled |
 | Full runs passed | 0 of 3 |
 
 ## Historical evidence
@@ -58,12 +59,12 @@ S-1 refines the checklist's trackpad item, and S-2 to S-7 come from release scop
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | S-1 | Trackpad scrolling moves the strip under the pointer by default, and the setting switches to the focused strip. Each display moves independently. | | | | | Pending | |
-| S-2 | Focus reveals only the hidden part of a column. Check partly hidden, fully visible, resized, and destination-display columns. | | | | | Pending | |
+| S-2 | Focus reveals only the hidden part of a column. Check partly hidden, fully visible, resized, and destination-display columns. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): visible focus stationary, partly hidden `f4` landed flush at right edge `2556`. |
 | S-3 | After a swipe or modifier scroll, the strip settles on a column, respects the ends, restores stack focus, and resists in a strip that fits. | | | | | Pending | |
-| S-4 | Stack heights stay equal after membership changes, and windows with minimum heights never overlap. | | | | | Pending | |
-| S-5 | An overflowing stack overlaps each window only below the top bar above it, and the focused window comes to the front and returns on focus change ([#42](https://github.com/samanyudas/miri/issues/42)). | | | | | Pending | |
+| S-4 | Stack heights stay equal after membership changes, and windows with minimum heights never overlap. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 2-stack `701/701`, 3-stack `468/467/467`; `1100 pt` min-height + normal had zero overlap (`328` == `328`). |
+| S-5 | An overflowing stack overlaps each window only below the top bar above it, and the focused window comes to the front and returns on focus change ([#42](https://github.com/samanyudas/miri/issues/42)). | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 2x `1100 pt` fixtures overlapped below top bar (`294 pt` exposed), focused window raised to front, and selected window stayed raised on focus leave per [#84](https://github.com/samanyudas/miri/issues/84). |
 | S-6 | Dragging a tiled window inserts it into a column at the top, middle, or bottom, or opens a new column, on the same and another display, with insertion lines, refusal, edge auto-scroll, and auto-scroll over a column cut off at an edge shared with another display ([#43](https://github.com/samanyudas/miri/issues/43), [#205](https://github.com/samanyudas/miri/issues/205)). | | | | | Pending | |
-| S-7 | The stack limit defaults to 5, never exceeds what fits, a Stack command past it starts a new column, and lowering it leaves existing stacks unchanged ([#44](https://github.com/samanyudas/miri/issues/44)). | | | | | Pending | |
+| S-7 | The stack limit defaults to 5, never exceeds what fits, a Stack command past it starts a new column, and lowering it leaves existing stacks unchanged ([#44](https://github.com/samanyudas/miri/issues/44)). | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): default `5`, fit cap `7`, lowering to `2` kept 3-stack, Stack past limit from `[f5, mh1]` started new column. |
 
 ## App acceptance
 
@@ -76,7 +77,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | AP-1 | Launch Miri without Accessibility permission. | | | | | Pending | |
 | AP-2 | Grant permission to the identity established by the prototype. | | | | | Pending | |
 | AP-3 | Test the documented recovery procedure after replacing or moving the installed bundle. | | | | | Pending | |
-| AP-4 | Run a competing window manager, including standalone Paneru. | | | | | Pending | |
+| AP-4 | Run a competing window manager, including standalone Paneru. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): stand-in `yabai` and `paneru` blocked start, named tool, and left `~/.config/paneru/init.lua` untouched. |
 | AP-5 | Turn off **Displays have separate Spaces**. | | | | | Pending | |
 | AP-6 | Exercise the setup checker for Stage Manager, macOS tiling, and supported macOS gesture conflicts. | | | | | Pending | |
 | AP-7 | Exercise a non-gesture setup check whose setting cannot be inspected. | | | | | Pending | |
@@ -85,99 +86,99 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AL-1 | Close and reopen Settings through the menu bar or Dock entry. | | | | | Pending | |
-| AL-2 | Select Stop and relaunch Miri. | | | | | Pending | |
-| AL-3 | Start management and select Quit Miri. | | | | | Pending | |
+| AL-1 | Close and reopen Settings through the menu bar or Dock entry. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): closed Settings while engine kept answering `query active`, reopened Settings cleanly. |
+| AL-2 | Select Stop and relaunch Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): Stop persisted `managementStopped = 1` across relaunch with no engine started. |
+| AL-3 | Start management and select Quit Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): Quit stopped both app (`50260`) and helper (`50972`) cleanly. |
 | AL-4 | Check the launch-at-login setting on a new installation. | | | | | Pending | |
-| AL-5 | Crash the engine once while Settings remains open. | | | | | Pending | |
-| AL-6 | Cause three engine crashes within five minutes. | | | | | Pending | |
-| AL-7 | Perform a successful manual restart. | | | | | Pending | |
+| AL-5 | Crash the engine once while Settings remains open. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `kill -9` engine while Settings open; app stayed up, restarted engine, and restored layout. |
+| AL-6 | Cause three engine crashes within five minutes. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 3x `kill -9` stopped retries (`engine=None`), showing failure, Diagnostics, and `Restart Engine`. |
+| AL-7 | Perform a successful manual restart. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): manual `Restart Engine` reconciled state and reset crash counter (4th crash auto-restarted). |
 
 ### Window accessibility after management ends
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AW-1 | Prepare managed windows beyond both visible ends of a scrolling strip. | | | | | Pending | |
-| AW-2 | Select Stop and verify access to every previously managed window while management remains stopped. | | | | | Pending | |
-| AW-3 | Prepare off-screen managed windows again and select Quit Miri. | | | | | Pending | |
-| AW-4 | Prepare off-screen managed windows again and cause an unrecoverable engine failure. | | | | | Pending | |
-| AW-5 | Repeat the failure check when the engine cannot execute its clean-shutdown handler. | | | | | Pending | |
+| AW-1 | Prepare managed windows beyond both visible ends of a scrolling strip. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 4 fixtures with `fixture-1 x=-1267` off-left and `fixture-4 x=2551` off-right. |
+| AW-2 | Select Stop and verify access to every previously managed window while management remains stopped. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): after Stop, all 4 fixture AX frames lay on-display (`x` in `0..1292`). |
+| AW-3 | Prepare off-screen managed windows again and select Quit Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): with fixtures off both ends, Quit left all 4 AX frames on-display (`x` in `8..1284`). |
+| AW-4 | Prepare off-screen managed windows again and cause an unrecoverable engine failure. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): after 3rd crash left engine dead (`engine=None`), all 4 fixtures lay on-display. |
+| AW-5 | Repeat the failure check when the engine cannot execute its clean-shutdown handler. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 3rd crash used `SIGKILL` (no clean-shutdown handler) and app recovery returned all 4 fixtures on-display. |
 | AW-6 | Repeat these checks across the native Spaces and display arrangements in the multi-monitor checklist. | | | | | Pending | |
 
 ### Configuration behavior
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-1 | Change gaps and width presets through Settings. | | | | | Pending | |
-| AC-2 | Relaunch Miri. | | | | | Pending | |
-| AC-3 | Edit `~/Library/Application Support/Miri/config.toml` externally with valid settings. | | | | | Pending | |
-| AC-4 | Introduce invalid TOML. | | | | | Pending | |
-| AC-5 | Make the configuration file unwritable and attempt a setting change. | | | | | Pending | |
-| AC-6 | Check standalone Paneru configuration before and after these operations. | | | | | Pending | |
-| AC-7 | Check a new installation's layout defaults. | | | | | Pending | |
-| AC-8 | Upgrade an installation whose configuration needs migration. | | | | | Pending | |
-| AC-9 | Exercise a migration that cannot preserve user values. | | | | | Pending | |
+| AC-1 | Change gaps and width presets through Settings. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): changed `Between windows` (`8->10`) and presets (`[0.3, 0.5, 0.7]`) live without restart. |
+| AC-2 | Relaunch Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `inner_gap = 10` and `[0.3, 0.5, 0.7]` stayed in effect after relaunch. |
+| AC-3 | Edit `~/Library/Application Support/Miri/config.toml` externally with valid settings. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): external edit `inner_gap = 16` detected and applied live (`16 pt`). |
+| AC-4 | Introduce invalid TOML. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): kept last valid settings, showed `Line 119` error, and left invalid file untouched. |
+| AC-5 | Make the configuration file unwritable and attempt a setting change. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `chflags uchg` reported permission error, kept valid settings, and left file untouched. |
+| AC-6 | Check standalone Paneru configuration before and after these operations. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `~/.config/paneru/init.lua` SHA-256 unchanged (`29b81376...`). |
+| AC-7 | Check a new installation's layout defaults. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): fresh install generated `[0.25, 0.33, 0.5, 0.66, 0.75]` and `8 pt` gaps. |
+| AC-8 | Upgrade an installation whose configuration needs migration. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): v4->v7 migration created backups in `config.toml.backups/` and preserved custom gaps, presets, and bindings. |
+| AC-9 | Exercise a migration that cannot preserve user values. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): non-integer `default_bindings_version` left original file untouched and showed error in Settings. |
 
 ### Shortcuts and layout behavior
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AS-1 | Record several shortcuts for one action. | | | | | Pending | |
+| AS-1 | Record several shortcuts for one action. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): added `ctrl+alt-u` alongside `ctrl+alt-c` for `Centre column`; both centered `f1`. |
 | AS-2 | Test supported non-US keyboard layouts, including AZERTY, QWERTZ, and Dvorak. | | | | | Pending | |
-| AS-3 | Upgrade an installation with custom bindings. | | | | | Pending | |
-| AS-4 | Exercise the v1 bindings in [Keybinding reference](../decisions/keybinding%20reference.md). | | | | | Pending | |
-| AS-5 | Open a new resizable window. | | | | | Pending | |
-| AS-6 | Adjust column width and window height. | | | | | Pending | |
+| AS-3 | Upgrade an installation with custom bindings. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): v4->v7 preserved custom `ctrl+alt-h`/`l`, filled unused defaults, and `Reset to Defaults…` restored defaults. |
+| AS-4 | Exercise the v1 bindings in [Keybinding reference](../decisions/keybinding%20reference.md). | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): horizontal/vertical focus, numbered jumps restoring stack focus, resize, stack/unstack, maximize, and monitor navigation passed. |
+| AS-5 | Open a new resizable window. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): new `fixture-5` opened at `1276 pt` (50% of 2560 tiling area) while `f1` kept `1528 pt`. |
+| AS-6 | Adjust column width and window height. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): width `+128 pt` (5% of 2560), height `+70 pt` (5% of 1402). |
 | AS-7 | Open fixed-size windows and Miri's settings. | | | | | Pending | |
 | AS-8 | Focus different columns in a strip that fits, then in a strip that overflows. | | | | | Pending | |
 | AS-9 | Check the layout with a visible Dock. | | | | | Pending | |
 | AS-10 | Enable macOS Reduce Motion with Miri's disable-animation setting off. | | | | | Pending | |
-| AS-11 | Turn off Reduce Motion and enable Miri's disable-animation setting. | | | | | Pending | |
-| AS-12 | Check v1 controls and bindings for deferred work. | | | | | Pending | |
-| AS-13 | Record a shortcut already assigned to a different Miri action. | | | | | Pending | |
-| AS-14 | Record a shortcut with a known macOS conflict. | | | | | Pending | |
+| AS-11 | Turn off Reduce Motion and enable Miri's disable-animation setting. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): Reduce Motion off, unchecked `Animate window movement` wrote `animations = false` and snapped focus. |
+| AS-12 | Check v1 controls and bindings for deferred work. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): no virtual-workspace or tabbed-column controls or bindings in Settings or `config.toml`. |
+| AS-13 | Record a shortcut already assigned to a different Miri action. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): recording `ctrl+alt-f` on `Centre column` showed rejection notice and kept both bindings unchanged. |
+| AS-14 | Record a shortcut with a known macOS conflict. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): recording `cmd-c` warned `⌘C is used by macOS for Copy.` (`Cancel` / `Use Anyway`) without replacing bindings. |
 | AS-15 | Maximize a tiled window with ⌃⌥F, then move focus to the left and right past it, and swipe the strip past it. | | | | | Pending | |
-| AS-16 | Set **Maximized stacked window opens** to **Left of its stack**, then to **Right of its stack**, and maximize a stacked window each time. | | | | | Pending | |
-| AS-17 | Start Miri with a configuration that binds `window_fullwidth` to a shortcut. | | | | | Pending | |
+| AS-16 | Set **Maximized stacked window opens** to **Left of its stack**, then to **Right of its stack**, and maximize a stacked window each time. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): opened at `col=4` (Right) and `col=3` (Left) at `2552 pt`, restoring into stack `col=3` each time. |
+| AS-17 | Start Miri with a configuration that binds `window_fullwidth` to a shortcut. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `window_fullwidth = "ctrl+alt-f"` toggled maximize (`1272->2552->1272`), listed under `Maximize or restore window`, no duplicate binding added. |
 
 ### Strip gestures and conflict handling
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AG-1 | Inspect the strip gesture controls. | | | | | Pending | |
+| AG-1 | Inspect the strip gesture controls. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): Gestures offers `Three`, `Four`, and `Off` only; five-finger unavailable. |
 | AG-2 | Run initial setup without verified gesture usability. | | | | | Pending | |
 | AG-3 | Run initial setup with four-finger usability verified and no macOS conflict. | | | | | Pending | |
 | AG-4 | Exercise the supported three-finger and four-finger strip gestures on real hardware. | | | | | Pending | |
 | AG-5 | Reverse swipe direction through Settings and relaunch Miri. | | | | | Pending | |
-| AG-6 | Select Off. | | | | | Pending | |
-| AG-7 | Confirm a known macOS conflict with the selected strip gesture. | | | | | Pending | |
+| AG-6 | Select Off. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `strip_gesture = "off"`, swipe off, keyboard focus (`4309->4318`) continued working. |
+| AG-7 | Confirm a known macOS conflict with the selected strip gesture. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): selecting `Four` disabled swipe (`Off: macOS uses this swipe`), showed manual fix, and kept keyboard working. |
 | AG-8 | Make gesture conflict detection unavailable. | | | | | Pending | |
 | AG-9 | Complete a real gesture test with consistent strip movement and no unintended macOS actions. | | | | | Pending | |
-| AG-10 | Relaunch Miri after selecting and persisting a gesture preference. | | | | | Pending | |
+| AG-10 | Relaunch Miri after selecting and persisting a gesture preference. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): persisted `three` and `reverse_swipe = true` survived relaunch. |
 | AG-11 | Fail or leave a gesture test inconclusive. | | | | | Pending | |
 | AG-12 | Confirm a known macOS conflict despite a user test or user confirmation. | | | | | Pending | |
 | AG-13 | Change the finger count, then separately change the direction. | | | | | Pending | |
 | AG-14 | Upgrade macOS, then separately upgrade the bundled engine. | | | | | Pending | |
 | AG-15 | Detect a change to relevant macOS gestures, then separately report such a change through Miri. | | | | | Pending | |
-| AG-16 | Check keyboard window management while a gesture is Off pending retesting. | | | | | Pending | |
+| AG-16 | Check keyboard window management while a gesture is Off pending retesting. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): keyboard focus (`4309->4318`) worked while swipe was disabled. |
 
 ### Updates and diagnostics
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AU-1 | Check the default update policy on a new installation. | | | | | Pending | |
-| AU-2 | Enable automatic updates and start Miri with an update available. | | | | | Pending | |
-| AU-3 | Open logs and use **Copy Diagnostics**. | | | | | Pending | |
-| AU-4 | Observe network activity during management, update checks, and update downloads. | | | | | Pending | |
-| AU-5 | Exercise diagnostics with known window titles, document paths, usernames, and raw configuration values in the test data. | | | | | Pending | |
+| AU-1 | Check the default update policy on a new installation. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Automated observation (`.audit/v0.1.3-acceptance.md`): `v0.1.3` `Info.plist` sets `SUScheduledCheckInterval = 86400` but omits `SUEnableAutomaticChecks`, so Sparkle does not enable daily checks by default on fresh install (fixed on `main` in `3a098dd2`). |
+| AU-2 | Enable automatic updates and start Miri with an update available. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, [#82 comment](https://github.com/samanyudas/miri/issues/82#issuecomment-7670457628)): silent background Sparkle 2 update `v0.1.2` -> `v0.1.3` (build `12`, EdDSA verified) installed without prompt and preserved `config.toml` and Accessibility. |
+| AU-3 | Open logs and use **Copy Diagnostics**. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): local logs + preview before copying with versions, displays, setup/permission status, engine status, and redacted logs. |
+| AU-4 | Observe network activity during management, update checks, and update downloads. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): zero open sockets on `Miri` and `miri-engine` during active management; no telemetry or window-management network code. |
+| AU-5 | Exercise diagnostics with known window titles, document paths, usernames, and raw configuration values in the test data. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): preview and clipboard redacted injected title, path, and username (`leaks=[]`) and excluded raw `config.toml`. |
 
 ### Public-release delivery
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AR-1 | Validate the release disk image on the target Mac. | | | | | Pending | |
+| AR-1 | Validate the release disk image on the target Mac. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3), `.audit/v0.1.3-acceptance.md`): `Miri-0.1.3.dmg` SHA-256 OK, Developer ID `H5FD6BJZW9`, `stapler validate` OK, `spctl` accepted `Notarized Developer ID`, `codesign --verify --deep --strict` valid. |
 | AR-2 | Install the release through its Homebrew cask. | | | | | Pending | |
-| AR-3 | Check the distributed source and license notices. | | | | | Pending | |
+| AR-3 | Check the distributed source and license notices. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3), `.audit/v0.1.3-acceptance.md`): public `GPL-3.0` repo; `Miri.app/Contents/Resources/` bundles `Miri-GPL-3.0.txt`, `Paneru-MIT.txt`, and `Sparkle-LICENSE.txt`. |
 
 ## Multi-monitor acceptance
 
@@ -188,12 +189,12 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | HQ-1 | Scroll each strip in a horizontal and then a vertical arrangement. | | | | | Pending | |
-| HQ-2 | Scroll one strip. | | | | | Pending | |
-| HQ-3 | Move focus and a window to the other display in both directions. | | | | | Pending | |
+| HQ-2 | Scroll one strip. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): scrolling Display 3 left Display 1 strip positions, widths, and focus unchanged. |
+| HQ-3 | Move focus and a window to the other display in both directions. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): focus (`3->1->3`) and windows (`f4` `3->1` `1272->1017 pt`, `f3` `1->3` `1017->1272 pt`) moved cleanly both ways. |
 | HQ-4 | Unplug and replug the external display 3 times. | | | | | Pending | |
 | HQ-5 | Close and open the lid once with an external display connected. | | | | | Pending | |
 | HQ-6 | Sleep and wake 3 times. | | | | | Pending | |
-| HQ-7 | Force-quit the engine once. | | | | | Pending | |
+| HQ-7 | Force-quit the engine once. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): single `kill -9` auto-restarted engine and restored layout. |
 
 ### Arrangements and scrolling
 
@@ -210,9 +211,9 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HM-1 | Move focus to the display in each direction where one exists. | | | | | Pending | |
-| HM-2 | Move a window to the display in each direction where one exists. | | | | | Pending | |
-| HM-3 | Issue a monitor command toward a side with no display. | | | | | Pending | |
+| HM-1 | Move focus to the display in each direction where one exists. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `ctrl+alt+cmd-downarrow`/`uparrow` focused Display `1` and Display `3` in current vertical setup. |
+| HM-2 | Move a window to the display in each direction where one exists. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): moved `f4` `3->1` (`1272->1017 pt`, 50% relative width) and `f3` `1->3` (`1017->1272 pt`). |
+| HM-3 | Issue a monitor command toward a side with no display. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): commands toward all empty directions on both displays moved nothing. |
 
 ### Display changes
 
@@ -230,9 +231,9 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HR-1 | Force-quit the engine 10 times during a multi-monitor session. | | | | | Pending | |
-| HR-2 | Force-quit the engine 3 times within 5 minutes. | | | | | Pending | |
-| HR-3 | Maximize a tiled window on each display, including a window from a stack, then force-quit the engine. | | | | | Pending | |
+| HR-1 | Force-quit the engine 10 times during a multi-monitor session. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 10/10 `kill -9` restarts restored exact 2-display `(display, column, row)` layout (manual restart after 3-in-5-min policy on 1, 4, 7, 10). |
+| HR-2 | Force-quit the engine 3 times within 5 minutes. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 3x `kill -9` stopped retries and showed failure, Diagnostics logs, and manual `Restart Engine`. |
+| HR-3 | Maximize a tiled window on each display, including a window from a stack, then force-quit the engine. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): stacked `f3` (`2552 pt`) on Display 3 and `f4` (`2040 pt`) on Display 1 restored maximized after `kill -9`, and `ctrl+alt-f` restored `f3` into its stack (`1272 pt`) and `f4` to `1017 pt`. |
 
 ### Endurance
 
