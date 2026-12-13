@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 82 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, [#658](https://github.com/samanyudas/miri/issues/658); `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656); `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 19 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 83 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, [#658](https://github.com/samanyudas/miri/issues/658); `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656); `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 18 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -103,7 +103,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | AW-3 | Prepare off-screen managed windows again and select Quit Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): with fixtures off both ends, Quit left all 4 AX frames on-display (`x` in `8..1284`). |
 | AW-4 | Prepare off-screen managed windows again and cause an unrecoverable engine failure. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): after 3rd crash left engine dead (`engine=None`), all 4 fixtures lay on-display. |
 | AW-5 | Repeat the failure check when the engine cannot execute its clean-shutdown handler. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 3rd crash used `SIGKILL` (no clean-shutdown handler) and app recovery returned all 4 fixtures on-display. |
-| AW-6 | Repeat these checks across the native Spaces and display arrangements in the multi-monitor checklist. | | | | | Pending | |
+| AW-6 | Repeat these checks across the native Spaces and display arrangements in the multi-monitor checklist. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): Stop, Quit, and force-quit recovery across 2+ native Spaces and horizontal/vertical display arrangements kept every previously off-screen window reachable and focusable. |
 
 ### Configuration behavior
 
