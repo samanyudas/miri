@@ -2,16 +2,16 @@ import AppKit
 import MiriCore
 import SwiftUI
 
+private let licenseSupportEmail = "support@miriwm.app"  // Not interface text
+
 /// Dedicated activation window shown before granting access to Miri when no valid license is active.
 struct LicenseGateView: View {
     let model: AppModel
     @State private var keyInput = ""
     @State private var pasteError: String?
     @State private var keyFieldFocused = false
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isDark: Bool { colorScheme == .dark }
     private var trimmedKey: String { MiriLicenseKey.normalized(keyInput) }
     private var hasInvalidTypedPrefix: Bool {
         trimmedKey.count >= MiriLicenseKey.requiredPrefix.count && !MiriLicenseKey.hasValidPrefix(trimmedKey)
@@ -26,6 +26,13 @@ struct LicenseGateView: View {
         }
         return nil
     }
+    private var fieldBorderColor: Color {
+        if inlineValidationMessage != nil { return Palette.red }
+        return keyFieldFocused ? Palette.accent : Palette.fieldRing
+    }
+    private var fieldBorderWidth: CGFloat {
+        (keyFieldFocused || inlineValidationMessage != nil) ? 1.5 : 1
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,16 +40,7 @@ struct LicenseGateView: View {
             HStack {
                 Spacer()
                 if model.kelviqEnvironment == .sandbox {
-                    Text("SANDBOX")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(isDark ? Color(hex: 0xFFB340) : Color(hex: 0xB25E00))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            (isDark ? Color(hex: 0xFF9F0A).opacity(0.16) : Color(hex: 0xFF9500).opacity(0.12)),
-                            in: Capsule()
-                        )
+                    SandboxPill()
                 }
             }
             .frame(height: 36)
@@ -60,13 +58,12 @@ struct LicenseGateView: View {
 
                     VStack(spacing: 4) {
                         Text(headerTitle)
-                            .font(.system(size: 21, weight: .bold))
-                            .tracking(-0.5)
+                            .font(.pageTitle)
                             .foregroundStyle(Palette.primaryText)
                             .multilineTextAlignment(.center)
                         if let headerSubtitle {
                             Text(headerSubtitle)
-                                .font(.system(size: 13))
+                                .font(.rowTitle)
                                 .foregroundStyle(Palette.secondaryText)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -101,35 +98,35 @@ struct LicenseGateView: View {
                     activationForm
                 }
 
-                Divider()
-                    .opacity(0.5)
+                Rectangle()
+                    .fill(Palette.divider)
+                    .frame(height: 1)
 
                 // Compact 2x2 lifetime tier grid
                 VStack(alignment: .leading, spacing: 10) {
                     Text(String(localized: "Buy a lifetime license"))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.detail.weight(.medium))
                         .foregroundStyle(Palette.secondaryText)
 
                     Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                         GridRow {
                             TierCardButton(
                                 name: String(localized: "1 Mac"), price: MiriLicensePlan.oneMac.usdPriceLabel,
-                                badge: nil, isDark: isDark, reduceMotion: reduceMotion
+                                badge: nil
                             ) { openCheckout(.oneMac) }
                             TierCardButton(
                                 name: String(localized: "3 Macs"), price: MiriLicensePlan.threeMacs.usdPriceLabel,
-                                badge: String(localized: "Price of 2"),
-                                isDark: isDark, reduceMotion: reduceMotion
+                                badge: String(localized: "Price of 2")
                             ) { openCheckout(.threeMacs) }
                         }
                         GridRow {
                             TierCardButton(
                                 name: String(localized: "5 Macs"), price: MiriLicensePlan.fiveMacs.usdPriceLabel,
-                                badge: nil, isDark: isDark, reduceMotion: reduceMotion
+                                badge: nil
                             ) { openCheckout(.fiveMacs) }
                             TierCardButton(
                                 name: String(localized: "20 Macs"), price: MiriLicensePlan.twentyMacs.usdPriceLabel,
-                                badge: nil, isDark: isDark, reduceMotion: reduceMotion
+                                badge: nil
                             ) { openCheckout(.twentyMacs) }
                         }
                     }
@@ -141,13 +138,13 @@ struct LicenseGateView: View {
                         Text(String(localized: "Need help?"))
                             .foregroundStyle(Palette.tertiaryText)
                         HoverLinkButton(
-                            title: "support@miriwm.app",  // Not interface text
+                            title: licenseSupportEmail,
                             color: Palette.secondaryText
                         ) {
                             NSWorkspace.shared.open(Feedback.licenseHelp)
                         }
                     }
-                    .font(.system(size: 11.5))
+                    .font(.small)
 
                     Spacer()
 
@@ -156,7 +153,7 @@ struct LicenseGateView: View {
                     ) {
                         NSApp.terminate(nil)
                     }
-                    .font(.system(size: 11.5))
+                    .font(.small)
                 }
                 .padding(.top, 2)
             }
@@ -165,7 +162,7 @@ struct LicenseGateView: View {
             .padding(.bottom, 22)
         }
         .frame(width: 420)
-        .background(isDark ? Color(hex: 0x161618) : Color.white)
+        .background(Palette.content)
         .onAppear { keyFieldFocused = true }
     }
 
@@ -185,36 +182,31 @@ struct LicenseGateView: View {
                 Button("Paste") {
                     pasteFromClipboard()
                 }
-                .buttonStyle(InlinePasteButtonStyle(isDark: isDark, reduceMotion: reduceMotion))
+                .buttonStyle(InlinePasteButtonStyle(reduceMotion: reduceMotion))
                 .disabled(model.licenseBusy)
             }
             .padding(.leading, 12)
             .padding(.trailing, 8)
             .frame(height: 42)
-            .background(
-                isDark ? Color(hex: 0x1E1E21) : Color(hex: 0xF7F7F8),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
+            .background(Palette.group, in: .rect(cornerRadius: 10))
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        inlineValidationMessage != nil
-                            ? (isDark ? Color(hex: 0xFF6961) : Color(hex: 0xD70015))
-                            : keyFieldFocused
-                                ? Color(hex: 0x2F7BF6)
-                                : (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.10)),
-                        lineWidth: (keyFieldFocused || inlineValidationMessage != nil) ? 1.5 : 1
-                    )
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(fieldBorderColor, lineWidth: fieldBorderWidth)
             )
-            .shadow(color: keyFieldFocused ? Color(hex: 0x2F7BF6).opacity(0.20) : .clear, radius: 5, y: 0)
+            .shadow(
+                color: keyFieldFocused && inlineValidationMessage == nil ? Palette.accent.opacity(0.18) : .clear,
+                radius: 5,
+                y: 0
+            )
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: keyFieldFocused)
 
             if let inlineValidationMessage {
                 Text(inlineValidationMessage)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(isDark ? Color(hex: 0xFF6961) : Color(hex: 0xD70015))
+                    .font(.detail)
+                    .foregroundStyle(Palette.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
@@ -227,16 +219,16 @@ struct LicenseGateView: View {
                             .tint(.white)
                     }
                     Text(model.licenseBusy ? String(localized: "Activating…") : String(localized: "Activate"))
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.rowTitle.weight(.semibold))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
                 .background(
-                    (isDark ? Color(hex: 0x2F7BF6) : Color(hex: 0x111111))
-                        .opacity(canActivate ? 1.0 : 0.42),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    Palette.accentFill.opacity(canActivate ? 1.0 : 0.45),
+                    in: .rect(cornerRadius: 10)
                 )
+                .contentShape(.rect(cornerRadius: 10))
             }
             .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
             .disabled(!canActivate)
@@ -251,7 +243,7 @@ struct LicenseGateView: View {
                         "Key \(license.maskedKey) hasn't been verified online in over 14 days. Connect to the internet and verify to resume."
                 )
             )
-            .font(.system(size: 12.5))
+            .font(.detail)
             .foregroundStyle(Palette.secondaryText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -264,15 +256,13 @@ struct LicenseGateView: View {
                         ProgressView().controlSize(.small).tint(.white)
                     }
                     Text(model.licenseBusy ? String(localized: "Verifying…") : String(localized: "Verify Now"))
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.rowTitle.weight(.semibold))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
-                .background(
-                    (isDark ? Color(hex: 0x2F7BF6) : Color(hex: 0x111111)),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
+                .background(Palette.accentFill, in: .rect(cornerRadius: 10))
+                .contentShape(.rect(cornerRadius: 10))
             }
             .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
             .disabled(model.licenseBusy)
@@ -280,7 +270,7 @@ struct LicenseGateView: View {
             HoverLinkButton(title: String(localized: "Use a different license key"), color: Palette.secondaryText) {
                 Task { await model.deactivateLicense() }
             }
-            .font(.system(size: 12))
+            .font(.detail)
             .disabled(model.licenseBusy)
         }
     }
@@ -455,71 +445,55 @@ private struct TierCardButton: View {
     let name: String
     let price: String
     let badge: String?
-    let isDark: Bool
-    let reduceMotion: Bool
     let action: () -> Void
 
     @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Text(name)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.detail.weight(.semibold))
                         .foregroundStyle(Palette.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Spacer(minLength: 4)
                     if let badge {
                         Text(badge)
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(isDark ? Color(hex: 0x6BA5FF) : Color(hex: 0x1D68E6))
+                            .font(.small.weight(.semibold))
+                            .foregroundStyle(Palette.accentText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(
-                                Color(hex: 0x2F7BF6).opacity(isDark ? 0.18 : 0.12),
-                                in: Capsule()
-                            )
+                            .background(Palette.accentTint, in: .capsule)
                     }
                 }
                 Text(price)
-                    .font(.system(size: 16, weight: .bold).monospacedDigit())
-                    .tracking(-0.3)
+                    .font(.heroTitle.monospacedDigit())
                     .foregroundStyle(Palette.primaryText)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(
-                cardFill,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
+            .background(hovered ? Palette.heroTint : Palette.group, in: .rect(cornerRadius: 10))
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(cardBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(cardBorder, lineWidth: hovered ? 1.5 : 1)
             )
+            .contentShape(.rect(cornerRadius: 10))
         }
         .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
-        .onHover { over in
-            hovered = over
-            if over { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
-    }
-
-    private var cardFill: Color {
-        if hovered {
-            return isDark ? Color(hex: 0x242428) : Color(hex: 0xEFEFF1)
-        }
-        return isDark ? Color(hex: 0x1C1C1F) : Color(hex: 0xF7F7F8)
+        .onHover { hovered = $0 }
+        .pointerStyle(.link)
     }
 
     private var cardBorder: Color {
-        if hovered {
-            return Color(hex: 0x2F7BF6).opacity(0.65)
-        }
-        if badge != nil {
-            return Color(hex: 0x2F7BF6).opacity(isDark ? 0.45 : 0.40)
-        }
-        return isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
+        if hovered { return Palette.accent }
+        return badge != nil ? Palette.accent.opacity(0.55) : Palette.groupRing
     }
 }
 
@@ -530,39 +504,54 @@ private struct HoverLinkButton: View {
     let action: () -> Void
 
     @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .fontWeight(weight)
-                .foregroundStyle(hovered ? Palette.primaryText : color)
-                .underline(hovered)
+                .foregroundStyle(hovered && isEnabled ? Palette.primaryText : color)
+                .underline(hovered && isEnabled)
         }
         .buttonStyle(.plain)
-        .onHover { over in
-            hovered = over
-            if over { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
+        .onHover { hovered = $0 }
+        .pointerStyle(isEnabled ? .link : nil)
     }
 }
 
 private struct InlinePasteButtonStyle: ButtonStyle {
-    let isDark: Bool
     let reduceMotion: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(isDark ? Color(hex: 0xD1D1D6) : Color(hex: 0x3A3A3C))
+            .font(.detail.weight(.medium))
+            .foregroundStyle(Palette.primaryText)
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(
-                (isDark ? Color.white : Color.black)
-                    .opacity(configuration.isPressed ? 0.14 : 0.07),
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                configuration.isPressed ? Palette.sidebarButtonPressed : Palette.chip,
+                in: .rect(cornerRadius: 6)
             )
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.groupRing, lineWidth: 1))
+            .contentShape(.rect(cornerRadius: 6))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+private struct LicenseRowButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                configuration.isPressed ? Palette.sidebarButtonPressed : Palette.sidebarButton,
+                in: .rect(cornerRadius: 7)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.groupRing, lineWidth: 1))
+            .contentShape(.rect(cornerRadius: 7))
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
     }
 }
 
@@ -576,25 +565,14 @@ private struct PressScaleButtonStyle: ButtonStyle {
     }
 }
 
-extension Color {
-    fileprivate init(hex: UInt32) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0
-        )
-    }
-}
-
 /// Post-activation license view inside Settings -> License.
 struct LicenseSettings: View {
     let model: AppModel
     @State private var copiedKey = false
+    @State private var resetCopiedKey: Task<Void, Never>?
     @State private var confirmDeactivate = false
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isDark: Bool { colorScheme == .dark }
     private var macName: String { Host.current().localizedName ?? String(localized: "This Mac") }
 
     var body: some View {
@@ -603,7 +581,7 @@ struct LicenseSettings: View {
             subtitle: ""
         ) {
             if model.storedLicense?.environment == .sandbox || model.kelviqEnvironment == .sandbox {
-                SandboxPill(isDark: isDark)
+                SandboxPill()
                     .padding(.top, 4)
             }
         } content: {
@@ -613,8 +591,8 @@ struct LicenseSettings: View {
             if let license = model.storedLicense {
                 VStack(alignment: .leading, spacing: 16) {
                     heroCard(for: license)
-                    detailsCard(for: license)
-                    deactivateCard
+                    detailsGroup(for: license)
+                    deactivateGroup
                     supportFooter
                         .padding(.top, 6)
                 }
@@ -642,28 +620,31 @@ struct LicenseSettings: View {
                 ) {}
             }
         }
+        .onDisappear {
+            resetCopiedKey?.cancel()
+            resetCopiedKey = nil
+        }
     }
 
     private func heroCard(for license: StoredLicense) -> some View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(Color(hex: 0x2F7BF6).opacity(isDark ? 0.16 : 0.11))
+                    .fill(Palette.accentTint)
                     .frame(width: 40, height: 40)
                 Image(systemName: "checkmark.seal")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(isDark ? Color(hex: 0x6BA5FF) : Color(hex: 0x1D68E6))
+                    .font(.sidebarName)
+                    .foregroundStyle(Palette.accentText)
             }
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(license.planName ?? String(localized: "Miri License"))
-                    .font(.system(size: 16.5, weight: .bold))
-                    .tracking(-0.3)
+                    .font(.heroTitle)
                     .foregroundStyle(Palette.primaryText)
                 if let email = license.customerEmail, !email.isEmpty {
                     Text(email)
-                        .font(.system(size: 12.5))
+                        .font(.detail)
                         .foregroundStyle(Palette.secondaryText)
                 }
             }
@@ -673,39 +654,31 @@ struct LicenseSettings: View {
             if let seatLabel = seatUsageLabel(for: license) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(isDark ? Color(hex: 0x30D158) : Color(hex: 0x1E9E42))
+                        .fill(Palette.green)
                         .frame(width: 6, height: 6)
                     Text(seatLabel)
-                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(isDark ? Color(hex: 0x30D158) : Color(hex: 0x1E9E42))
+                        .font(.small.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Palette.greenText)
                 }
                 .padding(.leading, 9)
                 .padding(.trailing, 11)
                 .padding(.vertical, 5)
-                .background(
-                    (isDark ? Color(hex: 0x30D158).opacity(0.12) : Color(hex: 0x28CD41).opacity(0.11)),
-                    in: Capsule()
-                )
+                .background(Palette.green.opacity(0.12), in: .capsule)
+                .overlay(Capsule().strokeBorder(Palette.green.opacity(0.28), lineWidth: 1))
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
-        .background(
-            isDark ? Color(hex: 0x222A3A) : Color(hex: 0xEDF3FF),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
+        .background(Palette.heroTint, in: .rect(cornerRadius: 12))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    Color(hex: 0x2F7BF6).opacity(isDark ? 0.22 : 0.17),
-                    lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Palette.heroTileBorder, lineWidth: 1)
         )
     }
 
-    private func detailsCard(for license: StoredLicense) -> some View {
-        VStack(spacing: 0) {
-            licenseRow(
+    private func detailsGroup(for license: StoredLicense) -> some View {
+        SettingsGroup {
+            SettingsRow(
                 title: String(localized: "License key"),
                 detail: license.maskedKey,
                 monospacedDetail: true
@@ -715,34 +688,21 @@ struct LicenseSettings: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: copiedKey ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(
-                                copiedKey
-                                    ? (isDark ? Color(hex: 0x30D158) : Color(hex: 0x1E9E42))
-                                    : Palette.secondaryText
-                            )
+                            .font(.small.weight(.medium))
+                            .foregroundStyle(copiedKey ? Palette.greenText : Palette.secondaryText)
                         Text(copiedKey ? String(localized: "Copied") : String(localized: "Copy"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.detail.weight(.medium))
                             .foregroundStyle(Palette.primaryText)
                     }
                     .padding(.leading, 10)
                     .padding(.trailing, 12)
                     .frame(height: 28)
-                    .background(buttonSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(buttonBorder, lineWidth: 1)
-                    )
-                    .shadow(color: isDark ? .clear : Color.black.opacity(0.04), radius: 1.5, y: 1)
                 }
-                .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
+                .buttonStyle(LicenseRowButtonStyle(reduceMotion: reduceMotion))
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: copiedKey)
             }
 
-            Divider()
-                .opacity(isDark ? 0.18 : 0.35)
-
-            licenseRow(
+            SettingsRow(
                 title: macName,
                 detail: String(
                     localized:
@@ -758,69 +718,45 @@ struct LicenseSettings: View {
                                 .controlSize(.mini)
                         } else {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.small.weight(.medium))
                                 .foregroundStyle(Palette.secondaryText)
                         }
                         Text(model.licenseBusy ? String(localized: "Verifying…") : String(localized: "Verify"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.detail.weight(.medium))
                             .foregroundStyle(Palette.primaryText)
                     }
                     .padding(.leading, 10)
                     .padding(.trailing, 12)
                     .frame(height: 28)
-                    .background(buttonSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(buttonBorder, lineWidth: 1)
-                    )
-                    .shadow(color: isDark ? .clear : Color.black.opacity(0.04), radius: 1.5, y: 1)
+                }
+                .buttonStyle(LicenseRowButtonStyle(reduceMotion: reduceMotion))
+                .disabled(model.licenseBusy)
+            }
+        }
+    }
+
+    private var deactivateGroup: some View {
+        SettingsGroup {
+            SettingsRow(
+                title: String(localized: "Deactivate this Mac"),
+                detail: String(localized: "Pauses Miri here and frees the license for another Mac.")
+            ) {
+                Button {
+                    confirmDeactivate = true
+                } label: {
+                    Text(String(localized: "Deactivate…"))
+                        .font(.detail.weight(.medium))
+                        .foregroundStyle(Palette.errorText)
+                        .padding(.horizontal, 12)
+                        .frame(height: 28)
+                        .background(Palette.errorTint, in: .rect(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.errorBorder, lineWidth: 1))
+                        .contentShape(.rect(cornerRadius: 7))
                 }
                 .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
                 .disabled(model.licenseBusy)
             }
         }
-        .background(cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(cardBorder, lineWidth: 1)
-        )
-        .shadow(color: isDark ? .clear : Color.black.opacity(0.045), radius: 2.5, y: 1)
-    }
-
-    private var deactivateCard: some View {
-        licenseRow(
-            title: String(localized: "Deactivate this Mac"),
-            detail: String(localized: "Pauses Miri here and frees the license for another Mac.")
-        ) {
-            Button {
-                confirmDeactivate = true
-            } label: {
-                Text(String(localized: "Deactivate…"))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isDark ? Color(hex: 0xFF6961) : Color(hex: 0xD70015))
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(
-                        (isDark ? Color(hex: 0xFF453A).opacity(0.12) : Color(hex: 0xFF3B30).opacity(0.08)),
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(
-                                (isDark ? Color(hex: 0xFF453A).opacity(0.26) : Color(hex: 0xFF3B30).opacity(0.22)),
-                                lineWidth: 1
-                            )
-                    )
-            }
-            .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
-            .disabled(model.licenseBusy)
-        }
-        .background(cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(cardBorder, lineWidth: 1)
-        )
-        .shadow(color: isDark ? .clear : Color.black.opacity(0.045), radius: 2.5, y: 1)
     }
 
     private var supportFooter: some View {
@@ -828,54 +764,14 @@ struct LicenseSettings: View {
             Text(String(localized: "Need help?"))
                 .foregroundStyle(Palette.tertiaryText)
             HoverLinkButton(
-                title: "support@miriwm.app",  // Not interface text
-                color: isDark ? Color(hex: 0x6BA5FF) : Color(hex: 0x1D68E6),
+                title: licenseSupportEmail,
+                color: Palette.accentText,
                 weight: .medium
             ) {
                 NSWorkspace.shared.open(Feedback.licenseHelp)
             }
         }
-        .font(.system(size: 12))
-    }
-
-    private func licenseRow<Accessory: View>(
-        title: String,
-        detail: String,
-        monospacedDetail: Bool = false,
-        @ViewBuilder accessory: () -> Accessory
-    ) -> some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.primaryText)
-                Text(detail)
-                    .font(monospacedDetail ? .system(size: 11.5, design: .monospaced) : .system(size: 12))
-                    .foregroundStyle(Palette.secondaryText)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 12)
-            accessory()
-                .fixedSize()
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-    }
-
-    private var cardSurface: Color {
-        isDark ? Color(hex: 0x242427) : Color.white
-    }
-
-    private var cardBorder: Color {
-        isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.05)
-    }
-
-    private var buttonSurface: Color {
-        isDark ? Color(hex: 0x323236) : Color.white
-    }
-
-    private var buttonBorder: Color {
-        isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+        .font(.detail)
     }
 
     private func seatUsageLabel(for license: StoredLicense) -> AttributedString? {
@@ -887,26 +783,25 @@ struct LicenseSettings: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(key, forType: .string)
         copiedKey = true
-        Task {
+        resetCopiedKey?.cancel()
+        resetCopiedKey = Task {
             try? await Task.sleep(for: .seconds(1.6))
+            guard !Task.isCancelled else { return }
             copiedKey = false
+            resetCopiedKey = nil
         }
     }
 }
 
 private struct SandboxPill: View {
-    let isDark: Bool
-
     var body: some View {
         Text("SANDBOX")
-            .font(.system(size: 9.5, weight: .bold))
+            .font(.small.weight(.semibold))
             .tracking(0.6)
-            .foregroundStyle(isDark ? Color(hex: 0xFFB340) : Color(hex: 0xB25E00))
+            .foregroundStyle(Palette.warningText)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(
-                (isDark ? Color(hex: 0xFF9F0A).opacity(0.15) : Color(hex: 0xFF9500).opacity(0.12)),
-                in: Capsule()
-            )
+            .background(Palette.warningTint, in: .capsule)
+            .overlay(Capsule().strokeBorder(Palette.warningBorder, lineWidth: 1))
     }
 }
