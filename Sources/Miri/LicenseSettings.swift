@@ -578,14 +578,6 @@ struct LicenseSettings: View {
     @State private var confirmDeactivate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(license: LicenseManager) {
-        self.license = license
-    }
-
-    init(model: AppModel) {
-        self.license = model.license
-    }
-
     private var macName: String { Host.current().localizedName ?? String(localized: "This Mac") }
 
     var body: some View {
