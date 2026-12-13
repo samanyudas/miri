@@ -42,8 +42,8 @@ import Observation
         }
         phase = .watching(movementSeen: false)
         watchForMacOSActions()
-        let paths = model.paths
-        watcher = Task { [weak self] in await self?.watch(paths) }
+        let client = model.engineClient
+        watcher = Task { [weak self] in await self?.watch(client) }
     }
 
     func confirm() {
@@ -80,16 +80,16 @@ import Observation
         candidate = nil
     }
 
-    private func watch(_ paths: EnginePaths) async {
+    private func watch(_ client: EngineClient) async {
         let clock = ContinuousClock()
         let deadline = clock.now + Self.timeout
-        var previous = await Self.readState(paths)
+        var previous = try? await client.queryState()
         var directions: Set<StripMovement> = []
         var passAt: ContinuousClock.Instant?
         while !Task.isCancelled, case .watching = phase {
             try? await Task.sleep(for: Self.pollInterval)
             guard !Task.isCancelled, case .watching = phase else { return }
-            let current = await Self.readState(paths)
+            let current = try? await client.queryState()
             if let previous, let current, let movement = StripMovement.between(previous, current) {
                 directions.insert(movement)
                 phase = .watching(movementSeen: true)
@@ -122,10 +122,5 @@ import Observation
         case .watching, .passedAwaitingConfirmation: fail(.failed(reason))
         case .idle, .failed, .inconclusive: break
         }
-    }
-
-    private static func readState(_ paths: EnginePaths) async -> EngineStateSnapshot? {
-        guard let data = await paths.request(["query", "state", "--json"]) else { return nil }
-        return try? EngineStateSnapshot(json: data)
     }
 }

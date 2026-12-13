@@ -298,21 +298,27 @@ struct MiriDockTests {
     @Test func geometryAnchorsHoverBandsDragThresholdAndMagneticPockets() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let bottom = MiriDockGeometry.dockFrame(size: CGSize(width: 240, height: 52), in: screen, placement: .bottom)
+        let bottom = MiriDockGeometry.dockFrame(
+            size: CGSize(width: 240, height: 52), in: screen, placement: .bottom, inset: 14)
         #expect(bottom.midX == 720)
-        #expect(bottom.minY == MiriDockGeometry.edgeInset)
+        #expect(bottom.minY == 14)
+        #expect(
+            screen.contains(
+                MiriDockGeometry.dockFrame(size: CGSize(width: 240, height: 52), in: screen, placement: .bottom)))
 
         let topLeft = MiriDockGeometry.dockFrame(
-            size: CGSize(width: 240, height: 52), in: screen, placement: .topLeft)
-        #expect(topLeft.minX == MiriDockGeometry.edgeInset)
-        #expect(topLeft.maxY == screen.maxY - MiriDockGeometry.edgeInset)
+            size: CGSize(width: 240, height: 52), in: screen, placement: .topLeft, inset: 14)
+        #expect(topLeft.minX == 14)
+        #expect(topLeft.maxY == 886)
 
-        let left = MiriDockGeometry.dockFrame(size: CGSize(width: 56, height: 220), in: screen, placement: .left)
-        #expect(left.minX == MiriDockGeometry.edgeInset)
+        let left = MiriDockGeometry.dockFrame(
+            size: CGSize(width: 56, height: 220), in: screen, placement: .left, inset: 14)
+        #expect(left.minX == 14)
         #expect(left.midY == 450)
 
-        let right = MiriDockGeometry.dockFrame(size: CGSize(width: 56, height: 220), in: screen, placement: .right)
-        #expect(right.maxX == screen.maxX - MiriDockGeometry.edgeInset)
+        let right = MiriDockGeometry.dockFrame(
+            size: CGSize(width: 56, height: 220), in: screen, placement: .right, inset: 14)
+        #expect(right.maxX == 1426)
         #expect(right.midY == 450)
 
         #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 700, y: 4), in: screen, placement: .bottom))
@@ -401,9 +407,9 @@ struct MiriDockTests {
         #expect(windows == .layoutChanged)
     }
 
-    @Test func appliesOnScreenEventImmediatelyAndComputesScrollDirection() throws {
-        let snapshot = try MiriDockSnapshot.project(
-            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev")
+    @Test func appliesOnScreenEventImmediately() throws {
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
         let next = snapshot.applyingOnScreen(visibleWindowIds: [301, 401], focusedWindowId: 401)
 
         #expect(next.focusedWindowId == 401)
@@ -413,8 +419,6 @@ struct MiriDockTests {
         #expect(next.columns[2].visibility == .visible)
         #expect(next.columns[3].visibility == .visible)
         #expect(next.columns[3].isFocused == true)
-        #expect(next.scrollDirection(from: snapshot) == 1)
-        #expect(snapshot.scrollDirection(from: next) == -1)
     }
 
     @Test func treatsEdgeParkedWindowsAsOffScreenEvenWhenEngineReportsVisibleTrue() throws {

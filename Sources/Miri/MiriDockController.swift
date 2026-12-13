@@ -55,7 +55,6 @@ private enum DockMotion {
     @ObservationIgnored private var tooltipPanel: DockPanel?
     @ObservationIgnored private var overlayPanel: DockPanel?
     @ObservationIgnored private var subscribeTask: Task<Void, Never>?
-    @ObservationIgnored private var subscribeProcess: Process?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherRefresh = false
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
@@ -360,9 +359,9 @@ private enum DockMotion {
         closePicker()
         snapshot = snapshot.updatingFocus(windowId: id)
         guard model.engineState.isRunning else { return }
-        let paths = model.paths
+        let client = model.engineClient
         Task {
-            _ = await paths.request(["send-cmd", "window", "focus", "id", String(id)])
+            try? await client.focusWindow(id: id)
         }
     }
 
@@ -558,39 +557,11 @@ private enum DockMotion {
 
     private func startSubscriptionIfNeeded() {
         guard subscribeTask == nil else { return }
-        let paths = model.paths
-        subscribeTask = Task.detached { [weak self] in
-            while !Task.isCancelled {
-                let process = Process()
-                process.executableURL = paths.executable
-                process.arguments = ["subscribe", "--json"]
-                process.environment = paths.environment(from: ProcessInfo.processInfo.environment)
-                let pipe = Pipe()
-                process.standardOutput = pipe
-                process.standardError = FileHandle.nullDevice
-                process.standardInput = FileHandle.nullDevice
-                do {
-                    try process.run()
-                } catch {
-                    try? await Task.sleep(for: .milliseconds(500))
-                    continue
-                }
-                await MainActor.run { self?.subscribeProcess = process }
-                do {
-                    for try await line in pipe.fileHandleForReading.bytes.lines {
-                        if Task.isCancelled { break }
-                        let event = MiriDockEngineEvent.parse(line: Data(line.utf8))
-                        await MainActor.run { self?.handleEngineEvent(event) }
-                    }
-                } catch {}
-                if process.isRunning { process.terminate() }
-                process.waitUntilExit()
-                await MainActor.run {
-                    if self?.subscribeProcess === process { self?.subscribeProcess = nil }
-                }
-                if !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(400))
-                }
+        let client = model.engineClient
+        subscribeTask = Task { [weak self] in
+            for await event in client.subscribeEvents() {
+                guard !Task.isCancelled, let self else { break }
+                self.handleEngineEvent(event)
             }
         }
     }
@@ -598,14 +569,9 @@ private enum DockMotion {
     private func stopSubscription() {
         subscribeTask?.cancel()
         subscribeTask = nil
-        if let process = subscribeProcess, process.isRunning {
-            process.terminate()
-        }
-        subscribeProcess = nil
     }
 
-    private func handleEngineEvent(_ event: MiriDockEngineEvent?) {
-        guard let event else { return }
+    private func handleEngineEvent(_ event: MiriDockEngineEvent) {
         switch event {
         case .windowFocused(let windowId):
             // Update the focused highlight immediately in 0 ms; a single keyboard focus tap never flashes a hidden dock open.
@@ -634,7 +600,7 @@ private enum DockMotion {
             return
         }
         needsAnotherRefresh = false
-        let paths = model.paths
+        let client = model.engineClient
         let bundleId = Bundle.main.bundleIdentifier
         refreshTask = Task { [weak self] in
             defer {
@@ -645,19 +611,24 @@ private enum DockMotion {
                     }
                 }
             }
-            guard let data = await paths.request(["query", "state", "--json"]), !Task.isCancelled else {
+            let state: EngineQueryState
+            do {
+                state = try await client.queryState()
+            } catch EngineClientError.decodingFailed {
+                return
+            } catch {
                 // Retry initial snapshot queries if the engine socket is still starting up.
-                if let self, !self.hasLoadedSnapshot, self.model.settings.miriDock, self.model.engineState.isRunning {
+                if let self, !Task.isCancelled, !self.hasLoadedSnapshot, self.model.settings.miriDock,
+                    self.model.engineState.isRunning
+                {
                     self.scheduleInitialRetry()
                 }
                 return
             }
-            guard let self else { return }
-            guard
-                let finalSnapshot = try? MiriDockSnapshot.project(
-                    json: data, excludingBundle: bundleId,
-                    displayBoundsFor: { self.cgDisplayBounds(for: $0) })
-            else { return }
+            guard !Task.isCancelled, let self else { return }
+            let finalSnapshot = MiriDockSnapshot.project(
+                state: state, excludingBundle: bundleId,
+                displayBounds: self.cgDisplayBounds(for: state.active.displayId))
             self.hasLoadedSnapshot = true
             self.initialRetryTask?.cancel()
             self.initialRetryTask = nil

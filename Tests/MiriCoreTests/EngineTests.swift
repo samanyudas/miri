@@ -385,3 +385,388 @@ final class OrphanedEnginesTests {
         #expect(child.isRunning)
     }
 }
+
+struct EngineQueryStateTests {
+    @Test func decodesFullPaneruQueryStatePayload() throws {
+        let json = Data(
+            """
+            {
+              "version": 1,
+              "timestamp": 1760000000,
+              "active": {
+                "display_id": 2,
+                "native_workspace_id": 42,
+                "virtual_workspace_number": 1,
+                "focused_window_id": 301
+              },
+              "virtual_workspaces": [
+                {
+                  "number": 1,
+                  "native_workspace_id": 42,
+                  "active": true,
+                  "shown": true,
+                  "windows": [
+                    {
+                      "window_id": 301,
+                      "bundle_id": "com.apple.Safari",
+                      "app_name": "Safari",
+                      "title": "Docs",
+                      "role": "AXWindow",
+                      "subrole": "AXStandardWindow",
+                      "focused": true,
+                      "floating": false,
+                      "visible": true,
+                      "column": 0,
+                      "row": 0,
+                      "frame": { "x": 10, "y": 30, "width": 800, "height": 900 },
+                      "auto_floats": false,
+                      "manual_override": true
+                    }
+                  ]
+                }
+              ]
+            }
+            """.utf8)
+        let state = try EngineQueryState(json: json)
+        #expect(state.active.displayId == 2)
+        #expect(state.active.nativeWorkspaceId == 42)
+        #expect(state.active.virtualWorkspaceNumber == 1)
+        #expect(state.active.focusedWindowId == 301)
+        #expect(state.virtualWorkspaces.count == 1)
+        let workspace = try #require(state.virtualWorkspaces.first)
+        #expect(workspace.number == 1)
+        #expect(workspace.nativeWorkspaceId == 42)
+        #expect(workspace.active)
+        #expect(workspace.shown)
+        let window = try #require(workspace.windows.first)
+        #expect(window.windowId == 301)
+        #expect(window.bundleId == "com.apple.Safari")
+        #expect(window.appName == "Safari")
+        #expect(window.title == "Docs")
+        #expect(window.role == "AXWindow")
+        #expect(window.subrole == "AXStandardWindow")
+        #expect(window.focused)
+        #expect(!window.floating)
+        #expect(window.visible)
+        #expect(window.column == 0)
+        #expect(window.row == 0)
+        #expect(window.frame == EngineQueryState.Frame(x: 10, y: 30, width: 800, height: 900))
+        #expect(window.autoFloats == false)
+        #expect(window.manualOverride == true)
+    }
+
+    @Test func rejectsMalformedOrMissingRequiredFields() {
+        #expect(throws: Error.self) { _ = try EngineQueryState(json: Data("not json".utf8)) }
+        #expect(throws: Error.self) { _ = try EngineQueryState(json: Data("{}".utf8)) }
+        #expect(throws: Error.self) {
+            _ = try EngineQueryState(json: Data(#"{"virtual_workspaces":[{"windows":[{}]}]}"#.utf8))
+        }
+    }
+
+    @Test func normalizesTitlesAcrossWhitespaceAndNewlines() {
+        #expect(EngineQueryState.normalizedTitle("  PR #592\n  Review\t\tcomments  ") == "PR #592 Review comments")
+        #expect(EngineQueryState.normalizedTitle(" \n \t ") == "")
+    }
+}
+
+private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [[String]] = []
+    var requests: [[String]] { lock.withLock { _requests } }
+    var requestHandler: @Sendable ([String], Duration) async throws -> Data = { _, _ in
+        Data(#"{"virtual_workspaces":[]}"#.utf8)
+    }
+    var streamScripts: [(lines: [Data], keepOpen: Bool, delayBeforeClose: Duration?)] = []
+    private var _openedStreams = 0
+    var openedStreams: Int { lock.withLock { _openedStreams } }
+    private var _terminatedStreams = 0
+    var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
+
+    func request(_ arguments: [String], timeout: Duration) async throws -> Data {
+        lock.withLock { _requests.append(arguments) }
+        return try await requestHandler(arguments, timeout)
+    }
+
+    func openEventStream(_ arguments: [String]) -> AsyncStream<Data> {
+        let script: (lines: [Data], keepOpen: Bool, delayBeforeClose: Duration?) = lock.withLock {
+            _openedStreams += 1
+            return streamScripts.isEmpty ? ([], false, nil) : streamScripts.removeFirst()
+        }
+        return AsyncStream { continuation in
+            let delayTask: Task<Void, Never>?
+            if let delay = script.delayBeforeClose {
+                delayTask = Task {
+                    try? await Task.sleep(for: delay)
+                    continuation.finish()
+                }
+            } else {
+                delayTask = nil
+            }
+            continuation.onTermination = { [weak self] _ in
+                delayTask?.cancel()
+                self?.lock.withLock { self?._terminatedStreams += 1 }
+            }
+            for line in script.lines {
+                continuation.yield(line)
+            }
+            if !script.keepOpen && script.delayBeforeClose == nil {
+                continuation.finish()
+            }
+        }
+    }
+}
+
+private final class SleepRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var durations: [Duration] = []
+
+    func record(_ duration: Duration) {
+        lock.withLock { durations.append(duration) }
+    }
+
+    var recorded: [Duration] { lock.withLock { durations } }
+}
+
+struct EngineClientTests {
+    @Test func queriesStateAndDistinguishesIPCFailureFromDecodeFailure() async throws {
+        let transport = FakeEngineTransport()
+        transport.requestHandler = { _, _ in
+            Data(#"{"active":{"focused_window_id":77},"virtual_workspaces":[]}"#.utf8)
+        }
+        let client = EngineClient(transport: transport)
+        let state = try await client.queryState()
+        #expect(state.active.focusedWindowId == 77)
+        #expect(transport.requests == [["query", "state", "--json"]])
+
+        transport.requestHandler = { _, _ in Data("not-json".utf8) }
+        do {
+            _ = try await client.queryState()
+            Issue.record("Expected decodingFailed error")
+        } catch let error as EngineClientError {
+            guard case .decodingFailed = error else {
+                Issue.record("Expected decodingFailed, got \(error)")
+                return
+            }
+        }
+
+        transport.requestHandler = { _, _ in throw EngineClientError.nonZeroExit(2) }
+        await #expect(throws: EngineClientError.nonZeroExit(2)) {
+            _ = try await client.queryState()
+        }
+    }
+
+    @Test func sendsFocusAndFloatCommandsWithExactArguments() async throws {
+        let transport = FakeEngineTransport()
+        let client = EngineClient(transport: transport)
+        try await client.focusWindow(id: 42)
+        try await client.floatWindow(id: 99)
+        #expect(
+            transport.requests == [
+                ["send-cmd", "window", "focus", "id", "42"],
+                ["send-cmd", "window", "float", "id", "99"],
+            ])
+
+        transport.requestHandler = { _, _ in throw EngineClientError.timedOut }
+        await #expect(throws: EngineClientError.timedOut) {
+            try await client.focusWindow(id: 42)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func subscribeReconnectsWithBoundedBackoffAndResetsAfterEvents() async {
+        let transport = FakeEngineTransport()
+        transport.streamScripts = [
+            ([], false, nil),
+            ([], false, nil),
+            ([], false, nil),
+            ([], false, .milliseconds(40)),
+            (
+                [
+                    Data("not-json".utf8),
+                    Data(#"{"event":"window_focused","window_id":12}"#.utf8),
+                ],
+                false, nil
+            ),
+            (
+                [
+                    Data(#"{"event":"windows_changed"}"#.utf8)
+                ],
+                true, nil
+            ),
+        ]
+        let sleeps = SleepRecorder()
+        let client = EngineClient(
+            transport: transport,
+            subscribeInitialBackoff: .milliseconds(10),
+            subscribeMaxBackoff: .milliseconds(25),
+            subscribeHealthyDuration: .milliseconds(25),
+            sleep: { duration in
+                sleeps.record(duration)
+                await Task.yield()
+            })
+
+        var received: [MiriDockEngineEvent] = []
+        for await event in client.subscribeEvents() {
+            received.append(event)
+            if received.count == 2 { break }
+        }
+
+        #expect(received == [.windowFocused(windowId: 12), .layoutChanged])
+        #expect(
+            sleeps.recorded == [
+                .milliseconds(10),
+                .milliseconds(20),
+                .milliseconds(25),
+                .milliseconds(10),
+                .milliseconds(10),
+            ])
+        let deadline = ContinuousClock.now + .seconds(2)
+        while transport.terminatedStreams < 6 && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(transport.terminatedStreams == 6)
+    }
+}
+
+/// Runs `EngineClient` and `ProcessEngineTransport` against real shell scripts to verify pipe I/O, errors, timeouts,
+/// and subprocess cleanup on cancellation.
+final class ProcessEngineTransportTests {
+    private let support = FileManager.default.temporaryDirectory.appending(path: "miri-client-\(UUID().uuidString)")
+
+    deinit {
+        try? FileManager.default.removeItem(at: support)
+    }
+
+    private func makePaths(script: String) throws -> EnginePaths {
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let executable = support.appending(path: "fake-engine-\(UUID().uuidString.prefix(8))")
+        try ("#!/bin/sh\n" + script).write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        return EnginePaths(executable: executable, support: support, serviceName: "test.miri.engine")
+    }
+
+    private func waitUntilGone(_ pid: pid_t) async -> Bool {
+        for _ in 0..<150 {
+            if kill(pid, 0) == -1 { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return kill(pid, 0) == -1
+    }
+
+    @Test func queriesLargeStateAndForwardsEnvironment() async throws {
+        // Emit >100 KB of valid JSON so any blocking pipe-buffer deadlock surfaces immediately.
+        let paths = try makePaths(
+            script: """
+                if [ "$1" != "query" ] || [ "$2" != "state" ] || [ "$3" != "--json" ]; then exit 9; fi
+                if [ "$PANERU_MACH_SERVICE" != "test.miri.engine" ]; then exit 8; fi
+                padding=$(printf '%0.sA' $(seq 1 110000))
+                printf '{"active":{"focused_window_id":5},"virtual_workspaces":[{"number":1,"native_workspace_id":1,"active":true,"shown":true,"windows":[{"window_id":5,"bundle_id":"org.test","app_name":"App","title":"%s","focused":true,"floating":false,"visible":true,"column":0,"row":0}]}]}' "$padding"
+                """)
+        let client = EngineClient(paths: paths, requestTimeout: .seconds(5))
+        let state = try await client.queryState()
+        #expect(state.active.focusedWindowId == 5)
+        #expect(state.virtualWorkspaces.first?.windows.first?.title.count == 110_000)
+
+        let rawData = await paths.request(["query", "state", "--json"])
+        #expect(rawData != nil)
+    }
+
+    @Test func reportsNonZeroExitAndLaunchFailure() async throws {
+        let failingPaths = try makePaths(script: "echo fail; exit 7\n")
+        let failingClient = EngineClient(paths: failingPaths)
+        await #expect(throws: EngineClientError.nonZeroExit(7)) {
+            _ = try await failingClient.queryState()
+        }
+        #expect(await failingPaths.request(["query", "state", "--json"]) == nil)
+
+        let missingPaths = EnginePaths(
+            executable: support.appending(path: "does-not-exist"), support: support, serviceName: "test.miri.engine")
+        let missingClient = EngineClient(paths: missingPaths)
+        do {
+            _ = try await missingClient.queryState()
+            Issue.record("Expected launchFailed error")
+        } catch let error as EngineClientError {
+            guard case .launchFailed = error else {
+                Issue.record("Expected launchFailed, got \(error)")
+                return
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func timesOutHungRequestAndTerminatesProcess() async throws {
+        let pidFile = support.appending(path: "hung-pid")
+        let paths = try makePaths(
+            script: """
+                echo $$ > '\(pidFile.path)'
+                while :; do sleep 0.1; done
+                """)
+        let client = EngineClient(paths: paths, requestTimeout: .milliseconds(150))
+        await #expect(throws: EngineClientError.timedOut) {
+            _ = try await client.queryState()
+        }
+        if let pidText = try? String(contentsOf: pidFile, encoding: .utf8),
+            let pid = pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines))
+        {
+            #expect(await waitUntilGone(pid))
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func cancellingRequestTerminatesSubprocess() async throws {
+        let pidFile = support.appending(path: "cancel-req-pid")
+        let paths = try makePaths(
+            script: """
+                echo $$ > '\(pidFile.path)'
+                while :; do sleep 0.1; done
+                """)
+        let client = EngineClient(paths: paths, requestTimeout: .seconds(10))
+        let task = Task {
+            try await client.queryState()
+        }
+        var pid: pid_t?
+        for _ in 0..<100 where pid == nil {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8),
+                let parsed = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            {
+                pid = parsed
+            } else {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        let runningPid = try #require(pid)
+        task.cancel()
+        await #expect(throws: CancellationError.self) {
+            _ = try await task.value
+        }
+        #expect(await waitUntilGone(runningPid))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func subscribeStreamsRealEventsAndTerminatesSubprocessOnCancel() async throws {
+        let pidFile = support.appending(path: "subscribe-pid")
+        let paths = try makePaths(
+            script: """
+                echo $$ > '\(pidFile.path)'
+                printf '{"event":"window_focused","window_id":101}\n'
+                printf '{"event":"on_screen_changed","windows":[{"window_id":101}],"active":{"focused_window_id":101}}\n'
+                while :; do sleep 0.1; done
+                """)
+        let client = EngineClient(paths: paths)
+        let received = Task { () -> [MiriDockEngineEvent] in
+            var events: [MiriDockEngineEvent] = []
+            for await event in client.subscribeEvents() {
+                events.append(event)
+                if events.count == 2 {
+                    break
+                }
+            }
+            return events
+        }
+        let events = await received.value
+        #expect(
+            events == [
+                .windowFocused(windowId: 101),
+                .onScreenChanged(visibleWindowIds: [101], focusedWindowId: 101),
+            ])
+        let pidText = try String(contentsOf: pidFile, encoding: .utf8)
+        let pid = try #require(pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(await waitUntilGone(pid))
+    }
+}
