@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 71 **Pass**, 2 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed), and 32 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 77 **Pass**, 2 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed), and 26 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -188,7 +188,7 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HQ-1 | Scroll each strip in a horizontal and then a vertical arrangement. | | | | | Pending | |
+| HQ-1 | Scroll each strip in a horizontal and then a vertical arrangement. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): scrolled each strip in horizontal and vertical arrangements; no off-screen window jumped displays. |
 | HQ-2 | Scroll one strip. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): scrolling Display 3 left Display 1 strip positions, widths, and focus unchanged. |
 | HQ-3 | Move focus and a window to the other display in both directions. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): focus (`3->1->3`) and windows (`f4` `3->1` `1272->1017 pt`, `f3` `1->3` `1017->1272 pt`) moved cleanly both ways. |
 | HQ-4 | Unplug and replug the external display 3 times. | | | | | Pending | |
@@ -200,11 +200,11 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HA-1 | Arrange displays horizontally, with the external display on the left and then on the right. | | | | | Pending | |
-| HA-2 | Arrange displays vertically, with the external display above and then below. | | | | | Pending | |
-| HA-3 | Repeat each arrangement with the laptop as the main display and then with the external display as the main display. | | | | | Pending | |
-| HA-4 | Scroll every strip to both ends with the keyboard and the trackpad. | | | | | Pending | |
-| HA-5 | Scroll one strip. | | | | | Pending | |
+| HA-1 | Arrange displays horizontally, with the external display on the left and then on the right. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): external display left and right arrangements passed. |
+| HA-2 | Arrange displays vertically, with the external display above and then below. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): external display above and below arrangements passed. |
+| HA-3 | Repeat each arrangement with the laptop as the main display and then with the external display as the main display. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): repeated horizontal and vertical arrangements with laptop main and external main. |
+| HA-4 | Scroll every strip to both ends with the keyboard and the trackpad. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): scrolled both ends with keyboard and trackpad across all arrangements with no display jumps. |
+| HA-5 | Scroll one strip. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): scrolling one strip left the other display's scroll position and focus unchanged. |
 | HA-6 | Repeat scrolling on displays with different resolutions and scaling, including the 32-inch TV. | | | | | Pending | |
 
 ### Monitor navigation
