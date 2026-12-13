@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 69 **Pass**, 2 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed), and 34 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 71 **Pass**, 2 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed), and 32 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -78,7 +78,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | AP-2 | Grant permission to the identity established by the prototype. | | | | | Pending | |
 | AP-3 | Test the documented recovery procedure after replacing or moving the installed bundle. | | | | | Pending | |
 | AP-4 | Run a competing window manager, including standalone Paneru. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): stand-in `yabai` and `paneru` blocked start, named tool, and left `~/.config/paneru/init.lua` untouched. |
-| AP-5 | Turn off **Displays have separate Spaces**. | | | | | Pending | |
+| AP-5 | Turn off **Displays have separate Spaces**. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): turned **Displays have separate Spaces** off; Miri refused to start and explained the logout requirement. |
 | AP-6 | Exercise the setup checker for Stage Manager, macOS tiling, and supported macOS gesture conflicts. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): toggled Stage Manager, macOS tiling, and gesture conflicts; Setup flagged each with System Settings links without changing macOS settings. |
 | AP-7 | Exercise a non-gesture setup check whose setting cannot be inspected. | | | | | Pending | |
 
@@ -89,7 +89,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | AL-1 | Close and reopen Settings through the menu bar or Dock entry. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): closed Settings while engine kept answering `query active`, reopened Settings cleanly. |
 | AL-2 | Select Stop and relaunch Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): Stop persisted `managementStopped = 1` across relaunch with no engine started. |
 | AL-3 | Start management and select Quit Miri. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): Quit stopped both app (`50260`) and helper (`50972`) cleanly. |
-| AL-4 | Check the launch-at-login setting on a new installation. | | | | | Pending | |
+| AL-4 | Check the launch-at-login setting on a new installation. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): confirmed **Launch at login** defaults on and launches Miri after log out and log in. |
 | AL-5 | Crash the engine once while Settings remains open. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): `kill -9` engine while Settings open; app stayed up, restarted engine, and restored layout. |
 | AL-6 | Cause three engine crashes within five minutes. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): 3x `kill -9` stopped retries (`engine=None`), showing failure, Diagnostics, and `Restart Engine`. |
 | AL-7 | Perform a successful manual restart. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): manual `Restart Engine` reconciled state and reset crash counter (4th crash auto-restarted). |
