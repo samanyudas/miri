@@ -464,7 +464,7 @@ import ServiceManagement
     }
 
     func openScreenRecordingSettings() {
-        if let url = SetupProbe.screenRecordingSettingsURL {
+        if let url = SetupChecker.screenRecordingURL {
             NSWorkspace.shared.open(url)
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
@@ -546,7 +546,7 @@ import ServiceManagement
         guard snapshot != gestureEnvironment.gestureSettings else { return }
         gestureEnvironment.gestureSettings = snapshot
         let updated =
-            setupChecks.filter { $0.id != .fourFingerGesture && $0.id != .threeFingerGesture }
+            setupChecks.filter { !$0.isGestureCheck }
             + SetupChecker.evaluateGestures(snapshot)
         if updated != setupChecks { setupChecks = updated }
         dropStaleGestureVerification()
@@ -744,7 +744,7 @@ import ServiceManagement
         let main = NSScreen.screens.first
         let mainMaxY = main?.frame.maxY ?? 0
         let displays = NSScreen.screens.map { screen in
-            let ax = SetupProbe.axFrame(for: screen.frame, mainMaxY: mainMaxY)
+            let ax = AccessibilityWindows.axFrame(for: screen.frame, mainMaxY: mainMaxY)
             return DiagnosticsReport.Display(
                 width: Int(ax.width), height: Int(ax.height), scale: screen.backingScaleFactor,
                 x: Int(ax.minX), y: Int(ax.minY), isMain: screen == main)
@@ -774,7 +774,7 @@ import ServiceManagement
             configurationIssue: configurationIssue, log: log.tail(maximum: 16_384))
         let redactor = Redactor(
             homeDirectory: homeDirectory, userNames: userNames,
-            sensitiveStrings: WindowRestorer.openWindowTitles(for: pids))
+            sensitiveStrings: AccessibilityWindows.openWindowTitles(for: pids))
         return report.rendered(with: redactor)
     }
 

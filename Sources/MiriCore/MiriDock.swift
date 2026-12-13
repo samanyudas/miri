@@ -134,20 +134,23 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return windows[nextIndex].id
     }
 
+    /// Target window ID for a debounced scroll step: horizontal scrolls columns, vertical scrolls the focused stack
+    /// and falls back to columns when the stack has no adjacent row in that direction.
+    public func scrollTargetWindowId(for scrollStep: MiriDockScrollStep) -> Int32? {
+        switch scrollStep.axis {
+        case .horizontal:
+            adjacentColumnWindowId(step: scrollStep.step)
+        case .vertical:
+            adjacentStackWindowId(step: scrollStep.step) ?? adjacentColumnWindowId(step: scrollStep.step)
+        }
+    }
+
     /// Projects decoded engine state into the active monitor's dock columns.
     /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
     /// partly visible columns clipped by the display edge from fully visible columns.
     public static func project(
         state: EngineQueryState, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
     ) -> MiriDockSnapshot {
-        project(state: state, excludingBundle: bundleId, displayBoundsFor: { _ in displayBounds })
-    }
-
-    /// Projects decoded engine state once and resolves display bounds from the active display ID.
-    public static func project(
-        state: EngineQueryState, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
-    ) -> MiriDockSnapshot {
-        let displayBounds = displayBoundsFor(state.active.displayId)
         let workspace =
             state.virtualWorkspaces.first(where: \.active)
             ?? state.virtualWorkspaces.first(where: {
@@ -275,18 +278,6 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
             focusedWindowId: state.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
             leadingFrameX: leadingFrameX)
-    }
-
-    public static func project(
-        json: Data, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
-    ) throws -> MiriDockSnapshot {
-        project(state: try EngineQueryState(json: json), excludingBundle: bundleId, displayBounds: displayBounds)
-    }
-
-    public static func project(
-        json: Data, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
-    ) throws -> MiriDockSnapshot {
-        project(state: try EngineQueryState(json: json), excludingBundle: bundleId, displayBoundsFor: displayBoundsFor)
     }
 }
 
@@ -548,5 +539,126 @@ public enum MiriDockGeometry {
         return CGPoint(
             x: point.x + (target.midX - point.x) * pull,
             y: point.y + (target.midY - point.y) * pull)
+    }
+
+    /// Maximum content span for the dock's slot strip (~82% of the active display) before switching to a scroll view.
+    public static func maxStripSpan(for visibleFrame: CGRect, placement: MiriDockPlacement) -> CGFloat {
+        let span = placement.isVertical ? visibleFrame.height : visibleFrame.width
+        return max(240, floor(span * 0.82))
+    }
+
+    /// Anchor rectangle along the dock chrome edge aligned with `point` so tooltips and stack pickers never cover icons.
+    /// Falls back to a 32x32 box around `point` when the dock panel frame is not yet laid out.
+    public static func dockAnchoredRect(
+        forPointer point: CGPoint, dockFrame: CGRect?, placement: MiriDockPlacement
+    ) -> CGRect {
+        guard let dockFrame else {
+            return CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32)
+        }
+        // Matches MiriDockView's asymmetric outer padding (4 pt against the docked edge, 16 pt on the inner side).
+        let outerPad: CGFloat = 4
+        let totalPad: CGFloat = 20
+        let height = max(32, dockFrame.height - totalPad)
+        let width = max(32, dockFrame.width - totalPad)
+        return switch placement {
+        case .bottom:
+            CGRect(x: point.x - 16, y: dockFrame.minY + outerPad, width: 32, height: height)
+        case .topLeft:
+            CGRect(x: point.x - 16, y: dockFrame.maxY - outerPad - height, width: 32, height: height)
+        case .left:
+            CGRect(x: dockFrame.minX + outerPad, y: point.y - 16, width: width, height: 32)
+        case .right:
+            CGRect(x: dockFrame.maxX - outerPad - width, y: point.y - 16, width: width, height: 32)
+        }
+    }
+
+    /// Clamped origin for a tooltip or stack picker anchored adjacent to `anchor` on the inward side of `placement`.
+    public static func pickerOrigin(
+        size: CGSize, anchor: CGRect, placement: MiriDockPlacement, in screenFrame: CGRect
+    ) -> CGPoint {
+        let gap: CGFloat = 6
+        let margin: CGFloat = 8
+        var origin: CGPoint =
+            switch placement {
+            case .bottom:
+                CGPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + gap)
+            case .topLeft:
+                CGPoint(x: anchor.midX - size.width / 2, y: anchor.minY - size.height - gap)
+            case .left:
+                CGPoint(x: anchor.maxX + gap, y: anchor.midY - size.height / 2)
+            case .right:
+                CGPoint(x: anchor.minX - size.width - gap, y: anchor.midY - size.height / 2)
+            }
+        let minX = screenFrame.minX + margin
+        let maxX = max(minX, screenFrame.maxX - size.width - margin)
+        let minY = screenFrame.minY + margin
+        let maxY = max(minY, screenFrame.maxY - size.height - margin)
+        origin.x = min(max(origin.x, minX), maxX)
+        origin.y = min(max(origin.y, minY), maxY)
+        return origin
+    }
+}
+
+/// Direction and axis of one debounced scroll-wheel step over the dock.
+public struct MiriDockScrollStep: Equatable, Sendable {
+    public enum Axis: Equatable, Sendable {
+        case horizontal
+        case vertical
+    }
+
+    public let axis: Axis
+    /// `+1` advances forward (natural scroll delta < 0); `-1` moves backward.
+    public let step: Int
+
+    public init(axis: Axis, step: Int) {
+        self.axis = axis
+        self.step = step
+    }
+}
+
+/// Accumulates trackpad and mouse-wheel scroll deltas over the dock into debounced focus steps.
+public struct MiriDockScrollStepper: Equatable, Sendable {
+    public static let preciseThreshold: CGFloat = 22
+    public static let discreteThreshold: CGFloat = 0.1
+    public static let debounceInterval: Duration = .milliseconds(120)
+
+    private var accumX: CGFloat = 0
+    private var accumY: CGFloat = 0
+    private var lastStepTime: ContinuousClock.Instant?
+
+    public init() {}
+
+    public mutating func reset() {
+        accumX = 0
+        accumY = 0
+        lastStepTime = nil
+    }
+
+    public mutating func receive(
+        deltaX: CGFloat, deltaY: CGFloat, hasPreciseDeltas: Bool, now: ContinuousClock.Instant
+    ) -> MiriDockScrollStep? {
+        if let last = lastStepTime, now - last < Self.debounceInterval {
+            return nil
+        }
+        let horizontal: Bool
+        let delta: CGFloat
+        if hasPreciseDeltas {
+            accumX += deltaX
+            accumY += deltaY
+            guard abs(accumX) >= Self.preciseThreshold || abs(accumY) >= Self.preciseThreshold else {
+                return nil
+            }
+            horizontal = abs(accumX) >= abs(accumY)
+            delta = horizontal ? accumX : accumY
+            accumX = 0
+            accumY = 0
+        } else {
+            horizontal = abs(deltaX) > abs(deltaY)
+            delta = horizontal ? deltaX : deltaY
+            guard abs(delta) >= Self.discreteThreshold else { return nil }
+        }
+        lastStepTime = now
+        // Natural trackpad scroll: swiping left or up (delta < 0) advances forward (+1).
+        return MiriDockScrollStep(axis: horizontal ? .horizontal : .vertical, step: delta < 0 ? 1 : -1)
     }
 }

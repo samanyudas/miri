@@ -28,20 +28,21 @@ struct InstalledApp: Identifiable, Hashable {
         if let cached = resolvedCache[bundleID] {
             return cached
         }
-        let resolved: InstalledApp
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             let name = displayName(for: url) ?? bundleID
-            resolved = InstalledApp(bundleID: bundleID, name: name, path: url.path)
-        } else if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID })
-        {
+            let resolved = InstalledApp(bundleID: bundleID, name: name, path: url.path)
+            resolvedCache[bundleID] = resolved
+            return resolved
+        }
+        if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }) {
             let path = running.bundleURL?.path
             let name = running.localizedName ?? bundleID
-            resolved = InstalledApp(bundleID: bundleID, name: name, path: path)
-        } else {
-            resolved = InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
+            let resolved = InstalledApp(bundleID: bundleID, name: name, path: path)
+            resolvedCache[bundleID] = resolved
+            return resolved
         }
-        resolvedCache[bundleID] = resolved
-        return resolved
+        // Do not cache missing apps so newly installed or launched apps resolve without restarting Miri.
+        return InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
     }
 
     static func allInstalled() -> [InstalledApp] {

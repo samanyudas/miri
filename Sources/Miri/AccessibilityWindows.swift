@@ -90,10 +90,13 @@ enum AccessibilityWindows {
         }
     }
 
-    static func openWindowsOfRegularApps() -> [(app: NSRunningApplication, window: AXUIElement)] {
+    static func openWindowsOfRegularApps(requiringBundleID: Bool = false)
+        -> [(app: NSRunningApplication, window: AXUIElement)]
+    {
         guard isTrusted else { return [] }
-        return regularApplications().flatMap { app in
-            windows(of: app.processIdentifier).compactMap { window in
+        return regularApplications().flatMap { app -> [(app: NSRunningApplication, window: AXUIElement)] in
+            if requiringBundleID, app.bundleIdentifier?.isEmpty != false { return [] }
+            return windows(of: app.processIdentifier).compactMap { window in
                 attribute(kAXMinimizedAttribute, of: window) as? Bool == true ? nil : (app, window)
             }
         }

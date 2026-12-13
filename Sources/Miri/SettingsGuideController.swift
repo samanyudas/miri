@@ -11,7 +11,7 @@ final class SettingsGuideController {
     private static let pollInterval: TimeInterval = 0.25
     private static let coldLaunchTimeout: TimeInterval = 10
 
-    private var panel: SettingsGuidePanel?
+    private var panel: FloatingHUDPanel?
     private var pollTimer: Timer?
     private var moveObserver: NSObjectProtocol?
     private var startedAt = Date.distantPast
@@ -41,7 +41,13 @@ final class SettingsGuideController {
         let size = NSSize(width: max(fitting.width, 320), height: max(fitting.height, 56))
         hostingView.frame = NSRect(origin: .zero, size: size)
 
-        let panel = SettingsGuidePanel(contentRect: NSRect(origin: .zero, size: size))
+        let panel = FloatingHUDPanel(
+            contentRect: NSRect(origin: .zero, size: size),
+            level: .floating,
+            isFloatingPanel: true,
+            hasShadow: true,
+            isMovableByWindowBackground: true,
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle])
         panel.contentView = hostingView
 
         self.panel = panel
@@ -170,27 +176,6 @@ final class SettingsGuideController {
             ownPID: getpid(),
             modalLayer: Int32(CGWindowLevelForKey(.modalPanelWindow)))
     }
-}
-
-private final class SettingsGuidePanel: NSPanel {
-    init(contentRect: NSRect) {
-        super.init(
-            contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
-        isFloatingPanel = true
-        level = .floating
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        isMovableByWindowBackground = true
-        hidesOnDeactivate = false
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-    }
-
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
 }
 
 private struct SettingsGuideView: View {

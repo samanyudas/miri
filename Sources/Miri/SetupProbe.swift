@@ -6,8 +6,6 @@ import MiriCore
 /// Reads macOS permissions and preferences for setup checks, and hosts small AppKit system helpers.
 /// It never writes preferences.
 enum SetupProbe {
-    static let screenRecordingSettingsURL = SetupChecker.screenRecordingURL
-
     /// Prompts macOS to register Miri in Accessibility and show its Privacy & Security notification when untrusted.
     @discardableResult
     static func promptAccessibilityTrust() -> Bool {
@@ -19,10 +17,6 @@ enum SetupProbe {
     static var screenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
 
     static func requestScreenRecording() -> Bool { CGRequestScreenCaptureAccess() }
-
-    static func axFrame(for frame: CGRect, mainMaxY: CGFloat) -> CGRect {
-        AccessibilityWindows.axFrame(for: frame, mainMaxY: mainMaxY)
-    }
 
     /// Reveals `url` in Finder and brings Finder to the front even when invoked from the menu bar while inactive.
     static func revealInFinder(_ url: URL) {

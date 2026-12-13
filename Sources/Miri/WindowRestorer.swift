@@ -10,10 +10,6 @@ enum WindowRestorer {
 
     static var isTrusted: Bool { AccessibilityWindows.isTrusted }
 
-    nonisolated static func openWindowTitles(for pids: [pid_t]) -> [String] {
-        AccessibilityWindows.openWindowTitles(for: pids)
-    }
-
     /// Recovers every stranded standard window of ordinary apps. `processes` limits recovery to those processes.
     @discardableResult
     static func recover(processes: Set<pid_t>? = nil, resetBrightness: Bool = true) -> Summary {

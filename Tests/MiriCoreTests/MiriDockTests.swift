@@ -147,8 +147,9 @@ struct MiriDockTests {
 
     @Test func projectsActiveStripInOrderWithStacksVisibilityAndExcludedApps() throws {
         let displayBounds = CGRect(x: 0, y: 0, width: 1440, height: 960)
-        let snapshot = try MiriDockSnapshot.project(
-            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev",
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let snapshot = MiriDockSnapshot.project(
+            state: state, excludingBundle: "io.github.samanyudas.miri.dev",
             displayBounds: displayBounds)
 
         #expect(snapshot.displayId == 1)
@@ -187,8 +188,8 @@ struct MiriDockTests {
     }
 
     @Test func updatingFocusSwitchesHighlightWithoutReprojecting() throws {
-        let snapshot = try MiriDockSnapshot.project(
-            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev")
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
         let shifted = snapshot.updatingFocus(windowId: 301)
 
         #expect(shifted.focusedWindowId == 301)
@@ -453,8 +454,9 @@ struct MiriDockTests {
             }
             """.utf8)
         let bounds = CGRect(x: 62, y: -1080, width: 1920, height: 1080)
-        let snapshot = try MiriDockSnapshot.project(
-            json: json, excludingBundle: "io.github.samanyudas.miri.dev", displayBounds: bounds)
+        let state = try EngineQueryState(json: json)
+        let snapshot = MiriDockSnapshot.project(
+            state: state, excludingBundle: "io.github.samanyudas.miri.dev", displayBounds: bounds)
         #expect(snapshot.columns.count == 3)
         #expect(snapshot.columns[0].visibility == .offScreenLeft)
         #expect(snapshot.columns[1].visibility == .visible)
@@ -463,8 +465,8 @@ struct MiriDockTests {
     }
 
     @Test func scrollNavigationHelpersStepColumnsAndStacks() throws {
-        let snapshot = try MiriDockSnapshot.project(
-            json: Self.sampleStateJSON, excludingBundle: "io.github.samanyudas.miri.dev")
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
         // Column 1 has stacked Safari (201, 202 focused) and Terminal (203).
         #expect(snapshot.adjacentStackWindowId(step: -1) == 201)
         #expect(snapshot.adjacentStackWindowId(step: 1) == 203)
@@ -510,5 +512,127 @@ struct MiriDockTests {
         #expect(interleaved.adjacentStackWindowId(step: 1) == 11)
         #expect(interleaved.updatingFocus(windowId: 11).adjacentStackWindowId(step: 1) == 12)
         #expect(interleaved.updatingFocus(windowId: 12).adjacentStackWindowId(step: -1) == 11)
+
+        // Horizontal scroll steps columns; vertical scroll steps inside a stack and falls back to columns when flat.
+        #expect(snapshot.scrollTargetWindowId(for: MiriDockScrollStep(axis: .horizontal, step: 1)) == 301)
+        #expect(snapshot.scrollTargetWindowId(for: MiriDockScrollStep(axis: .vertical, step: 1)) == 203)
+        #expect(unique.scrollTargetWindowId(for: MiriDockScrollStep(axis: .vertical, step: -1)) == 301)
+    }
+
+    @Test func scrollStepperAccumulatesPreciseDeltasHandlesDiscreteAndDebounces() {
+        var stepper = MiriDockScrollStepper()
+        let t0 = ContinuousClock.now
+
+        // Precise trackpad deltas accumulate until reaching 22 pt, then reset.
+        #expect(stepper.receive(deltaX: -10, deltaY: 0, hasPreciseDeltas: true, now: t0) == nil)
+        #expect(
+            stepper.receive(deltaX: -11.9, deltaY: 0, hasPreciseDeltas: true, now: t0.advanced(by: .milliseconds(10)))
+                == nil)
+        #expect(
+            stepper.receive(deltaX: -0.2, deltaY: 0, hasPreciseDeltas: true, now: t0.advanced(by: .milliseconds(20)))
+                == MiriDockScrollStep(axis: .horizontal, step: 1))
+
+        // Events inside the 120 ms debounce window are ignored without accumulating.
+        let t1 = t0.advanced(by: .milliseconds(20))
+        #expect(
+            stepper.receive(deltaX: -50, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: .milliseconds(119)))
+                == nil)
+        #expect(
+            stepper.receive(deltaX: 10, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: .milliseconds(120)))
+                == nil)
+        #expect(
+            stepper.receive(deltaX: 12, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: .milliseconds(130)))
+                == MiriDockScrollStep(axis: .horizontal, step: -1))
+
+        // Vertical dominant delta emits a vertical step after debounce expires.
+        let t2 = t1.advanced(by: .milliseconds(260))
+        #expect(
+            stepper.receive(deltaX: -5, deltaY: -24, hasPreciseDeltas: true, now: t2)
+                == MiriDockScrollStep(axis: .vertical, step: 1))
+
+        // Discrete wheel ticks fire immediately at >= 0.1 and ignore tiny jitter.
+        let t3 = t2.advanced(by: .milliseconds(120))
+        #expect(stepper.receive(deltaX: 0, deltaY: 0.05, hasPreciseDeltas: false, now: t3) == nil)
+        #expect(
+            stepper.receive(deltaX: 0, deltaY: 0.5, hasPreciseDeltas: false, now: t3)
+                == MiriDockScrollStep(axis: .vertical, step: -1))
+
+        // Reset clears both debounce and partial accumulation.
+        stepper.reset()
+        #expect(
+            stepper.receive(deltaX: -1, deltaY: 0, hasPreciseDeltas: false, now: t3)
+                == MiriDockScrollStep(axis: .horizontal, step: 1))
+    }
+
+    @Test func maxStripSpanAndDockAnchoredPickerGeometryClampToScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .bottom) == 1180)
+        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .topLeft) == 1180)
+        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .left) == 738)
+        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .right) == 738)
+        #expect(
+            MiriDockGeometry.maxStripSpan(for: CGRect(x: 0, y: 0, width: 200, height: 200), placement: .bottom) == 240)
+
+        // Fallback pointer box when dock frame is absent.
+        let fallback = MiriDockGeometry.dockAnchoredRect(
+            forPointer: CGPoint(x: 500, y: 40), dockFrame: nil, placement: .bottom)
+        #expect(fallback == CGRect(x: 484, y: 24, width: 32, height: 32))
+
+        // Unified dock chrome anchoring aligns symmetrically with chrome inner edges on all 4 placements.
+        let bottomDock = CGRect(x: 500, y: 14, width: 440, height: 68)
+        let bottomAnchor = MiriDockGeometry.dockAnchoredRect(
+            forPointer: CGPoint(x: 620, y: 30), dockFrame: bottomDock, placement: .bottom)
+        #expect(bottomAnchor.midX == 620)
+        #expect(bottomAnchor.minY == 18)
+        #expect(bottomAnchor.maxY == 66)
+
+        let topDock = CGRect(x: 14, y: 818, width: 440, height: 68)
+        let topAnchor = MiriDockGeometry.dockAnchoredRect(
+            forPointer: CGPoint(x: 100, y: 860), dockFrame: topDock, placement: .topLeft)
+        #expect(topAnchor.midX == 100)
+        #expect(topAnchor.maxY == 882)
+        #expect(topAnchor.minY == 834)
+
+        let leftDock = CGRect(x: 14, y: 300, width: 68, height: 300)
+        let leftAnchor = MiriDockGeometry.dockAnchoredRect(
+            forPointer: CGPoint(x: 40, y: 450), dockFrame: leftDock, placement: .left)
+        #expect(leftAnchor.midY == 450)
+        #expect(leftAnchor.minX == 18)
+        #expect(leftAnchor.maxX == 66)
+
+        let rightDock = CGRect(x: 1358, y: 300, width: 68, height: 300)
+        let rightAnchor = MiriDockGeometry.dockAnchoredRect(
+            forPointer: CGPoint(x: 1390, y: 450), dockFrame: rightDock, placement: .right)
+        #expect(rightAnchor.midY == 450)
+        #expect(rightAnchor.maxX == 1422)
+        #expect(rightAnchor.minX == 1374)
+
+        // Picker origins open inward with a 6 pt gap and clamp within an 8 pt margin of screenFrame.
+        let pickerSize = CGSize(width: 260, height: 140)
+        let bottomOrigin = MiriDockGeometry.pickerOrigin(
+            size: pickerSize, anchor: bottomAnchor, placement: .bottom, in: screen)
+        #expect(bottomOrigin == CGPoint(x: 620 - 130, y: bottomAnchor.maxY + 6))
+
+        let topOrigin = MiriDockGeometry.pickerOrigin(
+            size: pickerSize, anchor: topAnchor, placement: .topLeft, in: screen)
+        #expect(topOrigin == CGPoint(x: 8, y: topAnchor.minY - 140 - 6))
+
+        let leftOrigin = MiriDockGeometry.pickerOrigin(
+            size: pickerSize, anchor: leftAnchor, placement: .left, in: screen)
+        #expect(leftOrigin == CGPoint(x: leftAnchor.maxX + 6, y: 450 - 70))
+
+        let rightOrigin = MiriDockGeometry.pickerOrigin(
+            size: pickerSize, anchor: rightAnchor, placement: .right, in: screen)
+        #expect(rightOrigin == CGPoint(x: rightAnchor.minX - 260 - 6, y: 450 - 70))
+
+        // Clamps against right/top edges and never inverts when the display is smaller than the picker.
+        let clampedRight = MiriDockGeometry.pickerOrigin(
+            size: pickerSize, anchor: CGRect(x: 1410, y: 18, width: 32, height: 48), placement: .bottom, in: screen)
+        #expect(clampedRight.x == screen.maxX - pickerSize.width - 8)
+
+        let tinyScreen = CGRect(x: 100, y: 50, width: 120, height: 100)
+        let tinyOrigin = MiriDockGeometry.pickerOrigin(
+            size: pickerSize, anchor: CGRect(x: 150, y: 60, width: 32, height: 32), placement: .bottom, in: tinyScreen)
+        #expect(tinyOrigin == CGPoint(x: 108, y: 58))
     }
 }

@@ -578,7 +578,7 @@ struct EngineClientTests {
             ([], false, nil),
             ([], false, nil),
             ([], false, nil),
-            ([], false, .milliseconds(40)),
+            ([], false, .milliseconds(250)),
             (
                 [
                     Data("not-json".utf8),
@@ -598,7 +598,7 @@ struct EngineClientTests {
             transport: transport,
             subscribeInitialBackoff: .milliseconds(10),
             subscribeMaxBackoff: .milliseconds(25),
-            subscribeHealthyDuration: .milliseconds(25),
+            subscribeHealthyDuration: .milliseconds(200),
             sleep: { duration in
                 sleeps.record(duration)
                 await Task.yield()
@@ -665,9 +665,6 @@ final class ProcessEngineTransportTests {
         let state = try await client.queryState()
         #expect(state.active.focusedWindowId == 5)
         #expect(state.virtualWorkspaces.first?.windows.first?.title.count == 110_000)
-
-        let rawData = await paths.request(["query", "state", "--json"])
-        #expect(rawData != nil)
     }
 
     @Test func reportsNonZeroExitAndLaunchFailure() async throws {
@@ -676,7 +673,6 @@ final class ProcessEngineTransportTests {
         await #expect(throws: EngineClientError.nonZeroExit(7)) {
             _ = try await failingClient.queryState()
         }
-        #expect(await failingPaths.request(["query", "state", "--json"]) == nil)
 
         let missingPaths = EnginePaths(
             executable: support.appending(path: "does-not-exist"), support: support, serviceName: "test.miri.engine")

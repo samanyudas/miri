@@ -152,14 +152,6 @@ public struct ProcessEngineTransport: EngineTransport {
     }
 }
 
-extension EnginePaths {
-    /// Runs one request against the bundled daemon off Swift's cooperative thread pool.
-    public func request(_ arguments: [String]) async -> Data? {
-        try? await ProcessEngineTransport(paths: self).request(
-            arguments, timeout: EngineClient.defaultRequestTimeout)
-    }
-}
-
 private func makeEngineProcess(paths: EnginePaths, arguments: [String], output: Pipe) -> Process {
     let process = Process()
     process.executableURL = paths.executable
