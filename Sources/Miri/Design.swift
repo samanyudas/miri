@@ -227,6 +227,7 @@ struct SettingsRow<Control: View>: View {
     let title: String
     var detail: String?
     var monospacedTitle = false
+    var monospacedDetail = false
     @ViewBuilder var control: Control
 
     var body: some View {
@@ -237,7 +238,7 @@ struct SettingsRow<Control: View>: View {
                     .foregroundStyle(Palette.primaryText)
                 if let detail {
                     Text(detail)
-                        .font(.detail)
+                        .font(monospacedDetail ? .mono : .detail)
                         .foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
