@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let experiment = PermissionExperiment()
     lazy var presenter = WindowPresenter(model: model)
     private var quitting = false
+    private var wasLicenseBlocked: Bool?
     private var terminationSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -28,29 +29,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let arguments = Array(CommandLine.arguments.dropFirst())
         // Arguments that start with a single dash are user defaults overrides, such as `-managementStopped YES`.
         guard let command = arguments.first, command.hasPrefix("--") else {
-            model.onLicenseStateChanged = { [weak self] in
-                guard let self else { return }
-                if self.model.isLicenseBlockingStart {
-                    self.presenter.closeAppWindows()
-                    self.presenter.show(.licenseGate)
-                } else {
-                    self.presenter.close(.licenseGate)
-                    if self.model.needsInitialSetup {
-                        self.model.recommendStripGesture()
-                        self.presenter.show(.initialSetup)
-                    }
-                }
-            }
+            model.onLicenseStateChanged = { [weak self] in self?.syncGateAndSetupWindows() }
             model.launch { [weak self] in self?.presenter.windowPicker.show() }
-            if model.isLicenseBlockingStart {
-                presenter.show(.licenseGate)
-            } else if model.needsInitialSetup {
-                model.recommendStripGesture()
-                presenter.show(.initialSetup)
-            }
+            syncGateAndSetupWindows()
             return
         }
         runSelftest(arguments)
+    }
+
+    private func syncGateAndSetupWindows() {
+        let blocked = model.isLicenseBlockingStart
+        defer { wasLicenseBlocked = blocked }
+        if blocked {
+            presenter.closeAppWindows()
+            presenter.show(.licenseGate)
+        } else {
+            presenter.close(.licenseGate)
+            if wasLicenseBlocked != false, model.needsInitialSetup {
+                model.recommendStripGesture()
+                presenter.show(.initialSetup)
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
