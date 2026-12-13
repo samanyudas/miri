@@ -72,6 +72,40 @@ public struct SetupCheck: Equatable, Sendable, Identifiable {
     public var isBlocking: Bool {
         if case .problem = status { blocksStart } else { false }
     }
+
+    /// A gesture check only looks for conflicts; a gesture test turns the swipe on, so it never says Passed.
+    public var isGestureCheck: Bool {
+        id == .fourFingerGesture || id == .threeFingerGesture
+    }
+
+    public var settingsButtonTitle: String? {
+        guard let settingsURL else { return nil }
+        return settingsURL == SetupChecker.trackpadURL
+            ? String(localized: "Open Trackpad Settings")
+            : String(localized: "Open System Settings")
+    }
+}
+
+/// The Privacy & Security pane holding the Accessibility permission for a macOS version.
+/// macOS 27.0-27.2 renamed it to Device Control and Data Access; macOS 27.3+ renamed it to
+/// System & App Protection Override and requires `AXTrustedCheckOptionPrompt` instead of drag-and-drop.
+public struct AccessibilityPane: Equatable, Sendable {
+    public let name: String
+    public let requiresSystemPrompt: Bool
+    public var dragTileSupported: Bool { !requiresSystemPrompt }
+
+    public init(macOSMajorVersion: Int, macOSMinorVersion: Int) {
+        if macOSMajorVersion > 27 || (macOSMajorVersion == 27 && macOSMinorVersion >= 3) {
+            name = String(localized: "System & App Protection Override")
+            requiresSystemPrompt = true
+        } else if macOSMajorVersion >= 27 {
+            name = String(localized: "Device Control and Data Access")
+            requiresSystemPrompt = false
+        } else {
+            name = String(localized: "Accessibility")
+            requiresSystemPrompt = false
+        }
+    }
 }
 
 public enum SetupChecker {
@@ -95,26 +129,18 @@ public enum SetupChecker {
 
     public static let accessibilityURL = URL(
         string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+    public static let screenRecordingURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
     static let desktopURL = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")
     public static let trackpadURL = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension")
     static let pointerControlURL = URL(
         string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension")
 
-    /// The pane under Privacy & Security that holds the Accessibility permission.
-    /// macOS 27.0-27.2 renamed it to Device Control and Data Access, and macOS 27.3+ renamed it to
-    /// System & App Protection Override.
-    private static func accessibilityPane(_ observation: SetupObservation) -> String {
-        if observation.macOSMajorVersion > 27
-            || (observation.macOSMajorVersion == 27 && observation.macOSMinorVersion >= 3)
-        {
-            return String(localized: "System & App Protection Override")
-        }
-        return observation.macOSMajorVersion >= 27
-            ? String(localized: "Device Control and Data Access") : String(localized: "Accessibility")
-    }
-
     public static func evaluate(_ observation: SetupObservation) -> [SetupCheck] {
-        [
+        let accessibilityPane = AccessibilityPane(
+            macOSMajorVersion: observation.macOSMajorVersion,
+            macOSMinorVersion: observation.macOSMinorVersion)
+        return [
             SetupCheck(
                 id: .accessibility, title: String(localized: "Accessibility permission"),
                 status: observation.accessibilityTrusted
@@ -122,7 +148,7 @@ public enum SetupChecker {
                     : .problem(
                         String(
                             localized:
-                                "Turn on Miri in System Settings > Privacy & Security > \(accessibilityPane(observation)). Miri needs this Accessibility permission to move windows."
+                                "Turn on Miri in System Settings > Privacy & Security > \(accessibilityPane.name). Miri needs this Accessibility permission to move windows."
                         )
                     ),
                 blocksStart: true, settingsURL: accessibilityURL),
@@ -147,7 +173,6 @@ public enum SetupChecker {
         ] + evaluateGestures(GestureSettingsSnapshot(observation))
     }
 
-    /// Evaluates only the four-finger and three-finger strip swipe checks from trackpad gesture preferences.
     public static func evaluateGestures(_ snapshot: GestureSettingsSnapshot) -> [SetupCheck] {
         [
             SetupCheck(

@@ -33,4 +33,32 @@ struct WindowSearchTests {
         #expect(search.matching("").map(\.id) == [2, 1])
         #expect(search.matching("fxtur1").map(\.id) == [1])
     }
+
+    @Test func buildsFromQueryStateAndNormalizesMultilineAndBlankTitles() {
+        let state = EngineQueryState(
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    number: 1,
+                    nativeWorkspaceId: 1,
+                    active: true,
+                    shown: true,
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 10, bundleId: "com.apple.Safari", appName: "Safari",
+                            title: "  PR #592\n   Review   comments \n ", focused: true, column: 0),
+                        EngineQueryState.Window(
+                            windowId: 11, bundleId: "com.apple.Notes", appName: "Notes",
+                            title: "   \n\t  ", floating: true),
+                        EngineQueryState.Window(
+                            windowId: 12, bundleId: "org.example.miri", appName: "Miri",
+                            title: "Settings", floating: true),
+                    ])
+            ])
+        let search = WindowSearch(state: state, excludingBundle: "org.example.miri")
+        let all = search.matching("")
+        #expect(all.map(\.id) == [10, 11])
+        #expect(all[0].title == "PR #592 Review comments")
+        #expect(all[1].title == "")
+        #expect(search.matching("592 review").map(\.id) == [10])
+    }
 }

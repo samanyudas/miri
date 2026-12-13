@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Which System Settings action Miri is guiding the user through.
 public enum SettingsGuideTarget: Equatable, Sendable {
     case accessibility
     case screenRecording
@@ -25,51 +24,41 @@ public enum SettingsGuideTarget: Equatable, Sendable {
     }
 }
 
-/// Content rendered inside the floating System Settings guide panel.
 public struct SettingsGuideContent: Equatable, Sendable {
     public let target: SettingsGuideTarget
     public let title: String
     public let instruction: String
-    /// Whether System Settings accepts dragging Miri's app tile into its permission list.
-    /// macOS 27.3's System & App Protection Override rejects dragged tiles.
+    /// macOS 27.3's System & App Protection Override rejects dragged app tiles.
     public let dragTileSupported: Bool
 
-    /// Whether macOS requires the system Accessibility prompt (`AXTrustedCheckOptionPrompt`)
-    /// to register the app instead of accepting drag-and-drop in System Settings.
-    /// True only on macOS 27.3+ (System & App Protection Override); on earlier macOS versions,
-    /// firing that prompt opens a duplicate system dialog and pre-inserts Miri as off, which blocks drag-and-drop.
+    /// On macOS < 27.3, firing `AXTrustedCheckOptionPrompt` opens a duplicate system dialog and pre-inserts Miri
+    /// as off, which blocks drag-and-drop.
     public static func requiresAccessibilitySystemPrompt(
         macOSMajorVersion: Int, macOSMinorVersion: Int
     ) -> Bool {
-        macOSMajorVersion > 27 || (macOSMajorVersion == 27 && macOSMinorVersion >= 3)
+        AccessibilityPane(macOSMajorVersion: macOSMajorVersion, macOSMinorVersion: macOSMinorVersion)
+            .requiresSystemPrompt
     }
 
     public static func make(
         for target: SettingsGuideTarget, macOSMajorVersion: Int, macOSMinorVersion: Int
     ) -> SettingsGuideContent {
-        let isProtected273 = requiresAccessibilitySystemPrompt(
-            macOSMajorVersion: macOSMajorVersion, macOSMinorVersion: macOSMinorVersion)
         switch target {
         case .accessibility:
-            if isProtected273 {
-                return SettingsGuideContent(
-                    target: target,
-                    title: String(localized: "System & App Protection Override"),
-                    instruction: String(
-                        localized:
-                            "Click the Privacy & Security notification, or add Miri in System & App Protection Override."
-                    ),
-                    dragTileSupported: false)
-            }
-            let pane =
-                macOSMajorVersion >= 27
-                ? String(localized: "Device Control and Data Access")
-                : String(localized: "Accessibility")
+            let pane = AccessibilityPane(
+                macOSMajorVersion: macOSMajorVersion, macOSMinorVersion: macOSMinorVersion)
+            let instruction =
+                pane.dragTileSupported
+                ? String(localized: "Drag Miri into the \(pane.name) list, or switch it on.")
+                : String(
+                    localized:
+                        "Click the Privacy & Security notification, or add Miri in System & App Protection Override."
+                )
             return SettingsGuideContent(
                 target: target,
-                title: pane,
-                instruction: String(localized: "Drag Miri into the \(pane) list, or switch it on."),
-                dragTileSupported: true)
+                title: pane.name,
+                instruction: instruction,
+                dragTileSupported: pane.dragTileSupported)
         case .screenRecording:
             return SettingsGuideContent(
                 target: target,

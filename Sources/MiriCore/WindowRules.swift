@@ -80,30 +80,10 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             from displays: [ConnectedDisplay],
             preserving saved: WindowRule.DisplayTarget? = nil
         ) -> [DisplayTargetOption] {
-            let sorted = displays.sorted { lhs, rhs in
-                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
-                if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
-                return lhs.id < rhs.id
-            }
-            var counts: [String: Int] = [:]
-            for display in sorted {
-                counts[display.name.lowercased(), default: 0] += 1
-            }
             let savedName: String? =
                 if case .named(let value) = saved { value } else { nil }
-            var seenIndex: [String: Int] = [:]
             var options: [DisplayTargetOption] = []
-            for display in sorted {
-                let key = display.name.lowercased()
-                let isDuplicate = (counts[key] ?? 0) > 1
-                let label: String
-                if isDuplicate {
-                    let ordinal = seenIndex[key, default: 0] + 1
-                    seenIndex[key] = ordinal
-                    label = "\(display.name) (\(ordinal))"
-                } else {
-                    label = display.name
-                }
+            for (display, label, isDuplicate) in labeledDisplays(from: displays) {
                 let matchesSavedUUID =
                     savedName.flatMap { savedVal in
                         display.uuid?.caseInsensitiveCompare(savedVal) == .orderedSame
@@ -129,6 +109,14 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         /// Returns a human-readable label for a saved `.named` target, resolving a connected display's UUID
         /// back to its display name (with ordinal when several displays share a model name).
         public static func displayLabel(for saved: String, among displays: [ConnectedDisplay]) -> String {
+            labeledDisplays(from: displays).first {
+                $0.display.uuid?.caseInsensitiveCompare(saved) == .orderedSame
+            }?.label ?? saved
+        }
+
+        private static func labeledDisplays(
+            from displays: [ConnectedDisplay]
+        ) -> [(display: ConnectedDisplay, label: String, isDuplicate: Bool)] {
             let sorted = displays.sorted { lhs, rhs in
                 if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
                 if lhs.minY != rhs.minY { return lhs.minY < rhs.minY }
@@ -139,7 +127,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
                 counts[display.name.lowercased(), default: 0] += 1
             }
             var seenIndex: [String: Int] = [:]
-            for display in sorted {
+            return sorted.map { display in
                 let key = display.name.lowercased()
                 let isDuplicate = (counts[key] ?? 0) > 1
                 let label: String
@@ -150,11 +138,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
                 } else {
                     label = display.name
                 }
-                if let uuid = display.uuid, uuid.caseInsensitiveCompare(saved) == .orderedSame {
-                    return label
-                }
+                return (display, label, isDuplicate)
             }
-            return saved
         }
     }
 
@@ -210,252 +195,6 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             }
             let range = NSRange(location: 0, length: window.title.utf16.count)
             return regex.firstMatch(in: window.title, range: range) != nil
-        }
-
-        private static func safeSimpleICUPattern(fromRustRegex pattern: String, title: String) -> String? {
-            let scalars = Array(pattern.unicodeScalars)
-            guard !scalars.isEmpty, scalars.allSatisfy({ (0x20...0x7E).contains($0.value) }) else {
-                return nil
-            }
-            var result = String.UnicodeScalarView()
-            var index = 0
-            var parenDepth = 0
-            var canQuantify = false
-            while index < scalars.count {
-                let scalar = scalars[index]
-                if scalar == "\\" {
-                    guard index + 1 < scalars.count else { return nil }
-                    let escaped = scalars[index + 1]
-                    guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
-                    appendICULiteral(escaped, inClass: false, to: &result)
-                    index += 2
-                    canQuantify = true
-                    continue
-                }
-                if scalar == "[" {
-                    guard let classEnd = parseSimpleASCIIClass(scalars: scalars, start: index, into: &result) else {
-                        return nil
-                    }
-                    index = classEnd + 1
-                    canQuantify = true
-                    continue
-                }
-                if scalar == "]" || scalar == "}" {
-                    return nil
-                }
-                if scalar == "(" {
-                    if index + 1 < scalars.count && scalars[index + 1] == "?" {
-                        return nil
-                    }
-                    parenDepth += 1
-                    result.append(scalar)
-                    index += 1
-                    canQuantify = false
-                    continue
-                }
-                if scalar == ")" {
-                    guard parenDepth > 0 else { return nil }
-                    parenDepth -= 1
-                    result.append(scalar)
-                    index += 1
-                    canQuantify = true
-                    continue
-                }
-                if scalar == "*" || scalar == "+" || scalar == "?" {
-                    guard canQuantify else { return nil }
-                    result.append(scalar)
-                    index += 1
-                    if index < scalars.count && scalars[index] == "?" {
-                        result.append("?")
-                        index += 1
-                    }
-                    canQuantify = false
-                    continue
-                }
-                if scalar == "{" {
-                    guard canQuantify,
-                        let repeatEnd = parseExactRepetition(scalars: scalars, start: index, into: &result)
-                    else {
-                        return nil
-                    }
-                    index = repeatEnd + 1
-                    if index < scalars.count && scalars[index] == "?" {
-                        result.append("?")
-                        index += 1
-                    }
-                    canQuantify = false
-                    continue
-                }
-                if scalar == "^" {
-                    result.append("\\")
-                    result.append("A")
-                    index += 1
-                    canQuantify = false
-                    continue
-                }
-                if scalar == "$" {
-                    result.append("\\")
-                    result.append("z")
-                    index += 1
-                    canQuantify = false
-                    continue
-                }
-                if scalar == "|" {
-                    result.append(scalar)
-                    index += 1
-                    canQuantify = false
-                    continue
-                }
-                if scalar == "." {
-                    guard title.unicodeScalars.allSatisfy({ $0.value <= 0xFFFF }) else { return nil }
-                    result.append(scalar)
-                    index += 1
-                    canQuantify = true
-                    continue
-                }
-                result.append(scalar)
-                index += 1
-                canQuantify = true
-            }
-            guard parenDepth == 0 else { return nil }
-            return String(result)
-        }
-
-        private static func parseSimpleASCIIClass(
-            scalars: [Unicode.Scalar],
-            start: Int,
-            into result: inout String.UnicodeScalarView
-        ) -> Int? {
-            var index = start + 1
-            guard index < scalars.count else { return nil }
-            // Reject negated classes (`[^...]`) and empty/immediate `]` classes (`[]...]`).
-            if scalars[index] == "^" || scalars[index] == "]" {
-                return nil
-            }
-            result.append("[")
-            var prevScalar: Unicode.Scalar?
-            var justFinishedRange = false
-            while index < scalars.count {
-                let scalar = scalars[index]
-                if scalar == "]" {
-                    result.append("]")
-                    return index
-                }
-                if scalar == "[" {
-                    return nil
-                }
-                if (scalar == "&" || scalar == "~") && index + 1 < scalars.count && scalars[index + 1] == scalar {
-                    return nil
-                }
-                if scalar == "-" {
-                    if index + 1 < scalars.count && scalars[index + 1] == "-" {
-                        return nil
-                    }
-                    let atStart = index == start + 1
-                    let atEnd = index + 1 < scalars.count && scalars[index + 1] == "]"
-                    if atStart || atEnd {
-                        if justFinishedRange { return nil }
-                        appendICULiteral("-", inClass: true, to: &result)
-                        prevScalar = nil
-                        justFinishedRange = false
-                        index += 1
-                        continue
-                    }
-                    guard !justFinishedRange, let lower = prevScalar else { return nil }
-                    guard let (upper, nextIndex) = parseClassAtom(scalars: scalars, index: index + 1) else {
-                        return nil
-                    }
-                    guard lower.value <= upper.value else { return nil }
-                    result.append("-")
-                    appendICULiteral(upper, inClass: true, to: &result)
-                    prevScalar = nil
-                    justFinishedRange = true
-                    index = nextIndex
-                    continue
-                }
-                guard let (atom, nextIndex) = parseClassAtom(scalars: scalars, index: index) else {
-                    return nil
-                }
-                appendICULiteral(atom, inClass: true, to: &result)
-                prevScalar = atom
-                justFinishedRange = false
-                index = nextIndex
-            }
-            return nil
-        }
-
-        private static func parseClassAtom(scalars: [Unicode.Scalar], index: Int) -> (Unicode.Scalar, Int)? {
-            guard index < scalars.count else { return nil }
-            let scalar = scalars[index]
-            if scalar == "\\" {
-                guard index + 1 < scalars.count else { return nil }
-                let escaped = scalars[index + 1]
-                guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
-                return (escaped, index + 2)
-            }
-            if scalar == "[" || scalar == "]" || scalar == "-" {
-                return nil
-            }
-            if (scalar == "&" || scalar == "~") && index + 1 < scalars.count && scalars[index + 1] == scalar {
-                return nil
-            }
-            return (scalar, index + 1)
-        }
-
-        private static func parseExactRepetition(
-            scalars: [Unicode.Scalar],
-            start: Int,
-            into result: inout String.UnicodeScalarView
-        ) -> Int? {
-            var index = start + 1
-            var lowerDigits = ""
-            var upperDigits = ""
-            var sawComma = false
-            while index < scalars.count {
-                let s = scalars[index]
-                if s == "}" {
-                    guard !lowerDigits.isEmpty else { return nil }
-                    guard let lower = Int(lowerDigits), lower <= 1000 else { return nil }
-                    if sawComma && !upperDigits.isEmpty {
-                        guard let upper = Int(upperDigits), upper <= 1000, lower <= upper else { return nil }
-                    }
-                    for pos in start...index {
-                        result.append(scalars[pos])
-                    }
-                    return index
-                }
-                if s == "," {
-                    guard !sawComma, !lowerDigits.isEmpty else { return nil }
-                    sawComma = true
-                } else if (0x30...0x39).contains(s.value) {
-                    if sawComma {
-                        guard upperDigits.count < 4 else { return nil }
-                        upperDigits.unicodeScalars.append(s)
-                    } else {
-                        guard lowerDigits.count < 4 else { return nil }
-                        lowerDigits.unicodeScalars.append(s)
-                    }
-                } else {
-                    return nil
-                }
-                index += 1
-            }
-            return nil
-        }
-
-        private static func appendICULiteral(
-            _ scalar: Unicode.Scalar,
-            inClass: Bool,
-            to result: inout String.UnicodeScalarView
-        ) {
-            let icuMeta: Set<Unicode.Scalar> =
-                inClass
-                ? ["\\", "]", "[", "-", "^", "&", "~", ":", ".", "="]
-                : ["\\", ".", "+", "*", "?", "(", ")", "|", "[", "]", "{", "}", "^", "$"]
-            if icuMeta.contains(scalar) {
-                result.append("\\")
-            }
-            result.append(scalar)
         }
     }
 
@@ -538,17 +277,6 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Exact UTF-8 code-unit equality mirroring Rust `regex` byte matching (no Unicode canonical normalization).
-    static func utf8Equals(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.utf8.elementsEqual(rhs.utf8)
-    }
-
-    /// Exact UTF-8 code-unit substring search mirroring Rust `regex` literal substring matching.
-    static func utf8Contains(_ haystack: String, _ needle: String) -> Bool {
-        guard !needle.isEmpty else { return true }
-        return Data(haystack.utf8).range(of: Data(needle.utf8)) != nil
-    }
-
     /// Regular expression pattern written to `title` in `config.toml`.
     var titleRegexPattern: String {
         switch matcher {
@@ -556,66 +284,6 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         case .exactTitle(let title): "^\(Self.regexEscaped(title))$"
         case .titleContains(let needle): Self.regexEscaped(needle)
         }
-    }
-
-    static func regexEscaped(_ literal: String) -> String {
-        NSRegularExpression.escapedPattern(for: literal)
-    }
-
-    static func regexUnescaped(_ pattern: String) -> String {
-        var result = ""
-        var escaped = false
-        for char in pattern {
-            if escaped {
-                result.append(char)
-                escaped = false
-            } else if char == "\\" {
-                escaped = true
-            } else {
-                result.append(char)
-            }
-        }
-        if escaped { result.append("\\") }
-        return result
-    }
-
-    /// Matches `regex-syntax`'s `is_escapeable_character` punctuation set (excluding `\<` and `\>`
-    /// word-boundary assertions) so literal escapes are recognized without altering Rust semantics.
-    static func isSafeRustLiteralPunctuationEscape(_ scalar: Unicode.Scalar) -> Bool {
-        if scalar == "<" || scalar == ">" {
-            return false
-        }
-        let v = scalar.value
-        return (0x21...0x2F).contains(v)
-            || (0x3A...0x40).contains(v)
-            || (0x5B...0x60).contains(v)
-            || (0x7B...0x7E).contains(v)
-    }
-
-    static func literalFromRegex(_ pattern: String) -> String? {
-        let metacharacters: Set<Unicode.Scalar> = [
-            "^", "$", ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|",
-        ]
-        var result = String.UnicodeScalarView()
-        let scalars = pattern.unicodeScalars
-        var index = scalars.startIndex
-        while index < scalars.endIndex {
-            let scalar = scalars[index]
-            if scalar == "\\" {
-                let next = scalars.index(after: index)
-                guard next < scalars.endIndex else { return nil }
-                let escaped = scalars[next]
-                guard isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
-                result.append(escaped)
-                index = scalars.index(after: next)
-            } else if metacharacters.contains(scalar) {
-                return nil
-            } else {
-                result.append(scalar)
-                index = scalars.index(after: index)
-            }
-        }
-        return String(result)
     }
 }
 
@@ -797,20 +465,8 @@ public struct WindowRules: Sendable {
         self.document = document
         var managed: [WindowRule] = []
         var all: [WindowRule] = []
-        var seen: Set<String> = []
-        guard case .table(let windows) = document.value(at: ["windows"]) else {
-            self.rules = []
-            self.allConfiguredRules = []
-            return
-        }
-        // Preserve TOML file order using the parsed section headers so equal-specificity ties match Settings order.
-        let orderedNames = document.headers.compactMap { header -> String? in
-            guard !header.isArray, header.path.count == 2, header.path[0] == "windows" else { return nil }
-            return header.path[1]
-        }
-        let allNames = orderedNames + windows.keys.sorted().filter { !orderedNames.contains($0) }
-        for name in allNames where seen.insert(name).inserted {
-            guard case .table(let entry) = windows[name],
+        for name in document.subtableNames(in: ["windows"]) {
+            guard case .table(let entry) = document.value(at: ["windows", name]),
                 let rule = Self.parse(id: name, entry: entry)
             else { continue }
             all.append(rule)
@@ -822,20 +478,24 @@ public struct WindowRules: Sendable {
         self.allConfiguredRules = all
     }
 
-    /// Returns the highest-precedence matching rule that sets a placement (`float` or `keepTiled`),
-    /// using Paneru's specificity-first + file-order tie-breaking.
-    public static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
-        -> WindowRule?
-    {
-        let ordered = rules.enumerated()
-            .filter { $0.element.matches(window) && $0.element.placement != nil }
+    private static func placementRulesByPrecedence(_ rules: [WindowRule]) -> [WindowRule] {
+        rules.enumerated()
+            .filter { $0.element.placement != nil }
             .sorted { lhs, rhs in
                 if lhs.element.specificity != rhs.element.specificity {
                     return lhs.element.specificity > rhs.element.specificity
                 }
                 return lhs.offset < rhs.offset
             }
-        return ordered.first?.element
+            .map(\.element)
+    }
+
+    /// Returns the highest-precedence matching rule that sets a placement (`float` or `keepTiled`),
+    /// using Paneru's specificity-first + file-order tie-breaking.
+    public static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
+        -> WindowRule?
+    {
+        placementRulesByPrecedence(rules).first { $0.matches(window) }
     }
 
     /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
@@ -844,19 +504,6 @@ public struct WindowRules: Sendable {
         -> WindowRule.Placement?
     {
         winningPlacementRule(for: window, rules: rules)?.placement
-    }
-
-    /// Predicts whether Paneru floats `window` automatically under `rules`, mirroring `WindowProperties::floating()`.
-    public static func effectiveFloating(for window: OpenWindowSnapshot, rules: [WindowRule]) -> Bool {
-        guard let winner = winningPlacementRule(for: window, rules: rules),
-            let placement = winner.placement
-        else {
-            return window.autoFloats
-        }
-        switch placement {
-        case .float: return true
-        case .keepTiled: return window.autoFloats && !winner.targetsWindowKind
-        }
     }
 
     private static func predictedOutcome(for window: OpenWindowSnapshot, winner: WindowRule) -> Bool {
@@ -870,17 +517,8 @@ public struct WindowRules: Sendable {
     /// Predicts whether Paneru floats `window` automatically under `rules`, returning `nil` if an
     /// uncertain regex rule outranks or ties the winning match and could change the placement outcome.
     static func certainEffectiveFloating(for window: OpenWindowSnapshot, rules: [WindowRule]) -> Bool? {
-        let sorted = rules.enumerated()
-            .filter { $0.element.placement != nil }
-            .sorted { lhs, rhs in
-                if lhs.element.specificity != rhs.element.specificity {
-                    return lhs.element.specificity > rhs.element.specificity
-                }
-                return lhs.offset < rhs.offset
-            }
-            .map(\.element)
         var uncertainOutcomes: Set<Bool> = []
-        for rule in sorted {
+        for rule in placementRulesByPrecedence(rules) {
             let outcome = predictedOutcome(for: window, winner: rule)
             switch rule.certainMatch(window) {
             case false:
@@ -1013,39 +651,7 @@ public struct WindowRules: Sendable {
         guard let index = rules.firstIndex(where: { $0.id == id }) else { return document }
         let target = index + offset
         guard rules.indices.contains(target), index != target else { return document }
-        // Swap only the two raw managed sections in place, keeping hand-written tables and extra keys intact.
-        let firstID = rules[min(index, target)].id
-        let secondID = rules[max(index, target)].id
-        guard let firstRange = sectionScalarRange(for: ["windows", firstID], in: document),
-            let secondRange = sectionScalarRange(for: ["windows", secondID], in: document),
-            firstRange.upperBound <= secondRange.lowerBound
-        else { return document }
-        var scalars = Array(document.text.unicodeScalars)
-        var firstSlice = Array(scalars[firstRange])
-        var secondSlice = Array(scalars[secondRange])
-        // Ensure a section moved earlier from EOF without a trailing newline stays separated from the next header.
-        let firstHadTrailingNewline = firstSlice.last == "\n"
-        let secondHadTrailingNewline = secondSlice.last == "\n"
-        if firstHadTrailingNewline && !secondHadTrailingNewline {
-            secondSlice.append("\n")
-            firstSlice.removeLast()
-        } else if !firstHadTrailingNewline && secondHadTrailingNewline {
-            firstSlice.append("\n")
-            secondSlice.removeLast()
-        }
-        scalars.replaceSubrange(secondRange, with: firstSlice)
-        scalars.replaceSubrange(firstRange, with: secondSlice)
-        return try TOMLDocument(String(String.UnicodeScalarView(scalars)))
-    }
-
-    private func sectionScalarRange(for table: [String], in doc: TOMLDocument) -> Range<Int>? {
-        guard let header = doc.headers.first(where: { $0.path == table && !$0.isArray }) else { return nil }
-        let nextHeaderStart = doc.headers.first { $0.lineStart > header.lineStart }?.lineStart ?? Int.max
-        let sectionAssignments = doc.assignments.filter {
-            $0.table == table && !$0.inTableArray && $0.lineStart >= header.lineEnd && $0.lineEnd <= nextHeaderStart
-        }
-        let end = sectionAssignments.last?.lineEnd ?? header.lineEnd
-        return header.lineStart..<end
+        return try document.swappingTables(["windows", rules[index].id], ["windows", rules[target].id])
     }
 
     private func nextRuleID(existing: Set<String>) -> String {

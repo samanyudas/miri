@@ -11,7 +11,7 @@ extension AppModel {
         case .failed: String(localized: "Stopped after engine failures")
         case .stopped:
             if isLicenseBlockingStart {
-                if case .leaseExpired = licenseAccessState {
+                if case .leaseExpired = license.accessState {
                     String(localized: "License check required")
                 } else {
                     String(localized: "License required")
@@ -29,28 +29,14 @@ extension AppModel {
         case .running, .restarting: Image(nsImage: menuIconAnimator.image)
         case .failed: Image(systemName: "exclamationmark.triangle")
         case .stopped:
-            startBlockers.isEmpty
-                ? Image(nsImage: menuIconAnimator.image) : Image(systemName: "exclamationmark.triangle")
+            !isLicenseBlockingStart && !startBlockers.isEmpty
+                ? Image(systemName: "exclamationmark.triangle")
+                : Image(nsImage: menuIconAnimator.image)
         }
     }
 
     func showLogsInFinder() {
         SetupProbe.revealInFinder(log.url)
-    }
-}
-
-/// Text that keeps VoiceOver current inside a control's label, such as a `Stepper` or a `LabeledContent`.
-/// On macOS 27, such a control keeps the first accessibility value of its label, so this text restates its string as its value.
-/// Use plain `Text` elsewhere: it updates by itself, and a restated value makes VoiceOver read the text twice.
-struct LiveText: View {
-    let string: String
-
-    init(_ string: String) {
-        self.string = string
-    }
-
-    var body: some View {
-        Text(string).accessibilityValue(string)
     }
 }
 
@@ -154,20 +140,11 @@ struct DiagnosticsView: View {
             }
             .background(Palette.group, in: .rect(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.groupRing, lineWidth: 1))
-            // When a translation is too long for one row, Refresh moves above the copy buttons instead of cutting them off.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    Button("Refresh") { refreshID += 1 }
-                        .disabled(loading)
-                    Spacer()
-                    copyButtons
-                }
-                VStack(alignment: .trailing, spacing: 10) {
-                    Button("Refresh") { refreshID += 1 }
-                        .disabled(loading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 10) { copyButtons }
-                }
+            ButtonRow(spacing: 10) {
+                Button("Refresh") { refreshID += 1 }
+                    .disabled(loading)
+            } content: {
+                copyButtons
             }
         }
         .padding(.horizontal, 32)

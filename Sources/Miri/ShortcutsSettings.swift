@@ -467,7 +467,6 @@ struct ShortcutChip: View {
     }
 }
 
-/// One excluded app shown inline under a shortcut row, with a button to remove it.
 private struct ExcludedAppPill: View {
     let bundleID: String
     let chordLabel: String
@@ -504,7 +503,6 @@ private struct ExcludedAppPill: View {
     }
 }
 
-/// Popover for choosing which apps are excluded from one shortcut.
 private struct ShortcutExceptionsPopover: View {
     let label: String
     let excludedBundleIDs: [String]
@@ -633,84 +631,6 @@ private struct ShortcutExceptionsPopover: View {
             let bundleID = Bundle(url: url)?.bundleIdentifier, !bundleID.isEmpty
         else { return }
         add(bundleID)
-    }
-}
-
-/// An app shown in the shortcut exceptions and window rules pickers.
-struct InstalledApp: Identifiable, Hashable {
-    let bundleID: String
-    let name: String
-    let path: String?
-
-    var id: String { bundleID }
-
-    var icon: NSImage? {
-        path.map { NSWorkspace.shared.icon(forFile: $0) }
-    }
-
-    static func resolve(bundleID: String) -> InstalledApp {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            let name = displayName(for: url) ?? bundleID
-            return InstalledApp(bundleID: bundleID, name: name, path: url.path)
-        }
-        if let running = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }) {
-            let path = running.bundleURL?.path
-            let name = running.localizedName ?? bundleID
-            return InstalledApp(bundleID: bundleID, name: name, path: path)
-        }
-        return InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
-    }
-
-    static func allInstalled() -> [InstalledApp] {
-        let ownBundleID = Bundle.main.bundleIdentifier
-        var byID: [String: InstalledApp] = [:]
-
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            guard let bundleID = app.bundleIdentifier, bundleID != ownBundleID else { continue }
-            let path = app.bundleURL?.path
-            let name = app.localizedName ?? app.bundleURL.flatMap(displayName(for:)) ?? bundleID
-            byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: path)
-        }
-
-        let roots = [
-            URL(fileURLWithPath: "/Applications"),  // Not interface text
-            URL(fileURLWithPath: "/System/Applications"),  // Not interface text
-            URL(fileURLWithPath: "/System/Applications/Utilities"),  // Not interface text
-            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"),  // Not interface text
-        ]
-        for root in roots {
-            guard
-                let items = try? FileManager.default.contentsOfDirectory(
-                    at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-            else { continue }
-            for url in items where url.pathExtension == "app" {
-                guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier,
-                    bundleID != ownBundleID, byID[bundleID] == nil
-                else { continue }
-                let name = displayName(for: url) ?? bundleID
-                byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: url.path)
-            }
-        }
-        return byID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    private static func displayName(for url: URL) -> String? {
-        if let bundle = Bundle(url: url) {
-            if let display = bundle.localizedInfoDictionary?["CFBundleDisplayName"] as? String, !display.isEmpty {
-                return display
-            }
-            if let name = bundle.localizedInfoDictionary?["CFBundleName"] as? String, !name.isEmpty {
-                return name
-            }
-            if let display = bundle.infoDictionary?["CFBundleDisplayName"] as? String, !display.isEmpty {
-                return display
-            }
-            if let name = bundle.infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
-                return name
-            }
-        }
-        let stem = url.deletingPathExtension().lastPathComponent
-        return stem.isEmpty ? nil : stem
     }
 }
 

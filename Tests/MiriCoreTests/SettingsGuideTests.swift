@@ -4,28 +4,38 @@ import Testing
 
 @Suite("SettingsGuide")
 struct SettingsGuideTests {
-    @Test func `accessibility content adapts pane name and drag support across macOS tiers`() {
-        let legacy = SettingsGuideContent.make(for: .accessibility, macOSMajorVersion: 26, macOSMinorVersion: 4)
-        #expect(legacy.title == "Accessibility")
-        #expect(legacy.dragTileSupported)
-        #expect(legacy.instruction.contains("Drag Miri"))
-        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 15, macOSMinorVersion: 0))
-        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 26, macOSMinorVersion: 4))
+    @Test(arguments: [
+        (15, 0, "Accessibility", true),
+        (26, 4, "Accessibility", true),
+        (27, 0, "Device Control and Data Access", true),
+        (27, 2, "Device Control and Data Access", true),
+        (27, 3, "System & App Protection Override", false),
+        (28, 0, "System & App Protection Override", false),
+    ])
+    func `accessibility content adapts pane name, drag support, and prompt requirement across macOS tiers`(
+        major: Int, minor: Int, expectedTitle: String, supportsDrag: Bool
+    ) {
+        let content = SettingsGuideContent.make(
+            for: .accessibility, macOSMajorVersion: major, macOSMinorVersion: minor)
+        #expect(content.title == expectedTitle)
+        #expect(content.dragTileSupported == supportsDrag)
+        #expect(
+            SettingsGuideContent.requiresAccessibilitySystemPrompt(
+                macOSMajorVersion: major, macOSMinorVersion: minor) == !supportsDrag)
+        if supportsDrag {
+            #expect(content.instruction.contains("Drag Miri"))
+        } else {
+            #expect(!content.instruction.contains("Drag"))
+            #expect(content.instruction.contains("Privacy & Security notification"))
+        }
+    }
 
-        let renamed = SettingsGuideContent.make(for: .accessibility, macOSMajorVersion: 27, macOSMinorVersion: 2)
-        #expect(renamed.title == "Device Control and Data Access")
-        #expect(renamed.dragTileSupported)
-        #expect(renamed.instruction.contains("Drag Miri"))
-        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 27, macOSMinorVersion: 0))
-        #expect(!SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 27, macOSMinorVersion: 2))
-
-        let protected = SettingsGuideContent.make(for: .accessibility, macOSMajorVersion: 27, macOSMinorVersion: 3)
-        #expect(protected.title == "System & App Protection Override")
-        #expect(!protected.dragTileSupported)
-        #expect(!protected.instruction.contains("Drag"))
-        #expect(protected.instruction.contains("Privacy & Security notification"))
-        #expect(SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 27, macOSMinorVersion: 3))
-        #expect(SettingsGuideContent.requiresAccessibilitySystemPrompt(macOSMajorVersion: 28, macOSMinorVersion: 0))
+    @Test func `screen recording content guides the user to the Screen Recording pane without drag`() {
+        let content = SettingsGuideContent.make(
+            for: .screenRecording, macOSMajorVersion: 27, macOSMinorVersion: 3)
+        #expect(content.title == "Screen & System Audio Recording")
+        #expect(content.instruction.contains("Turn on Miri"))
+        #expect(!content.dragTileSupported)
     }
 
     @Test func `login items content matches enable and disable intent`() {
@@ -42,14 +52,19 @@ struct SettingsGuideTests {
         #expect(!disable.dragTileSupported)
     }
 
-    @Test func `setup check target preserves exact conflict detail including Three Finger Drag`() {
+    @Test func `setup check target handles passed, URL-less, and conflict checks`() {
         let obs = SetupObservation(
             accessibilityTrusted: true, spansDisplays: false, stageManager: false, threeFingerSwipe: 0,
             fourFingerSwipe: 0, threeFingerDrag: true, edgeTiling: false, menuBarTiling: false,
-            optionDragTiling: false, runningBundleIdentifiers: [], runningProcessNames: [],
+            optionDragTiling: false, runningBundleIdentifiers: [], runningProcessNames: ["paneru"],
             macOSMajorVersion: 27, macOSMinorVersion: 3)
-        let checks = SetupChecker.evaluate(obs)
-        let threeFinger = checks.first { $0.id == .threeFingerGesture }!
+        let checks = Dictionary(uniqueKeysWithValues: SetupChecker.evaluate(obs).map { ($0.id, $0) })
+
+        #expect(SettingsGuideTarget(check: checks[.separateSpaces]!) == nil)
+        #expect(SettingsGuideTarget(check: checks[.competingManagers]!) == nil)
+        #expect(SettingsGuideTarget(check: checks[.accessibility]!) == .accessibility)
+
+        let threeFinger = checks[.threeFingerGesture]!
         #expect(threeFinger.settingsURL?.absoluteString.contains("Accessibility-Settings") == true)
 
         let target = SettingsGuideTarget(check: threeFinger)

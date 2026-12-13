@@ -6,9 +6,6 @@ import MiriCore
 /// Reads macOS permissions and preferences for setup checks, and hosts small AppKit system helpers.
 /// It never writes preferences.
 enum SetupProbe {
-    static let screenRecordingSettingsURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-
     /// Prompts macOS to register Miri in Accessibility and show its Privacy & Security notification when untrusted.
     @discardableResult
     static func promptAccessibilityTrust() -> Bool {
@@ -19,13 +16,7 @@ enum SetupProbe {
     /// Reads Screen Recording permission without prompting. Only turning a switch on prompts.
     static var screenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
 
-    /// Prompts macOS for Screen Recording permission when the user turns on a switch that needs it.
     static func requestScreenRecording() -> Bool { CGRequestScreenCaptureAccess() }
-
-    /// Converts an AppKit (bottom-left origin) rectangle to Accessibility (top-left of main display) coordinates.
-    static func axFrame(for frame: CGRect, mainMaxY: CGFloat) -> CGRect {
-        CGRect(x: frame.minX, y: mainMaxY - frame.maxY, width: frame.width, height: frame.height)
-    }
 
     /// Reveals `url` in Finder and brings Finder to the front even when invoked from the menu bar while inactive.
     static func revealInFinder(_ url: URL) {
@@ -59,7 +50,6 @@ enum SetupProbe {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
 
-    /// Reads only the macOS trackpad gesture preferences used to detect swipe conflicts.
     static func observeTrackpadGestures() -> GestureSettingsSnapshot {
         let trackpad = "com.apple.AppleMultitouchTrackpad"
         // Reloads the cached trackpad values, so a change made in System Settings while Miri runs is seen.

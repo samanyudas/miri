@@ -650,102 +650,101 @@ struct TOMLParser {
         let bytes = Array(token.utf8)
         guard !bytes.isEmpty else { return nil }
 
+        let underscore = UInt8(ascii: "_")
+
         // Prefixed base integers: 0x..., 0o..., 0b...
-        if bytes.count >= 3, bytes[0] == 0x30 {
+        if bytes.count >= 3, bytes[0] == UInt8(ascii: "0") {
             let radix: Int? =
                 switch bytes[1] {
-                case 0x78: 16  // 'x'
-                case 0x6F: 8  // 'o'
-                case 0x62: 2  // 'b'
+                case UInt8(ascii: "x"): 16
+                case UInt8(ascii: "o"): 8
+                case UInt8(ascii: "b"): 2
                 default: nil
                 }
             if let radix {
                 guard Self.isValidDigitRun(bytes[2...], base: radix) else { return nil }
-                let digits = String(decoding: bytes[2...].filter { $0 != 0x5F }, as: UTF8.self)
+                let digits = String(decoding: bytes[2...].filter { $0 != underscore }, as: UTF8.self)
                 return Int64(digits, radix: radix).map(TOMLValue.integer)
             }
         }
 
         // Decimal integer or float: [+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?
         var i = 0
-        if bytes[i] == 0x2B || bytes[i] == 0x2D { i += 1 }
+        if bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-") { i += 1 }
         guard i < bytes.count else { return nil }
 
-        if bytes[i] == 0x30 {
+        if bytes[i] == UInt8(ascii: "0") {
             i += 1
-        } else if bytes[i] >= 0x31 && bytes[i] <= 0x39 {
+        } else if bytes[i] >= UInt8(ascii: "1") && bytes[i] <= UInt8(ascii: "9") {
             i += 1
-            while i < bytes.count {
-                if bytes[i] >= 0x30 && bytes[i] <= 0x39 {
-                    i += 1
-                } else if bytes[i] == 0x5F {
-                    guard i + 1 < bytes.count, bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39 else { return nil }
-                    i += 2
-                } else {
-                    break
-                }
-            }
+            guard Self.consumeDecimalDigits(in: bytes, from: &i, requireLeadingDigit: false) else { return nil }
         } else {
             return nil
         }
 
         if i == bytes.count {
-            let clean = bytes.contains(0x5F) ? String(decoding: bytes.filter { $0 != 0x5F }, as: UTF8.self) : token
+            let clean =
+                bytes.contains(underscore) ? String(decoding: bytes.filter { $0 != underscore }, as: UTF8.self) : token
             return Int64(clean).map(TOMLValue.integer)
         }
 
         var isFloat = false
-        if bytes[i] == 0x2E {  // '.'
+        if bytes[i] == UInt8(ascii: ".") {
             isFloat = true
             i += 1
-            guard i < bytes.count, bytes[i] >= 0x30 && bytes[i] <= 0x39 else { return nil }
-            i += 1
-            while i < bytes.count {
-                if bytes[i] >= 0x30 && bytes[i] <= 0x39 {
-                    i += 1
-                } else if bytes[i] == 0x5F {
-                    guard i + 1 < bytes.count, bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39 else { return nil }
-                    i += 2
-                } else {
-                    break
-                }
-            }
+            guard Self.consumeDecimalDigits(in: bytes, from: &i) else { return nil }
         }
-        if i < bytes.count && (bytes[i] == 0x65 || bytes[i] == 0x45) {  // 'e' / 'E'
+        if i < bytes.count && (bytes[i] == UInt8(ascii: "e") || bytes[i] == UInt8(ascii: "E")) {
             isFloat = true
             i += 1
-            if i < bytes.count && (bytes[i] == 0x2B || bytes[i] == 0x2D) { i += 1 }
-            guard i < bytes.count, bytes[i] >= 0x30 && bytes[i] <= 0x39 else { return nil }
-            i += 1
-            while i < bytes.count {
-                if bytes[i] >= 0x30 && bytes[i] <= 0x39 {
-                    i += 1
-                } else if bytes[i] == 0x5F {
-                    guard i + 1 < bytes.count, bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39 else { return nil }
-                    i += 2
-                } else {
-                    break
-                }
-            }
+            if i < bytes.count && (bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-")) { i += 1 }
+            guard Self.consumeDecimalDigits(in: bytes, from: &i) else { return nil }
         }
         guard isFloat, i == bytes.count else { return nil }
-        let clean = bytes.contains(0x5F) ? String(decoding: bytes.filter { $0 != 0x5F }, as: UTF8.self) : token
+        let clean =
+            bytes.contains(underscore) ? String(decoding: bytes.filter { $0 != underscore }, as: UTF8.self) : token
         return Double(clean).map(TOMLValue.float)
+    }
+
+    private static func isDecimalDigit(_ byte: UInt8) -> Bool {
+        byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
+    }
+
+    private static func consumeDecimalDigits(
+        in bytes: [UInt8], from index: inout Int, requireLeadingDigit: Bool = true
+    ) -> Bool {
+        if requireLeadingDigit {
+            guard index < bytes.count, isDecimalDigit(bytes[index]) else { return false }
+            index += 1
+        }
+        while index < bytes.count {
+            if isDecimalDigit(bytes[index]) {
+                index += 1
+            } else if bytes[index] == UInt8(ascii: "_") {
+                guard index + 1 < bytes.count, isDecimalDigit(bytes[index + 1]) else { return false }
+                index += 2
+            } else {
+                break
+            }
+        }
+        return true
     }
 
     private static func isValidDigitRun(_ slice: ArraySlice<UInt8>, base: Int) -> Bool {
         func isDigit(_ b: UInt8) -> Bool {
             switch base {
-            case 2: b == 0x30 || b == 0x31
-            case 8: b >= 0x30 && b <= 0x37
+            case 2: b == UInt8(ascii: "0") || b == UInt8(ascii: "1")
+            case 8: b >= UInt8(ascii: "0") && b <= UInt8(ascii: "7")
             default:
-                (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
+                isDecimalDigit(b)
+                    || (b >= UInt8(ascii: "A") && b <= UInt8(ascii: "F"))
+                    || (b >= UInt8(ascii: "a") && b <= UInt8(ascii: "f"))
             }
         }
         guard let first = slice.first, isDigit(first) else { return false }
         var prevUnderscore = false
         for b in slice.dropFirst() {
-            if b == 0x5F {
+            if b == UInt8(ascii: "_") {
                 if prevUnderscore { return false }
                 prevUnderscore = true
             } else if isDigit(b) {

@@ -146,12 +146,14 @@ public enum StripMovement: Sendable {
     /// The movement of the active virtual workspace's strip from `before` to `after`, or `nil` when it did not
     /// slide. A swipe moves windows without resizing them. A resize also pushes its neighbors sideways, so any width
     /// change means the pair does not count.
-    public static func between(_ before: EngineStateSnapshot, _ after: EngineStateSnapshot) -> StripMovement? {
-        guard before.active == after.active else { return nil }
+    public static func between(_ before: EngineQueryState, _ after: EngineQueryState) -> StripMovement? {
+        guard before.active.nativeWorkspaceId == after.active.nativeWorkspaceId,
+            before.active.virtualWorkspaceNumber == after.active.virtualWorkspaceNumber
+        else { return nil }
         let earlier = Dictionary(
-            before.activeWindows.compactMap { window in window.frame.map { (window.windowId, $0) } },
+            before.activeWorkspaceWindows.compactMap { window in window.frame.map { (window.windowId, $0) } },
             uniquingKeysWith: { first, _ in first })
-        let pairs = after.activeWindows.compactMap { window in
+        let pairs = after.activeWorkspaceWindows.compactMap { window in
             window.frame.flatMap { frame in earlier[window.windowId].map { (before: $0, after: frame) } }
         }
         guard pairs.allSatisfy({ $0.before.width == $0.after.width }),
@@ -161,42 +163,4 @@ public enum StripMovement: Sendable {
     }
 }
 
-/// The parts of `miri-engine query state --json` that the gesture test reads.
-public struct EngineStateSnapshot: Decodable, Equatable, Sendable {
-    struct Active: Decodable, Equatable, Sendable {
-        var nativeWorkspaceId: UInt64?
-        var virtualWorkspaceNumber: UInt32?
-    }
-
-    struct Row: Decodable, Equatable, Sendable {
-        var number: UInt32
-        var nativeWorkspaceId: UInt64
-        var windows: [Window]
-    }
-
-    struct Window: Decodable, Equatable, Sendable {
-        var windowId: Int32
-        var frame: Frame?
-    }
-
-    struct Frame: Decodable, Equatable, Sendable {
-        var x: Int
-        var width: Int
-    }
-
-    var active: Active
-    var virtualWorkspaces: [Row]
-
-    public init(json: Data) throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        self = try decoder.decode(Self.self, from: json)
-    }
-
-    /// The windows of the virtual workspace the engine's swipe moves: the active one on the focused display.
-    var activeWindows: [Window] {
-        virtualWorkspaces.filter { row in
-            row.nativeWorkspaceId == active.nativeWorkspaceId && row.number == active.virtualWorkspaceNumber
-        }.flatMap(\.windows)
-    }
-}
+public typealias EngineStateSnapshot = EngineQueryState

@@ -441,14 +441,24 @@ struct DefaultBinding: Sendable {
 
     /// The chords that already belong to an engine or app action.
     private static func takenChords(in document: TOMLDocument, layout: KeyLayout) -> [Chord] {
-        let bindings = boundChords(in: document.value(at: ["bindings"]), layout: layout)
-        let stop =
-            document.value(at: ["miri", "stop_shortcut"])
-            .map { boundChords(in: .table(["stop_shortcut": $0]), layout: layout) } ?? [stopChord]
-        let search =
-            document.value(at: ["miri", "find_window_shortcut"])
-            .map { boundChords(in: .table(["find_window_shortcut": $0]), layout: layout) } ?? []
-        return bindings + stop + search
+        let bindings: [Chord] =
+            if case .table(let entries) = document.value(at: ["bindings"]) {
+                entries.values.flatMap { parsedChords(in: $0, layout: layout) }
+            } else {
+                []
+            }
+        let appChords = ShortcutAction.applicationActions.flatMap {
+            applicationChords(for: $0, in: document, layout: layout)
+        }
+        return bindings + appChords
+    }
+
+    private static func applicationChords(
+        for action: ShortcutAction, in document: TOMLDocument, layout: KeyLayout
+    ) -> [Chord] {
+        guard let key = action.applicationKey else { return [] }
+        guard let value = document.value(at: ["miri", key]) else { return action.defaultApplicationChords }
+        return parsedChords(in: value, layout: layout)
     }
 
     /// Each bound command in the engine's own spelling, so that an alias such as `window_resize` counts as
@@ -493,9 +503,8 @@ struct DefaultBinding: Sendable {
 
     /// A printed character such as `]` names whichever key types it in `layout`, so it keeps its spelling there.
     /// Only a character the layout cannot resolve falls back to its US key name.
-    private static func boundChords(in bindings: TOMLValue?, layout: KeyLayout) -> [Chord] {
-        guard case .table(let entries) = bindings else { return [] }
-        return entries.values.flatMap(shortcutTexts(in:)).compactMap { text in
+    private static func parsedChords(in value: TOMLValue?, layout: KeyLayout) -> [Chord] {
+        shortcutTexts(in: value).compactMap { text in
             guard let exact = Chord(exactEngineText: text) else { return nil }
             return layout.keyCode(for: exact.key) == nil ? Chord(engineText: text) : exact
         }

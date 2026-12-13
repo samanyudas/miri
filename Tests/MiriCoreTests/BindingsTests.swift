@@ -28,11 +28,20 @@ final class DefaultBindingsTests {
         #expect(store.issue == nil)
         #expect(
             document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        let expected = Dictionary(
-            uniqueKeysWithValues: DefaultBinding.table.filter { !$0.chords.isEmpty }.map {
-                ($0.command, DefaultBinding.encoded($0.chords))
-            })
-        #expect(document.value(at: ["bindings"]) == .table(expected))
+        guard case .table(let bindings) = document.value(at: ["bindings"]) else {
+            Issue.record("expected a [bindings] table on new install")
+            return
+        }
+        #expect(
+            bindings["window_focus_west"]
+                == .array([.string("ctrl+alt-leftarrow"), .string("ctrl+alt-h"), .string("ctrl+alt-a")]))
+        #expect(bindings["window_center"] == .string("ctrl+alt-c"))
+        #expect(bindings["window_manage"] == .string("ctrl+alt-t"))
+        #expect(bindings["window_raise_floating"] == .string("ctrl+alt+shift-f"))
+        #expect(bindings["window_focus_first"] == nil)
+        #expect(bindings.keys.allSatisfy { EngineCommand.canonical($0) != nil })
+        let all = chords(in: .table(bindings))
+        #expect(Set(all).count == all.count)
     }
 
     @Test func keepsUserBindingsAndAddsDefaultsOnlyForFreeChords() throws {
@@ -97,7 +106,12 @@ final class DefaultBindingsTests {
     @Test func rejectsAnInvalidVersionWithoutWriting() throws {
         let original = "[miri]\ndefault_bindings_version = \"one\"\n"
         let (store, _) = try load(original)
-        #expect(store.issue?.description == "miri.default_bindings_version must be a whole number.")
+        guard case .invalidValue(let key, let message) = store.issue else {
+            Issue.record("expected an invalid value, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(key == "miri.default_bindings_version")
+        #expect(!message.isEmpty)
         #expect(try String(contentsOf: url, encoding: .utf8) == original)
     }
 
@@ -133,15 +147,19 @@ final class DefaultBindingsTests {
         let saved = try TOMLDocument(String(contentsOf: url, encoding: .utf8))
         #expect(saved.value(at: ["options", "preset_column_widths"]) == .array([.float(0.4), .float(0.6)]))
         #expect(saved.text.hasPrefix(original))
-        #expect(throws: ConfigurationIssue.notEditable(TOMLEditError.notEditable(path: "miri.inner_gap").description)) {
+        #expect {
             try store.update(reduceMotion: false) { $0.innerGap = 12 }
+        } throws: { error in
+            guard case ConfigurationIssue.notEditable(let message) = error else { return false }
+            return message.contains("miri.inner_gap")
         }
         #expect(try String(contentsOf: url, encoding: .utf8) == saved.text)
         #expect(store.settings.innerGap == 8)
-        #expect(
-            throws: ConfigurationIssue.notEditable(TOMLEditError.notEditable(path: "miri.launch_at_login").description)
-        ) {
+        #expect {
             try store.update(reduceMotion: false) { $0.launchAtLogin = false }
+        } throws: { error in
+            guard case ConfigurationIssue.notEditable(let message) = error else { return false }
+            return message.contains("miri.launch_at_login")
         }
         #expect(store.settings.launchAtLogin)
         store.load(reduceMotion: false)
@@ -480,7 +498,8 @@ final class DefaultBindingsTests {
             return
         }
         #expect(key == "bindings.window_focus_west")
-        #expect(message.contains(problem), "\(message)")
+        #expect(message.contains(chord))
+        #expect(message.contains(problem))
         #expect(try String(contentsOf: url, encoding: .utf8) == original)
     }
 

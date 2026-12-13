@@ -7,8 +7,7 @@ extension ShortcutAction {
         switch self {
         case .stop: Scenes.stop
         case .findWindow: Scenes.findWindow
-        // Settings names an action by the engine's canonical command, and the scenes use the default table's spelling.
-        case .engine(let command): Scenes.forCommand(DefaultBinding.row(for: command)?.command ?? command)
+        case .engine(let command): Scenes.forCommand(command)
         }
     }
 }
@@ -220,7 +219,7 @@ private enum Scenes {
                 String(
                     localized:
                         "The focused column moves to the display below, after its active column. Focus follows it."))
-        case "window_resize":
+        case "window_resize_grow":
             return scene(
                 strip(Column("a", width: 0.2), Column("b", width: 0.28), Column("c", width: 0.2), focused: "b"),
                 strip(

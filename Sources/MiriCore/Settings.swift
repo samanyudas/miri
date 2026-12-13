@@ -2,9 +2,7 @@
 public struct MiriSettings: Equatable, Sendable {
     /// Provisional range in points. The engine clamps per-window padding to 50, so larger inner gaps would be lost.
     public static let gapRange = 0...32
-    /// Inactive-window dimming strength range as a percentage (`10` to `80`).
     public static let dimInactivePercentRange = 10...80
-    /// Contextual peek auto-hide delay range in milliseconds.
     public static let dockHideDelayMsRange = 200...3000
     static let presetRange = 0.05...1.0
     static let presetCountRange = 1...10
@@ -44,11 +42,9 @@ public struct MiriSettings: Equatable, Sendable {
     public var mouseFollowsFocus = false
     /// Darkens unfocused windows across all displays so the focused window stands out.
     public var dimInactiveWindows = false
-    /// How much to darken unfocused windows, as a percentage (`10` to `80`).
     public var dimInactivePercent = 25
     /// Whether floating and Picture-in-Picture windows also dim when unfocused.
     public var dimFloatingWindows = false
-    /// Shows Miri's strip dock on the active monitor. Enabled by default.
     public var miriDock = true
     /// Which display edge holds the Miri dock. Horizontal edges render a strip pill; vertical edges pivot into a rail.
     public var miriDockPlacement = MiriDockPlacement.bottom
@@ -68,97 +64,54 @@ public struct MiriSettings: Equatable, Sendable {
 
     /// Reads settings from a document. Missing keys keep their defaults.
     init(document: TOMLDocument) throws(ConfigurationIssue) {
-        if let value = document.value(at: ["miri", "inner_gap"]) { innerGap = try Self.gap(value, key: "inner_gap") }
-        if let value = document.value(at: ["miri", "outer_gap"]) { outerGap = try Self.gap(value, key: "outer_gap") }
-        if let value = document.value(at: ["miri", "animations"]) {
-            animations = try Self.boolean(value, key: "miri.animations")
-        }
-        if let value = document.value(at: ["miri", "launch_at_login"]) {
-            launchAtLogin = try Self.boolean(value, key: "miri.launch_at_login")
-        }
-        if let value = document.value(at: ["miri", "show_in_dock"]) {
-            showInDock = try Self.boolean(value, key: "miri.show_in_dock")
-        }
-        if let value = document.value(at: ["miri", "miri_dock"]) {
-            miriDock = try Self.boolean(value, key: "miri.miri_dock")
-        }
-        if let value = document.value(at: ["miri", "miri_dock_placement"]) {
-            guard case .string(let name) = value, let placement = MiriDockPlacement(rawValue: name) else {
-                throw .invalidValue(
-                    key: "miri.miri_dock_placement",
-                    message: String(
-                        localized: "miri.miri_dock_placement must be \"top_left\", \"left\", \"right\", or \"bottom\".")
-                )
-            }
-            miriDockPlacement = placement
-        }
-        if let value = document.value(at: ["miri", "miri_dock_visibility"]) {
-            guard case .string(let name) = value, let visibility = MiriDockVisibility(rawValue: name) else {
-                throw .invalidValue(
-                    key: "miri.miri_dock_visibility",
-                    message: String(
-                        localized: "miri.miri_dock_visibility must be \"contextual_peek\" or \"always\"."))
-            }
-            miriDockVisibility = visibility
-        }
-        if let value = document.value(at: ["miri", "miri_dock_hide_delay_ms"]) {
-            guard case .integer(let ms) = value, Self.dockHideDelayMsRange.contains(Int(clamping: ms)) else {
-                throw Self.dockHideDelayIssue
-            }
-            miriDockHideDelayMs = Int(ms)
-        }
-        if let value = document.value(at: ["miri", "miri_dock_dim_inactive"]) {
-            miriDockDimInactive = try Self.boolean(value, key: "miri.miri_dock_dim_inactive")
-        }
-        if let value = document.value(at: ["miri", "dim_inactive_windows"]) {
-            dimInactiveWindows = try Self.boolean(value, key: "miri.dim_inactive_windows")
-        }
-        if let value = document.value(at: ["miri", "dim_inactive_percent"]) {
-            guard case .integer(let percent) = value, Self.dimInactivePercentRange.contains(Int(clamping: percent))
-            else {
-                throw Self.dimInactivePercentIssue
-            }
-            dimInactivePercent = Int(percent)
-        }
-        if let value = document.value(at: ["decorations", "inactive", "dim", "dim_floating"]) {
-            dimFloatingWindows = try Self.boolean(value, key: "decorations.inactive.dim.dim_floating")
-        }
-        if let value = document.value(at: ["miri", "strip_gesture"]) {
-            guard case .string(let name) = value, let gesture = StripGesture(rawValue: name) else {
-                throw .invalidValue(
-                    key: "miri.strip_gesture",
-                    message: String(localized: "miri.strip_gesture must be \"off\", \"three\", or \"four\"."))
-            }
-            stripGesture = gesture
-        }
-        if let value = document.value(at: ["miri", "reverse_swipe"]) {
-            reverseSwipe = try Self.boolean(value, key: "miri.reverse_swipe")
-        }
-        if let value = document.value(at: ["miri", "strip_scrolling"]) {
-            guard case .string(let name) = value, let scrolling = StripScrolling(rawValue: name) else {
-                throw .invalidValue(
-                    key: "miri.strip_scrolling",
-                    message: String(localized: "miri.strip_scrolling must be \"continuous\" or \"window\"."))
-            }
-            stripScrolling = scrolling
-        }
-        if let value = document.value(at: ["miri", "swipe_target"]) {
-            guard case .string(let name) = value, let target = SwipeTarget(rawValue: name) else {
-                throw .invalidValue(
-                    key: "miri.swipe_target",
-                    message: String(localized: "miri.swipe_target must be \"pointer\" or \"focused\"."))
-            }
-            swipeTarget = target
-        }
+        try Self.readInt(
+            ["miri", "inner_gap"], in: Self.gapRange, from: document, into: &innerGap,
+            issue: Self.gapIssue("inner_gap"))
+        try Self.readInt(
+            ["miri", "outer_gap"], in: Self.gapRange, from: document, into: &outerGap,
+            issue: Self.gapIssue("outer_gap"))
+        try Self.readBool(["miri", "animations"], from: document, into: &animations)
+        try Self.readBool(["miri", "launch_at_login"], from: document, into: &launchAtLogin)
+        try Self.readBool(["miri", "show_in_dock"], from: document, into: &showInDock)
+        try Self.readBool(["miri", "miri_dock"], from: document, into: &miriDock)
+        try Self.readEnum(
+            ["miri", "miri_dock_placement"], from: document, into: &miriDockPlacement,
+            message: String(
+                localized: "miri.miri_dock_placement must be \"top_left\", \"left\", \"right\", or \"bottom\"."))
+        try Self.readEnum(
+            ["miri", "miri_dock_visibility"], from: document, into: &miriDockVisibility,
+            message: String(localized: "miri.miri_dock_visibility must be \"contextual_peek\" or \"always\"."))
+        try Self.readInt(
+            ["miri", "miri_dock_hide_delay_ms"], in: Self.dockHideDelayMsRange, from: document,
+            into: &miriDockHideDelayMs, issue: Self.dockHideDelayIssue)
+        try Self.readBool(["miri", "miri_dock_dim_inactive"], from: document, into: &miriDockDimInactive)
+        try Self.readBool(["miri", "dim_inactive_windows"], from: document, into: &dimInactiveWindows)
+        try Self.readInt(
+            ["miri", "dim_inactive_percent"], in: Self.dimInactivePercentRange, from: document,
+            into: &dimInactivePercent, issue: Self.dimInactivePercentIssue)
+        try Self.readBool(
+            ["decorations", "inactive", "dim", "dim_floating"], from: document, into: &dimFloatingWindows)
+        try Self.readEnum(
+            ["miri", "strip_gesture"], from: document, into: &stripGesture,
+            message: String(localized: "miri.strip_gesture must be \"off\", \"three\", or \"four\"."))
+        try Self.readBool(["miri", "reverse_swipe"], from: document, into: &reverseSwipe)
+        try Self.readEnum(
+            ["miri", "strip_scrolling"], from: document, into: &stripScrolling,
+            message: String(localized: "miri.strip_scrolling must be \"continuous\" or \"window\"."))
+        try Self.readEnum(
+            ["miri", "swipe_target"], from: document, into: &swipeTarget,
+            message: String(localized: "miri.swipe_target must be \"pointer\" or \"focused\"."))
         if let value = document.value(at: ["options", "preset_column_widths"]) {
             guard case .array(let items) = value else { throw Self.presetIssue }
-            widthPresets = try items.map { item throws(ConfigurationIssue) in
+            let parsed = try items.map { item throws(ConfigurationIssue) in
                 switch item {
                 case .float(let ratio): ratio
                 case .integer(let ratio): Double(ratio)
                 default: throw Self.presetIssue
                 }
             }
+            try Self.validateWidthPresets(parsed)
+            widthPresets = parsed
         }
         if let value = document.value(at: ["options", "stack_limit"]) {
             switch value {
@@ -167,60 +120,37 @@ public struct MiriSettings: Equatable, Sendable {
             default: throw Self.stackLimitIssue
             }
         }
-        if let value = document.value(at: ["options", "maximized_window_side"]) {
-            guard case .string(let name) = value, let side = MaximizedWindowSide(rawValue: name) else {
-                throw .invalidValue(
-                    key: "options.maximized_window_side",
-                    message: String(localized: "options.maximized_window_side must be \"left\" or \"right\"."))
-            }
-            maximizedWindowSide = side
-        }
-        if let value = document.value(at: ["options", "focus_on_close"]) {
-            guard case .string(let name) = value, let side = FocusOnClose(rawValue: name) else {
-                throw .invalidValue(
-                    key: "options.focus_on_close",
-                    message: String(localized: "options.focus_on_close must be \"left\" or \"right\"."))
-            }
-            focusOnClose = side
-        }
-        if let value = document.value(at: ["options", "shared_edge_slices"]) {
-            sharedEdgeSlices = try Self.boolean(value, key: "options.shared_edge_slices")
-        }
-        if let value = document.value(at: ["options", "slide_window_pictures"]) {
-            slideWindowPictures = try Self.boolean(value, key: "options.slide_window_pictures")
-        }
-        if let value = document.value(at: ["options", "focus_follows_mouse"]) {
-            focusFollowsMouse = try Self.boolean(value, key: "options.focus_follows_mouse")
-        }
-        if let value = document.value(at: ["options", "mouse_follows_focus"]) {
-            mouseFollowsFocus = try Self.boolean(value, key: "options.mouse_follows_focus")
-        }
-        if let value = document.value(at: ["options", "display_layout_policy"]) {
-            guard case .string(let name) = value, let policy = DisplayLayoutPolicy(rawValue: name) else {
-                throw .invalidValue(
-                    key: "options.display_layout_policy",
-                    message: String(
-                        localized: "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."))
-            }
-            displayLayoutPolicy = policy
-        }
-        if let value = document.value(at: ["options", "portable_display_transfer"]) {
-            portableDisplayTransfer = try Self.boolean(value, key: "options.portable_display_transfer")
-        }
-        try validate()
+        try Self.readEnum(
+            ["options", "maximized_window_side"], from: document, into: &maximizedWindowSide,
+            message: String(localized: "options.maximized_window_side must be \"left\" or \"right\"."))
+        try Self.readEnum(
+            ["options", "focus_on_close"], from: document, into: &focusOnClose,
+            message: String(localized: "options.focus_on_close must be \"left\" or \"right\"."))
+        try Self.readBool(["options", "shared_edge_slices"], from: document, into: &sharedEdgeSlices)
+        try Self.readBool(["options", "slide_window_pictures"], from: document, into: &slideWindowPictures)
+        try Self.readBool(["options", "focus_follows_mouse"], from: document, into: &focusFollowsMouse)
+        try Self.readBool(["options", "mouse_follows_focus"], from: document, into: &mouseFollowsFocus)
+        try Self.readEnum(
+            ["options", "display_layout_policy"], from: document, into: &displayLayoutPolicy,
+            message: String(localized: "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."))
+        try Self.readBool(["options", "portable_display_transfer"], from: document, into: &portableDisplayTransfer)
     }
 
     public func validate() throws(ConfigurationIssue) {
         for (key, gap) in [("inner_gap", innerGap), ("outer_gap", outerGap)] where !Self.gapRange.contains(gap) {
             throw Self.gapIssue(key)
         }
-        guard Self.presetCountRange.contains(widthPresets.count),
-            widthPresets.allSatisfy(Self.presetRange.contains),
-            zip(widthPresets, widthPresets.dropFirst()).allSatisfy({ $0 < $1 })
-        else { throw Self.presetIssue }
+        try Self.validateWidthPresets(widthPresets)
         if case .count(let count) = stackLimit, count < 1 { throw Self.stackLimitIssue }
         if !Self.dockHideDelayMsRange.contains(miriDockHideDelayMs) { throw Self.dockHideDelayIssue }
         if !Self.dimInactivePercentRange.contains(dimInactivePercent) { throw Self.dimInactivePercentIssue }
+    }
+
+    private static func validateWidthPresets(_ presets: [Double]) throws(ConfigurationIssue) {
+        guard Self.presetCountRange.contains(presets.count),
+            presets.allSatisfy(Self.presetRange.contains),
+            zip(presets, presets.dropFirst()).allSatisfy({ $0 < $1 })
+        else { throw Self.presetIssue }
     }
 
     /// Per-window padding. Adjacent windows each contribute it, so two of them make the inner gap.
@@ -234,10 +164,9 @@ public struct MiriSettings: Equatable, Sendable {
         guard !parsed.contains(nil) else {
             throw .invalidValue(key: "", message: String(localized: "Enter numbers separated by commas."))
         }
-        var candidate = MiriSettings()
-        candidate.widthPresets = parsed.compactMap(\.self)
-        try candidate.validate()
-        return candidate.widthPresets
+        let presets = parsed.compactMap(\.self)
+        try validateWidthPresets(presets)
+        return presets
     }
 
     /// Writes these settings and the engine keys derived from them, changing only values that differ.
@@ -346,16 +275,37 @@ public struct MiriSettings: Equatable, Sendable {
         return (result, skipped)
     }
 
-    private static func gap(_ value: TOMLValue, key: String) throws(ConfigurationIssue) -> Int {
-        guard case .integer(let gap) = value, gapRange.contains(Int(clamping: gap)) else { throw gapIssue(key) }
-        return Int(gap)
-    }
-
-    private static func boolean(_ value: TOMLValue, key: String) throws(ConfigurationIssue) -> Bool {
+    private static func readBool(
+        _ path: [String], from document: TOMLDocument, into target: inout Bool
+    ) throws(ConfigurationIssue) {
+        guard let value = document.value(at: path) else { return }
+        let key = path.joined(separator: ".")
         guard case .boolean(let flag) = value else {
             throw .invalidValue(key: key, message: String(localized: "\(key) must be true or false."))
         }
-        return flag
+        target = flag
+    }
+
+    private static func readEnum<T: RawRepresentable>(
+        _ path: [String], from document: TOMLDocument, into target: inout T,
+        message: @autoclosure () -> String
+    ) throws(ConfigurationIssue) where T.RawValue == String {
+        guard let value = document.value(at: path) else { return }
+        guard case .string(let name) = value, let parsed = T(rawValue: name) else {
+            throw .invalidValue(key: path.joined(separator: "."), message: message())
+        }
+        target = parsed
+    }
+
+    private static func readInt(
+        _ path: [String], in range: ClosedRange<Int>, from document: TOMLDocument, into target: inout Int,
+        issue: @autoclosure () -> ConfigurationIssue
+    ) throws(ConfigurationIssue) {
+        guard let value = document.value(at: path) else { return }
+        guard case .integer(let number) = value, range.contains(Int(clamping: number)) else {
+            throw issue()
+        }
+        target = Int(number)
     }
 
     private static func gapIssue(_ key: String) -> ConfigurationIssue {

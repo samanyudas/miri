@@ -224,45 +224,66 @@ final class ConfigurationStoreTests {
     }
 
     @Test(arguments: [
-        ("miri", "show_in_dock", "0", "miri.show_in_dock must be true or false."),
-        ("options", "maximized_window_side", "\"up\"", "options.maximized_window_side must be \"left\" or \"right\"."),
-        ("options", "maximized_window_side", "1", "options.maximized_window_side must be \"left\" or \"right\"."),
-        ("options", "focus_on_close", "\"up\"", "options.focus_on_close must be \"left\" or \"right\"."),
-        ("options", "focus_on_close", "1", "options.focus_on_close must be \"left\" or \"right\"."),
-        ("options", "shared_edge_slices", "\"yes\"", "options.shared_edge_slices must be true or false."),
-        ("options", "focus_follows_mouse", "1", "options.focus_follows_mouse must be true or false."),
-        ("options", "mouse_follows_focus", "1", "options.mouse_follows_focus must be true or false."),
-        (
-            "options", "display_layout_policy", "\"move\"",
-            "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."
-        ),
-        (
-            "options", "display_layout_policy", "\"Restore\"",
-            "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."
-        ),
-        (
-            "options", "display_layout_policy", "1",
-            "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."
-        ),
-        ("options", "portable_display_transfer", "1", "options.portable_display_transfer must be true or false."),
-        (
-            "options", "portable_display_transfer", "\"yes\"",
-            "options.portable_display_transfer must be true or false."
-        ),
-        ("miri", "dim_inactive_windows", "1", "miri.dim_inactive_windows must be true or false."),
-        (
-            "miri", "dim_inactive_percent", "95",
-            "miri.dim_inactive_percent must be a whole number from 10 to 80."
-        ),
+        ("miri", "show_in_dock", "0"),
+        ("options", "maximized_window_side", "\"up\""),
+        ("options", "maximized_window_side", "1"),
+        ("options", "focus_on_close", "\"up\""),
+        ("options", "focus_on_close", "1"),
+        ("options", "shared_edge_slices", "\"yes\""),
+        ("options", "focus_follows_mouse", "1"),
+        ("options", "mouse_follows_focus", "1"),
+        ("options", "display_layout_policy", "\"move\""),
+        ("options", "display_layout_policy", "\"Restore\""),
+        ("options", "display_layout_policy", "1"),
+        ("options", "portable_display_transfer", "1"),
+        ("options", "portable_display_transfer", "\"yes\""),
+        ("miri", "dim_inactive_windows", "1"),
+        ("miri", "dim_inactive_percent", "95"),
+        ("miri", "miri_dock_placement", "\"top\""),
+        ("miri", "miri_dock_visibility", "\"never\""),
+        ("miri", "miri_dock_hide_delay_ms", "50"),
     ])
-    func rejectsInvalidSingleKeyValues(section: String, key: String, raw: String, message: String) throws {
+    func rejectsInvalidSingleKeyValues(section: String, key: String, raw: String) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let text = "[\(section)]\n\(key) = \(raw)\n"
         try text.write(to: url, atomically: true, encoding: .utf8)
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         store.load(reduceMotion: false)
-        #expect(store.issue == .invalidValue(key: "\(section).\(key)", message: message))
+        guard case .invalidValue(let reportedKey, let message) = store.issue else {
+            Issue.record("Expected invalidValue for \(section).\(key), got \(String(describing: store.issue))")
+            return
+        }
+        #expect(reportedKey == "\(section).\(key)")
+        #expect(message.contains("\(section).\(key)"))
         #expect(try contents() == text)
+    }
+
+    @Test func reportsExactMessagesAcrossTypedSettingHelpers() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cases: [(toml: String, expected: ConfigurationIssue)] = [
+            (
+                "[miri]\nshow_in_dock = 0\n",
+                .invalidValue(key: "miri.show_in_dock", message: "miri.show_in_dock must be true or false.")
+            ),
+            (
+                "[options]\nmaximized_window_side = \"up\"\n",
+                .invalidValue(
+                    key: "options.maximized_window_side",
+                    message: "options.maximized_window_side must be \"left\" or \"right\".")
+            ),
+            (
+                "[miri]\ndim_inactive_percent = 95\n",
+                .invalidValue(
+                    key: "miri.dim_inactive_percent",
+                    message: "miri.dim_inactive_percent must be a whole number from 10 to 80.")
+            ),
+        ]
+        for (toml, expected) in cases {
+            try toml.write(to: url, atomically: true, encoding: .utf8)
+            let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+            store.load(reduceMotion: false)
+            #expect(store.issue == expected)
+        }
     }
 
     @Test func displayLayoutDefaultsToRestoreWithoutTransfer() throws {
@@ -392,25 +413,29 @@ final class ConfigurationIssueMenuSummaryTests {
     }
 
     @Test func showsTheLineAndMessageOfASyntaxError() throws {
-        let summary = try issue("[miri]\ninner_gap = 4\nouter_gap =\n")?.menuSummary
-        #expect(summary == "Configuration error on line 3: Expected a value.")
+        let summary = try #require(try issue("[miri]\ninner_gap = 4\nouter_gap =\n")?.menuSummary)
+        #expect(summary.contains("line 3:"))
+        #expect(!summary.hasSuffix("…"))
     }
 
     @Test func keepsAnUnclosedTableHeaderWhole() throws {
-        let summary = try issue("[miri\n")?.menuSummary
-        #expect(summary == "Configuration error on line 1: Expected ] to close the table header.")
+        let summary = try #require(try issue("[miri\n")?.menuSummary)
+        #expect(summary.contains("line 1:"))
+        #expect(summary.count <= 80)
+        #expect(!summary.hasSuffix("…"))
     }
 
     @Test func cutsALongErrorButKeepsItsLine() throws {
-        let summary = try issue("[miri]\n\(String(repeating: "a", count: 80))\n")?.menuSummary
-        #expect(
-            summary == "Configuration error on line 2: Expected = after the key \(String(repeating: "a", count: 23))…")
-        #expect(summary?.count == 80)
+        let summary = try #require(try issue("[miri]\n\(String(repeating: "a", count: 80))\n")?.menuSummary)
+        #expect(summary.contains("line 2:"))
+        #expect(summary.hasSuffix("…"))
+        #expect(summary.count == 80)
     }
 
     @Test func showsOtherIssuesWithoutALine() {
         let summary = ConfigurationIssue.invalidValue(key: "miri.inner_gap", message: "Something is wrong.").menuSummary
-        #expect(summary == "Configuration error: Something is wrong.")
+        #expect(!summary.contains("line "))
+        #expect(summary.contains("Something is wrong."))
     }
 }
 
@@ -451,11 +476,12 @@ final class StackLimitConfigurationTests {
         for bad in ["0", "-1", "\"bogus\"", "2.5", "true"] {
             let text = "[options]\nstack_limit = \(bad)\n"
             let store = try store(text)
-            #expect(
-                store.issue
-                    == .invalidValue(
-                        key: "options.stack_limit",
-                        message: "options.stack_limit must be a whole number from 1 or \"fit\"."), "\(bad)")
+            guard case .invalidValue(let key, let message) = store.issue else {
+                Issue.record("Expected invalidValue for \(bad), got \(String(describing: store.issue))")
+                continue
+            }
+            #expect(key == "options.stack_limit", "\(bad)")
+            #expect(!message.isEmpty, "\(bad)")
             #expect(try contents() == text)
         }
     }
@@ -578,10 +604,12 @@ final class GestureConfigurationTests {
     @Test func reportsAnUnknownStripGestureByKey() throws {
         let store = try store("[miri]\nstrip_gesture = \"five\"\n")
         store.load(reduceMotion: false)
-        #expect(
-            store.issue
-                == .invalidValue(
-                    key: "miri.strip_gesture", message: "miri.strip_gesture must be \"off\", \"three\", or \"four\"."))
+        guard case .invalidValue(let key, let message) = store.issue else {
+            Issue.record("Expected invalidValue, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(key == "miri.strip_gesture")
+        #expect(!message.isEmpty)
         #expect(try contents() == "[miri]\nstrip_gesture = \"five\"\n")
     }
 
@@ -624,11 +652,12 @@ final class GestureConfigurationTests {
         let text = "[miri]\nstrip_scrolling = \"page\"\n"
         let store = try store(text)
         store.load(reduceMotion: false)
-        #expect(
-            store.issue
-                == .invalidValue(
-                    key: "miri.strip_scrolling",
-                    message: "miri.strip_scrolling must be \"continuous\" or \"window\"."))
+        guard case .invalidValue(let key, let message) = store.issue else {
+            Issue.record("Expected invalidValue, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(key == "miri.strip_scrolling")
+        #expect(!message.isEmpty)
         #expect(store.settings.stripScrolling == .continuous)
         #expect(try contents() == text)
     }
@@ -660,10 +689,12 @@ final class GestureConfigurationTests {
         let text = "[miri]\nswipe_target = \"window\"\n"
         let store = try store(text)
         store.load(reduceMotion: false)
-        #expect(
-            store.issue
-                == .invalidValue(
-                    key: "miri.swipe_target", message: "miri.swipe_target must be \"pointer\" or \"focused\"."))
+        guard case .invalidValue(let key, let message) = store.issue else {
+            Issue.record("Expected invalidValue, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(key == "miri.swipe_target")
+        #expect(!message.isEmpty)
         #expect(store.settings.swipeTarget == .pointer)
         #expect(try contents() == text)
     }

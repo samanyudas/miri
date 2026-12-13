@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import MiriCore
 
 /// Moves stranded windows back into view through the Accessibility API, independently of the engine.
@@ -9,95 +8,28 @@ enum WindowRestorer {
         var moved = 0
     }
 
-    /// Each display's visible frame in Accessibility coordinates, with the main display first.
-    static func displayFrames() -> [CGRect] {
-        guard let main = NSScreen.screens.first else { return [] }
-        return NSScreen.screens.map { SetupProbe.axFrame(for: $0.visibleFrame, mainMaxY: main.frame.maxY) }
-    }
-
-    /// Whether Accessibility permission lets Miri inspect and move other apps' windows.
-    static var isTrusted: Bool { AXIsProcessTrusted() }
+    static var isTrusted: Bool { AccessibilityWindows.isTrusted }
 
     /// Recovers every stranded standard window of ordinary apps. `processes` limits recovery to those processes.
     @discardableResult
-    static func recover(processes: Set<pid_t>? = nil) -> Summary {
-        if processes == nil { resetBrightness() }
-        guard isTrusted else { return Summary() }
-        let displays = displayFrames()
+    static func recover(processes: Set<pid_t>? = nil, resetBrightness: Bool = true) -> Summary {
+        if resetBrightness { self.resetBrightness() }
+        guard AccessibilityWindows.isTrusted else { return Summary() }
+        let displays = AccessibilityWindows.displayVisibleFrames()
         var summary = Summary()
-        for app in NSWorkspace.shared.runningApplications
-        where app.activationPolicy == .regular && app.processIdentifier != getpid()
-            && processes?.contains(app.processIdentifier) ?? true
-        {
-            for window in windows(of: app.processIdentifier) {
-                guard let current = frame(of: window) else { continue }
+        for app in AccessibilityWindows.regularApplications(matching: processes) {
+            for window in AccessibilityWindows.standardWindows(of: app.processIdentifier) {
+                guard let current = AccessibilityWindows.frame(of: window) else { continue }
                 summary.checked += 1
                 guard let target = WindowRecovery.target(for: current, displays: displays) else { continue }
-                if setFrame(target, of: window) { summary.moved += 1 }
+                if AccessibilityWindows.setFrame(target, of: window) { summary.moved += 1 }
             }
         }
         return summary
     }
 
-    /// The titles of every open window belonging to `pids`. Safe to call off the main actor.
-    nonisolated static func openWindowTitles(for pids: [pid_t]) -> [String] {
-        guard AXIsProcessTrusted() else { return [] }
-        return pids.flatMap { pid in
-            let application = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(application, 0.25)
-            let windows = attribute(kAXWindowsAttribute, of: application) as? [AXUIElement] ?? []
-            return windows.compactMap { window in
-                AXUIElementSetMessagingTimeout(window, 0.25)
-                return attribute(kAXTitleAttribute, of: window) as? String
-            }
-        }
-    }
-
-    /// Standard windows that are neither minimized nor in native fullscreen.
-    static func windows(of pid: pid_t) -> [AXUIElement] {
-        let application = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(application, 0.25)
-        guard let windows = attribute(kAXWindowsAttribute, of: application) as? [AXUIElement] else { return [] }
-        return windows.filter { window in
-            AXUIElementSetMessagingTimeout(window, 0.25)
-            return attribute(kAXSubroleAttribute, of: window) as? String == kAXStandardWindowSubrole
-                && attribute(kAXMinimizedAttribute, of: window) as? Bool != true
-                && attribute("AXFullScreen", of: window) as? Bool != true
-        }
-    }
-
-    static func frame(of window: AXUIElement) -> CGRect? {
-        var origin = CGPoint.zero
-        var size = CGSize.zero
-        guard let position = attribute(kAXPositionAttribute, of: window), CFGetTypeID(position) == AXValueGetTypeID(),
-            let extent = attribute(kAXSizeAttribute, of: window), CFGetTypeID(extent) == AXValueGetTypeID(),
-            AXValueGetValue(position as! AXValue, .cgPoint, &origin),
-            AXValueGetValue(extent as! AXValue, .cgSize, &size)
-        else { return nil }
-        return CGRect(origin: origin, size: size)
-    }
-
-    /// Sets size, then position, then size again, because an app may limit the size at the old position.
-    @discardableResult
-    static func setFrame(_ frame: CGRect, of window: AXUIElement) -> Bool {
-        var origin = frame.origin
-        var size = frame.size
-        guard let position = AXValueCreate(.cgPoint, &origin), let extent = AXValueCreate(.cgSize, &size) else {
-            return false
-        }
-        let firstSize = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, extent)
-        let move = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
-        let secondSize = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, extent)
-        return move == .success || firstSize == .success || secondSize == .success
-    }
-
-    nonisolated private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-    }
-
     /// Resets WindowServer brightness on all onscreen windows to normal (`0.0`) so an abrupt engine exit or crash
-    /// never leaves windows stuck dimmed. Fails silently if SkyLight is unavailable.
+    /// never leaves windows stuck dimmed. Fails silently if SkyLight is unavailable (ADR 0002).
     static func resetBrightness() {
         typealias MainConnectionFn = @convention(c) () -> Int32
         typealias SetBrightnessFn = @convention(c) (Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int) -> Int32
@@ -146,24 +78,24 @@ enum RecoverySelftest {
     }
 
     static func run(targetPid: pid_t) -> Report {
-        var report = Report(trusted: AXIsProcessTrusted())
+        var report = Report(trusted: AccessibilityWindows.isTrusted)
         guard report.trusted else { return report }
-        let displays = WindowRestorer.displayFrames()
-        guard let window = WindowRestorer.windows(of: targetPid).first,
-            let original = WindowRestorer.frame(of: window)
+        let displays = AccessibilityWindows.displayVisibleFrames()
+        guard let window = AccessibilityWindows.standardWindows(of: targetPid).first,
+            let original = AccessibilityWindows.frame(of: window)
         else {
             report.failure = String(localized: "The fixture has no standard window.")
             return report
         }
         report.original = original
         let farRight = displays.map(\.maxX).max() ?? 0
-        WindowRestorer.setFrame(original.offsetBy(dx: farRight + 2000 - original.minX, dy: 0), of: window)
-        report.stranded = WindowRestorer.frame(of: window)
+        AccessibilityWindows.setFrame(original.offsetBy(dx: farRight + 2000 - original.minX, dy: 0), of: window)
+        report.stranded = AccessibilityWindows.frame(of: window)
         report.strandedNeededRecovery = report.stranded.map {
             WindowRecovery.target(for: $0, displays: displays) != nil
         }
-        report.summary = WindowRestorer.recover(processes: [targetPid])
-        report.recovered = WindowRestorer.frame(of: window)
+        report.summary = WindowRestorer.recover(processes: [targetPid], resetBrightness: false)
+        report.recovered = AccessibilityWindows.frame(of: window)
         report.recoveredIsReachable = report.recovered.map { WindowRecovery.target(for: $0, displays: displays) == nil }
         return report
     }

@@ -75,15 +75,7 @@ public final class ConfigurationStore {
             let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
             let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
             if case .usable = bindings {
-                let shortcuts = Shortcuts(document: parsed, layout: layout)
-                if stopIssue == nil {
-                    stopChordsToRegister = shortcuts.chordsToRegister(for: .stop)
-                    stopChordExclusions = Self.exclusions(for: stopChordsToRegister, using: shortcuts)
-                }
-                if findIssue == nil {
-                    findWindowChordsToRegister = shortcuts.chordsToRegister(for: .findWindow)
-                    findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
-                }
+                syncApplicationShortcuts(from: parsed, stopIssue: stopIssue, findIssue: findIssue)
             }
             let read = try MiriSettings(document: parsed)
             if let issue = bindings.issue ?? stopIssue ?? findIssue { throw issue }
@@ -121,25 +113,9 @@ public final class ConfigurationStore {
         guard let current = document else {
             throw issue ?? ConfigurationIssue.unreadable(String(localized: "Reload the file and try again."))
         }
-        let shortcuts = Shortcuts(document: current, layout: layout)
         let next: TOMLDocument
         do {
-            switch edit {
-            case .add(let chord, let action): next = try shortcuts.adding(chord, to: action)
-            case .remove(let chord, let action): next = try shortcuts.removing(chord, from: action)
-            case .move(let chord, let owner, let action):
-                var cleaned = current
-                // The owner can spell the same keys another way, such as `ctrl+alt-[` for `ctrl+alt-leftbracket`.
-                for existing in shortcuts.chords(for: owner) where layout.conflicts(existing, chord) {
-                    cleaned = try Shortcuts(document: cleaned, layout: layout).removing(existing, from: owner)
-                }
-                next = try Shortcuts(document: cleaned, layout: layout).adding(chord, to: action)
-            case .addExclusion(let bundleID, let chord):
-                next = try shortcuts.addingExclusion(bundleID, for: chord)
-            case .removeExclusion(let bundleID, let chord):
-                next = try shortcuts.removingExclusion(bundleID, for: chord)
-            case .resetToDefaults: next = try shortcuts.resettingToDefaults()
-            }
+            next = try Shortcuts(document: current, layout: layout).applying(edit)
         } catch let error as TOMLEditError {
             throw ConfigurationIssue.notEditable(error.description)
         }
@@ -147,11 +123,7 @@ public final class ConfigurationStore {
             next, replacing: current,
             backingUpBefore: edit == .resetToDefaults ? String(localized: "resetting shortcuts") : nil)
         issue = nil
-        refreshKeptDefaults(in: next)
-        let updatedShortcuts = Shortcuts(document: next, layout: layout)
-        stopChordsToRegister = updatedShortcuts.chordsToRegister(for: .stop)
-        findWindowChordsToRegister = updatedShortcuts.chordsToRegister(for: .findWindow)
-        refreshApplicationChordExclusions(using: updatedShortcuts)
+        syncShortcutState(from: next)
     }
 
     /// Saves a change to `[windows.miri-rule-*]` window rules. On failure the file stays unchanged.
@@ -237,16 +209,30 @@ public final class ConfigurationStore {
         let upgrades = current.value(at: versionPath) != next.value(at: versionPath)
         try commit(next, replacing: current, backingUpBefore: upgrades ? String(localized: "upgrading it") : nil)
         writtenGestureFingers = fingers
-        refreshKeptDefaults(in: next)
-        let updatedShortcuts = Shortcuts(document: next, layout: layout)
-        stopChordsToRegister = updatedShortcuts.chordsToRegister(for: .stop)
-        findWindowChordsToRegister = updatedShortcuts.chordsToRegister(for: .findWindow)
-        refreshApplicationChordExclusions(using: updatedShortcuts)
+        syncShortcutState(from: next)
     }
 
-    private func refreshApplicationChordExclusions(using shortcuts: Shortcuts) {
-        stopChordExclusions = Self.exclusions(for: stopChordsToRegister, using: shortcuts)
-        findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
+    private func syncShortcutState(from document: TOMLDocument) {
+        let shortcuts = syncApplicationShortcuts(from: document, stopIssue: nil, findIssue: nil)
+        keptDefaults = shortcuts.keptDefaults()
+    }
+
+    @discardableResult
+    private func syncApplicationShortcuts(
+        from document: TOMLDocument,
+        stopIssue: ConfigurationIssue?,
+        findIssue: ConfigurationIssue?
+    ) -> Shortcuts {
+        let shortcuts = Shortcuts(document: document, layout: layout)
+        if stopIssue == nil {
+            stopChordsToRegister = shortcuts.chordsToRegister(for: .stop)
+            stopChordExclusions = Self.exclusions(for: stopChordsToRegister, using: shortcuts)
+        }
+        if findIssue == nil {
+            findWindowChordsToRegister = shortcuts.chordsToRegister(for: .findWindow)
+            findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
+        }
+        return shortcuts
     }
 
     private static func exclusions(for chords: [Chord], using shortcuts: Shortcuts) -> [Chord: Set<String>] {
@@ -256,42 +242,6 @@ public final class ConfigurationStore {
             if !apps.isEmpty { result[chord] = Set(apps) }
         }
         return result
-    }
-
-    /// Reports each changed default that kept its old chords, and each chord of a version 4 or later action that
-    /// another binding holds.
-    private func refreshKeptDefaults(in document: TOMLDocument) {
-        let shortcuts = Shortcuts(document: document, layout: layout)
-        func owner(of chord: Chord, for action: ShortcutAction) -> ShortcutOwner? {
-            guard case .usedBy(let owner) = shortcuts.rejection(adding: chord, to: action) else {
-                return nil
-            }
-            return owner
-        }
-        let changes = DefaultBinding.keptChanges(in: document).compactMap { change -> KeptDefault? in
-            let action = ShortcutAction.engine(command: EngineCommand.canonical(change.command)!)
-            return change.wanted.lazy.compactMap { chord in
-                owner(of: chord, for: action).map {
-                    KeptDefault(action: action, kept: change.kept, wanted: chord, owner: $0)
-                }
-            }.first
-        }
-        guard case .integer(let offered) = document.value(at: ["miri", "default_bindings_version"]) else {
-            keptDefaults = changes
-            return
-        }
-        let additions = DefaultBinding.table.filter {
-            $0.version >= DefaultBinding.reportsHeldChordsSince && $0.version <= offered
-        }.flatMap { row -> [KeptDefault] in
-            let action = ShortcutAction.engine(command: EngineCommand.canonical(row.command)!)
-            let kept = shortcuts.chords(for: action)
-            return row.chords.filter { chord in !kept.contains { layout.conflicts($0, chord) } }.compactMap { chord in
-                owner(of: chord, for: action).map {
-                    KeptDefault(action: action, kept: kept, wanted: chord, owner: $0)
-                }
-            }
-        }
-        keptDefaults = changes + additions
     }
 
     private func commit(_ next: TOMLDocument, replacing current: TOMLDocument, backingUpBefore backupReason: String?)

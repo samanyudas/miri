@@ -111,19 +111,6 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             columns: updatedColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
     }
 
-    /// Returns `-1` when the strip scrolled left/west, `+1` when scrolled right/east, or `0` when unchanged.
-    public func scrollDirection(from previous: MiriDockSnapshot) -> Int {
-        if let curr = visibleColumnRange, let prev = previous.visibleColumnRange, curr != prev {
-            if curr.lowerBound != prev.lowerBound { return curr.lowerBound > prev.lowerBound ? 1 : -1 }
-            if curr.upperBound != prev.upperBound { return curr.upperBound > prev.upperBound ? 1 : -1 }
-        }
-        if let currX = leadingFrameX, let prevX = previous.leadingFrameX, abs(currX - prevX) > 2 {
-            // Strip moving left (decreasing x) means the viewport scrolled right (+1).
-            return currX < prevX ? 1 : -1
-        }
-        return 0
-    }
-
     /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
     public func adjacentColumnWindowId(step: Int) -> Int32? {
         guard step != 0, !columns.isEmpty else { return nil }
@@ -147,37 +134,34 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return windows[nextIndex].id
     }
 
-    /// Parses `miri-engine query state --json` into the active monitor's dock columns.
+    /// Target window ID for a debounced scroll step: horizontal scrolls columns, vertical scrolls the focused stack
+    /// and falls back to columns when the stack has no adjacent row in that direction.
+    public func scrollTargetWindowId(for scrollStep: MiriDockScrollStep) -> Int32? {
+        switch scrollStep.axis {
+        case .horizontal:
+            adjacentColumnWindowId(step: scrollStep.step)
+        case .vertical:
+            adjacentStackWindowId(step: scrollStep.step) ?? adjacentColumnWindowId(step: scrollStep.step)
+        }
+    }
+
+    /// Projects decoded engine state into the active monitor's dock columns.
     /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
     /// partly visible columns clipped by the display edge from fully visible columns.
     public static func project(
-        json: Data, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
-    ) throws -> MiriDockSnapshot {
-        try project(json: json, excludingBundle: bundleId, displayBoundsFor: { _ in displayBounds })
-    }
-
-    /// Parses `miri-engine query state --json` once and resolves display bounds from the decoded active display ID.
-    public static func project(
-        json: Data, excludingBundle bundleId: String?, displayBoundsFor: (UInt32?) -> CGRect?
-    ) throws -> MiriDockSnapshot {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let raw = try decoder.decode(RawQueryState.self, from: json)
-        return project(raw: raw, excludingBundle: bundleId, displayBounds: displayBoundsFor(raw.active.displayId))
-    }
-
-    private static func project(
-        raw: RawQueryState, excludingBundle bundleId: String?, displayBounds: CGRect?
+        state: EngineQueryState, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
     ) -> MiriDockSnapshot {
         let workspace =
-            raw.virtualWorkspaces.first(where: \.active)
-            ?? raw.virtualWorkspaces.first(where: {
-                raw.active.nativeWorkspaceId != nil && $0.nativeWorkspaceId == raw.active.nativeWorkspaceId && $0.shown
+            state.virtualWorkspaces.first(where: \.active)
+            ?? state.virtualWorkspaces.first(where: {
+                state.active.nativeWorkspaceId != nil
+                    && $0.nativeWorkspaceId == state.active.nativeWorkspaceId
+                    && $0.shown
             })
         guard let workspace else {
             return MiriDockSnapshot(
-                displayId: raw.active.displayId, nativeWorkspaceId: raw.active.nativeWorkspaceId,
-                focusedWindowId: raw.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+                displayId: state.active.displayId, nativeWorkspaceId: state.active.nativeWorkspaceId,
+                focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil)
         }
 
         let tiled = workspace.windows.filter { window in
@@ -185,8 +169,8 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
         guard !tiled.isEmpty else {
             return MiriDockSnapshot(
-                displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
-                focusedWindowId: raw.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+                displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
+                focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil)
         }
 
         let groupedByColumn = Dictionary(grouping: tiled) { $0.column ?? 0 }
@@ -200,7 +184,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             let anyClipped: Bool
         }
 
-        let focusedId = raw.active.focusedWindowId
+        let focusedId = state.active.focusedWindowId
         let preliminary: [PreliminaryColumn] = sortedColumnKeys.map { columnIndex in
             let sortedWindows = (groupedByColumn[columnIndex] ?? []).sorted { lhs, rhs in
                 let lhsRow = lhs.row ?? 0
@@ -291,8 +275,8 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
 
         return MiriDockSnapshot(
-            displayId: raw.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
-            focusedWindowId: raw.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
+            displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
+            focusedWindowId: state.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
             leadingFrameX: leadingFrameX)
     }
 }
@@ -378,12 +362,8 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
     public let secondaryLabel: String?
     public let isFocused: Bool
 
-    /// Collapses embedded newlines into spaces and trims outer whitespace so single-line titles never clip early.
     public static func normalizedTitle(_ raw: String) -> String {
-        raw.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        EngineQueryState.normalizedTitle(raw)
     }
 
     public static func items(for windows: [MiriDockWindow], maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
@@ -503,7 +483,6 @@ public enum MiriDockGeometry {
         let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
         let edgeFraction: CGFloat = 0.35
 
-        // Collect every edge zone whose 35% band contains the pointer, ranked by normalized distance to its edge.
         var candidates: [(placement: MiriDockPlacement, score: CGFloat)] = []
         if nx <= edgeFraction && ny >= 1 - edgeFraction {
             candidates.append((.topLeft, hypot(nx, 1 - ny)))
@@ -561,75 +540,125 @@ public enum MiriDockGeometry {
             x: point.x + (target.midX - point.x) * pull,
             y: point.y + (target.midY - point.y) * pull)
     }
+
+    /// Maximum content span for the dock's slot strip (~82% of the active display) before switching to a scroll view.
+    public static func maxStripSpan(for visibleFrame: CGRect, placement: MiriDockPlacement) -> CGFloat {
+        let span = placement.isVertical ? visibleFrame.height : visibleFrame.width
+        return max(240, floor(span * 0.82))
+    }
+
+    /// Anchor rectangle along the dock chrome edge aligned with `point` so tooltips and stack pickers never cover icons.
+    /// Falls back to a 32x32 box around `point` when the dock panel frame is not yet laid out.
+    public static func dockAnchoredRect(
+        forPointer point: CGPoint, dockFrame: CGRect?, placement: MiriDockPlacement
+    ) -> CGRect {
+        guard let dockFrame else {
+            return CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32)
+        }
+        // Matches MiriDockView's asymmetric outer padding (4 pt against the docked edge, 16 pt on the inner side).
+        let outerPad: CGFloat = 4
+        let totalPad: CGFloat = 20
+        let height = max(32, dockFrame.height - totalPad)
+        let width = max(32, dockFrame.width - totalPad)
+        return switch placement {
+        case .bottom:
+            CGRect(x: point.x - 16, y: dockFrame.minY + outerPad, width: 32, height: height)
+        case .topLeft:
+            CGRect(x: point.x - 16, y: dockFrame.maxY - outerPad - height, width: 32, height: height)
+        case .left:
+            CGRect(x: dockFrame.minX + outerPad, y: point.y - 16, width: width, height: 32)
+        case .right:
+            CGRect(x: dockFrame.maxX - outerPad - width, y: point.y - 16, width: width, height: 32)
+        }
+    }
+
+    /// Clamped origin for a tooltip or stack picker anchored adjacent to `anchor` on the inward side of `placement`.
+    public static func pickerOrigin(
+        size: CGSize, anchor: CGRect, placement: MiriDockPlacement, in screenFrame: CGRect
+    ) -> CGPoint {
+        let gap: CGFloat = 6
+        let margin: CGFloat = 8
+        var origin: CGPoint =
+            switch placement {
+            case .bottom:
+                CGPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + gap)
+            case .topLeft:
+                CGPoint(x: anchor.midX - size.width / 2, y: anchor.minY - size.height - gap)
+            case .left:
+                CGPoint(x: anchor.maxX + gap, y: anchor.midY - size.height / 2)
+            case .right:
+                CGPoint(x: anchor.minX - size.width - gap, y: anchor.midY - size.height / 2)
+            }
+        let minX = screenFrame.minX + margin
+        let maxX = max(minX, screenFrame.maxX - size.width - margin)
+        let minY = screenFrame.minY + margin
+        let maxY = max(minY, screenFrame.maxY - size.height - margin)
+        origin.x = min(max(origin.x, minX), maxX)
+        origin.y = min(max(origin.y, minY), maxY)
+        return origin
+    }
 }
 
-/// Decoded line from `miri-engine subscribe --json`.
-public enum MiriDockEngineEvent: Equatable, Sendable {
-    case windowFocused(windowId: Int32?)
-    case onScreenChanged(visibleWindowIds: Set<Int32>, focusedWindowId: Int32?)
-    case layoutChanged
+/// Direction and axis of one debounced scroll-wheel step over the dock.
+public struct MiriDockScrollStep: Equatable, Sendable {
+    public enum Axis: Equatable, Sendable {
+        case horizontal
+        case vertical
+    }
 
-    public static func parse(line: Data) -> MiriDockEngineEvent? {
-        struct WindowRef: Decodable {
-            let windowId: Int32
-        }
-        struct ActiveRef: Decodable {
-            let focusedWindowId: Int32?
-        }
-        struct Envelope: Decodable {
-            let event: String
-            let windowId: Int32?
-            let windows: [WindowRef]?
-            let active: ActiveRef?
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let envelope = try? decoder.decode(Envelope.self, from: line) else { return nil }
-        return switch envelope.event {
-        case "window_focused": .windowFocused(windowId: envelope.windowId)
-        case "on_screen_changed":
-            .onScreenChanged(
-                visibleWindowIds: Set((envelope.windows ?? []).map(\.windowId)),
-                focusedWindowId: envelope.active?.focusedWindowId)
-        default: .layoutChanged
-        }
+    public let axis: Axis
+    /// `+1` advances forward (natural scroll delta < 0); `-1` moves backward.
+    public let step: Int
+
+    public init(axis: Axis, step: Int) {
+        self.axis = axis
+        self.step = step
     }
 }
 
-private struct RawQueryState: Decodable {
-    struct Active: Decodable {
-        let displayId: UInt32?
-        let nativeWorkspaceId: UInt64?
-        let focusedWindowId: Int32?
+/// Accumulates trackpad and mouse-wheel scroll deltas over the dock into debounced focus steps.
+public struct MiriDockScrollStepper: Equatable, Sendable {
+    public static let preciseThreshold: CGFloat = 22
+    public static let discreteThreshold: CGFloat = 0.1
+    public static let debounceInterval: Duration = .milliseconds(120)
+
+    private var accumX: CGFloat = 0
+    private var accumY: CGFloat = 0
+    private var lastStepTime: ContinuousClock.Instant?
+
+    public init() {}
+
+    public mutating func reset() {
+        accumX = 0
+        accumY = 0
+        lastStepTime = nil
     }
 
-    struct Workspace: Decodable {
-        let nativeWorkspaceId: UInt64
-        let active: Bool
-        let shown: Bool
-        let windows: [Window]
+    public mutating func receive(
+        deltaX: CGFloat, deltaY: CGFloat, hasPreciseDeltas: Bool, now: ContinuousClock.Instant
+    ) -> MiriDockScrollStep? {
+        if let last = lastStepTime, now - last < Self.debounceInterval {
+            return nil
+        }
+        let horizontal: Bool
+        let delta: CGFloat
+        if hasPreciseDeltas {
+            accumX += deltaX
+            accumY += deltaY
+            guard abs(accumX) >= Self.preciseThreshold || abs(accumY) >= Self.preciseThreshold else {
+                return nil
+            }
+            horizontal = abs(accumX) >= abs(accumY)
+            delta = horizontal ? accumX : accumY
+            accumX = 0
+            accumY = 0
+        } else {
+            horizontal = abs(deltaX) > abs(deltaY)
+            delta = horizontal ? deltaX : deltaY
+            guard abs(delta) >= Self.discreteThreshold else { return nil }
+        }
+        lastStepTime = now
+        // Natural trackpad scroll: swiping left or up (delta < 0) advances forward (+1).
+        return MiriDockScrollStep(axis: horizontal ? .horizontal : .vertical, step: delta < 0 ? 1 : -1)
     }
-
-    struct Frame: Decodable {
-        let x: Int
-        let y: Int
-        let width: Int
-        let height: Int
-    }
-
-    struct Window: Decodable {
-        let windowId: Int32
-        let bundleId: String
-        let appName: String
-        let title: String
-        let focused: Bool
-        let floating: Bool
-        let frame: Frame?
-        let visible: Bool
-        let column: UInt32?
-        let row: UInt32?
-    }
-
-    let active: Active
-    let virtualWorkspaces: [Workspace]
 }
