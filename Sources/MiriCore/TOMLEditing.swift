@@ -60,21 +60,38 @@ extension TOMLDocument {
         return try TOMLDocument(String(String.UnicodeScalarView(scalars)))
     }
 
+    /// Direct subtable names under `parent` in TOML header order, followed by any inline or dotted subtables sorted by name.
+    func subtableNames(in parent: [String]) -> [String] {
+        guard case .table(let entries) = value(at: parent) else { return [] }
+        let depth = parent.count
+        var seen: Set<String> = []
+        var names: [String] = []
+        for header in headers
+        where !header.isArray && header.path.count == depth + 1 && header.path.starts(with: parent) {
+            let name = header.path[depth]
+            if case .table = entries[name], seen.insert(name).inserted {
+                names.append(name)
+            }
+        }
+        for name in entries.keys.sorted() {
+            if case .table = entries[name], seen.insert(name).inserted {
+                names.append(name)
+            }
+        }
+        return names
+    }
+
     /// Returns a copy without a `[table]` section (its header and assignments). A missing table leaves the document unchanged.
     func removingTable(_ table: [String]) throws -> TOMLDocument {
         let path = table.map(TOMLValue.encodeKey).joined(separator: ".")
-        guard let header = headers.first(where: { $0.path == table && !$0.isArray }) else {
+        guard let range = sectionScalarRange(for: table) else {
             guard value(at: table) == nil else {
                 throw TOMLEditError.notEditable(path: path)
             }
             return self
         }
-        let nextHeaderStart = headers.first { $0.lineStart > header.lineStart }?.lineStart ?? Int.max
-        let sectionAssignments = assignments.filter {
-            $0.table == table && !$0.inTableArray && $0.lineStart >= header.lineEnd && $0.lineEnd <= nextHeaderStart
-        }
-        var start = header.lineStart
-        var end = sectionAssignments.last?.lineEnd ?? header.lineEnd
+        var start = range.lowerBound
+        var end = range.upperBound
         var scalars = Array(text.unicodeScalars)
         // Trim one separator blank line so adding and removing a section leaves no extra blank lines.
         if end < scalars.count, scalars[end] == "\n" {
@@ -86,6 +103,43 @@ extension TOMLDocument {
         let result = try TOMLDocument(String(String.UnicodeScalarView(scalars)))
         guard result.value(at: table) == nil else { throw TOMLEditError.verificationFailed(path: path) }
         return result
+    }
+
+    /// Swaps two `[table]` sections in place, keeping comments, extra keys, and surrounding sections intact.
+    func swappingTables(_ first: [String], _ second: [String]) throws -> TOMLDocument {
+        guard first != second,
+            let firstRange = sectionScalarRange(for: first),
+            let secondRange = sectionScalarRange(for: second)
+        else { return self }
+        let (earlier, later) =
+            firstRange.lowerBound <= secondRange.lowerBound ? (firstRange, secondRange) : (secondRange, firstRange)
+        guard earlier.upperBound <= later.lowerBound else { return self }
+        var scalars = Array(text.unicodeScalars)
+        var earlierSlice = Array(scalars[earlier])
+        var laterSlice = Array(scalars[later])
+        // Ensure a section moved earlier from EOF without a trailing newline stays separated from the next header.
+        let earlierHasNewline = earlierSlice.last == "\n"
+        let laterHasNewline = laterSlice.last == "\n"
+        if earlierHasNewline && !laterHasNewline {
+            laterSlice.append("\n")
+            earlierSlice.removeLast()
+        } else if !earlierHasNewline && laterHasNewline {
+            earlierSlice.append("\n")
+            laterSlice.removeLast()
+        }
+        scalars.replaceSubrange(later, with: earlierSlice)
+        scalars.replaceSubrange(earlier, with: laterSlice)
+        return try TOMLDocument(String(String.UnicodeScalarView(scalars)))
+    }
+
+    func sectionScalarRange(for table: [String]) -> Range<Int>? {
+        guard let header = headers.first(where: { $0.path == table && !$0.isArray }) else { return nil }
+        let nextHeaderStart = headers.first { $0.lineStart > header.lineStart }?.lineStart ?? Int.max
+        let sectionAssignments = assignments.filter {
+            $0.table == table && !$0.inTableArray && $0.lineStart >= header.lineEnd && $0.lineEnd <= nextHeaderStart
+        }
+        let end = sectionAssignments.last?.lineEnd ?? header.lineEnd
+        return header.lineStart..<end
     }
 
     private func editableAssignment(table: [String], key: String) -> Assignment? {

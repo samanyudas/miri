@@ -15,12 +15,18 @@ public enum ShortcutAction: Hashable, Sendable {
     /// Cycle preset widths forward, which the Layout settings page names below the width presets.
     public static let cyclePresetWidths = ShortcutAction.engine(command: EngineCommand.canonical("window_resize")!)
 
+    static let applicationActions: [ShortcutAction] = [.stop, .findWindow]
+
     var applicationKey: String? {
         switch self {
         case .engine: nil
         case .stop: "stop_shortcut"
         case .findWindow: "find_window_shortcut"
         }
+    }
+
+    var defaultApplicationChords: [Chord] {
+        self == .stop ? [DefaultBinding.stopChord] : []
     }
 
     private static let findWindowTitle = LocalizedStringResource("Find a window")
@@ -129,7 +135,7 @@ public struct Shortcuts: Sendable {
             }
         case .stop, .findWindow:
             document.value(at: ["miri", action.applicationKey!]).map { Self.chords(in: $0, layout: layout) ?? [] }
-                ?? (action == .stop ? [DefaultBinding.stopChord] : [])
+                ?? action.defaultApplicationChords
         }
     }
 
@@ -142,6 +148,32 @@ public struct Shortcuts: Sendable {
             return .usedBy(.other(other.key))
         }
         return nil
+    }
+
+    func applying(_ edit: ShortcutEdit) throws -> TOMLDocument {
+        switch edit {
+        case .add(let chord, let action):
+            return try adding(chord, to: action)
+        case .remove(let chord, let action):
+            return try removing(chord, from: action)
+        case .move(let chord, let owner, let action):
+            return try moving(chord, from: owner, to: action)
+        case .addExclusion(let bundleID, let chord):
+            return try addingExclusion(bundleID, for: chord)
+        case .removeExclusion(let bundleID, let chord):
+            return try removingExclusion(bundleID, for: chord)
+        case .resetToDefaults:
+            return try resettingToDefaults()
+        }
+    }
+
+    func moving(_ chord: Chord, from owner: ShortcutAction, to action: ShortcutAction) throws -> TOMLDocument {
+        var cleaned = document
+        // The owner can spell the same keys another way, such as `ctrl+alt-[` for `ctrl+alt-leftbracket`.
+        for existing in chords(for: owner) where layout.conflicts(existing, chord) {
+            cleaned = try Shortcuts(document: cleaned, layout: layout).removing(existing, from: owner)
+        }
+        return try Shortcuts(document: cleaned, layout: layout).adding(chord, to: action)
     }
 
     func adding(_ chord: Chord, to action: ShortcutAction) throws -> TOMLDocument {
@@ -199,6 +231,12 @@ public struct Shortcuts: Sendable {
     }
 
     func removingExclusion(_ bundleID: String, for chord: Chord) throws -> TOMLDocument {
+        try Self.removingExclusion(bundleID, for: chord, from: document, layout: layout)
+    }
+
+    private static func removingExclusion(
+        _ bundleID: String, for chord: Chord, from document: TOMLDocument, layout: KeyLayout
+    ) throws -> TOMLDocument {
         let table = ["windows", Self.exceptionRulePrefix + bundleID]
         let existingTexts = DefaultBinding.shortcutTexts(in: document.value(at: table + ["bindings_passthrough"]))
         let kept = existingTexts.filter { text in
@@ -235,7 +273,7 @@ public struct Shortcuts: Sendable {
                 key: action.applicationKey!)
         }
         for bundleID in excludedApps(for: chord) {
-            result = try Shortcuts(document: result, layout: layout).removingExclusion(bundleID, for: chord)
+            result = try Self.removingExclusion(bundleID, for: chord, from: result, layout: layout)
         }
         return result
     }
@@ -259,11 +297,45 @@ public struct Shortcuts: Sendable {
         for row in DefaultBinding.table where !row.chords.isEmpty {
             result = try result.setting(DefaultBinding.encoded(row.chords), table: ["bindings"], key: row.command)
         }
-        for action in [ShortcutAction.stop, .findWindow] {
+        for action in ShortcutAction.applicationActions {
             result = try result.removing(table: ["miri"], key: action.applicationKey!)
         }
         return try result.setting(
             .integer(Int64(DefaultBinding.currentVersion)), table: ["miri"], key: "default_bindings_version")
+    }
+
+    /// Each changed default that kept its old chords, and each chord of a version 4 or later action that
+    /// another binding holds.
+    func keptDefaults() -> [KeptDefault] {
+        func owner(of chord: Chord, for action: ShortcutAction) -> ShortcutOwner? {
+            guard case .usedBy(let owner) = rejection(adding: chord, to: action) else {
+                return nil
+            }
+            return owner
+        }
+        let changes = DefaultBinding.keptChanges(in: document).compactMap { change -> KeptDefault? in
+            let action = ShortcutAction.engine(command: EngineCommand.canonical(change.command)!)
+            return change.wanted.lazy.compactMap { chord in
+                owner(of: chord, for: action).map {
+                    KeptDefault(action: action, kept: change.kept, wanted: chord, owner: $0)
+                }
+            }.first
+        }
+        guard case .integer(let offered) = document.value(at: ["miri", "default_bindings_version"]) else {
+            return changes
+        }
+        let additions = DefaultBinding.table.filter {
+            $0.version >= DefaultBinding.reportsHeldChordsSince && $0.version <= offered
+        }.flatMap { row -> [KeptDefault] in
+            let action = ShortcutAction.engine(command: EngineCommand.canonical(row.command)!)
+            let kept = chords(for: action)
+            return row.chords.filter { chord in !kept.contains { layout.conflicts($0, chord) } }.compactMap { chord in
+                owner(of: chord, for: action).map {
+                    KeptDefault(action: action, kept: kept, wanted: chord, owner: $0)
+                }
+            }
+        }
+        return changes + additions
     }
 
     /// An engine binding takes the key press first. Stop takes precedence over Find a window.

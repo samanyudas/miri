@@ -73,7 +73,7 @@ struct ShortcutSceneTests {
             #expect(after.displays.flatMap(\.columns).contains { $0.windows == old })
         case "window_manage":
             #expect(to.column == nil, "the floated window is still in a column")
-        case "window_resize", "window_step_grow", "window_step_shrink", "window_maximize", "window_center",
+        case "window_resize_grow", "window_step_grow", "window_step_shrink", "window_maximize", "window_center",
             "window_vertical_step_grow", "window_vertical_step_shrink", "window_equalize":
             // Sizing and centering keep the column order.
             #expect(
