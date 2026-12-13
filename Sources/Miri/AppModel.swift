@@ -282,6 +282,11 @@ import ServiceManagement
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkLicenseLease() }
         }
+        NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkLicenseLease() }
+        }
         scheduleNextLicenseCheck()
     }
 
@@ -293,7 +298,8 @@ import ServiceManagement
             current.environment == kelviqEnvironment
         else { return }
         let now = Date()
-        let deadline = current.lastValidatedAt.addingTimeInterval(StoredLicense.offlineLeaseDuration)
+        // Margin past the strict `elapsed > offlineLeaseDuration` check in LicenseAccessState.evaluate.
+        let deadline = current.lastValidatedAt.addingTimeInterval(StoredLicense.offlineLeaseDuration + 0.05)
         let nextRefresh = current.lastValidatedAt.addingTimeInterval(12 * 3_600)
         let target: Date
         if now >= deadline {
@@ -319,6 +325,8 @@ import ServiceManagement
         }
         if !wasLicenseBlockingStart {
             wasLicenseBlockingStart = true
+            licenseLeaseTimer?.invalidate()
+            licenseLeaseTimer = nil
             onLicenseStateChanged?()
         }
     }
@@ -330,7 +338,12 @@ import ServiceManagement
             enforceLicenseBlock()
             return
         }
+        let unblockedNow = wasLicenseBlockingStart
         wasLicenseBlockingStart = false
+        if unblockedNow {
+            if !stoppedByUser && !engineState.isRunning { start() }
+            onLicenseStateChanged?()
+        }
         if let current = storedLicense,
             current.environment == kelviqEnvironment,
             kelviqClientAPIKey != nil,
@@ -406,6 +419,7 @@ import ServiceManagement
                 )
                 pendingUnsavedLicenses[pendingKey] = saved
             }
+            let wasBlocked = isLicenseBlockingStart
             try saveStoredLicense(saved)
             pendingUnsavedLicenses.removeValue(forKey: pendingKey)
             revokedLicenseInstanceID = nil
@@ -414,8 +428,8 @@ import ServiceManagement
             licenseNotice = nil
             wasLicenseBlockingStart = isLicenseBlockingStart
             scheduleNextLicenseCheck()
-            if !stoppedByUser { start() }
-            onLicenseStateChanged?()
+            if wasBlocked && !stoppedByUser && !engineState.isRunning { start() }
+            if wasBlocked != isLicenseBlockingStart { onLicenseStateChanged?() }
         } catch let error as KelviqLicenseError {
             licenseNotice = Self.activationErrorNotice(for: error)
         } catch {
@@ -479,11 +493,12 @@ import ServiceManagement
                     lastValidatedAt: Date(),
                     environment: kelviqEnvironment
                 )
+                let wasBlocked = isLicenseBlockingStart
                 try saveStoredLicense(updated)
                 wasLicenseBlockingStart = isLicenseBlockingStart
                 scheduleNextLicenseCheck()
-                if !stoppedByUser && !engineState.isRunning { start() }
-                onLicenseStateChanged?()
+                if wasBlocked && !stoppedByUser && !engineState.isRunning { start() }
+                if wasBlocked != isLicenseBlockingStart { onLicenseStateChanged?() }
                 if !silentOnNetworkError {
                     licenseNotice = (
                         .success,
@@ -1051,6 +1066,8 @@ import ServiceManagement
     func prepareToQuit(completion: @escaping () -> Void) {
         settingsGuide.close()
         miriDock?.teardown()
+        licenseLeaseTimer?.invalidate()
+        licenseLeaseTimer = nil
         gesturePoll?.cancel()
         gesturePoll = nil
         cancelSetupPoll()

@@ -10,6 +10,7 @@ final class WindowPresenter {
     lazy var windowPicker = WindowPicker(model: model)
     private var windows: [Kind: NSWindow] = [:]
     private var terminating = false
+    private var suppressingInitialSetupFinish = false
 
     init(model: AppModel) {
         self.model = model
@@ -48,6 +49,8 @@ final class WindowPresenter {
     }
 
     func closeAppWindows() {
+        suppressingInitialSetupFinish = true
+        defer { suppressingInitialSetupFinish = false }
         for kind in [Kind.settings, .diagnostics, .initialSetup] {
             windows[kind]?.close()
         }
@@ -137,7 +140,9 @@ final class WindowPresenter {
                 forName: NSWindow.willCloseNotification, object: window, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.terminating else { return }
+                    guard let self, !self.terminating, !self.suppressingInitialSetupFinish,
+                        !self.model.isLicenseBlockingStart
+                    else { return }
                     self.model.finishInitialSetup()
                 }
             }

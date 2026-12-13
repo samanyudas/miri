@@ -212,12 +212,12 @@ LicenseRevoked == Open /\ ~s.licenseBlocked /\ \E ok \in BOOLEAN :
            ELSE CancelPoll([s EXCEPT !.licenseBlocked = TRUE, !.leaseCheckPending = FALSE]) IN
   Step(SupStop(u, "none", ok))
 
-\* activateLicense(), AppModel.swift:409: activation succeeds and starts management unless the user stopped it.
+\* activateLicense(), AppModel.swift: activation succeeds and starts management unless stopped or already running.
 LicenseActivated == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE] IN
-  Step(IF Mutant = "activate_ignores_stopped" \/ ~u.stoppedByUser THEN AppStart(u, ok) ELSE u)
+  Step(IF (Mutant = "activate_ignores_stopped" \/ ~u.stoppedByUser) /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
 
-\* validateLicense() valid branch, AppModel.swift:482: re-verifying an expired lease clears the gate.
+\* validateLicense() valid branch or checkLicenseLease() clock restoration clears the gate.
 LicenseVerified == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
   LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE] IN
   Step(IF ~u.stoppedByUser /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
