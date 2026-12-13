@@ -144,14 +144,20 @@ public enum SetupChecker {
                 id: .macOSTiling, title: String(localized: "macOS window tiling"),
                 status: tilingStatus(observation),
                 blocksStart: false, settingsURL: desktopURL),
+        ] + evaluateGestures(GestureSettingsSnapshot(observation))
+    }
+
+    /// Evaluates only the four-finger and three-finger strip swipe checks from trackpad gesture preferences.
+    public static func evaluateGestures(_ snapshot: GestureSettingsSnapshot) -> [SetupCheck] {
+        [
             SetupCheck(
                 id: .fourFingerGesture, title: String(localized: "Four-finger strip swipe"),
-                status: fourFingerStatus(observation),
+                status: fourFingerStatus(snapshot),
                 blocksStart: false, settingsURL: trackpadURL),
             SetupCheck(
                 id: .threeFingerGesture, title: String(localized: "Three-finger strip swipe"),
-                status: threeFingerStatus(observation), blocksStart: false,
-                settingsURL: observation.threeFingerDrag == true ? pointerControlURL : trackpadURL),
+                status: threeFingerStatus(snapshot), blocksStart: false,
+                settingsURL: snapshot.threeFingerDrag == true ? pointerControlURL : trackpadURL),
         ]
     }
 
@@ -254,10 +260,10 @@ public enum SetupChecker {
         return .passed
     }
 
-    private static func fourFingerStatus(_ observation: SetupObservation) -> SetupStatus {
+    private static func fourFingerStatus(_ snapshot: GestureSettingsSnapshot) -> SetupStatus {
         // macOS keeps the four-finger value at 2 while full-screen swiping uses three fingers, so 2 is a conflict
         // only when the three-finger swipe is not the one switching full-screen apps.
-        switch (observation.fourFingerSwipe, observation.threeFingerSwipe) {
+        switch (snapshot.fourFingerSwipe, snapshot.threeFingerSwipe) {
         case (0?, _), (2?, 2?): .passed
         case (2?, _?):
             .problem(
@@ -276,8 +282,8 @@ public enum SetupChecker {
         }
     }
 
-    private static func threeFingerStatus(_ observation: SetupObservation) -> SetupStatus {
-        if observation.threeFingerDrag == true {
+    private static func threeFingerStatus(_ snapshot: GestureSettingsSnapshot) -> SetupStatus {
+        if snapshot.threeFingerDrag == true {
             return .problem(
                 String(
                     localized:
@@ -285,8 +291,8 @@ public enum SetupChecker {
                 )
             )
         }
-        switch observation.threeFingerSwipe {
-        case 0? where observation.threeFingerDrag == false: return .passed
+        switch snapshot.threeFingerSwipe {
+        case 0? where snapshot.threeFingerDrag == false: return .passed
         case 1?:
             return .problem(
                 String(

@@ -39,14 +39,17 @@ enum WindowRestorer {
         return summary
     }
 
-    /// The titles of every open window of ordinary apps, so diagnostics can remove them.
-    static func openWindowTitles() -> [String] {
+    /// The titles of every open window belonging to `pids`. Safe to call off the main actor.
+    nonisolated static func openWindowTitles(for pids: [pid_t]) -> [String] {
         guard AXIsProcessTrusted() else { return [] }
-        return NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.flatMap { app in
-            let application = AXUIElementCreateApplication(app.processIdentifier)
+        return pids.flatMap { pid in
+            let application = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(application, 0.25)
             let windows = attribute(kAXWindowsAttribute, of: application) as? [AXUIElement] ?? []
-            return windows.compactMap { attribute(kAXTitleAttribute, of: $0) as? String }
+            return windows.compactMap { window in
+                AXUIElementSetMessagingTimeout(window, 0.25)
+                return attribute(kAXTitleAttribute, of: window) as? String
+            }
         }
     }
 
@@ -56,7 +59,8 @@ enum WindowRestorer {
         AXUIElementSetMessagingTimeout(application, 0.25)
         guard let windows = attribute(kAXWindowsAttribute, of: application) as? [AXUIElement] else { return [] }
         return windows.filter { window in
-            attribute(kAXSubroleAttribute, of: window) as? String == kAXStandardWindowSubrole
+            AXUIElementSetMessagingTimeout(window, 0.25)
+            return attribute(kAXSubroleAttribute, of: window) as? String == kAXStandardWindowSubrole
                 && attribute(kAXMinimizedAttribute, of: window) as? Bool != true
                 && attribute("AXFullScreen", of: window) as? Bool != true
         }
@@ -87,7 +91,7 @@ enum WindowRestorer {
         return move == .success || firstSize == .success || secondSize == .success
     }
 
-    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+    nonisolated private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }

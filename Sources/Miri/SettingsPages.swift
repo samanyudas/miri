@@ -220,6 +220,7 @@ private struct StripPicture: View {
 
 struct LayoutSettings: View {
     let model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presetsText = ""
     @State private var presetsError: String?
     @FocusState private var editingPresets: Bool
@@ -257,7 +258,7 @@ struct LayoutSettings: View {
                 SettingsRow(title: String(localized: "Animate window movement"), detail: motionDetail) {
                     RowSwitch(label: String(localized: "Animate window movement"), isOn: model.setting(\.animations))
                 }
-                if model.settings.animations && !model.reduceMotion {
+                if model.settings.animations && !reduceMotion {
                     SettingsRow(
                         title: String(localized: "Slide pictures of windows"),
                         detail:
@@ -512,7 +513,7 @@ struct LayoutSettings: View {
     }
 
     private var motionDetail: String {
-        model.reduceMotion
+        reduceMotion
             ? String(localized: "Reduce Motion is on in System Settings, so windows move instantly.")
             : String(localized: "Movement is always instant when macOS Reduce Motion is on.")
     }
