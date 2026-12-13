@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 82 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, Dvorak letter shortcuts failed; `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656); `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 19 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 82 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, [#658](https://github.com/samanyudas/miri/issues/658); `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656); `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 19 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -124,7 +124,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | AS-1 | Record several shortcuts for one action. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): added `ctrl+alt-u` alongside `ctrl+alt-c` for `Centre column`; both centered `f1`. |
-| AS-2 | Test supported non-US keyboard layouts, including AZERTY, QWERTZ, and Dvorak. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): arrows worked on all layouts and AZERTY/French, German (QWERTZ), and Arabic worked, but WASD/HJKL letter shortcuts failed on Dvorak. |
+| AS-2 | Test supported non-US keyboard layouts, including AZERTY, QWERTZ, and Dvorak. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Fail** | Hardware check (Sam, 13 Dec 2026, [#658](https://github.com/samanyudas/miri/issues/658), `.audit/v0.1.3-acceptance.md`): arrows worked on all layouts and AZERTY/French, German (QWERTZ), and Arabic worked, but WASD/HJKL letter shortcuts failed on Dvorak. |
 | AS-3 | Upgrade an installation with custom bindings. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): v4->v7 preserved custom `ctrl+alt-h`/`l`, filled unused defaults, and `Reset to Defaults…` restored defaults. |
 | AS-4 | Exercise the v1 bindings in [Keybinding reference](../decisions/keybinding%20reference.md). | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): horizontal/vertical focus, numbered jumps restoring stack focus, resize, stack/unstack, maximize, and monitor navigation passed. |
 | AS-5 | Open a new resizable window. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`, `.audit/v0.1.3-acceptance.md`): new `fixture-5` opened at `1276 pt` (50% of 2560 tiling area) while `f1` kept `1528 pt`. |
