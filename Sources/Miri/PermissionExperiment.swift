@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import Observation
 
 struct AXObservation: Codable {
     let schemaVersion: Int
@@ -23,13 +22,6 @@ struct Report: Encodable {
     let permissionAttribution = "unresolved"
 }
 
-enum ObservationState {
-    case idle
-    case checking
-    case observed(Report)
-    case failed(String)
-}
-
 enum ExperimentError: LocalizedError {
     case failure(String)
 
@@ -40,14 +32,13 @@ enum ExperimentError: LocalizedError {
     }
 }
 
-@Observable
 final class PermissionExperiment {
-    private(set) var state: ObservationState = .idle
+    private(set) var isChecking = false
     private var task: Task<Void, Never>?
 
     func check(targetPid: Int32, completion: ((Result<Report, Error>) -> Void)? = nil) {
         guard task == nil else { return }
-        state = .checking
+        isChecking = true
         task = Task {
             let result: Result<Report, Error>
             do {
@@ -55,10 +46,7 @@ final class PermissionExperiment {
             } catch {
                 result = .failure(error)
             }
-            switch result {
-            case .success(let report): state = .observed(report)
-            case .failure(let error): state = .failed(error.localizedDescription)
-            }
+            isChecking = false
             task = nil
             completion?(result)
         }

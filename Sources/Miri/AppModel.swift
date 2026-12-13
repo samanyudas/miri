@@ -889,6 +889,23 @@ import ServiceManagement
         applyGestureFingers()
     }
 
+    /// Rereads only the macOS trackpad gesture preferences and updates gesture checks when they change.
+    func refreshGestureSettings() {
+        guard !setupChecks.isEmpty else {
+            refreshSetup()
+            return
+        }
+        let snapshot = SetupProbe.observeTrackpadGestures()
+        guard snapshot != gestureEnvironment.gestureSettings else { return }
+        gestureEnvironment.gestureSettings = snapshot
+        let updated =
+            setupChecks.filter { $0.id != .fourFingerGesture && $0.id != .threeFingerGesture }
+            + SetupChecker.evaluateGestures(snapshot)
+        if updated != setupChecks { setupChecks = updated }
+        dropStaleGestureVerification()
+        applyGestureFingers()
+    }
+
     // MARK: Initial setup
 
     /// Launch arguments win over saved defaults, so `-initialSetupDone NO` shows setup again after it was finished.
@@ -1007,8 +1024,8 @@ import ServiceManagement
         gesturePoll = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.gesturePollInterval)
-                guard let self else { return }
-                if self.settings.stripGesture != .off { self.refreshSetup() }
+                guard let self, !Task.isCancelled else { return }
+                if self.settings.stripGesture != .off { self.refreshGestureSettings() }
             }
         }
     }
@@ -1074,7 +1091,7 @@ import ServiceManagement
         supervisor.stop(completion: completion)
     }
 
-    func diagnostics() -> String {
+    func diagnostics() async -> String {
         refreshSetup()
         let info = Bundle.main.infoDictionary ?? [:]
         let version = "\(Self.shortVersion) (\(info["CFBundleVersion"] as? String ?? "?"))"
@@ -1086,14 +1103,32 @@ import ServiceManagement
                 width: Int(ax.width), height: Int(ax.height), scale: screen.backingScaleFactor,
                 x: Int(ax.minX), y: Int(ax.minY), isMain: screen == main)
         }
-        let report = DiagnosticsReport(
+        let pids = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .map(\.processIdentifier)
+        return await Self.renderDiagnostics(
             appVersion: version, engineRevision: engineRevision ?? "unknown",
-            macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString, architecture: "arm64",
+            macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            displays: displays, engineState: engineState, setupChecks: setupChecks,
+            configurationIssue: configurationIssue, log: log,
+            homeDirectory: NSHomeDirectory(), userNames: [NSUserName(), NSFullUserName()],
+            pids: pids)
+    }
+
+    @concurrent private static func renderDiagnostics(
+        appVersion: String, engineRevision: String, macOSVersion: String,
+        displays: [DiagnosticsReport.Display], engineState: EngineState, setupChecks: [SetupCheck],
+        configurationIssue: ConfigurationIssue?, log: RotatingLog,
+        homeDirectory: String, userNames: [String], pids: [pid_t]
+    ) async -> String {
+        let report = DiagnosticsReport(
+            appVersion: appVersion, engineRevision: engineRevision,
+            macOSVersion: macOSVersion, architecture: "arm64",
             displays: displays, engineState: engineState, setupChecks: setupChecks,
             configurationIssue: configurationIssue, log: log.tail(maximum: 16_384))
         let redactor = Redactor(
-            homeDirectory: NSHomeDirectory(), userNames: [NSUserName(), NSFullUserName()],
-            sensitiveStrings: WindowRestorer.openWindowTitles())
+            homeDirectory: homeDirectory, userNames: userNames,
+            sensitiveStrings: WindowRestorer.openWindowTitles(for: pids))
         return report.rendered(with: redactor)
     }
 

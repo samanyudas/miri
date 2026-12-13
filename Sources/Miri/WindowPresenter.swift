@@ -58,48 +58,54 @@ final class WindowPresenter {
 
     private struct Descriptor {
         let title: String
-        let content: AnyView
         let designSize: NSSize?
         let resizable: Bool
-        let fullSizeContent: Bool
     }
 
     private func descriptor(for kind: Kind) -> Descriptor {
         switch kind {
         case .licenseGate:
-            Descriptor(
-                title: String(localized: "Activate Miri"), content: AnyView(LicenseGateView(model: model)),
-                designSize: nil, resizable: false, fullSizeContent: true)
+            Descriptor(title: String(localized: "Activate Miri"), designSize: nil, resizable: false)
         case .settings:
             Descriptor(
-                title: String(localized: "Miri Settings"), content: AnyView(SettingsView(model: model)),
-                designSize: NSSize(width: 880, height: 640), resizable: true, fullSizeContent: true)
+                title: String(localized: "Miri Settings"), designSize: NSSize(width: 880, height: 640),
+                resizable: true)
         case .diagnostics:
             Descriptor(
-                title: String(localized: "Copy Diagnostics"), content: AnyView(DiagnosticsView(model: model)),
-                designSize: NSSize(width: 640, height: 540), resizable: true, fullSizeContent: true)
+                title: String(localized: "Copy Diagnostics"), designSize: NSSize(width: 640, height: 540),
+                resizable: true)
         case .initialSetup:
-            Descriptor(
-                title: String(localized: "Set Up Miri"), content: AnyView(InitialSetupView(model: model)),
-                designSize: nil, resizable: false, fullSizeContent: true)
+            Descriptor(title: String(localized: "Set Up Miri"), designSize: nil, resizable: false)
+        }
+    }
+
+    @ViewBuilder private func content(for kind: Kind) -> some View {
+        switch kind {
+        case .licenseGate: LicenseGateView(model: model)
+        case .settings: SettingsView(model: model)
+        case .diagnostics: DiagnosticsView(model: model)
+        case .initialSetup: InitialSetupView(model: model)
         }
     }
 
     private func makeWindow(_ kind: Kind) -> NSWindow {
         let spec = descriptor(for: kind)
-        let host: NSHostingController<AnyView>
+        let rootView = content(for: kind).environment(\.presenter, self)
+        let host: NSViewController
         if let designSize = spec.designSize {
             // The window never gets smaller than the design, which its pages are laid out for.
             // It has no maximum size: a maximum stops the animation when the title bar's double-click fills the display.
             // The hosting controller sets the window's minimum size from the view's, and replaces any minimum set on
             // the window itself. It adds the title bar's height to the view's, as the content runs under the title bar.
             let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height
-            let limited = spec.content.frame(minWidth: designSize.width, minHeight: designSize.height - titleBar)
-            host = NSHostingController(rootView: AnyView(limited.environment(\.presenter, self)))
-            host.sizingOptions = [.minSize]
+            let limited = rootView.frame(minWidth: designSize.width, minHeight: designSize.height - titleBar)
+            let controller = NSHostingController(rootView: limited)
+            controller.sizingOptions = [.minSize]
+            host = controller
         } else {
-            host = NSHostingController(rootView: AnyView(spec.content.environment(\.presenter, self)))
-            host.sizingOptions = [.preferredContentSize]
+            let controller = NSHostingController(rootView: rootView)
+            controller.sizingOptions = [.preferredContentSize]
+            host = controller
         }
         let window = NSWindow(contentViewController: host)
         window.title = spec.title
@@ -112,14 +118,12 @@ final class WindowPresenter {
         // Miri's windows stay above other apps' windows, like Picture-in-Picture, so a window that scrolls into view
         // or takes focus never covers them. The engine floats them, which keeps them out of the strip but not on top.
         window.level = .floating
-        if spec.fullSizeContent {
-            // The content runs under the title bar, so the window buttons sit on it, as in the design.
-            // This comes before the restore: added after it, AppKit keeps the content size, and the saved frame
-            // lost the 32-point title bar at every launch.
-            window.styleMask.insert(.fullSizeContentView)
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-        }
+        // The content runs under the title bar, so the window buttons sit on it, as in the design.
+        // This comes before the restore: added after it, AppKit keeps the content size, and the saved frame
+        // lost the 32-point title bar at every launch.
+        window.styleMask.insert(.fullSizeContentView)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         let autosaveName = "Miri.\(kind)"  // Not interface text
         window.setFrameAutosaveName(autosaveName)
         let restored = window.setFrameUsingName(autosaveName)

@@ -201,4 +201,23 @@ struct SetupCheckerTests {
         }
         #expect(manual.contains("Drag windows to left or right edge of screen to tile"))
     }
+
+    @Test(arguments: [
+        GestureSettingsSnapshot(threeFingerSwipe: 0, fourFingerSwipe: 0, threeFingerDrag: false),
+        GestureSettingsSnapshot(threeFingerSwipe: 1, fourFingerSwipe: 2, threeFingerDrag: false),
+        GestureSettingsSnapshot(threeFingerSwipe: 2, fourFingerSwipe: 2, threeFingerDrag: false),
+        GestureSettingsSnapshot(threeFingerSwipe: 0, fourFingerSwipe: 0, threeFingerDrag: true),
+        GestureSettingsSnapshot(threeFingerSwipe: nil, fourFingerSwipe: nil, threeFingerDrag: nil),
+    ])
+    func evaluateGesturesMatchesFullEvaluation(snapshot: GestureSettingsSnapshot) {
+        var observation = ready
+        observation.threeFingerSwipe = snapshot.threeFingerSwipe
+        observation.fourFingerSwipe = snapshot.fourFingerSwipe
+        observation.threeFingerDrag = snapshot.threeFingerDrag
+
+        let full = SetupChecker.evaluate(observation).filter {
+            $0.id == .fourFingerGesture || $0.id == .threeFingerGesture
+        }
+        #expect(SetupChecker.evaluateGestures(snapshot) == full)
+    }
 }

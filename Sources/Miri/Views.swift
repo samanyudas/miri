@@ -122,7 +122,9 @@ struct MenuContent: View {
 struct DiagnosticsView: View {
     let model: AppModel
     @State private var report = ""
+    @State private var loading = false
     @State private var copied = false
+    @State private var refreshID = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -145,17 +147,24 @@ struct DiagnosticsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
             }
+            .overlay {
+                if loading && report.isEmpty {
+                    ProgressView()
+                }
+            }
             .background(Palette.group, in: .rect(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.groupRing, lineWidth: 1))
             // When a translation is too long for one row, Refresh moves above the copy buttons instead of cutting them off.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
-                    Button("Refresh") { refresh() }
+                    Button("Refresh") { refreshID += 1 }
+                        .disabled(loading)
                     Spacer()
                     copyButtons
                 }
                 VStack(alignment: .trailing, spacing: 10) {
-                    Button("Refresh") { refresh() }
+                    Button("Refresh") { refreshID += 1 }
+                        .disabled(loading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 10) { copyButtons }
                 }
@@ -168,8 +177,17 @@ struct DiagnosticsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .background(Palette.content)
-        .onAppear(perform: refresh)
+        .task(id: refreshID) {
+            loading = true
+            copied = false
+            let text = await model.diagnostics()
+            guard !Task.isCancelled else { return }
+            report = text
+            loading = false
+        }
     }
+
+    private var actionsDisabled: Bool { loading || report.isEmpty }
 
     @ViewBuilder private var copyButtons: some View {
         if copied {
@@ -177,24 +195,22 @@ struct DiagnosticsView: View {
                 .font(.detail)
                 .foregroundStyle(Palette.secondaryText)
         }
-        // The person pastes the report into the form's diagnostics field, so Miri sends nothing itself.
+        // The person pastes the report into the email, so Miri sends nothing itself.
         Button("Copy and Open Bug Report…") {
             copy()
             NSWorkspace.shared.open(Feedback.bugReport)
         }
+        .disabled(actionsDisabled)
         .fixedSize()
         Button("Copy to Clipboard") { copy() }
             .prominentButton()
             .keyboardShortcut(.defaultAction)
+            .disabled(actionsDisabled)
             .fixedSize()
     }
 
-    private func refresh() {
-        report = model.diagnostics()
-        copied = false
-    }
-
     private func copy() {
+        guard !report.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(report, forType: .string)
         copied = true

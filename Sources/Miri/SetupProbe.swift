@@ -59,20 +59,29 @@ enum SetupProbe {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
 
-    static func observe() -> SetupObservation {
+    /// Reads only the macOS trackpad gesture preferences used to detect swipe conflicts.
+    static func observeTrackpadGestures() -> GestureSettingsSnapshot {
         let trackpad = "com.apple.AppleMultitouchTrackpad"
-        let workspace = NSWorkspace.shared
         // Reloads the cached trackpad values, so a change made in System Settings while Miri runs is seen.
         // It writes nothing, because Miri never sets a value in that domain.
         CFPreferencesAppSynchronize(trackpad as CFString)
+        return GestureSettingsSnapshot(
+            threeFingerSwipe: preference("TrackpadThreeFingerHorizSwipeGesture", domain: trackpad)?.intValue,
+            fourFingerSwipe: preference("TrackpadFourFingerHorizSwipeGesture", domain: trackpad)?.intValue,
+            threeFingerDrag: preference("TrackpadThreeFingerDrag", domain: trackpad).map(\.boolValue))
+    }
+
+    static func observe() -> SetupObservation {
+        let workspace = NSWorkspace.shared
+        let gestures = observeTrackpadGestures()
         return SetupObservation(
             accessibilityTrusted: AXIsProcessTrusted(),
             spansDisplays: preference("spans-displays", domain: "com.apple.spaces").map(\.boolValue)
                 ?? (domainExists("com.apple.spaces") ? false : nil),
             stageManager: preference("GloballyEnabled", domain: "com.apple.WindowManager").map(\.boolValue),
-            threeFingerSwipe: preference("TrackpadThreeFingerHorizSwipeGesture", domain: trackpad)?.intValue,
-            fourFingerSwipe: preference("TrackpadFourFingerHorizSwipeGesture", domain: trackpad)?.intValue,
-            threeFingerDrag: preference("TrackpadThreeFingerDrag", domain: trackpad).map(\.boolValue),
+            threeFingerSwipe: gestures.threeFingerSwipe,
+            fourFingerSwipe: gestures.fourFingerSwipe,
+            threeFingerDrag: gestures.threeFingerDrag,
             edgeTiling: tilingPreference("EnableTilingByEdgeDrag"),
             menuBarTiling: tilingPreference("EnableTopTilingByEdgeDrag"),
             optionDragTiling: tilingPreference("EnableTilingOptionAccelerator"),

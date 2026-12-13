@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Searches shortcut actions across every language bundled in the app, with fuzzy matching for multi-word queries,
 /// acronyms, subsequences, and typos.
@@ -73,13 +74,44 @@ public struct ShortcutSearch: Sendable {
         static let typoDistancePenalty = 70
     }
 
+    private final class IndexCache: Sendable {
+        private let bundle: Bundle
+        private let state = OSAllocatedUnfairLock<[ShortcutAction: [IndexedText]]?>(initialState: nil)
+
+        init(bundle: Bundle) {
+            self.bundle = bundle
+        }
+
+        var isBuilt: Bool {
+            state.withLock { $0 != nil }
+        }
+
+        func titlesByAction() -> [ShortcutAction: [IndexedText]] {
+            if let cached = state.withLock({ $0 }) {
+                return cached
+            }
+            let built = ShortcutSearch.buildIndex(bundle: bundle)
+            return state.withLock { cached in
+                if let cached { return cached }
+                cached = built
+                return built
+            }
+        }
+    }
+
     /// The default index built from the running app bundle's compiled localizations.
     public static let shared = ShortcutSearch(bundle: .main)
 
-    private let titlesByAction: [ShortcutAction: [IndexedText]]
+    private let cache: IndexCache
 
-    /// Indexes every editable action's title in the current locale, English, and every localization in `bundle`.
+    var isIndexBuilt: Bool { cache.isBuilt }
+
+    /// Lazily indexes every editable action's title in the current locale, English, and every localization in `bundle`.
     init(bundle: Bundle = .main) {
+        self.cache = IndexCache(bundle: bundle)
+    }
+
+    private static func buildIndex(bundle: Bundle) -> [ShortcutAction: [IndexedText]] {
         let localizations: [(Locale, Bundle)] = Self.languages(in: bundle).map { language in
             let lproj = bundle.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)) ?? bundle
             return (Locale(identifier: language), lproj)
@@ -96,7 +128,7 @@ public struct ShortcutSearch: Sendable {
             }
             indexed[action] = Self.deduplicate(candidates, primary: primary)
         }
-        self.titlesByAction = indexed
+        return indexed
     }
 
     /// Returns the actions matching `query`, ranked best match first with ties in `actions` order.
@@ -105,6 +137,7 @@ public struct ShortcutSearch: Sendable {
         _ actions: [ShortcutAction], query: String, shortcuts: Shortcuts
     ) -> [ShortcutAction] {
         guard let prepared = PreparedQuery(query) else { return actions }
+        let titlesByAction = cache.titlesByAction()
         var scored: [(action: ShortcutAction, score: Int, index: Int)] = []
         for (index, action) in actions.enumerated() {
             let titles = titlesByAction[action] ?? [IndexedText(action.title, isPrimary: true)]

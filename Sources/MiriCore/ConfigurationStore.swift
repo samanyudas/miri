@@ -211,7 +211,7 @@ public final class ConfigurationStore {
             let applied = try settings.applying(
                 to: current, reduceMotion: reduceMotion, appBundleIdentifier: appBundleIdentifier,
                 gestureFingers: fingers)
-            if let previous {
+            if let previous, !applied.skipped.isEmpty {
                 let before = try previous.applying(
                     to: current, reduceMotion: reduceMotion, appBundleIdentifier: appBundleIdentifier,
                     gestureFingers: writtenGestureFingers)
