@@ -700,11 +700,11 @@ struct SetupCheckItem: View {
                         if check.isGestureCheck, let openGestures {
                             Button("Open Gestures", action: openGestures)
                         }
-                        if let label = check.settingsButtonTitle {
+                        if let label = check.settingsButtonTitle, let help = check.settingsButtonHelp {
                             Button(label) {
                                 model.openSystemSettings(for: check)
                             }
-                            .help("Open the System Settings page for \(check.title)")
+                            .help(help)
                         }
                     }
                     .padding(.top, 8)
