@@ -11,7 +11,7 @@ Further quality-of-life candidates are recorded in the [V2 roadmap](decisions/v2
 
 ## Status
 
-Miri has no release.
+Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.3`) are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
 The app runs from the menu bar, starts and stops the bundled engine, and owns its configuration file.
 It checks macOS setup, recovers stranded windows when the engine stops, and previews redacted diagnostics.
 Development builds have run on Sam's Mac with the built-in display and an external display.
@@ -66,6 +66,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
 
 Miri is licensed under the GNU General Public License version 3 or, at your option, any later version.
 The SPDX license identifier is `GPL-3.0-or-later`.
+Building `Miri Developer` from source is free under this license, while signed and notarized release builds use Kelviq one-time license activation (`kelviq.config.ts`).
 The [license text](LICENSE) is included verbatim.
 The decision is recorded in [ADR 0004](docs/adr/0004-use-gpl-v3.md).
 

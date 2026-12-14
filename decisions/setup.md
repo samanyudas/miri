@@ -15,8 +15,8 @@ Users without a trackpad use keyboard commands.
 Miri requires Accessibility permission.
 It keeps System Integrity Protection (SIP) enabled.
 It does not require Input Monitoring permission, kernel extensions, or system modifications.
-Screen Recording permission is needed only for the opt-in **Show window contents on edges next to another display** switch in Settings > Layout.
-With that switch off, Miri does not capture the screen, as [ADR 0002](../docs/adr/0002-limit-system-access.md) records.
+Screen Recording permission is needed only for the two opt-in switches in Settings > Layout (**Show window contents on edges next to another display** and **Slide pictures of windows**), both off by default.
+With both switches off, Miri does not capture the screen, as [ADR 0002](../docs/adr/0002-limit-system-access.md) records.
 
 Public releases use Developer ID signing and Apple notarization.
 Development builds sign with the Miri Developer Local Signing identity when it exists, and ad-hoc otherwise.
@@ -29,7 +29,7 @@ Development builds sign with the Miri Developer Local Signing identity when it e
 4. Follow Miri's Accessibility permission guidance.
 5. Confirm that window management starts after permission is granted.
 
-A Homebrew cask is also planned.
+A Homebrew cask (`brew install --cask samanyudas/tap/miri`) is live for validation builds and ships with v1.0.0.
 Miri starts management on launch unless the user previously stopped it.
 Launch at login is offered and enabled by default.
 
@@ -52,7 +52,7 @@ Keep action descriptions available after the settings window closes.
 
 Explain why Miri needs permission to move windows.
 Direct users to the pane under **System Settings > Privacy & Security** that holds the Accessibility permission.
-macOS 27 names it **Device Control and Data Access**, and macOS 15 names it **Accessibility**.
+macOS 27.3 and later name it **System & App Protection Override** (using the system prompt instead of drag-and-drop), macOS 27.0-27.2 name it **Device Control and Data Access**, and macOS 15 and 26 name it **Accessibility**.
 
 On 14 October 2026, the [permission prototype](../docs/prototypes/helper-permission.md) used an ad-hoc development bundle with the release identifiers and showed that turning on Miri alone grants both the app and its engine helper.
 Miri Developer and the Developer ID signed, notarized bundle need the same check before the permission instructions are final.
@@ -144,7 +144,7 @@ The engine keeps a sliver of each hidden column at a free display edge, and tuck
 Reliable horizontal multi-monitor scrolling blocks the v1 release until it passes the [acceptance checklist](v1-acceptance-checklist.md).
 
 Display changes follow macOS Space migration as recorded in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
-Miri keeps the display record in memory only and offers no reconnection settings in v1.
+Settings > Layout > **Display changes** offers **When displays change** (`restore`, `keep`, `rules`) and **Reuse layout on a new display**, as [Configuration](configuration.md#display-layout-policy) records.
 Excluding individual displays from management is deferred to v2.
 
 ## Find settings and diagnostics

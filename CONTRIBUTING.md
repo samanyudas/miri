@@ -1,7 +1,7 @@
 # Contributing to Miri
 
 Miri is licensed under GPL-3.0-or-later, and contributions are accepted under the same license.
-Miri is a working development app with no release yet, so check [PROGRESS.md](PROGRESS.md) and the open issues before you start.
+Miri has no supported v1.0.0 release yet (pre-launch validation builds `v0.1.0`-`v0.1.3` use Kelviq sandbox licensing), so check [PROGRESS.md](PROGRESS.md) and the open issues before you start.
 
 ## Set up
 

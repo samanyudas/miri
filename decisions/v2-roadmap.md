@@ -16,7 +16,7 @@ Display support is not deferred to this roadmap.
 
 Sam accepted the Miri dock for v2 and deferred the other work below during the interview on 14 October 2026.
 
-- The Miri dock is always on in v2 with no setting to turn it off (revised on 26 November 2026 from the earlier optional setting).
+- The Miri dock is enabled by default (`[miri].miri_dock = true`) and can be toggled in Settings > Layout ([#587](https://github.com/samanyudas/miri/issues/587)).
   When inactive-window dimming is enabled, the Miri dock dims too.
   A stack containing windows from multiple apps shows multiple app icons in its dock entry.
   See [Miri dock](#miri-dock) for the accepted scope and window representation.
@@ -101,8 +101,7 @@ Selecting a window in the picker focuses that specific window.
 If the same app has windows in separate columns, its icon appears in each corresponding column entry.
 This representation preserves column positions while distinguishing windows that share an app icon.
 
-Sam decided on 26 November 2026 that the Miri dock is always on in v2 with no disable toggle.
-Dock placement, click behavior for single-window entries, and exact dimming appearance remain open.
+The Miri dock is now implemented with an enable/disable toggle, placement, visibility, hide delay, and inactive dimming controls in Settings > Layout ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587)).
 When a title is too long for the picker, truncate it in the middle and keep the full title available.
 For example, `Miri … fileA.swift` and `Miri … fileB.swift` keep the filenames visible.
 Window selection must remain distinguishable when titles are identical or unavailable.
@@ -114,8 +113,7 @@ The picker design must respect Miri's screen-capture boundary in [ADR 0002](../d
 Sam deferred further quality-of-life improvements to v2 without selecting the complete feature list.
 The following candidates need a scope decision.
 
-- Multi-step focus history could add Back and Forward through previously focused windows.
-  Settings > Shortcuts already offers [**Focus previous window**](keybinding%20reference.md#navigation-and-movement), which toggles between the two most recently focused available windows.
+- Multi-step focus history (**Focus back** and **Focus forward**, 100-visit history) is now implemented on `main` ([#588](https://github.com/samanyudas/miri/issues/588)), alongside [**Focus previous window**](keybinding%20reference.md#navigation-and-movement).
 - Recheck background drag and drop when changing pointer focus or strip scrolling.
   Drag a file or text from a visible, unfocused window into another visible window.
   The drop should reach the destination app without Miri moving either window or scrolling the strip during the drag.
