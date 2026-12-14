@@ -132,7 +132,7 @@ Keep window management local to the Mac.
 Require no account and collect no app telemetry.
 Do not capture or read screen contents, except the two opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows.
 Do not transmit window-management data.
-Signed release builds connect only for Sparkle 2 updates and Kelviq license activation, validation, and deactivation.
+Signed release builds connect only for Sparkle 2 updates (as recorded in [Release scope](release-scope.md)) and Kelviq license activation, validation, and deactivation.
 
 Preserve Paneru's required copyright and MIT license notices alongside Miri's GPL-3.0-or-later license.
 

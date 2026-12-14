@@ -175,7 +175,8 @@ The endurance requirement that engine memory stays stable has no measurable pass
 
 ## Deferred branches
 
-Tabbed columns, the minimap, advanced rules, and portable display layouts remain outside v1.
+Tabbed columns, the minimap, and fixed strip-slot rules remain deferred.
+Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)), portable display layouts ([#584](https://github.com/samanyudas/miri/issues/584)), and the custom Miri dock ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587)) are implemented on `main`.
 Inactive-window dimming moved into v1 on 3 December 2026.
 Virtual workspaces are dropped, not deferred, as the [v2 roadmap](v2-roadmap.md#dropped-ideas) records.
 Dragging windows into columns, to new columns, and between displays is v1 work.
@@ -185,8 +186,7 @@ Five-finger strip gestures are also deferred.
 Alternative automatic centering modes, `never` and `always`, remain unselected proposals outside the accepted v1 controls.
 Their detailed design can remain unresolved without blocking the v1 interview.
 The [v2 roadmap](v2-roadmap.md) distinguishes accepted deferrals from candidate improvements.
-The custom Miri dock is accepted v2 work and remains outside v1.
-Its placement, single-window click behavior, and exact dimming appearance remain open v2 decisions.
+The custom Miri dock is implemented on `main` (see the [Miri dock plan](v2-roadmap.md#miri-dock) for its toggle, placement, visibility, and dimming behavior).
 
 ## Repository state
 

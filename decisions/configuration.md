@@ -193,7 +193,7 @@ Display changes follow the accepted behavior in [Release scope](release-scope.md
 
 ### Display layout policy
 
-Sam accepted a display layout policy and a separate transfer preference for v2 in [#584](https://github.com/samanyudas/miri/issues/584).
+Sam accepted a display layout policy and a separate transfer preference in [#584](https://github.com/samanyudas/miri/issues/584) (implemented on `main`).
 **Settings > Layout > Display changes** holds both controls.
 One policy covers any number of monitors.
 

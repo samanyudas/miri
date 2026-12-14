@@ -16,10 +16,7 @@ Display support is not deferred to this roadmap.
 
 Sam accepted the Miri dock for v2 and deferred the other work below during the interview on 14 October 2026.
 
-- The Miri dock is enabled by default (`[miri].miri_dock = true`) and can be toggled in Settings > Layout ([#587](https://github.com/samanyudas/miri/issues/587)).
-  When inactive-window dimming is enabled, the Miri dock dims too.
-  A stack containing windows from multiple apps shows multiple app icons in its dock entry.
-  See [Miri dock](#miri-dock) for the accepted scope and window representation.
+- The custom Miri dock is implemented on `main` (see [Miri dock](#miri-dock) for its toggle, placement, visibility, dimming, and window representation).
 - Portable display layouts carry a workspace between monitor setups, such as university, home, and work ([#584](https://github.com/samanyudas/miri/issues/584)).
   The goal is to help people resume work by carrying their window arrangement between those setups.
   Miri already restores the window layout on engine startup, with [limits for disconnected displays](../docs/limitations.md#finding-and-restoring-windows).
@@ -27,7 +24,8 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   The separate **Reuse layout on a new display** preference, `[options].portable_display_transfer`, moves a disconnected display's layout onto a new display plugged in its place.
   One policy covers any monitor count, not separate rules for each transition.
   [Configuration](configuration.md#display-layout-policy) records the policies and how displays match.
-- Tabbed columns, the minimap, and advanced window rules are deferred from v1.
+- Tabbed columns, the minimap, and fixed strip-slot rules are deferred from v1.
+  Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)) is implemented on `main` for float/keep-tiled, open-in-background, and display targeting.
   Dragging a window into a stack moved into v1 on 19 October 2026.
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
   Inactive-window dimming moved into v1 on 3 December 2026.
@@ -118,9 +116,9 @@ The following candidates need a scope decision.
   Drag a file or text from a visible, unfocused window into another visible window.
   The drop should reach the destination app without Miri moving either window or scrolling the strip during the drag.
   Use the Finder-to-TextEdit image drop as a regression check with **Focus window under pointer** both off and on.
-- A focus border and inactive-window dimming could identify the focused window.
+- A focus border could identify the focused window (inactive-window dimming is implemented on `main`).
 - Gesture controls beyond v1's three fingers, four fingers, Off, and persistent direction reversal remain candidates.
-- Per-app rules could control floating windows and strip placement.
+- Fixed strip-slot placement rules remain a candidate for future window rules.
 - Automation could expose commands through a CLI, a URL scheme, or Raycast.
 
 The accepted deferrals above determine which candidates are excluded from v1.
