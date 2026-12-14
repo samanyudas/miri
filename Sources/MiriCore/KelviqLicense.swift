@@ -55,10 +55,10 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
 
     public var usdPriceLabel: String {
         switch self {
-        case .oneMac: "$19.99"
-        case .threeMacs: "$39.99"
-        case .fiveMacs: "$79.99"
-        case .twentyMacs: "$299.99"
+        case .oneMac: "$13.99"
+        case .threeMacs: "$24.99"
+        case .fiveMacs: "$39.99"
+        case .twentyMacs: "$139.99"
         }
     }
 }

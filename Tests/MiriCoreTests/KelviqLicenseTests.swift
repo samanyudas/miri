@@ -25,6 +25,13 @@ private final class MockKelviqTransport: KelviqHTTPTransport, @unchecked Sendabl
     #expect(KelviqEnvironment.fromEnvironment([:], fallback: "production") == .production)
 }
 
+@Test func planUsdPriceLabelsMatchLaunchPricing() {
+    #expect(MiriLicensePlan.oneMac.usdPriceLabel == "$13.99")
+    #expect(MiriLicensePlan.threeMacs.usdPriceLabel == "$24.99")
+    #expect(MiriLicensePlan.fiveMacs.usdPriceLabel == "$39.99")
+    #expect(MiriLicensePlan.twentyMacs.usdPriceLabel == "$139.99")
+}
+
 @Test func checkoutLinkBuildsSandboxAndProductionStaticURLs() throws {
     let sandbox = try #require(KelviqCheckoutLinks.checkoutURL(for: .threeMacs, environment: .sandbox))
     #expect(

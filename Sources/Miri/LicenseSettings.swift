@@ -123,7 +123,7 @@ struct LicenseGateView: View {
                             ) { openCheckout(.oneMac) }
                             TierCardButton(
                                 name: String(localized: "3 Macs"), price: MiriLicensePlan.threeMacs.usdPriceLabel,
-                                badge: String(localized: "Price of 2")
+                                badge: String(localized: "Most popular")
                             ) { openCheckout(.threeMacs) }
                         }
                         GridRow {
