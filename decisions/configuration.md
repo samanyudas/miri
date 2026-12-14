@@ -41,7 +41,7 @@ The initial default installation also backs up the file before adding its versio
 | When displays change | Restore previous layout | `[options].display_layout_policy`, `"restore"`, `"keep"`, or `"rules"`. Absent means `"restore"`. See [Window rules and displays](#window-rules-and-displays). |
 | Reuse layout on a new display | Off | `[options].portable_display_transfer`, `true` or `false`. Absent means off. It applies only under `"restore"`. |
 
-Paneru v0.5.2 has no `gap_inner` or `gap_outer` configuration keys.
+Paneru (`miri/v0.5.3`, originally assessed at `v0.5.2`) has no `gap_inner` or `gap_outer` configuration keys.
 Its outer padding has separate top, right, bottom, and left fields.
 Its per-window padding contributes on both sides of adjacent windows.
 The accepted eight-point gap behavior remains unchanged.
@@ -127,7 +127,7 @@ The [Miri dock plan](v2-roadmap.md#miri-dock) defines stack representation and t
 
 Supported finger counts, defaults, direction, conflict handling, and retesting follow [Strip gestures](release-scope.md#strip-gestures).
 
-The fields below are source-backed Paneru v0.5.2 configuration fields.
+The fields below are source-backed Paneru (`miri/v0.5.3`) configuration fields.
 They do not by themselves encode Miri's verification status or conflict policy.
 
 | Engine field | Accepted Miri behavior | Source behavior |
@@ -178,14 +178,8 @@ The following option names, values, and behavior require validation in Miri befo
 
 ## Window rules and displays
 
-Advanced window rules are deferred to v2.
-Proposed rules match a bundle ID, a title regular expression, or both.
-An app picker could create rules for floating a window or assigning a strip position.
-Rule precedence and the file schema remain unresolved.
-
-Automatic floating for fixed-size windows and Miri's settings follows [V1 interactions](release-scope.md#v1-interactions).
-This default does not add advanced per-app rules to v1.
-The file field for a fixed strip slot remains unresolved.
+Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)) provides per-app and per-window rules for floating, keeping tiled, opening in the background, and assigning a target display, with specificity-first precedence and Settings-order tie-breaking.
+Fixed strip slot rules remain unresolved and deferred.
 
 Excluding individual displays from management is deferred to v2.
 The proposed file key is `ignored_displays`.
@@ -199,7 +193,7 @@ Display changes follow the accepted behavior in [Release scope](release-scope.md
 
 ### Display layout policy
 
-Sam accepted a display layout policy and a separate transfer preference for v2 in [#584](https://github.com/samanyudas/miri/issues/584).
+Sam accepted a display layout policy and a separate transfer preference in [#584](https://github.com/samanyudas/miri/issues/584) (implemented on `main`).
 **Settings > Layout > Display changes** holds both controls.
 One policy covers any number of monitors.
 
@@ -284,7 +278,7 @@ Miri checks for updates daily and asks before installing.
 If users enable automatic updates, Miri installs updates silently in the background at startup.
 
 The engine restores its layout after a start or crash restart.
-The minimap, tabbed columns, dimming, and advanced rules remain v2 work.
+The minimap and tabbed columns remain v2 work, while inactive-window dimming and Settings > Window Rules are implemented on `main`.
 
 ## Open configuration decisions
 

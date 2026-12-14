@@ -128,7 +128,7 @@ V1 supports Apple silicon Macs running macOS 15.0 or later.
 Sam chose this minimum on 8 November 2026 in [#369](https://github.com/samanyudas/miri/issues/369), after Miri ran in a macOS 15.7.7 virtual machine.
 Day-to-day validation runs on Sam's Mac with macOS 27.
 A virtual machine cannot check trackpad gestures, multiple displays, display changes, or sleep and wake, so those stay unverified on macOS 15 until someone runs them on a real macOS 15 Mac.
-No one has run Miri on macOS 26.
+Every software check passed in a macOS 26.6.2 virtual machine on 8 November 2026, while hardware checks on macOS 15 and macOS 26 remain tracked in [#376](https://github.com/samanyudas/miri/issues/376).
 Intel support is deferred unless Sam needs it.
 
 ### Multiple monitors
@@ -189,7 +189,7 @@ Windows that never left their display keep their place, including reordering don
 A window opened while a display was gone stays on the display it was opened on, and a window closed meanwhile is forgotten.
 Windows from several Spaces of one display return together to the Space that display shows.
 If macOS leaves a display showing a Space that holds none of its windows, while they sit together in another Space of that display, Miri focuses one of them so macOS shows that Space, then gives focus back ([#265](https://github.com/samanyudas/miri/issues/265)).
-Miri keeps this record in memory and offers no reconnection settings in v1.
+Settings > Layout > **Display changes** now exposes **When displays change** (`[options].display_layout_policy`: `restore`, `keep`, or `rules`) and **Reuse layout on a new display** (`[options].portable_display_transfer`), as implemented in [#584](https://github.com/samanyudas/miri/issues/584).
 The cable-unplug check passed on 28 October 2026 on engine `e1705af`. Lid close and open, and sleep and wake, passed with stacks on 1 November 2026 on `fabf16d4`, with engine `589b44b` ([#142](https://github.com/samanyudas/miri/issues/142)).
 The decision is recorded in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
 
@@ -279,7 +279,8 @@ Adding Shift with Left Arrow or Right Arrow moves the focused column to the firs
 Each direction also accepts H, J, K, and L, and W, A, S, and D.
 [Keybinding reference](keybinding%20reference.md) records these bindings.
 Shortcut recording follows [Binding customization](keybinding%20reference.md#binding-customization).
-Tabbed columns, the minimap, and advanced window rules are deferred to v2.
+Tabbed columns and the minimap are deferred to v2.
+Settings > Window Rules (`#569`) is implemented on `main` for per-app and per-window float/keep-tiled rules, Open in background, and display assignment.
 Focus borders, display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
 Recording Hyper key chords is v1 work, as Sam decided on 5 November 2026 in [#302](https://github.com/samanyudas/miri/issues/302).
 The switch that moves the pointer to windows that Miri focuses is v1 work, as Sam decided on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
@@ -449,8 +450,8 @@ The [v2 roadmap](v2-roadmap.md) records deferred work and candidate improvements
 ## System access
 
 Miri requires Accessibility permission and keeps SIP enabled.
-Screen Recording permission is needed only for the opt-in **Show window contents on edges next to another display** switch in Settings > Layout, which is off by default.
-With that switch on, the engine photographs the whole of each window that is hidden behind or crossing an edge next to another display, and shows the photo only where the real window cannot show.
-With it off, Miri does not capture the screen.
+Screen Recording permission is needed only for the two opt-in switches in Settings > Layout (**Show window contents on edges next to another display** and **Slide pictures of windows**), both off by default.
+With those switches on, the engine captures only the window and display pictures needed for shared-edge slices or smooth picture slides, keeps them in memory only, and sends nothing off the Mac.
+With both switches off, Miri does not capture the screen.
 Undocumented APIs require individual compatibility assessments and defined fallback behavior.
 The accepted boundary is recorded in [ADR 0002](../docs/adr/0002-limit-system-access.md).

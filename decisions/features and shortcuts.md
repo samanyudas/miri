@@ -39,7 +39,7 @@ The proposed tabbed mode gives the selected window the column's full height and 
 
 Allow users to float or unfloat a window.
 Automatic floating and access to floating windows follow [V1 interactions](release-scope.md#v1-interactions).
-Advanced per-app rules for floating and strip placement are deferred to v2.
+Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)) provides per-app and per-window rules for floating, keeping tiled, opening in the background, and target display assignment.
 
 ## Support keyboard, trackpad, and mouse input
 
@@ -67,7 +67,7 @@ Directional monitor navigation is required in v1, with accepted bindings in the 
 
 ## Provide visual feedback and layout controls
 
-The minimap and inactive-window dimming are deferred to v2.
+The minimap is deferred to v2, while inactive-window dimming is implemented in Settings > Layout.
 The proposed minimap shows the current position while users navigate, then fades out.
 The fade delay and duration remain unresolved.
 A focus border is deferred to v2.
@@ -125,14 +125,14 @@ Settings visibility, Stop, Quit, and window recovery follow [App controls and wi
 
 Sign the distributed app with a Developer ID and notarize it with Apple.
 Require only Accessibility permission for window management.
-Ask for Screen Recording permission only when the user turns on window contents on edges next to another display.
+Ask for Screen Recording permission only when the user turns on **Show window contents on edges next to another display** or **Slide pictures of windows** in Settings > Layout.
 Avoid kernel extensions, system modifications, and SIP changes.
 
 Keep window management local to the Mac.
 Require no account and collect no app telemetry.
-Do not capture or read screen contents, except the opt-in edge slices that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows.
+Do not capture or read screen contents, except the two opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows.
 Do not transmit window-management data.
-Sparkle provides the app's update mechanism as recorded in [Release scope](release-scope.md).
+Signed release builds connect only for Sparkle 2 updates (as recorded in [Release scope](release-scope.md)) and Kelviq license activation, validation, and deactivation.
 
 Preserve Paneru's required copyright and MIT license notices alongside Miri's GPL-3.0-or-later license.
 
