@@ -40,7 +40,6 @@ import QuartzCore
         activeTransition = transition
         transitionStart = CACurrentMediaTime()
 
-        // Render frame 0 immediately so there is zero perceived delay on state change.
         currentPose = transition.pose(at: 0)
         image = Self.render(pose: currentPose)
         startDriver()
@@ -104,7 +103,6 @@ import QuartzCore
             context.setShouldAntialias(true)
             context.interpolationQuality = .high
 
-            // Left perspective window trapezoid: M3 5.4 L9.6 3.2 L9.6 14.8 L3 12.6 Z
             let trapezoid = CGMutablePath()
             trapezoid.move(to: CGPoint(x: 3.0, y: 5.4))
             trapezoid.addLine(to: CGPoint(x: 9.6, y: 3.2))
@@ -137,7 +135,6 @@ import QuartzCore
             context.strokePath()
             context.restoreGState()
 
-            // Right neighboring window pane: rect x=11.6 y=4.6 w=4.4 h=8.8 rx=1.3
             let rightRect = CGRect(x: 11.6, y: 4.6, width: 4.4, height: 8.8)
             let rightCenter = CGPoint(x: rightRect.midX, y: rightRect.midY)
             let rightPath = CGPath(roundedRect: rightRect, cornerWidth: 1.3, cornerHeight: 1.3, transform: nil)

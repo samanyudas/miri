@@ -169,7 +169,6 @@ import SwiftUI
                 focusWindow(id: window.id)
             }
         } else if !group.isFocused {
-            // 1st click on an unfocused stacked column immediately focuses it (1 click instead of 2).
             closePicker()
             if let window = group.windows.first(where: \.isFocused) ?? group.windows.first {
                 focusWindow(id: window.id)
@@ -177,7 +176,6 @@ import SwiftUI
         } else if openPickerGroup?.id == group.id {
             closePicker()
         } else {
-            // 2nd click while already focused opens the stack picker to choose another window in the stack.
             showPicker(for: group, anchorRect: dockAnchoredRectForPointer())
         }
     }
