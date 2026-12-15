@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 13 December 2026, Sam designated the latest GitHub release ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3)) as the active release candidate for acceptance runs.
-Results below cover 83 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, [#658](https://github.com/samanyudas/miri/issues/658); `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656), fixed in [engine PR #238](https://github.com/samanyudas/paneru/pull/238) at `36690307`; `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 18 **Pending** checks; full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
+Results below cover 82 **Pass**, 4 **Fail** (`AU-1`, fixed on `main` in `3a098dd2`; `AS-2`, [#658](https://github.com/samanyudas/miri/issues/658); `HD-6`, [#656](https://github.com/samanyudas/miri/issues/656), fixed in [engine PR #238](https://github.com/samanyudas/paneru/pull/238) at `36690307`; `HD-7`, [#657](https://github.com/samanyudas/miri/issues/657)), and 19 **Pending** checks (`AR-3` reset to **Pending** after [ADR 0010](adr/0010-use-agpl-v3.md)); full details live in `.audit/v0.1.3-acceptance.md` and `verify-miri` run `20261213-175127`.
 
 | Field | Value |
 | --- | --- |
@@ -178,7 +178,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | AR-1 | Validate the release disk image on the target Mac. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3), `.audit/v0.1.3-acceptance.md`): `Miri-0.1.3.dmg` SHA-256 OK, Developer ID `H5FD6BJZW9`, `stapler validate` OK, `spctl` accepted `Notarized Developer ID`, `codesign --verify --deep --strict` valid. |
 | AR-2 | Install the release through its Homebrew cask. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): `brew install --cask samanyudas/tap/miri` installed `0.1.3` with matching setup and permission behavior. |
-| AR-3 | Check the distributed source and license notices. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation ([`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3), `.audit/v0.1.3-acceptance.md`): public `GPL-3.0` repo; `Miri.app/Contents/Resources/` bundles `Miri-GPL-3.0.txt`, `Paneru-MIT.txt`, and `Sparkle-LICENSE.txt`. |
+| AR-3 | Check the distributed source and license notices. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pending** | Prior [`v0.1.3`](https://github.com/samanyudas/miri/releases/tag/v0.1.3) automated observation passed for `GPL-3.0`, superseded on `main` (`e25a65a`, engine `ea1a93df`) by [ADR 0010](adr/0010-use-agpl-v3.md); re-check on the next release bundle for `Miri-AGPL-3.0.txt`, `Paneru-AGPL-3.0.txt`, `Paneru-MIT.txt`, and `Sparkle-LICENSE.txt`. |
 
 ## Multi-monitor acceptance
 
