@@ -13,6 +13,9 @@ enum SetupProbe {
         return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
+    /// Reads Accessibility trust without prompting.
+    static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
+
     /// Reads Screen Recording permission without prompting. Only turning a switch on prompts.
     static var screenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
 
