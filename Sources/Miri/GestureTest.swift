@@ -87,6 +87,7 @@ import Observation
         var directions: Set<StripMovement> = []
         var passAt: ContinuousClock.Instant?
         while !Task.isCancelled, case .watching = phase {
+            // Poll: read engine strip state during interactive trackpad gesture test.
             try? await Task.sleep(for: Self.pollInterval)
             guard !Task.isCancelled, case .watching = phase else { return }
             let current = try? await client.queryState()

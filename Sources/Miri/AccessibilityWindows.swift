@@ -118,13 +118,18 @@ enum AccessibilityWindows {
         return axUIElementGetWindow(window, &id) == .success ? id : 0
     }
 
+    nonisolated private static func axValue(_ ref: CFTypeRef) -> AXValue? {
+        guard CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
+        return unsafeDowncast(ref, to: AXValue.self)
+    }
+
     nonisolated static func frame(of window: AXUIElement) -> CGRect? {
         var origin = CGPoint.zero
         var size = CGSize.zero
-        guard let position = attribute(kAXPositionAttribute, of: window), CFGetTypeID(position) == AXValueGetTypeID(),
-            let extent = attribute(kAXSizeAttribute, of: window), CFGetTypeID(extent) == AXValueGetTypeID(),
-            AXValueGetValue(position as! AXValue, .cgPoint, &origin),
-            AXValueGetValue(extent as! AXValue, .cgSize, &size)
+        guard let positionRef = attribute(kAXPositionAttribute, of: window), let position = axValue(positionRef),
+            let extentRef = attribute(kAXSizeAttribute, of: window), let extent = axValue(extentRef),
+            AXValueGetValue(position, .cgPoint, &origin),
+            AXValueGetValue(extent, .cgSize, &size)
         else { return nil }
         return CGRect(origin: origin, size: size)
     }

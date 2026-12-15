@@ -290,6 +290,7 @@ import SwiftUI
         guard let label, !isDraggingDock else {
             hideTooltip()
             tooltipWarmupTask = Task { [weak self] in
+                // Timer: keep tooltip warm briefly while pointer moves between dock slots.
                 try? await Task.sleep(for: Self.tooltipCooldownDelay)
                 guard !Task.isCancelled else { return }
                 self?.tooltipWarm = false
@@ -302,6 +303,7 @@ import SwiftUI
             hideTooltip()
             if openPickerGroup?.id != group.id {
                 pickerHoverTask = Task { [weak self] in
+                    // Timer: require deliberate hover dwell before opening the Stack Picker.
                     try? await Task.sleep(for: Self.tooltipWarmupDelay)
                     guard !Task.isCancelled, let self, !self.isDraggingDock, self.isPointerInsideDock else { return }
                     self.showPicker(for: group, anchorRect: anchor)
@@ -317,6 +319,7 @@ import SwiftUI
             showTooltip(label, anchorRect: anchor, animateEntrance: false)
         } else {
             tooltipWarmupTask = Task { [weak self] in
+                // Timer: require deliberate hover dwell before showing the slot tooltip.
                 try? await Task.sleep(for: Self.tooltipWarmupDelay)
                 guard !Task.isCancelled, let self, !self.isDraggingDock, self.openPickerGroup == nil else { return }
                 self.tooltipWarm = true
@@ -351,6 +354,7 @@ import SwiftUI
         if openPickerGroup != nil && !isDraggingDock {
             pickerDismissTask?.cancel()
             pickerDismissTask = Task { [weak self] in
+                // Timer: grace period so pointer can cross the gap between dock and Stack Picker.
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled, let self,
                     !self.isPointerInsideDock, !self.isPointerInsidePicker, !self.isDraggingDock
@@ -567,6 +571,7 @@ import SwiftUI
     private func scheduleInitialRetry() {
         guard initialRetryTask == nil else { return }
         initialRetryTask = Task { [weak self] in
+            // Delay: retry initial dock snapshot once while the freshly started engine finishes booting.
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, let self else { return }
             self.initialRetryTask = nil
@@ -651,6 +656,7 @@ import SwiftUI
         autoHideTask?.cancel()
         let delay = peekAutoHideDelay
         autoHideTask = Task { [weak self] in
+            // Timer: user-configured contextual peek auto-hide countdown.
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             guard self.visibilityMode == .contextualPeek, !self.isDockActive else { return }

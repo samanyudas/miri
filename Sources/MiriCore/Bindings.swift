@@ -20,8 +20,18 @@ public enum ChordModifier: String, CaseIterable, Comparable, Sendable {
         }
     }
 
+    private var sortOrder: Int {
+        switch self {
+        case .control: 0
+        case .option: 1
+        case .command: 2
+        case .shift: 3
+        case .function: 4
+        }
+    }
+
     public static func < (lhs: Self, rhs: Self) -> Bool {
-        allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
+        lhs.sortOrder < rhs.sortOrder
     }
 }
 
@@ -280,8 +290,8 @@ struct DefaultBinding: Sendable {
             ("window_swap_north", ["w"]), ("window_swap_south", ["s"]),
             ("window_focusdisplay_north", ["uparrow", "k"]), ("window_focusdisplay_south", ["downarrow", "j"]),
             ("window_movedisplay_north", ["uparrow", "k"]), ("window_movedisplay_south", ["downarrow", "j"]),
-        ].map { command, added in
-            let to = table.first { $0.command == command }!.chords
+        ].compactMap { command, added in
+            guard let to = table.first(where: { $0.command == command })?.chords else { return nil }
             return (command, to.filter { !added.contains($0.key) }, to, 4)
         }
 
@@ -334,7 +344,8 @@ struct DefaultBinding: Sendable {
         // A replacement that the file still binds gets no default, so the retired default keeps its chords working.
         let staying = Set(
             boundCommands(in: document.value(at: ["bindings"]), excluding: Set(retiring.map(\.command))))
-        for old in retiring where old.chords.isEmpty || !staying.contains(EngineCommand.canonical(old.replacement)!) {
+        for old in retiring
+        where old.chords.isEmpty || !staying.contains(EngineCommand.canonical(old.replacement) ?? old.replacement) {
             result = try result.removing(table: ["bindings"], key: old.command)
         }
         result = try changing(in: result, offered: offered, layout: layout)
@@ -342,7 +353,8 @@ struct DefaultBinding: Sendable {
         var taken = takenChords(in: result, layout: layout)
         // Only the file's own bindings count, so two default rows for one engine command both get written.
         let bound = Set(boundCommands(in: existing))
-        for row in table where row.version > offered && !bound.contains(EngineCommand.canonical(row.command)!) {
+        for row in table
+        where row.version > offered && !bound.contains(EngineCommand.canonical(row.command) ?? row.command) {
             guard !unwanted.contains(row.command) else { continue }
             let free = row.chords.filter { chord in !taken.contains { layout.conflicts($0, chord) } }
             guard !free.isEmpty else { continue }
@@ -362,7 +374,9 @@ struct DefaultBinding: Sendable {
         let pending = Dictionary(grouping: retired.filter { $0.version > offered }, by: \.replacement)
         return Set(
             pending.filter { _, olds in
-                if offered == 0 { return olds.contains { bound.contains(EngineCommand.canonical($0.command)!) } }
+                if offered == 0 {
+                    return olds.contains { bound.contains(EngineCommand.canonical($0.command) ?? $0.command) }
+                }
                 let written = olds.filter { $0.offered <= offered }
                 return !written.isEmpty
                     && written.allSatisfy { [nil, .array([])].contains(document.value(at: ["bindings", $0.command])) }

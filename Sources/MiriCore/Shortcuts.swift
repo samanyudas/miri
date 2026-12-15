@@ -10,10 +10,12 @@ public enum ShortcutAction: Hashable, Sendable {
 
     /// Miri's actions in the keybinding reference's order, then Stop.
     public static let editable: [ShortcutAction] =
-        DefaultBinding.table.map { .engine(command: EngineCommand.canonical($0.command)!) } + [.findWindow, .stop]
+        DefaultBinding.table.map { .engine(command: EngineCommand.canonical($0.command) ?? $0.command) }
+        + [.findWindow, .stop]
 
     /// Cycle preset widths forward, which the Layout settings page names below the width presets.
-    public static let cyclePresetWidths = ShortcutAction.engine(command: EngineCommand.canonical("window_resize")!)
+    public static let cyclePresetWidths = ShortcutAction.engine(
+        command: EngineCommand.canonical("window_resize") ?? "window_resize_grow")
 
     static let applicationActions: [ShortcutAction] = [.stop, .findWindow]
 
@@ -134,8 +136,9 @@ public struct Shortcuts: Sendable {
                 Self.chords(in: document.value(at: ["bindings", $0]), layout: layout) ?? []
             }
         case .stop, .findWindow:
-            document.value(at: ["miri", action.applicationKey!]).map { Self.chords(in: $0, layout: layout) ?? [] }
-                ?? action.defaultApplicationChords
+            action.applicationKey.flatMap { document.value(at: ["miri", $0]) }.map {
+                Self.chords(in: $0, layout: layout) ?? []
+            } ?? action.defaultApplicationChords
         }
     }
 
@@ -182,14 +185,15 @@ public struct Shortcuts: Sendable {
         case .engine(let command):
             guard let key = keysByCommand[command]?.first else {
                 return try document.setting(
-                    .string(chord.description), table: ["bindings"], key: DefaultBinding.row(for: command)!.command)
+                    .string(chord.description), table: ["bindings"],
+                    key: DefaultBinding.row(for: command)?.command ?? command)
             }
             let texts = DefaultBinding.shortcutTexts(in: document.value(at: ["bindings", key])) + [chord.description]
             return try document.setting(DefaultBinding.encodedTexts(texts), table: ["bindings"], key: key)
         case .stop, .findWindow:
+            guard let key = action.applicationKey else { return document }
             let texts = chords(for: action).map(\.description) + [chord.description]
-            return try document.setting(
-                DefaultBinding.encodedTexts(texts), table: ["miri"], key: action.applicationKey!)
+            return try document.setting(DefaultBinding.encodedTexts(texts), table: ["miri"], key: key)
         }
     }
 
@@ -267,10 +271,10 @@ public struct Shortcuts: Sendable {
                     : try result.setting(DefaultBinding.encodedTexts(kept), table: ["bindings"], key: key)
             }
         case .stop, .findWindow:
+            guard let key = action.applicationKey else { return result }
             let kept = chords(for: action).filter { $0 != chord }.map(\.description)
             result = try result.setting(
-                kept.isEmpty ? .array([]) : DefaultBinding.encodedTexts(kept), table: ["miri"],
-                key: action.applicationKey!)
+                kept.isEmpty ? .array([]) : DefaultBinding.encodedTexts(kept), table: ["miri"], key: key)
         }
         for bundleID in excludedApps(for: chord) {
             result = try Self.removingExclusion(bundleID, for: chord, from: result, layout: layout)
@@ -298,7 +302,8 @@ public struct Shortcuts: Sendable {
             result = try result.setting(DefaultBinding.encoded(row.chords), table: ["bindings"], key: row.command)
         }
         for action in ShortcutAction.applicationActions {
-            result = try result.removing(table: ["miri"], key: action.applicationKey!)
+            guard let key = action.applicationKey else { continue }
+            result = try result.removing(table: ["miri"], key: key)
         }
         return try result.setting(
             .integer(Int64(DefaultBinding.currentVersion)), table: ["miri"], key: "default_bindings_version")
@@ -314,7 +319,7 @@ public struct Shortcuts: Sendable {
             return owner
         }
         let changes = DefaultBinding.keptChanges(in: document).compactMap { change -> KeptDefault? in
-            let action = ShortcutAction.engine(command: EngineCommand.canonical(change.command)!)
+            let action = ShortcutAction.engine(command: EngineCommand.canonical(change.command) ?? change.command)
             return change.wanted.lazy.compactMap { chord in
                 owner(of: chord, for: action).map {
                     KeptDefault(action: action, kept: change.kept, wanted: chord, owner: $0)
@@ -327,7 +332,7 @@ public struct Shortcuts: Sendable {
         let additions = DefaultBinding.table.filter {
             $0.version >= DefaultBinding.reportsHeldChordsSince && $0.version <= offered
         }.flatMap { row -> [KeptDefault] in
-            let action = ShortcutAction.engine(command: EngineCommand.canonical(row.command)!)
+            let action = ShortcutAction.engine(command: EngineCommand.canonical(row.command) ?? row.command)
             let kept = chords(for: action)
             return row.chords.filter { chord in !kept.contains { layout.conflicts($0, chord) } }.compactMap { chord in
                 owner(of: chord, for: action).map {

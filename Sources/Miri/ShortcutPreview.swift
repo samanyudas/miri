@@ -49,6 +49,7 @@ struct ShortcutPreview: View {
             showsAfter = true
             return
         }
+        // Timer: brief pause before animating the shortcut preview from before-state to after-state.
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: 0.6)) { showsAfter = true }
