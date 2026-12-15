@@ -1,0 +1,105 @@
+name: Nightly verification
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      multiplier:
+        description: "Property-test seed multiplier"
+        default: "10"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-verification
+  cancel-in-progress: true
+
+jobs:
+  swift-deep-properties:
+    name: Swift deep property and fuzz tests
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run scaled MiriCore property tests
+        env:
+          MIRI_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
+        run: |
+          scripts/fetch-sparkle.sh
+          swift test --filter MiriCorePropertyTests
+
+  engine-deep-properties:
+    name: Engine deep property and fuzz tests
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Install pinned Rust
+        id: rust
+        run: |
+          rustup toolchain install
+          echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
+        with:
+          workspaces: vendor/paneru
+      - name: Run scaled Paneru property and parser fuzz tests
+        env:
+          PANERU_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
+        run: |
+          env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml \
+            --target-dir vendor/paneru/target --locked --no-default-features tests::property_invariants
+
+  engine-mutants:
+    name: Engine mutation check (core invariants)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Install pinned Rust
+        id: rust
+        run: |
+          rustup toolchain install
+          echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
+        with:
+          workspaces: vendor/paneru
+      - name: Cache cargo-mutants binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-mutants
+          key: v0-cargo-mutants-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.toolchain }}
+      - name: Install cargo-mutants if absent
+        run: |
+          if ! command -v cargo-mutants >/dev/null 2>&1; then
+            cargo install --locked cargo-mutants
+          fi
+      - name: Run bounded mutation sweep on Paneru refusal invariants
+        run: |
+          env -u CARGO_BUILD_TARGET cargo mutants \
+            --manifest-path vendor/paneru/Cargo.toml \
+            --file src/ecs/refusal.rs \
+            --no-default-features \
+            --timeout 120 \
+            --output mutants.out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: paneru-mutants-report
+          path: mutants.out/
+          if-no-files-found: ignore
+          retention-days: 14
