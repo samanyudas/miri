@@ -48,10 +48,10 @@ Each mutant replays a real past bug and must fail its rule:
 
 - `drop_stale_validate_guard` breaks `StaleValidationNeverResurrects` and `StaleValidationNeverRevokesNewer` (regression from `7eaef29b`).
 - `drop_generation_guard` breaks `StaleValidationNeverResurrects` (stale validation writing while `cleanupPending` holds the same instance ID).
-- `validate_revoked_pending_cleanup` breaks `StaleValidationNeverResurrects` (real bug caught by TLC: `startMonitoring()` and `validate()` ran against a revoked instance pending cleanup).
+- `validate_revoked_pending_cleanup` breaks `StaleValidationNeverResurrects` (caught by TLC: `startMonitoring()` and `validate()` ran against a revoked instance pending cleanup, sending an unnecessary Kelviq request and risking notice overwrite while the gate stayed blocked).
 - `drop_revoked_store` breaks `RevokedLicenseNeverAllowed` (failed Keychain deletion unlocking on relaunch, `7eaef29b`).
-- `skip_pending_cache` breaks `PendingCachePreventsDoubleSeat` (double seat burn on Keychain save retry, `7eaef29b`).
-- `swallow_silent_save_error` breaks `SilentValidationSurfacesStorageError` (silent validation hiding Keychain write failure).
+- `skip_pending_cache` breaks `PendingCachePreventsDoubleSeat` (reachability check for double seat burn on Keychain save retry, also covered by unit tests, `7eaef29b`).
+- `swallow_silent_save_error` breaks `SilentValidationSurfacesStorageError` (reachability check for silent validation hiding Keychain write failure, also covered by unit tests).
 - `skip_reconcile_on_clock` breaks `GateMatchesEffectiveBlockWhenReconciled` (stale gate after clock backdate or 14-day expiry, `#646`, `#649`).
 - `keep_timer_when_blocked` breaks `BlockedGateHasNoLeaseTimer` (timer staying armed after gate blocks).
 
@@ -78,7 +78,7 @@ When you change `Sources/MiriCore/LicenseManager.swift` or `Sources/MiriCore/Kel
 2. Run `make verify-license-manager` and `make harness-tests`.
 3. Update the reviewed revision below after confirming the model matches the Swift code.
 
-Source revision last reviewed (`sync-commit`): `e25a65a0` (plus the `validate_revoked_pending_cleanup` guard in this branch).
+Source revision last reviewed (`sync-commit`): `339de341`.
 
 ### Modeled code
 

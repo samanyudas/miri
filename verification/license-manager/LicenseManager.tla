@@ -38,20 +38,20 @@ EffectiveBlocked(t) ==
   \/ t.stored = "none"
   \/ t.lease # "valid"
 
-\* reconcileGate(), LicenseManager.swift:319.
+\* reconcileGate(), LicenseManager.swift.
 ReconcileGate(t) ==
   LET blocked == EffectiveBlocked(t) IN
   [t EXCEPT !.gate = IF blocked THEN "blocked" ELSE "allowed",
             !.timerArmed = IF blocked /\ Mutant # "keep_timer_when_blocked" THEN FALSE ELSE @,
             !.reconciled = TRUE]
 
-\* scheduleNextCheck(), LicenseManager.swift:557.
+\* scheduleNextCheck(), LicenseManager.swift.
 ScheduleNextCheck(t) ==
   IF t.stored # "none" /\ ~EffectiveBlocked(t)
   THEN [t EXCEPT !.timerArmed = TRUE]
   ELSE [t EXCEPT !.timerArmed = IF Mutant = "keep_timer_when_blocked" THEN @ ELSE FALSE]
 
-\* markRevokedAndClearLocal(instanceId:), LicenseManager.swift:576.
+\* markRevokedAndClearLocal(instanceId:), LicenseManager.swift.
 MarkRevokedAndClear(t, inst, deleteOk) ==
   IF deleteOk
   THEN [t EXCEPT !.stored = "none", !.lease = "valid", !.revoked = "none", !.cleanupPending = FALSE]
@@ -59,7 +59,7 @@ MarkRevokedAndClear(t, inst, deleteOk) ==
   THEN t
   ELSE [t EXCEPT !.revoked = inst, !.cleanupPending = TRUE]
 
-\* init(...), LicenseManager.swift:195-235: reconciles persisted revokedStore against Keychain storage.
+\* init(...), LicenseManager.swift: reconciles persisted revokedStore against Keychain storage.
 InitFromDisk(loaded, lease, savedRevoked, deleteOk, revokedGhost) ==
   LET needsCleanup == savedRevoked # "none" /\ (loaded = "none" \/ loaded = savedRevoked)
       resolvedStored == IF needsCleanup /\ deleteOk THEN "none" ELSE loaded
@@ -95,14 +95,14 @@ Init ==
     /\ LET ghost == IF savedRevoked # "none" THEN {savedRevoked} ELSE {}
        IN s = InitFromDisk(loaded, lease, savedRevoked, deleteOk, ghost)
 
-\* validate(silentOnNetworkError: true) start, LicenseManager.swift:381-392.
+\* validate(silentOnNetworkError: true) start, LicenseManager.swift.
 StartBgValidate ==
   /\ ~s.bgActive
   /\ s.stored # "none"
   /\ (Mutant = "validate_revoked_pending_cleanup" \/ (~s.cleanupPending /\ s.stored # s.revoked))
   /\ s' = [s EXCEPT !.bgActive = TRUE, !.bgInst = s.stored, !.bgGen = s.opGen]
 
-\* validate(silentOnNetworkError: true) resumes with result.valid = true, LicenseManager.swift:405-422.
+\* validate(silentOnNetworkError: true) resumes with result.valid = true, LicenseManager.swift.
 FinishBgValidateValid ==
   /\ s.bgActive
   /\ \E saveOk \in BOOLEAN :
@@ -125,7 +125,7 @@ FinishBgValidateValid ==
           THEN s' = [cleared EXCEPT !.swallowedSilentSaveErr = TRUE]
           ELSE s' = [cleared EXCEPT !.notice = "warning"]
 
-\* validate(silentOnNetworkError: true) resumes with result.valid = false, LicenseManager.swift:423-432.
+\* validate(silentOnNetworkError: true) resumes with result.valid = false, LicenseManager.swift.
 FinishBgValidateInvalid ==
   /\ s.bgActive
   /\ \E deleteOk \in BOOLEAN :
@@ -146,12 +146,12 @@ FinishBgValidateInvalid ==
                      !.revokedNewer = @ \/ hitNewer]
                IN s' = ScheduleNextCheck(ReconcileGate(updated))
 
-\* validate(silentOnNetworkError: true) resumes with a network error, LicenseManager.swift:436.
+\* validate(silentOnNetworkError: true) resumes with a network error, LicenseManager.swift.
 FinishBgValidateNetworkError ==
   /\ s.bgActive
   /\ s' = [s EXCEPT !.bgActive = FALSE, !.bgInst = "none", !.bgGen = 0]
 
-\* activate(key:), LicenseManager.swift:331-379.
+\* activate(key:), LicenseManager.swift.
 Activate ==
   /\ s.opGen < MaxGen
   /\ \E target \in Instances, saveOk \in BOOLEAN :
@@ -170,7 +170,7 @@ Activate ==
                IN s' = ScheduleNextCheck(ReconcileGate(saved))
           ELSE s' = [bumped EXCEPT !.pendingCache = target, !.notice = "error"]
 
-\* deactivate(), LicenseManager.swift:453-481.
+\* deactivate(), LicenseManager.swift.
 Deactivate ==
   /\ s.stored # "none"
   /\ s.opGen < MaxGen
@@ -182,7 +182,7 @@ Deactivate ==
              !.notice = IF deleteOk THEN "info" ELSE "error"]
        IN s' = ScheduleNextCheck(ReconcileGate(withNotice))
 
-\* retryCleanup(), LicenseManager.swift:483-500.
+\* retryCleanup(), LicenseManager.swift.
 RetryCleanup ==
   /\ s.cleanupPending
   /\ s.opGen < MaxGen
@@ -205,14 +205,14 @@ ClockChanges ==
        /\ nextLease # s.lease
        /\ s' = [s EXCEPT !.lease = nextLease, !.reconciled = FALSE]
 
-\* checkLease(), LicenseManager.swift:296-315.
+\* checkLease(), LicenseManager.swift.
 CheckLease ==
   /\ ~s.reconciled
   /\ IF Mutant = "skip_reconcile_on_clock"
      THEN s' = [s EXCEPT !.reconciled = TRUE]
      ELSE s' = ScheduleNextCheck(ReconcileGate(s))
 
-\* App relaunch -> LicenseManager.init(...), LicenseManager.swift:195-235.
+\* App relaunch -> LicenseManager.init(...), LicenseManager.swift.
 Relaunch ==
   /\ \E deleteOk \in BOOLEAN :
        LET next == InitFromDisk(s.stored, s.lease, s.revoked, deleteOk, s.revokedOnServer) IN
