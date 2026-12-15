@@ -4,7 +4,7 @@
 ENGINE := --manifest-path vendor/paneru/Cargo.toml --target-dir vendor/paneru/target --locked --no-default-features
 SHELL_SCRIPTS := $(shell git ls-files '*.sh' .githooks)
 
-.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify verify-engine-lifecycle verify-paneru-invariants
+.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat swift-invariants native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify verify-engine-lifecycle verify-paneru-invariants
 
 setup:
 	git submodule update --init
@@ -19,7 +19,7 @@ check: lint native
 # The checks that finish in seconds. The pre-push hook in .githooks runs them.
 pre-push: lint swift-lint engine-format
 
-lint: lint-doctor docs harness-tests shell actions compat
+lint: lint-doctor docs harness-tests shell actions compat swift-invariants
 
 lint-doctor:
 	scripts/doctor.sh lint
@@ -38,6 +38,9 @@ actions:
 
 compat:
 	python3 scripts/check-compat.py
+
+swift-invariants:
+	python3 scripts/check-swift-invariants.py
 
 native: doctor swift-lint strings engine-lint build test e2e package
 

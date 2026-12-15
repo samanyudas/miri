@@ -198,21 +198,35 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Table key under `[windows.<id>]`, e.g. `"miri-rule-1"`.
+    public enum BundleFilter: Equatable, Hashable, Sendable {
+        case any
+        case exact(String)
+    }
+
+    enum MatchEvaluation: Equatable, Sendable {
+        case structured(preservedRole: String?)
+        case raw(RawMatch)
+    }
+
     public var id: String
-    public var bundleID: String
+    public var bundleFilter: BundleFilter
+    public var bundleID: String {
+        get {
+            switch bundleFilter {
+            case .any: ""
+            case .exact(let value): value
+            }
+        }
+        set {
+            bundleFilter = newValue.isEmpty ? .any : .exact(newValue)
+        }
+    }
     public var matcher: Matcher
     public var placement: Placement?
     public var openInBackground: Bool
     /// The display the engine places matching windows on. `nil` means any display.
     public var display: DisplayTarget?
-    /// Present for hand-written rules parsed from `config.toml` so preview preserves `role` and regex `title`.
-    var rawMatch: RawMatch?
-    /// Existing `role` preserved when editing a Miri-managed rule whose literal `matcher` stays intact.
-    var preservedRole: String?
-    /// True when `bundle_id` was explicitly present in TOML (including `bundle_id = ""`, which in Paneru
-    /// matches only empty bundle IDs and counts toward specificity rather than acting as a wildcard).
-    var hasExplicitBundleID: Bool
+    var matchEvaluation: MatchEvaluation
 
     public init(
         id: String = "",
@@ -222,21 +236,42 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         openInBackground: Bool = false,
         display: DisplayTarget? = nil
     ) {
+        self.init(
+            id: id,
+            bundleFilter: bundleID.isEmpty ? .any : .exact(bundleID),
+            matcher: matcher,
+            placement: placement,
+            openInBackground: openInBackground,
+            display: display)
+    }
+
+    public init(
+        id: String = "",
+        bundleFilter: BundleFilter,
+        matcher: Matcher,
+        placement: Placement? = .float,
+        openInBackground: Bool = false,
+        display: DisplayTarget? = nil
+    ) {
         self.id = id
-        self.bundleID = bundleID
+        self.bundleFilter = bundleFilter
         self.matcher = matcher
         self.placement = placement
         self.openInBackground = openInBackground
         self.display = display
-        self.rawMatch = nil
-        self.preservedRole = nil
-        self.hasExplicitBundleID = !bundleID.isEmpty
+        self.matchEvaluation = .structured(preservedRole: nil)
+    }
+
+    private var kindSpecificity: Int {
+        switch matchEvaluation {
+        case .raw(let rawMatch): rawMatch.kindSpecificity
+        case .structured(let preservedRole): matcher.kindSpecificity + (preservedRole != nil ? 1 : 0)
+        }
     }
 
     /// Total specificity matching Paneru's `WindowParams::specificity`.
     public var specificity: Int {
-        let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
-        return ((hasExplicitBundleID || !bundleID.isEmpty) ? 1 : 0) + kind
+        (bundleFilter != .any ? 1 : 0) + kindSpecificity
     }
 
     /// Whether this rule narrows to a specific kind of window (`identifier`, `role`, `subrole`, or non-wildcard `title`)
@@ -244,8 +279,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// Only kind-specific `.keepTiled` (`floating = false`) rules force-tile auto-floating helper windows
     /// (non-resizable, above-ordinary, or mounted disk images).
     public var targetsWindowKind: Bool {
-        let kind = rawMatch?.kindSpecificity ?? (matcher.kindSpecificity + (preservedRole != nil ? 1 : 0))
-        return kind > 0
+        kindSpecificity > 0
     }
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
@@ -256,24 +290,28 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// Three-valued match for previewing placement against Rust regex rules: returns `nil` when an
     /// exotic hand-written Rust pattern cannot be evaluated with guaranteed Paneru parity.
     public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
-        if (hasExplicitBundleID || !bundleID.isEmpty) && !Self.utf8Equals(window.bundleID, bundleID) { return false }
-        if let rawMatch {
+        if case .exact(let expectedBundleID) = bundleFilter, !Self.utf8Equals(window.bundleID, expectedBundleID) {
+            return false
+        }
+        switch matchEvaluation {
+        case .raw(let rawMatch):
             return rawMatch.certainMatch(window)
-        }
-        if let preservedRole {
-            guard let actualRole = window.role, Self.utf8Equals(actualRole, preservedRole) else { return false }
-        }
-        switch matcher {
-        case .allWindows:
-            return true
-        case .identifier(let expected):
-            return !expected.isEmpty && window.identifier.map { Self.utf8Equals($0, expected) } == true
-        case .subrole(let expected):
-            return !expected.isEmpty && window.subrole.map { Self.utf8Equals($0, expected) } == true
-        case .exactTitle(let expected):
-            return Self.utf8Equals(window.title, expected)
-        case .titleContains(let needle):
-            return !needle.isEmpty && Self.utf8Contains(window.title, needle)
+        case .structured(let preservedRole):
+            if let preservedRole {
+                guard let actualRole = window.role, Self.utf8Equals(actualRole, preservedRole) else { return false }
+            }
+            switch matcher {
+            case .allWindows:
+                return true
+            case .identifier(let expected):
+                return !expected.isEmpty && window.identifier.map { Self.utf8Equals($0, expected) } == true
+            case .subrole(let expected):
+                return !expected.isEmpty && window.subrole.map { Self.utf8Equals($0, expected) } == true
+            case .exactTitle(let expected):
+                return Self.utf8Equals(window.title, expected)
+            case .titleContains(let needle):
+                return !needle.isEmpty && Self.utf8Contains(window.title, needle)
+            }
         }
     }
 
@@ -532,19 +570,20 @@ public struct WindowRules: Sendable {
         return uncertainOutcomes.contains(!window.autoFloats) ? nil : window.autoFloats
     }
 
-    /// Resolves `candidate` with any preserved TOML matcher fields that `saving(_:)` keeps intact (such as `role`),
-    /// without routing literal matchers like `.exactTitle` through regex matching.
     private static func effectiveCandidateForPreview(
         saving candidate: WindowRule,
         replacing oldRule: WindowRule?
     ) -> WindowRule {
-        guard candidate.rawMatch == nil,
-            let preservedRole = oldRule?.preservedRole ?? oldRule?.rawMatch?.role
-        else {
-            return candidate
-        }
+        guard case .structured = candidate.matchEvaluation else { return candidate }
+        let inheritedRole: String? =
+            switch oldRule?.matchEvaluation {
+            case .structured(let role): role
+            case .raw(let rawMatch): rawMatch.role
+            case nil: nil
+            }
+        guard let inheritedRole else { return candidate }
         var adjusted = candidate
-        adjusted.preservedRole = preservedRole
+        adjusted.matchEvaluation = .structured(preservedRole: inheritedRole)
         return adjusted
     }
 
@@ -665,7 +704,6 @@ public struct WindowRules: Sendable {
     private static func parse(id: String, entry: [String: TOMLValue]) -> WindowRule? {
         let explicitBundleID: String? =
             if case .string(let value) = entry["bundle_id"] { value } else { nil }
-        let bundleID = explicitBundleID ?? ""
         let matcher: WindowRule.Matcher
         let isLiteralTitlePattern: Bool
         if case .string(let identifier) = entry["identifier"], !identifier.isEmpty {
@@ -715,12 +753,11 @@ public struct WindowRules: Sendable {
             if case .string(let value) = entry["display"] { WindowRule.DisplayTarget(tomlValue: value) } else { nil }
         var rule = WindowRule(
             id: id,
-            bundleID: bundleID,
+            bundleFilter: explicitBundleID.map(WindowRule.BundleFilter.exact) ?? .any,
             matcher: matcher,
             placement: placement,
             openInBackground: openInBackground,
             display: display)
-        rule.hasExplicitBundleID = explicitBundleID != nil
         let rawRole: String? = if case .string(let v) = entry["role"] { v } else { nil }
         let rawSubrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
         let rawIdentifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }
@@ -734,9 +771,9 @@ public struct WindowRules: Sendable {
             || ((rawIdentifier != nil || rawSubrole != nil) && !rawMatch.isWildcardTitle)
             || !isLiteralTitlePattern
         if !id.hasPrefix(Self.rulePrefix) || hasNonRoleExtraMatcher {
-            rule.rawMatch = rawMatch
-        } else if let rawRole {
-            rule.preservedRole = rawRole
+            rule.matchEvaluation = .raw(rawMatch)
+        } else {
+            rule.matchEvaluation = .structured(preservedRole: rawRole)
         }
         return rule
     }
