@@ -273,6 +273,8 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
             scheduleNextCheck()
         }
         if let current = storedLicense,
+            !cleanupPending,
+            current.instanceId != revokedInstanceID,
             current.environment == configuration.environment,
             hasClientAPIKey
         {
@@ -379,7 +381,11 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     }
 
     public func validate(silentOnNetworkError: Bool = false) async {
-        guard let current = storedLicense, current.environment == configuration.environment else { return }
+        guard let current = storedLicense,
+            !cleanupPending,
+            current.instanceId != revokedInstanceID,
+            current.environment == configuration.environment
+        else { return }
         if silentOnNetworkError {
             guard !isBusy, backgroundValidationGeneration != operationGeneration else { return }
             backgroundValidationGeneration = operationGeneration
