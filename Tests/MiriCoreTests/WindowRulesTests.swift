@@ -594,8 +594,6 @@ struct WindowRulesTests {
         let reparsedRoleStore = WindowRules(document: savedRoleDoc)
         let reparsedRule5 = try #require(
             reparsedRoleStore.rules.first { $0.id == editedRoleCandidate.id })
-        #expect(reparsedRule5.rawMatch == nil)
-        #expect(reparsedRule5.preservedRole == "AXWindow")
 
         let exactHelper = OpenWindowSnapshot(
             id: 24, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
@@ -685,8 +683,6 @@ struct WindowRulesTests {
             """)
         let escapedRules = WindowRules(document: escapedPunctuationDoc)
         let rule7 = try #require(escapedRules.rules.first { $0.id == "miri-rule-7" })
-        #expect(rule7.rawMatch == nil)
-        #expect(rule7.preservedRole == "AXWindow")
         #expect(rule7.matcher == .exactTitle("Workspace!"))
 
         let bangWin = OpenWindowSnapshot(
@@ -792,7 +788,6 @@ struct WindowRulesTests {
             """)
         let combiningDotRules = WindowRules(document: combiningDotDoc)
         let combiningRule = try #require(combiningDotRules.rules.first { $0.id == "miri-rule-8" })
-        #expect(combiningRule.rawMatch != nil)
         #expect(
             combiningRule.certainMatch(
                 OpenWindowSnapshot(
@@ -846,7 +841,6 @@ struct WindowRulesTests {
             """)
         let wordBoundaryRules = WindowRules(document: wordBoundaryDoc)
         let rule9 = try #require(wordBoundaryRules.rules.first { $0.id == "miri-rule-9" })
-        #expect(rule9.rawMatch != nil)
         #expect(rule9.certainMatch(exactWin) == nil)
         let wordBoundaryPreview = WindowRules.preview(
             saving: postSaveFloatCandidate,

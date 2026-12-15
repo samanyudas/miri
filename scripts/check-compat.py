@@ -31,6 +31,108 @@ def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(ENGINE), *args], capture_output=True, text=True)
 
 
+def camel_to_snake(name: str) -> str:
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
+
+
+def rust_struct_fields(source: str, struct_name: str) -> set[str]:
+    match = re.search(rf"\bpub struct {struct_name}\s*\{{(.*?)\n\}}", source, re.S)
+    if not match:
+        return set()
+    return set(re.findall(r"^\s*pub\s+(\w+)\s*:", match.group(1), re.M))
+
+
+def rust_enum_variants_snake(source: str, enum_name: str) -> set[str]:
+    match = re.search(rf"\bpub enum {enum_name}\s*\{{(.*?)\n\}}", source, re.S)
+    if not match:
+        return set()
+    return {camel_to_snake(name) for name in re.findall(r"^\s*([A-Z]\w*)\s*(?:\{|,|\()", match.group(1), re.M)}
+
+
+def swift_coding_keys(source: str, type_header: str, indent: int) -> set[str]:
+    start = source.find(type_header)
+    if start == -1:
+        return set()
+    body = source[start:]
+    pad = " " * indent
+    match = re.search(rf"^{pad}private enum CodingKeys:\s*String,\s*CodingKey\s*\{{(.*?)\n{pad}\}}", body, re.S | re.M)
+    if not match:
+        return set()
+    return {camel_to_snake(name) for name in re.findall(r"\bcase\s+(\w+)", match.group(1))}
+
+
+def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
+    state_rs = (engine_root / "src/types/state.rs").read_text(encoding="utf-8")
+    swift = (repo_root / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
+    problems: list[str] = []
+    mappings = [
+        ("EngineQueryState", "public struct EngineQueryState:", 4, "QueryState"),
+        ("EngineQueryState.Frame", "public struct Frame:", 8, "Frame"),
+        ("EngineQueryState.Window", "public struct Window:", 8, "WindowState"),
+        ("EngineQueryState.Workspace", "public struct Workspace:", 8, "VirtualWorkspaceState"),
+    ]
+    for swift_name, header, indent, rust_name in mappings:
+        rust_fields = rust_struct_fields(state_rs, rust_name)
+        swift_fields = swift_coding_keys(swift, header, indent)
+        if not rust_fields or not swift_fields:
+            problems.append(
+                f"cannot parse {swift_name} in Sources/MiriCore/EngineQueryState.swift or {rust_name} in "
+                "vendor/paneru/src/types/state.rs"
+            )
+            continue
+        for key in sorted(swift_fields - rust_fields):
+            problems.append(
+                f'{swift_name} decodes "{key}", which is missing from {rust_name} in '
+                "vendor/paneru/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+            )
+    active_rust = rust_struct_fields(state_rs, "ActiveState")
+    active_match = re.search(r"public struct Active:.*?public init\(", swift, re.S)
+    active_swift = (
+        {camel_to_snake(name) for name in re.findall(r"\bpublic var (\w+):", active_match.group(0))}
+        if active_match
+        else set()
+    )
+    if not active_rust or not active_swift:
+        problems.append("cannot parse EngineQueryState.Active or ActiveState in vendor/paneru/src/types/state.rs")
+    else:
+        for key in sorted(active_swift - active_rust):
+            problems.append(
+                f'EngineQueryState.Active decodes "{key}", which is missing from ActiveState in '
+                "vendor/paneru/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+            )
+    event_variants = rust_enum_variants_snake(state_rs, "StateEvent")
+    event_block = re.search(r"switch envelope\.event \{(.*?)\n\s*\}", swift, re.S)
+    swift_events = set(re.findall(r'case\s+"(\w+)":', event_block.group(1))) if event_block else set()
+    if not event_variants or not swift_events:
+        problems.append("cannot parse MiriDockEngineEvent tags or StateEvent in vendor/paneru/src/types/state.rs")
+    else:
+        for tag in sorted(swift_events - event_variants):
+            problems.append(
+                f'MiriDockEngineEvent matches event "{tag}", which is not in StateEvent in '
+                "vendor/paneru/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+            )
+    return problems
+
+
+def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
+    config_rs = (engine_root / "src/config.rs").read_text(encoding="utf-8")
+    problems: list[str] = []
+    title_filter = re.search(r"fn has_title_filter\(&self\) -> bool \{(.*?)\n    \}", config_rs, re.S)
+    if not title_filter or '".*" | "^.*$" | ""' not in title_filter.group(1):
+        problems.append(
+            "WindowParams::has_title_filter in vendor/paneru/src/config.rs changed; "
+            "update WindowRule.RawMatch.isWildcardTitle in Sources/MiriCore/WindowRules.swift to match"
+        )
+    specificity = re.search(r"fn specificity\(&self\) -> u8 \{(.*?)\n    \}", config_rs, re.S)
+    expected_terms = ("bundle_id", "identifier", "role", "subrole", "has_title_filter")
+    if not specificity or any(term not in specificity.group(1) for term in expected_terms):
+        problems.append(
+            "WindowParams::specificity in vendor/paneru/src/config.rs changed; "
+            "update WindowRule.specificity in Sources/MiriCore/WindowRules.swift to match"
+        )
+    return problems
+
+
 def key_name_problems() -> list[str]:
     engine = (ENGINE / "src/config.rs").read_text()
     swift = (ROOT / "Sources/MiriCore/EngineKey.swift").read_text()
@@ -112,6 +214,8 @@ def main() -> int:
                             "mirrors it, then update MIRRORED_PARSER in scripts/check-compat.py")
 
     problems += key_name_problems()
+    problems += query_state_schema_problems()
+    problems += window_rules_parity_problems()
 
     for problem in problems:
         print(problem)

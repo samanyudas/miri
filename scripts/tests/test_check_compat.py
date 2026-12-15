@@ -1,0 +1,53 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "check-compat.py"
+spec = importlib.util.spec_from_file_location("check_compat", SCRIPT)
+compat = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(compat)
+
+
+class CheckCompatTest(unittest.TestCase):
+    def test_current_repo_passes_query_state_and_window_rules_parity(self):
+        self.assertEqual(compat.query_state_schema_problems(), [])
+        self.assertEqual(compat.window_rules_parity_problems(), [])
+
+    def test_query_state_schema_catches_renamed_rust_field_and_event_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            engine = root / "vendor/paneru"
+            (engine / "src/types").mkdir(parents=True)
+            (root / "Sources/MiriCore").mkdir(parents=True)
+
+            state_rs = (compat.ENGINE / "src/types/state.rs").read_text(encoding="utf-8")
+            broken_state_rs = state_rs.replace("pub manual_override:", "pub manual_placement_override:").replace(
+                "OnScreenChanged {", "VisibleWindowsChanged {"
+            )
+            (engine / "src/types/state.rs").write_text(broken_state_rs, encoding="utf-8")
+            swift = (compat.ROOT / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
+            (root / "Sources/MiriCore/EngineQueryState.swift").write_text(swift, encoding="utf-8")
+
+            problems = compat.query_state_schema_problems(engine_root=engine, repo_root=root)
+            joined = "\n".join(problems)
+            self.assertIn('decodes "manual_override"', joined)
+            self.assertIn("Sources/MiriCore/EngineQueryState.swift", joined)
+            self.assertIn('matches event "on_screen_changed"', joined)
+
+    def test_window_rules_parity_catches_specificity_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = Path(tmp)
+            (engine / "src").mkdir(parents=True)
+            config_rs = (compat.ENGINE / "src/config.rs").read_text(encoding="utf-8")
+            broken = config_rs.replace("+ u8::from(self.subrole.is_some())", "")
+            (engine / "src/config.rs").write_text(broken, encoding="utf-8")
+
+            problems = compat.window_rules_parity_problems(engine_root=engine)
+            joined = "\n".join(problems)
+            self.assertIn("WindowParams::specificity", joined)
+            self.assertIn("Sources/MiriCore/WindowRules.swift", joined)
+
+
+if __name__ == "__main__":
+    unittest.main()
