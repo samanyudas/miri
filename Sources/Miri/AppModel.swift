@@ -20,6 +20,8 @@ import ServiceManagement
     static let stoppedKey = "managementStopped"
     /// True while an engine is running without having completed recovery, so a force-quit or crash recovers on relaunch.
     static let recoveryPendingKey = "windowRecoveryPending"
+    /// Timestamp of the last automatic relaunch triggered to clear macOS's stale per-PID Accessibility revocation cache.
+    static let lastTrustRelaunchKey = "lastTrustRelaunchAt"
     static let setupPollInterval: Duration = .seconds(2)
     /// How often Miri verifies Accessibility trust while window management is active or restarting.
     static let accessibilityPollInterval: Duration = .milliseconds(500)
@@ -77,11 +79,15 @@ import ServiceManagement
     @ObservationIgnored private var watcher: ConfigurationWatcher?
     @ObservationIgnored private var setupPoll: Task<Void, Never>?
     @ObservationIgnored private var trustResumeTask: Task<Void, Never>?
+    @ObservationIgnored private var trustRegrantProbeTask: Task<Void, Never>?
     @ObservationIgnored private var accessibilityPoll: Task<Void, Never>?
     @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
     @ObservationIgnored private var keyboardLayoutObserver: NSObjectProtocol?
     @ObservationIgnored private var gesturePoll: Task<Void, Never>?
     @ObservationIgnored private var isQuitting = false
+    @ObservationIgnored private var hadAccessibilityTrust = false
+    @ObservationIgnored private var isRelaunchingForTrust = false
+    @ObservationIgnored private let relaunchPolicy = AccessibilityRelaunchPolicy()
     @ObservationIgnored private let applicationShortcuts = ApplicationShortcuts()
     @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored private lazy var settingsGuide = SettingsGuideController()
@@ -558,6 +564,7 @@ import ServiceManagement
             }
         }
         let observation = SetupProbe.observe()
+        if observation.accessibilityTrusted { hadAccessibilityTrust = true }
         let checks = SetupChecker.evaluate(observation)
         if checks != setupChecks { setupChecks = checks }
         let gestureSettings = GestureSettingsSnapshot(observation)
@@ -714,6 +721,8 @@ import ServiceManagement
         guard !isQuitting else { return }
         trustResumeTask?.cancel()
         trustResumeTask = nil
+        trustRegrantProbeTask?.cancel()
+        trustRegrantProbeTask = nil
         stoppedByUser = false
         defaults.set(false, forKey: Self.stoppedKey)
         guard !isLicenseBlockingStart else {
@@ -860,8 +869,12 @@ import ServiceManagement
         guard !isQuitting else { return }
         if !SetupProbe.accessibilityTrusted {
             checkAccessibilityTrust()
+            if setupPoll != nil, !engineState.isRunning, !stoppedByUser, !isLicenseBlockingStart {
+                probeAccessibilityRegrantOutOfProcess()
+            }
             return
         }
+        hadAccessibilityTrust = true
         if !engineState.isRunning, defaults.bool(forKey: Self.recoveryPendingKey) {
             refreshSetup()
             let hasCompetingManager = setupChecks.contains { $0.id == .competingManagers && $0.isBlocking }
@@ -952,6 +965,64 @@ import ServiceManagement
                     self.start()
                     return
                 }
+                if self.hadAccessibilityTrust, !SetupProbe.accessibilityTrusted,
+                    self.startBlockers.contains(where: { $0.id == .accessibility })
+                {
+                    self.probeAccessibilityRegrantOutOfProcess()
+                }
+            }
+        }
+    }
+
+    private func probeAccessibilityRegrantOutOfProcess() {
+        guard !isQuitting, !isRelaunchingForTrust, !stoppedByUser, !isLicenseBlockingStart,
+            !engineState.isRunning, setupPoll != nil, trustRegrantProbeTask == nil
+        else { return }
+        let now = Date().timeIntervalSince1970
+        let lastRelaunch = defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
+        guard
+            relaunchPolicy.shouldRelaunch(
+                inProcessTrusted: SetupProbe.accessibilityTrusted,
+                outOfProcessTrusted: true,
+                isRunning: engineState.isRunning,
+                isWaitingForSetup: setupPoll != nil,
+                isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser,
+                isLicenseBlockingStart: isLicenseBlockingStart,
+                lastRelaunchAt: lastRelaunch,
+                now: now)
+        else { return }
+        trustRegrantProbeTask = Task { [weak self] in
+            let outOfProcessTrusted = await SetupProbe.probeAccessibilityTrustOutOfProcess()
+            guard let self else { return }
+            self.trustRegrantProbeTask = nil
+            guard !Task.isCancelled else { return }
+            if SetupProbe.accessibilityTrusted {
+                self.hadAccessibilityTrust = true
+                self.handleAccessibilityTrustChange()
+                return
+            }
+            guard outOfProcessTrusted == true else { return }
+            let relaunchNow = Date().timeIntervalSince1970
+            let relaunchLast = self.defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
+            guard !self.isRelaunchingForTrust,
+                self.relaunchPolicy.shouldRelaunch(
+                    inProcessTrusted: SetupProbe.accessibilityTrusted,
+                    outOfProcessTrusted: true,
+                    isRunning: self.engineState.isRunning,
+                    isWaitingForSetup: self.setupPoll != nil,
+                    isQuitting: self.isQuitting,
+                    stoppedByUser: self.stoppedByUser,
+                    isLicenseBlockingStart: self.isLicenseBlockingStart,
+                    lastRelaunchAt: relaunchLast,
+                    now: relaunchNow)
+            else { return }
+            self.isRelaunchingForTrust = true
+            self.defaults.set(relaunchNow, forKey: Self.lastTrustRelaunchKey)
+            if SetupProbe.relaunchCurrentApp() {
+                NSApp.terminate(nil)
+            } else {
+                self.isRelaunchingForTrust = false
             }
         }
     }
@@ -959,6 +1030,8 @@ import ServiceManagement
     private func cancelSetupPoll() {
         trustResumeTask?.cancel()
         trustResumeTask = nil
+        trustRegrantProbeTask?.cancel()
+        trustRegrantProbeTask = nil
         setupPoll?.cancel()
         setupPoll = nil
         startBlockers = []

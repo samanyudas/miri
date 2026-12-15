@@ -1,8 +1,21 @@
 import AppKit
+import ApplicationServices
 import MiriCore
 import SwiftUI
 
 @main
+enum MiriEntry {
+    static func main() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.count == 2, arguments[0] == "--accessibility-trust-probe" {
+            let payload = Data((AXIsProcessTrusted() ? "1" : "0").utf8)
+            try? payload.write(to: URL(fileURLWithPath: arguments[1]), options: .atomic)
+            exit(0)
+        }
+        MiriApp.main()
+    }
+}
+
 struct MiriApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 

@@ -365,3 +365,36 @@ public enum SetupChecker {
         }
     }
 }
+
+/// Decides whether Miri may relaunch itself after macOS caches a revoked Accessibility grant on the live process while
+/// a fresh Launch Services instance already sees trust restored.
+public struct AccessibilityRelaunchPolicy: Sendable {
+    public static let defaultCooldown: TimeInterval = 10
+
+    public let cooldown: TimeInterval
+
+    public init(cooldown: TimeInterval = defaultCooldown) {
+        self.cooldown = cooldown
+    }
+
+    public func shouldRelaunch(
+        inProcessTrusted: Bool,
+        outOfProcessTrusted: Bool,
+        isRunning: Bool,
+        isWaitingForSetup: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        lastRelaunchAt: TimeInterval?,
+        now: TimeInterval
+    ) -> Bool {
+        guard !inProcessTrusted, outOfProcessTrusted,
+            !isRunning, isWaitingForSetup,
+            !isQuitting, !stoppedByUser, !isLicenseBlockingStart
+        else { return false }
+        if let lastRelaunchAt, now >= lastRelaunchAt, now - lastRelaunchAt < cooldown {
+            return false
+        }
+        return true
+    }
+}

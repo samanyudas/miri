@@ -273,4 +273,78 @@ struct SetupCheckerTests {
         let full = SetupChecker.evaluate(observation).filter(\.isGestureCheck)
         #expect(SetupChecker.evaluateGestures(snapshot) == full)
     }
+
+    @Test func accessibilityRelaunchPolicyTriggersOnlyWhenStaleProcessWaitsAndOutOfProcessIsTrusted() {
+        let policy = AccessibilityRelaunchPolicy(cooldown: 10)
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: true, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: false,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: true, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: true,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: true, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+    }
+
+    @Test func accessibilityRelaunchPolicyEnforcesCooldownAndHandlesBackwardClockJump() {
+        let policy = AccessibilityRelaunchPolicy(cooldown: 10)
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 100, now: 109.9))
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 100, now: 110))
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 200, now: 100))
+    }
 }

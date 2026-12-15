@@ -16,6 +16,79 @@ enum SetupProbe {
     /// Reads Accessibility trust without prompting.
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
+    /// Checks Accessibility trust from a fresh Launch Services instance of this bundle so macOS 27's live-process TCC
+    /// revocation cache cannot mask a subsequent re-grant. Returns `nil` outside a packaged `.app` bundle or on error.
+    @concurrent
+    static func probeAccessibilityTrustOutOfProcess(bundleURL: URL = Bundle.main.bundleURL) async -> Bool? {
+        guard bundleURL.pathExtension == "app" else { return nil }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "miri-trust-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        } catch {
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let output = directory.appendingPathComponent("trusted")
+        guard FileManager.default.createFile(atPath: output.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        let waitFlag = "-W"  // Not interface text
+        process.arguments = [
+            "-n", "-g", waitFlag, bundleURL.path, "--args", "--accessibility-trust-probe", output.path,
+        ]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        defer {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
+        }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while process.isRunning {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return nil }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        guard process.terminationStatus == 0,
+            let raw = try? String(contentsOf: output, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        else { return nil }
+        switch raw {
+        case "1": return true
+        case "0": return false
+        default: return nil
+        }
+    }
+
+    /// Schedules Launch Services to reopen this `.app` bundle as soon as `pid` exits, giving macOS a fresh process token.
+    static func relaunchCurrentApp(bundleURL: URL = Bundle.main.bundleURL, pid: pid_t = getpid()) -> Bool {
+        guard bundleURL.pathExtension == "app" else { return false }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        let relaunchScript = [
+            "pid=$1; bundle=$2; i=0;",  // Not interface text
+            "while kill -0 \"$pid\" 2>/dev/null && [ \"$i\" -lt 100 ];",  // Not interface text
+            "do sleep 0.05; i=$((i + 1)); done;",  // Not interface text
+            "/usr/bin/open -g \"$bundle\"",  // Not interface text
+        ].joined(separator: " ")
+        process.arguments = ["-c", relaunchScript, "_", String(pid), bundleURL.path]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Reads Screen Recording permission without prompting. Only turning a switch on prompts.
     static var screenRecordingGranted: Bool { CGPreflightScreenCaptureAccess() }
 
