@@ -114,22 +114,25 @@ def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = RO
     return problems
 
 
+# WindowRule matching/specificity functions in vendor/paneru/src/config.rs mirrored by Sources/MiriCore/WindowRules.swift.
+MIRRORED_WINDOW_RULE_FUNCTIONS = {
+    "has_title_filter": "a2f2d40d5e48d3e1724e1f0d0219c31bc0b1dbd1f859d2e8f411057d23bbf06f",
+    "targets_window_kind": "0dc0a8c7109b628d5346f3106729032e4c78c84288dd3c0aa9581f98970326a1",
+    "specificity": "903374047b8ac170bc2c91e2e149b0615261685b8d38b5869b42150561c707fc",
+}
+
+
 def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
     config_rs = (engine_root / "src/config.rs").read_text(encoding="utf-8")
     problems: list[str] = []
-    title_filter = re.search(r"fn has_title_filter\(&self\) -> bool \{(.*?)\n    \}", config_rs, re.S)
-    if not title_filter or '".*" | "^.*$" | ""' not in title_filter.group(1):
-        problems.append(
-            "WindowParams::has_title_filter in vendor/paneru/src/config.rs changed; "
-            "update WindowRule.RawMatch.isWildcardTitle in Sources/MiriCore/WindowRules.swift to match"
-        )
-    specificity = re.search(r"fn specificity\(&self\) -> u8 \{(.*?)\n    \}", config_rs, re.S)
-    expected_terms = ("bundle_id", "identifier", "role", "subrole", "has_title_filter")
-    if not specificity or any(term not in specificity.group(1) for term in expected_terms):
-        problems.append(
-            "WindowParams::specificity in vendor/paneru/src/config.rs changed; "
-            "update WindowRule.specificity in Sources/MiriCore/WindowRules.swift to match"
-        )
+    for fn_name, digest in MIRRORED_WINDOW_RULE_FUNCTIONS.items():
+        match = re.search(rf"(?:pub\(crate\)\s+)?fn {fn_name}\(&self\) -> (?:bool|u8) \{{.*?\n    \}}", config_rs, re.S)
+        if not match or hashlib.sha256(match.group(0).encode("utf-8")).hexdigest() != digest:
+            problems.append(
+                f"WindowParams::{fn_name} in vendor/paneru/src/config.rs changed; "
+                "update Sources/MiriCore/WindowRules.swift to match, then update MIRRORED_WINDOW_RULE_FUNCTIONS in "
+                "scripts/check-compat.py"
+            )
     return problems
 
 

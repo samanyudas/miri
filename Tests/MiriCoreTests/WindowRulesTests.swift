@@ -683,6 +683,7 @@ struct WindowRulesTests {
             """)
         let escapedRules = WindowRules(document: escapedPunctuationDoc)
         let rule7 = try #require(escapedRules.rules.first { $0.id == "miri-rule-7" })
+        #expect(rule7.matchEvaluation == .structured(preservedRole: "AXWindow"))
         #expect(rule7.matcher == .exactTitle("Workspace!"))
 
         let bangWin = OpenWindowSnapshot(
@@ -830,7 +831,7 @@ struct WindowRulesTests {
         #expect(inlineMultilineRule.certainMatch(notesCrWin) == nil)
 
         // S14: `\<` and `\>` are Rust word-boundary assertions, not literal `<` / `>`, so managed rules
-        // using them retain `rawMatch` and preview as uncertain rather than exact `<...>` titles.
+        // using them keep raw evaluation and preview as uncertain rather than exact `<...>` titles.
         let wordBoundaryDoc = try TOMLDocument(
             """
             [windows.miri-rule-9]

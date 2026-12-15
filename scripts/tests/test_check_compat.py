@@ -35,18 +35,33 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn("Sources/MiriCore/EngineQueryState.swift", joined)
             self.assertIn('matches event "on_screen_changed"', joined)
 
-    def test_window_rules_parity_catches_specificity_drift(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            engine = Path(tmp)
-            (engine / "src").mkdir(parents=True)
-            config_rs = (compat.ENGINE / "src/config.rs").read_text(encoding="utf-8")
-            broken = config_rs.replace("+ u8::from(self.subrole.is_some())", "")
-            (engine / "src/config.rs").write_text(broken, encoding="utf-8")
-
-            problems = compat.window_rules_parity_problems(engine_root=engine)
-            joined = "\n".join(problems)
-            self.assertIn("WindowParams::specificity", joined)
-            self.assertIn("Sources/MiriCore/WindowRules.swift", joined)
+    def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):
+        config_rs = (compat.ENGINE / "src/config.rs").read_text(encoding="utf-8")
+        cases = [
+            ("delete role term", config_rs.replace("+ u8::from(self.role.is_some())", ""), "WindowParams::specificity"),
+            (
+                "add display term",
+                config_rs.replace(
+                    "+ u8::from(self.has_title_filter())",
+                    "+ u8::from(self.has_title_filter()) + u8::from(self.display.is_some())",
+                ),
+                "WindowParams::specificity",
+            ),
+            (
+                "add wildcard to has_title_filter",
+                config_rs.replace('".*" | "^.*$" | ""', '".*" | "^.*$" | "" | ".*"'),
+                "WindowParams::has_title_filter",
+            ),
+        ]
+        for label, broken, expected_fn in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                engine = Path(tmp)
+                (engine / "src").mkdir(parents=True)
+                (engine / "src/config.rs").write_text(broken, encoding="utf-8")
+                problems = compat.window_rules_parity_problems(engine_root=engine)
+                joined = "\n".join(problems)
+                self.assertIn(expected_fn, joined)
+                self.assertIn("Sources/MiriCore/WindowRules.swift", joined)
 
 
 if __name__ == "__main__":
