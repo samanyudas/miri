@@ -25,13 +25,14 @@ SPEC = MODEL / "EngineLifecycle.tla"
 INVARIANTS = [
     "StopStands",
     "LicenseStands",
+    "TrustStands",
     "SavedStopMatches",
     "QuitLeavesNoEngine",
     "OneEngine",
     "StoppedMeansNoEngine",
     "WaitingIsShown",
 ]
-PROPERTIES = ["QuitFinishes", "BlockedPollStops"]
+PROPERTIES = ["QuitFinishes", "BlockedPollStops", "BlockedEngineStops", "BlockedPollResumes"]
 # Rules that the current code breaks. Each one is a reported finding, not a modeling error.
 KNOWN_FINDINGS: set[str] = set()
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
@@ -42,6 +43,9 @@ MUTANTS = {
     "activate_ignores_stopped": "StopStands",
     "supervisor_ignores_license": "LicenseStands",
     "license_keeps_poll": "WaitingIsShown",
+    "supervisor_ignores_trust": "TrustStands",
+    "no_trust_monitor": "BlockedEngineStops",
+    "layout_ignores_quitting": "QuitLeavesNoEngine",
 }
 
 TLA2TOOLS = (
@@ -141,6 +145,9 @@ FIELDS = [
     "alive",
     "exitQueued",
     "stoppedByUser",
+    "trustRevoked",
+    "otherSetupBlocked",
+    "blockersShown",
     "licenseBlocked",
     "leaseCheckPending",
     "polling",

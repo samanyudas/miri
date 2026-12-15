@@ -41,6 +41,7 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 | --- | --- | --- |
 | `StopStands` | No engine starts after you stop Miri, until you start or restart it. | Miri moves windows after you told it to stop. |
 | `LicenseStands` | No engine starts while license activation or verification blocks start. | Miri launches and runs an engine behind the license gate with no Stop button. |
+| `TrustStands` | No engine starts while Accessibility permission is revoked. | Miri relaunches an engine without Accessibility permission after a manual restart, layout change, or crash. |
 | `SavedStopMatches` | Miri's saved Stop matches your last Start, Stop, or Restart. | The Stop shortcut does nothing while the engine runs, and the next launch leaves windows unmanaged. |
 | `QuitLeavesNoEngine` | When Miri finishes quitting, no engine runs. | An engine outlives the app, and Miri does not recover its windows. |
 | `OneEngine` | At most one engine process runs. | Two engines fight over windows and the Mach service. |
@@ -48,6 +49,8 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 | `WaitingIsShown` | While Miri waits for setup to start the engine, the status says it is waiting. | Setup polling runs in the background while the status says failed or license required, with no Cancel Automatic Start button. |
 | `QuitFinishes` | A quit always finishes. | Quit hangs. |
 | `BlockedPollStops` | Setup polling does not stay stuck behind the license gate. | Setup polling keeps running forever after a 14-day offline lease expires until a license is activated or verified. |
+| `BlockedEngineStops` | When Accessibility or setup becomes blocked while the engine runs or restarts, Miri stops it. | The engine stays running with its event tap active after Accessibility permission is revoked mid-session ([#654](https://github.com/samanyudas/miri/issues/654)). |
+| `BlockedPollResumes` | Once a blocking setup check clears while Miri waits for setup, Miri leaves polling and resumes management. | Re-enabling Accessibility permission while Miri waits for setup leaves management stuck stopped. |
 
 ### Known findings
 
@@ -92,6 +95,8 @@ When a new finding appears, list its rule there, so it prints as `finding` and d
 8. `WaitingIsShown` (fixed): if `activateLicense()` called `start()` while an engine was still `.running` (for example after wall-clock lease expiry before `checkLicenseLease()` ran) and a setup blocker was present, `AppModel.start()` checked `if engineState.isRunning { return }` only after starting `pollSetupUntilReady()`.
    If that running engine later hit the crash limit, `engineState` became `.failed` while `setupPoll` kept polling behind "Stopped after engine failures".
    Fixed in `Sources/Miri/AppModel.swift`: `start()` now returns early when `engineState.isRunning` before `refreshSetup()` and `pollSetupUntilReady()`, so setup polling only starts when no engine is running.
+9. `TrustStands` and `BlockedEngineStops` (fixed, [#654](https://github.com/samanyudas/miri/issues/654)): while the engine was `.running` or `.restarting`, revoking Accessibility permission mid-session left the engine running indefinitely because `AppModel` had no active Accessibility trust monitor once `setupPoll` stopped, and `EngineSupervisor.shouldStart` / `exited(status:)` / `AppModel.restart()` / `keyboardLayoutChanged()` did not check live `AXIsProcessTrusted()`.
+   Fixed in `Sources/MiriCore/Engine.swift` and `Sources/Miri/AppModel.swift`: `shouldStart` checks `SetupProbe.accessibilityTrusted` and `!isQuitting`, `EngineSupervisor.exited(status:)` handles `permissionRevokedExitCode` (`77`) and `!shouldStart()` cleanly without consuming a crash retry, `onStartBlocked` arms setup polling even when `state` stays `.stopped`, `AppModel` monitors Accessibility trust while running/restarting (500 ms check plus `com.apple.accessibility.api`), stops the engine with a 1 s revocation timeout into Waiting for setup, and resumes management automatically when trust returns.
 
 Findings 1 to 3 had one cause: for up to 3 seconds after a stop begins, `engineState` stays `.running`, and a restart in that time queued a `start` that no later Stop or Quit removed.
 When a fix lands, the rule it fixes prints `UNEXPECTED ... holds`.
