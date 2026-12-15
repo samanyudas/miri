@@ -68,6 +68,21 @@ public struct SetupCheck: Equatable, Sendable, Identifiable {
     /// When the check has a problem, management cannot start.
     public let blocksStart: Bool
     public let settingsURL: URL?
+    /// The System Settings page named in the button tooltip when it differs from `title`,
+    /// such as the macOS-version-specific Accessibility pane.
+    public let settingsTargetName: String?
+
+    public init(
+        id: Kind, title: String, status: SetupStatus, blocksStart: Bool, settingsURL: URL?,
+        settingsTargetName: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.status = status
+        self.blocksStart = blocksStart
+        self.settingsURL = settingsURL
+        self.settingsTargetName = settingsTargetName
+    }
 
     public var isBlocking: Bool {
         if case .problem = status { blocksStart } else { false }
@@ -83,6 +98,12 @@ public struct SetupCheck: Equatable, Sendable, Identifiable {
         return settingsURL == SetupChecker.trackpadURL
             ? String(localized: "Open Trackpad Settings")
             : String(localized: "Open System Settings")
+    }
+
+    public var settingsButtonHelp: String? {
+        guard settingsURL != nil else { return nil }
+        let target = settingsTargetName ?? title
+        return String(localized: "Open the System Settings page for \(target)")
     }
 }
 
@@ -151,7 +172,8 @@ public enum SetupChecker {
                                 "Turn on Miri in System Settings > Privacy & Security > \(accessibilityPane.name). Miri needs this Accessibility permission to move windows."
                         )
                     ),
-                blocksStart: true, settingsURL: accessibilityURL),
+                blocksStart: true, settingsURL: accessibilityURL,
+                settingsTargetName: accessibilityPane.name),
             SetupCheck(
                 id: .separateSpaces, title: String(localized: "Displays have separate Spaces"),
                 status: spacesStatus(observation),

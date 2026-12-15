@@ -50,7 +50,7 @@ Development builds sign with a stable local identity when one exists, so their A
 Sam accepted this on 14 October 2026.
 
 The `samanyudas/miri` repository is public.
-The GPL requires the source to be public by the time any binary is distributed.
+The AGPL requires the source to be public by the time any binary is distributed.
 
 ### Privacy and diagnostics
 
@@ -288,8 +288,8 @@ The switch that focuses the window under the pointer is v1 work, as Sam decided 
 Inactive-window dimming across all displays, with a Settings option to include or exclude floating and Picture-in-Picture windows, is v1 work, as Sam decided on 3 December 2026.
 Deferral excludes these proposals from v1 without committing to their inclusion in v2.
 
-Miri uses the GNU General Public License version 3 or any later version at the recipient's option.
-The SPDX license identifier is `GPL-3.0-or-later`.
+Miri uses the GNU Affero General Public License version 3 or any later version at the recipient's option.
+The SPDX license identifier is `AGPL-3.0-or-later`.
 
 The feature, configuration, shortcut, and setup documents describe Miri's design decisions and proposals.
 They do not establish that every listed feature is required for v1.

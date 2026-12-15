@@ -56,7 +56,7 @@ Broader feature proposals are not promoted into accepted requirements.
 3. As a Miri user, I want a signed and notarized disk image, so that I can install the public release through macOS.
 4. As a Miri user, I want a Homebrew cask, so that I can install the same product through Homebrew.
 5. As an Apple silicon Mac user, I want a documented macOS 15-or-later support boundary, so that I understand the platform limits.
-6. As a Miri recipient, I want GPL-3.0-or-later source and preserved Paneru MIT notices, so that I can exercise the supplied software freedoms.
+6. As a Miri recipient, I want AGPL-3.0-or-later source and preserved Paneru MIT notices, so that I can exercise the supplied software freedoms.
 7. As a Miri recipient, I want public source available when binaries are distributed, so that I can inspect the distributed software.
 8. As a Miri user, I want window management to require only Accessibility permission, so that additional permission grants are unnecessary.
 9. As a Miri user, I want SIP to remain enabled and screen capture to remain unused unless I turn on window contents on edges next to another display, so that Miri respects its system-access boundary.
@@ -461,7 +461,7 @@ The following table records the selected v1 defaults without claiming tested act
 - Check for updates daily and ask before installing by default.
   If automatic updates are enabled, install silently in the background at startup.
 - Make the repository public at the first working build and keep source public by binary distribution.
-  License Miri as `GPL-3.0-or-later` and retain Paneru's required MIT copyright and permission notices.
+  License Miri as `AGPL-3.0-or-later` and retain Paneru's required MIT copyright and permission notices.
 - Send no telemetry or window-management data off the Mac.
   Update checks and downloads may use the network.
 - Keep logs local and provide **Copy Diagnostics** with a preview before copying.
@@ -530,7 +530,7 @@ The [app acceptance checklist](../../decisions/v1-app-acceptance-checklist.md) s
 16. Verify local logs, diagnostics preview and clipboard, required diagnostic fields, and exclusion of known private test values under the default policy.
 17. Observe network activity during management, update checks, and downloads.
     Verify no telemetry or window-management data leaves the Mac.
-18. Validate the signed, notarized disk image, Homebrew installation, permission and setup behavior, available source, GPL direction, and retained Paneru notices.
+18. Validate the signed, notarized disk image, Homebrew installation, permission and setup behavior, available source, AGPL direction, and retained Paneru notices.
 
 These are documented checks, not newly selected test frameworks or proof of implementation.
 
@@ -781,11 +781,12 @@ The following saved documents supply the requirements, terminology, limits, and 
 - [ADR 0001](../adr/0001-build-a-public-foss-app.md) selects a public FOSS app.
 - [ADR 0002](../adr/0002-limit-system-access.md) defines the system-access boundary.
 - [ADR 0003](../adr/0003-bundle-a-pinned-paneru-engine.md) selects the pinned engine and patch-delivery policy.
-- [ADR 0004](../adr/0004-use-gpl-v3.md) selects GPL-3.0-or-later and preserved Paneru notices.
+- [ADR 0004](../adr/0004-use-gpl-v3.md) originally selected GPL-3.0-or-later (superseded by [ADR 0010](../adr/0010-use-agpl-v3.md)).
 - [ADR 0005](../adr/0005-include-independent-monitors-in-v1.md) places independent monitors in v1.
 - [ADR 0006](../adr/0006-use-a-native-app-with-an-independent-engine.md) defines app lifecycle and recovery direction.
 - [ADR 0007](../adr/0007-isolate-miri-configuration.md) defines configuration isolation, reload, error, and migration behavior.
 - [ADR 0008](../adr/0008-follow-macos-space-migration-for-display-changes.md) selects macOS Space migration for display changes.
 - [ADR 0009](../adr/0009-run-the-engine-as-a-helper-process.md) selects the helper process and first permission prototype.
+- [ADR 0010](../adr/0010-use-agpl-v3.md) selects AGPL-3.0-or-later for Miri and its Paneru fork while preserving Paneru's MIT notices.
 - [Issue tracker conventions](../agents/issue-tracker.md) define GitHub issue operations.
 - [Triage labels](../agents/triage-labels.md) define the five canonical tracker labels.

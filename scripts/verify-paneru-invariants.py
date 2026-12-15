@@ -84,6 +84,22 @@ MODELS = {
             ("keep_size_limited", "breaks:ExternalReadClearsSizeLimited"),
         ],
     },
+    "capture-access": {
+        "spec": ROOT / "verification" / "capture-access" / "CaptureAccess.tla",
+        "invariants": [
+            "NoSliceCaptureAfterRefusal",
+            "NoCoverCaptureAfterRefusal",
+            "RefusalClearsSliceQueue",
+            "RefusedStandsAcrossPreflightFlap",
+        ],
+        "properties": [],
+        "findings_on_none": set(),
+        "mutants": [
+            ("renewal_ignores_refusal", "breaks:NoSliceCaptureAfterRefusal"),
+            ("slice_preflight_flap", "breaks:RefusedStandsAcrossPreflightFlap"),
+            ("cover_preflight_flap", "breaks:NoCoverCaptureAfterRefusal"),
+        ],
+    },
 }
 
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")

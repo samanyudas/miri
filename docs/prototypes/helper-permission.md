@@ -27,7 +27,7 @@ The script builds without Lua and bundles the actual engine at `.build/app/Miri 
 It builds the engine with the `miri-developer` feature and signs it as `io.github.samanyudas.miri.dev.engine` before signing the app as `io.github.samanyudas.miri.dev`.
 The engine's embedded Info.plist uses the same engine identifier.
 It signs with the **Miri Developer Local Signing** identity from `scripts/setup-signing.sh` when it exists, and ad-hoc otherwise.
-The bundle includes Miri's GPL license and the engine's MIT notice.
+The bundle includes Miri's AGPL license and the engine's AGPL and MIT notices.
 
 ## Read the automated observation
 

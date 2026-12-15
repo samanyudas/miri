@@ -158,8 +158,9 @@ linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" 
     echo "Miri records SDK $linked_sdk, not the installed SDK. Check the -isysroot linker flag above." >&2
     exit 1
 }
-cp LICENSE "$bundle/Contents/Resources/Miri-GPL-3.0.txt"
-cp vendor/paneru/LICENSE.txt "$bundle/Contents/Resources/Paneru-MIT.txt"
+cp LICENSE "$bundle/Contents/Resources/Miri-AGPL-3.0.txt"
+cp vendor/paneru/LICENSE "$bundle/Contents/Resources/Paneru-AGPL-3.0.txt"
+cp vendor/paneru/LICENSE-MIT.txt "$bundle/Contents/Resources/Paneru-MIT.txt"
 cp vendor/Sparkle.xcframework/LICENSE "$bundle/Contents/Resources/Sparkle-LICENSE.txt"
 printf '%s\n' "$revision" > "$bundle/Contents/Resources/engine-revision.txt"
 # The string catalog becomes one .lproj folder per language. English needs only the plural forms,

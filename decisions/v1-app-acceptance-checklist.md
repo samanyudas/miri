@@ -213,7 +213,7 @@ Never leave windows stranded off-screen.
 2. Install the release through its Homebrew cask.
    The installed app follows the same permission and setup behavior.
 3. Check the distributed source and license notices.
-   The release follows the accepted GPL-3.0-or-later direction and preserves Paneru's required MIT notices.
+   The release follows the accepted AGPL-3.0-or-later direction and preserves Paneru's required MIT notices.
 
 ## Remaining limits
 
