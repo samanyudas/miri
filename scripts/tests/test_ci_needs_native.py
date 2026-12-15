@@ -43,6 +43,17 @@ class CiNeedsNativeTest(unittest.TestCase):
             {"native": "false", "swift": "false", "engine": "false", "app": "false"},
         )
 
+    def test_verification_models_skip_macos_jobs_and_run_on_linux(self):
+        changes = {
+            "verification/engine-lifecycle/EngineLifecycle.tla": "x\n",
+            "scripts/verify-engine-lifecycle.py": "x\n",
+            "scripts/verify-paneru-invariants.py": "x\n",
+        }
+        self.assertEqual(
+            self.decide(changes),
+            {"native": "false", "swift": "false", "engine": "false", "app": "false"},
+        )
+
     def test_swift_sources_run_swift_and_app_without_engine(self):
         for code in ["Sources/MiriCore/Bindings.swift", "Localization/Localizable.xcstrings", "Package.swift"]:
             with self.subTest(code=code):

@@ -187,6 +187,136 @@ import Testing
         #expect(launcher.engines.count == 1)
     }
 
+    @Test func unexpectedExitWhenShouldStartIsFalseStopsWithoutRecordingCrash() {
+        var allowed = true
+        var recovered = 0
+        let engine = supervisor(recovered: { recovered += 1 }, shouldStart: { allowed })
+        // Simulate revoking Accessibility trust and re-enabling it more than CrashPolicy.limit times.
+        for cycle in 1...(CrashPolicy.limit + 1) {
+            allowed = true
+            engine.start()
+            #expect(engine.state == .running(pid: Int32(99 + cycle)))
+            allowed = false
+            launcher.engines.last?.onExit(0)
+            #expect(engine.state == .stopped)
+            #expect(launcher.engines.count == cycle)
+            #expect(recovered == cycle)
+        }
+        // A real crash afterwards still gets the full crash budget.
+        allowed = true
+        engine.start()
+        launcher.engines.last?.crash()
+        #expect(engine.state == .restarting(crashes: 1))
+        engine.stop()
+    }
+
+    @Test func repeatedStopWhileStoppingDoesNotInterruptTwice() {
+        let engine = supervisor()
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        var completions = 0
+        engine.stop()
+        engine.stop { completions += 1 }
+        #expect(launcher.engines[0].interrupts == 1)
+        launcher.engines[0].onExit(0)
+        #expect(completions == 1)
+        #expect(engine.state == .stopped)
+    }
+
+    @Test func deniedLaunchFromStoppedInvokesOnStartBlocked() {
+        var blocked = 0
+        let engine = supervisor(shouldStart: { false })
+        engine.onStartBlocked = { blocked += 1 }
+        engine.restartManually()
+        #expect(engine.state == .stopped)
+        #expect(launcher.engines.isEmpty)
+        #expect(blocked == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func permissionRevokedExitCodeAfterQuickRegrantRestartsWithDelayAndPreservesCrashBudget()
+        async
+    {
+        var now = Date(timeIntervalSince1970: 0)
+        let engine = supervisor(shouldStart: { true }, now: { now })
+        // Exhaust two of the three real crash retries first.
+        engine.start()
+        launcher.engines.last?.crash()
+        #expect(engine.state == .restarting(crashes: 1))
+        now += 10
+        engine.start()
+        launcher.engines.last?.crash()
+        #expect(engine.state == .restarting(crashes: 2))
+        now += 10
+        engine.start()
+        #expect(engine.state == .running(pid: 102))
+        // Permission-revoked exit arrives after trust is already re-granted (shouldStart() == true).
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        launcher.engines.last?.onExit(EngineSupervisor.permissionRevokedExitCode)
+        // Enters delayed restart instead of failing or resetting the real crash budget.
+        #expect(engine.state == .restarting(crashes: 1))
+        _ = await states.first(where: { @Sendable in $0 == .running(pid: 103) })
+        #expect(engine.state == .running(pid: 103))
+        // One more real crash still trips the 3-crash limit, proving the prior 2 crashes were preserved.
+        launcher.engines.last?.crash()
+        guard case .failed = engine.state else {
+            Issue.record("Expected failure on third real crash, got \(engine.state)")
+            return
+        }
+    }
+
+    @Test func repeatedPermissionRevokedExitsWhileTrustedHitRetryLimit() {
+        var now = Date(timeIntervalSince1970: 0)
+        let engine = supervisor(shouldStart: { true }, now: { now })
+        engine.start()
+        for attempt in 1...CrashPolicy.limit {
+            launcher.engines.last?.onExit(EngineSupervisor.permissionRevokedExitCode)
+            if attempt < CrashPolicy.limit {
+                #expect(engine.state == .restarting(crashes: attempt))
+                engine.start()
+                now += 10
+            }
+        }
+        guard case .failed = engine.state else {
+            Issue.record("Expected failure after repeated EX_NOPERM exits while trusted, got \(engine.state)")
+            return
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func shorterStopTimeoutTightensAnInFlightStop() async {
+        let engine = supervisor(sleep: { duration in
+            try? await Task.sleep(
+                for: duration == EngineSupervisor.revocationStopTimeout ? .milliseconds(20) : .seconds(30))
+        })
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        engine.stop(timeout: EngineSupervisor.stopTimeout)
+        engine.stop(timeout: EngineSupervisor.revocationStopTimeout)
+        #expect(launcher.engines[0].interrupts == 1)
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
+        #expect(launcher.engines[0].kills == 1)
+    }
+
+    @Test func restartDuringInFlightQuitDoesNotLaunchWhenShouldStartBecomesFalse() {
+        var allowed = true
+        let engine = supervisor(shouldStart: { allowed })
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        var quitCompleted = false
+        allowed = false
+        engine.stop { quitCompleted = true }
+        engine.restartManually()
+        launcher.engines[0].onExit(0)
+        #expect(quitCompleted)
+        #expect(launcher.engines.count == 1)
+        #expect(engine.state == .stopped)
+    }
+
     @Test func reportsALaunchFailure() {
         launcher.failure = CocoaError(.fileNoSuchFile)
         let engine = supervisor()

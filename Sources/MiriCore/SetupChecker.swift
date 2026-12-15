@@ -365,3 +365,86 @@ public enum SetupChecker {
         }
     }
 }
+
+/// Decides whether Miri may probe Accessibility trust out of process and relaunch itself after macOS caches a revoked
+/// Accessibility grant on the live process while a fresh Launch Services instance already sees trust restored.
+public struct AccessibilityRelaunchPolicy: Sendable {
+    public enum ProbeTrigger: Sendable {
+        case notification
+        case poll
+    }
+
+    public static let defaultCooldown: TimeInterval = 10
+    public static let defaultInitialPollBackoff: TimeInterval = 5
+    public static let defaultMaximumPollBackoff: TimeInterval = 30
+
+    public let cooldown: TimeInterval
+    public let initialPollBackoff: TimeInterval
+    public let maximumPollBackoff: TimeInterval
+
+    public init(
+        cooldown: TimeInterval = defaultCooldown,
+        initialPollBackoff: TimeInterval = defaultInitialPollBackoff,
+        maximumPollBackoff: TimeInterval = defaultMaximumPollBackoff
+    ) {
+        self.cooldown = cooldown
+        self.initialPollBackoff = initialPollBackoff
+        self.maximumPollBackoff = maximumPollBackoff
+    }
+
+    public func isInCooldown(lastRelaunchAt: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let lastRelaunchAt, now >= lastRelaunchAt else { return false }
+        return now - lastRelaunchAt < cooldown
+    }
+
+    /// Backoff interval between fallback poll probes (`5 s -> 10 s -> 20 s -> 30 s` by default) so leaving
+    /// Accessibility off does not continuously launch background probe instances.
+    public func pollInterval(afterNegativeProbes count: Int) -> TimeInterval {
+        let shift = min(max(count, 0), 10)
+        return min(initialPollBackoff * Double(1 << shift), maximumPollBackoff)
+    }
+
+    public func shouldProbe(
+        trigger: ProbeTrigger,
+        inProcessTrusted: Bool,
+        isRunning: Bool,
+        isWaitingForSetup: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        lastRelaunchAt: TimeInterval?,
+        lastProbeAt: TimeInterval?,
+        consecutiveNegativeProbes: Int,
+        now: TimeInterval
+    ) -> Bool {
+        guard !inProcessTrusted, !isRunning, isWaitingForSetup,
+            !isQuitting, !stoppedByUser, !isLicenseBlockingStart,
+            !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+        else { return false }
+        switch trigger {
+        case .notification:
+            return true
+        case .poll:
+            guard let lastProbeAt, now >= lastProbeAt else { return true }
+            return now - lastProbeAt >= pollInterval(afterNegativeProbes: consecutiveNegativeProbes)
+        }
+    }
+
+    public func shouldRelaunch(
+        inProcessTrusted: Bool,
+        outOfProcessTrusted: Bool,
+        isRunning: Bool,
+        isWaitingForSetup: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        lastRelaunchAt: TimeInterval?,
+        now: TimeInterval
+    ) -> Bool {
+        guard !inProcessTrusted, outOfProcessTrusted,
+            !isRunning, isWaitingForSetup,
+            !isQuitting, !stoppedByUser, !isLicenseBlockingStart
+        else { return false }
+        return !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+    }
+}

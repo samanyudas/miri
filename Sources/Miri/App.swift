@@ -1,8 +1,30 @@
 import AppKit
+import ApplicationServices
 import MiriCore
 import SwiftUI
 
 @main
+enum MiriEntry {
+    static func main() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.count == 2, arguments[0] == "--accessibility-trust-probe" {
+            let outputURL = URL(fileURLWithPath: arguments[1]).resolvingSymlinksInPath()
+            let parentURL = outputURL.deletingLastPathComponent().resolvingSymlinksInPath()
+            let tempRoot = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            guard outputURL.lastPathComponent == "trusted",
+                parentURL.lastPathComponent.hasPrefix("miri-trust-"),
+                parentURL.deletingLastPathComponent().path == tempRoot.path
+            else {
+                exit(2)
+            }
+            let payload = Data((AXIsProcessTrusted() ? "1" : "0").utf8)
+            try? payload.write(to: outputURL, options: .atomic)
+            exit(0)
+        }
+        MiriApp.main()
+    }
+}
+
 struct MiriApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
