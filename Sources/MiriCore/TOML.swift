@@ -652,7 +652,6 @@ struct TOMLParser {
 
         let underscore = UInt8(ascii: "_")
 
-        // Prefixed base integers: 0x..., 0o..., 0b...
         if bytes.count >= 3, bytes[0] == UInt8(ascii: "0") {
             let radix: Int? =
                 switch bytes[1] {
@@ -668,7 +667,6 @@ struct TOMLParser {
             }
         }
 
-        // Decimal integer or float: [+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?
         var i = 0
         if bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-") { i += 1 }
         guard i < bytes.count else { return nil }

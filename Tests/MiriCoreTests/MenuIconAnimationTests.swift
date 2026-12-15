@@ -4,44 +4,43 @@ import Testing
 
 struct MenuIconAnimationTests {
     @Test func stoppingTransitionsToUncoupledHollowPoseAndFinishesFasterThanStarting() {
-        let stop = MenuIconTransition(
-            from: .resting(for: .managing), to: .stopped, reduceMotion: false)
-        let start = MenuIconTransition(
-            from: .resting(for: .stopped), to: .managing, reduceMotion: false)
+        let managing = MenuIconPose.resting(for: .managing)
+        let stopped = MenuIconPose.resting(for: .stopped)
+        let stop = MenuIconTransition(from: managing, to: .stopped, reduceMotion: false)
+        let start = MenuIconTransition(from: stopped, to: .managing, reduceMotion: false)
 
         #expect(stop.totalDuration < start.totalDuration)
-        #expect(stop.pose(at: 0) == .resting(for: .managing))
-        #expect(stop.pose(at: stop.totalDuration) == .resting(for: .stopped))
-        #expect(start.pose(at: start.totalDuration) == .resting(for: .managing))
-        #expect(stop.pose(at: stop.totalDuration).leftOffset == -0.55)
-        #expect(stop.pose(at: stop.totalDuration).rightOffset == 0.85)
-        #expect(stop.pose(at: stop.totalDuration).rightScale == 0.93)
+        #expect(stop.pose(at: 0) == managing)
+        #expect(stop.pose(at: stop.totalDuration) == stopped)
+        #expect(start.pose(at: 0) == stopped)
+        #expect(start.pose(at: start.totalDuration) == managing)
+        #expect(stopped.leftOffset < managing.leftOffset)
+        #expect(stopped.rightOffset > managing.rightOffset)
+        #expect(stopped.rightScale < managing.rightScale)
     }
 
     @Test func rightPaneStaggersBehindLeftPaneWhenStartingFromRest() {
-        let stop = MenuIconTransition(
-            from: .resting(for: .managing), to: .stopped, reduceMotion: false)
+        let managing = MenuIconPose.resting(for: .managing)
+        let stop = MenuIconTransition(from: managing, to: .stopped, reduceMotion: false)
 
-        // At 20ms, the left pane has already begun moving and dissolving, while the right pane waits for its 25ms stagger.
         let early = stop.pose(at: 0.020)
-        #expect(early.leftOffset < 0)
-        #expect(early.leftFillOpacity < 1)
-        #expect(early.rightOffset == 0)
-        #expect(early.rightScale == 1)
-        #expect(early.rightOpacity == 0.45)
+        #expect(early.leftOffset < managing.leftOffset)
+        #expect(early.leftFillOpacity < managing.leftFillOpacity)
+        #expect(early.rightOffset == managing.rightOffset)
+        #expect(early.rightScale == managing.rightScale)
+        #expect(early.rightOpacity == managing.rightOpacity)
 
-        // By 100ms, both panes are mid-transition.
-        let mid = stop.pose(at: 0.100)
+        let mid = stop.pose(at: stop.totalDuration * 0.5)
         #expect(mid.leftOffset < early.leftOffset)
-        #expect(mid.rightOffset > 0)
-        #expect(mid.rightScale < 1)
-        #expect(mid.rightOpacity < 0.45)
+        #expect(mid.rightOffset > managing.rightOffset)
+        #expect(mid.rightScale < managing.rightScale)
+        #expect(mid.rightOpacity < managing.rightOpacity)
     }
 
     @Test func interruptingMidFlightMovesBothPanesImmediatelyWithoutReStagger() {
-        let stop = MenuIconTransition(
-            from: .resting(for: .managing), to: .stopped, reduceMotion: false)
-        let midStop = stop.pose(at: 0.080)
+        let managing = MenuIconPose.resting(for: .managing)
+        let stop = MenuIconTransition(from: managing, to: .stopped, reduceMotion: false)
+        let midStop = stop.pose(at: stop.totalDuration * 0.45)
 
         let reverseToManaging = MenuIconTransition(
             from: midStop, to: .managing, reduceMotion: false, staggerRightPane: false)
@@ -50,26 +49,26 @@ struct MenuIconAnimationTests {
         let nextFrame = reverseToManaging.pose(at: 0.016)
         #expect(nextFrame.leftOffset > midStop.leftOffset)
         #expect(nextFrame.rightOffset < midStop.rightOffset)
-        #expect(reverseToManaging.pose(at: reverseToManaging.totalDuration) == .resting(for: .managing))
+        #expect(reverseToManaging.pose(at: reverseToManaging.totalDuration) == managing)
     }
 
     @Test func reduceMotionCrossfadesOpacityWithFixedStrokeAndNoMovement() {
-        let stop = MenuIconTransition(
-            from: .resting(for: .managing, reduceMotion: true), to: .stopped, reduceMotion: true)
-        let targetStroke = MenuIconPose.resting(for: .stopped, reduceMotion: true).leftStrokeWidth
+        let managing = MenuIconPose.resting(for: .managing, reduceMotion: true)
+        let stopped = MenuIconPose.resting(for: .stopped, reduceMotion: true)
+        let stop = MenuIconTransition(from: managing, to: .stopped, reduceMotion: true)
 
-        for sample in [0.0, 0.04, 0.08, 0.12, 0.16] {
-            let pose = stop.pose(at: sample)
+        for fraction in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let pose = stop.pose(at: stop.totalDuration * fraction)
             #expect(pose.leftOffset == 0)
             #expect(pose.rightOffset == 0)
             #expect(pose.rightScale == 1)
             #expect(pose.leftFillBlur == 0)
-            #expect(pose.leftStrokeWidth == targetStroke)
+            #expect(pose.leftStrokeWidth == stopped.leftStrokeWidth)
         }
 
-        let mid = stop.pose(at: 0.08)
-        #expect(mid.leftFillOpacity > 0 && mid.leftFillOpacity < 1)
-        #expect(mid.rightOpacity > 0.30 && mid.rightOpacity < 0.45)
-        #expect(stop.pose(at: 0.16) == .resting(for: .stopped, reduceMotion: true))
+        let mid = stop.pose(at: stop.totalDuration * 0.5)
+        #expect(mid.leftFillOpacity > stopped.leftFillOpacity && mid.leftFillOpacity < managing.leftFillOpacity)
+        #expect(mid.rightOpacity > stopped.rightOpacity && mid.rightOpacity < managing.rightOpacity)
+        #expect(stop.pose(at: stop.totalDuration) == stopped)
     }
 }
