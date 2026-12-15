@@ -134,7 +134,7 @@ Do not capture or read screen contents, except the two opt-in Screen Recording f
 Do not transmit window-management data.
 Signed release builds connect only for Sparkle 2 updates (as recorded in [Release scope](release-scope.md)) and Kelviq license activation, validation, and deactivation.
 
-Preserve Paneru's required copyright and MIT license notices alongside Miri's GPL-3.0-or-later license.
+Preserve Paneru's required copyright and MIT license notices alongside Miri's and the Paneru fork's AGPL-3.0-or-later license.
 
 ## Expose app controls and automation
 

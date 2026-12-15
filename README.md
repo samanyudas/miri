@@ -64,10 +64,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
 
 ## License
 
-Miri is licensed under the GNU General Public License version 3 or, at your option, any later version.
-The SPDX license identifier is `GPL-3.0-or-later`.
+Miri is licensed under the GNU Affero General Public License version 3 or, at your option, any later version.
+The SPDX license identifier is `AGPL-3.0-or-later`.
+Miri's bundled Paneru fork is licensed under `AGPL-3.0-or-later AND MIT`, preserving upstream Paneru's copyright and MIT permission notice.
 Building `Miri Developer` from source is free under this license, while signed and notarized release builds use Kelviq one-time license activation (`kelviq.config.ts`).
 The [license text](LICENSE) is included verbatim.
-The decision is recorded in [ADR 0004](docs/adr/0004-use-gpl-v3.md).
+The decision is recorded in [ADR 0010](docs/adr/0010-use-agpl-v3.md).
 
 Created in [T3 Code](https://t3.codes).
