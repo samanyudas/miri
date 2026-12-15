@@ -9,7 +9,7 @@ Keep this file short and update it when what is done or next changes.
 ## Objective
 
 Reach a working v1 app that manages windows through the bundled engine, as defined in [release scope](decisions/release-scope.md).
-The current milestone is the open v1 work under the [`v1 blocker` label](https://github.com/samanyudas/miri/issues?q=is%3Aopen+label%3A%22v1+blocker%22), followed by hardware checks, the public release path, and complete acceptance runs.
+The current milestone is the remaining open v1 work, such as [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
 
