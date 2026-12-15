@@ -41,6 +41,7 @@ The script's exit status:
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 1,865 | 6 invariants | 3 |
 | `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 3,888 | 5 invariants | 5 |
+| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 90 | 4 invariants | 3 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -85,6 +86,19 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 
 Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`).
 
+### `capture-access` (`CaptureAccess.tla`)
+
+Models Screen Recording refusal latching and preflight flapping across `slice_photos` and `strip_cover`.
+
+| Rule | It means |
+| --- | --- |
+| `NoSliceCaptureAfterRefusal` | Once macOS refuses a showing-slice photo or kept-photo renewal, no further slice capture starts until the config changes. |
+| `NoCoverCaptureAfterRefusal` | Once macOS refuses a strip-cover capture, no further cover capture starts until the config changes. |
+| `RefusalClearsSliceQueue` | Any slice refusal latches `Refused` and clears queued and in-flight slice captures. |
+| `RefusedStandsAcrossPreflightFlap` | Transient `CGPreflightScreenCaptureAccess()` flips (`false` -> `true`) never reopen a refused latch. |
+
+Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`).
+
 ## Read the result
 
 Run with `--traces` to inspect the full state transitions for any unexpected break, or pass the spec to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
@@ -113,13 +127,14 @@ When you change Paneru focus history, drag/tiling, or async window-writer state 
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `a24b97383657ff7960d7561c65290418363af875` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `76a6f2c577e95ee80e92826f0e3beb4315672905` (`vendor/paneru`).
 
 ### Modeled code
 
 - `focus-history`: `vendor/paneru/src/ecs/focus.rs`, `vendor/paneru/src/ecs/triggers.rs`, and `vendor/paneru/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
 - `drag-tiling`: `vendor/paneru/src/ecs/drag.rs`, `vendor/paneru/src/ecs/drag/tiling.rs`, and `vendor/paneru/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
 - `window-writer`: `vendor/paneru/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
+- `capture-access`: `vendor/paneru/src/ecs/slice_photos.rs` and `vendor/paneru/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `apply_cover_reply`).
 
 ## What the check does not cover
 
