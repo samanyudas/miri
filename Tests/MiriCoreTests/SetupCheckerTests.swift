@@ -273,4 +273,143 @@ struct SetupCheckerTests {
         let full = SetupChecker.evaluate(observation).filter(\.isGestureCheck)
         #expect(SetupChecker.evaluateGestures(snapshot) == full)
     }
+
+    @Test func accessibilityRelaunchPolicyTriggersOnlyWhenStaleProcessWaitsAndOutOfProcessIsTrusted() {
+        let policy = AccessibilityRelaunchPolicy(cooldown: 10)
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: true, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: false,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: true, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: true,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: true, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, now: 100))
+    }
+
+    @Test func accessibilityRelaunchPolicyEnforcesCooldownAndHandlesBackwardClockJump() {
+        let policy = AccessibilityRelaunchPolicy(cooldown: 10)
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 100, now: 109.9))
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 100, now: 110))
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true,
+                isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 200, now: 100))
+    }
+
+    @Test func accessibilityRelaunchPolicyBacksOffFallbackPollProbesWhileAllowingNotifications() {
+        let policy = AccessibilityRelaunchPolicy(cooldown: 10, initialPollBackoff: 5, maximumPollBackoff: 30)
+        #expect(policy.pollInterval(afterNegativeProbes: 0) == 5)
+        #expect(policy.pollInterval(afterNegativeProbes: 1) == 10)
+        #expect(policy.pollInterval(afterNegativeProbes: 2) == 20)
+        #expect(policy.pollInterval(afterNegativeProbes: 3) == 30)
+        #expect(policy.pollInterval(afterNegativeProbes: 8) == 30)
+
+        #expect(
+            policy.shouldProbe(
+                trigger: .poll, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 100))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .poll, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: 100, consecutiveNegativeProbes: 1, now: 109.9))
+        #expect(
+            policy.shouldProbe(
+                trigger: .poll, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: 100, consecutiveNegativeProbes: 1, now: 110))
+        #expect(
+            policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: 100, consecutiveNegativeProbes: 5, now: 101))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: 100, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 105))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: true, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: true, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: true, stoppedByUser: false, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: true,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: true,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+    }
 }

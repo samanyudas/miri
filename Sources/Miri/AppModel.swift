@@ -20,7 +20,11 @@ import ServiceManagement
     static let stoppedKey = "managementStopped"
     /// True while an engine is running without having completed recovery, so a force-quit or crash recovers on relaunch.
     static let recoveryPendingKey = "windowRecoveryPending"
+    /// Timestamp of the last automatic relaunch triggered to clear macOS's stale per-PID Accessibility revocation cache.
+    static let lastTrustRelaunchKey = "lastTrustRelaunchAt"
     static let setupPollInterval: Duration = .seconds(2)
+    /// How often Miri verifies Accessibility trust while window management is active or restarting.
+    static let accessibilityPollInterval: Duration = .milliseconds(500)
     static let gestureVerificationKey = "gestureVerification"
     static let initialSetupKey = "initialSetupDone"
     /// How often Miri rereads the macOS gesture settings while a strip swipe is selected.
@@ -74,7 +78,18 @@ import ServiceManagement
     @ObservationIgnored private var supervisor: EngineSupervisor!
     @ObservationIgnored private var watcher: ConfigurationWatcher?
     @ObservationIgnored private var setupPoll: Task<Void, Never>?
+    @ObservationIgnored private var trustResumeTask: Task<Void, Never>?
+    @ObservationIgnored private var trustRegrantProbeTask: Task<Void, Never>?
+    @ObservationIgnored private var accessibilityPoll: Task<Void, Never>?
+    @ObservationIgnored private var accessibilityObserver: NSObjectProtocol?
+    @ObservationIgnored private var keyboardLayoutObserver: NSObjectProtocol?
     @ObservationIgnored private var gesturePoll: Task<Void, Never>?
+    @ObservationIgnored private var isQuitting = false
+    @ObservationIgnored private var hadAccessibilityTrust = false
+    @ObservationIgnored private var isRelaunchingForTrust = false
+    @ObservationIgnored private var lastOutOfProcessProbeAt: TimeInterval?
+    @ObservationIgnored private var consecutiveNegativeTrustProbes = 0
+    @ObservationIgnored private let relaunchPolicy = AccessibilityRelaunchPolicy()
     @ObservationIgnored private let applicationShortcuts = ApplicationShortcuts()
     @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored private lazy var settingsGuide = SettingsGuideController()
@@ -132,7 +147,8 @@ import ServiceManagement
             recoverWindows: { Self.recoverWindows(clearing: defaults) },
             shouldStart: { [weak self] in
                 guard let self else { return false }
-                return !self.stoppedByUser && !self.isLicenseBlockingStart && self.startBlockers.isEmpty
+                return !self.isQuitting && !self.stoppedByUser && !self.isLicenseBlockingStart
+                    && self.startBlockers.isEmpty && SetupProbe.accessibilityTrusted
             })
         supervisor.onChange = { [weak self] state in
             guard let self else { return }
@@ -140,6 +156,11 @@ import ServiceManagement
                 self.defaults.set(true, forKey: Self.recoveryPendingKey)
             }
             self.engineState = state
+            self.syncAccessibilityMonitor()
+        }
+        supervisor.onStartBlocked = { [weak self] in
+            guard let self, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart else { return }
+            self.enforceAccessibilityRevoked()
         }
         license.onGateChange = { [weak self] state in
             self?.handleLicenseGateChange(state)
@@ -211,10 +232,23 @@ import ServiceManagement
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshLoginItemStatus() }
         }
-        DistributedNotificationCenter.default().addObserver(
+        keyboardLayoutObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil,
             queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.keyboardLayoutChanged() } }
+        accessibilityObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.handleAccessibilityTrustChange()
+                // macOS can post the notification slightly before AXIsProcessTrusted() updates.
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    self?.handleAccessibilityTrustChange()
+                }
+            }
+        }
         syncLoginItem()
         watchGestureSettings()
         if !stoppedByUser { start() } else { refreshSetup() }
@@ -231,6 +265,7 @@ import ServiceManagement
     var isLicenseBlockingStart: Bool { license.isBlockingStart }
 
     private func handleLicenseGateChange(_ state: LicenseGateState) {
+        guard !isQuitting else { return }
         switch state {
         case .blocked:
             enforceLicenseBlock()
@@ -304,6 +339,7 @@ import ServiceManagement
     }
 
     private func keyboardLayoutChanged() {
+        guard !isQuitting else { return }
         let layout = KeyLayout.current
         guard layout != keyLayout else { return }
         keyLayout = layout
@@ -311,7 +347,11 @@ import ServiceManagement
         reloadConfiguration()
         // The engine reads the layout only when it starts, so it restarts to bind the same keys as Stop and the recorder.
         if engineState.isRunning && !stoppedByUser && !isLicenseBlockingStart && startBlockers.isEmpty {
-            supervisor.restartManually()
+            if SetupProbe.accessibilityTrusted {
+                supervisor.restartManually()
+            } else {
+                enforceAccessibilityRevoked()
+            }
         }
     }
 
@@ -526,6 +566,11 @@ import ServiceManagement
             }
         }
         let observation = SetupProbe.observe()
+        if observation.accessibilityTrusted {
+            hadAccessibilityTrust = true
+            lastOutOfProcessProbeAt = nil
+            consecutiveNegativeTrustProbes = 0
+        }
         let checks = SetupChecker.evaluate(observation)
         if checks != setupChecks { setupChecks = checks }
         let gestureSettings = GestureSettingsSnapshot(observation)
@@ -679,6 +724,11 @@ import ServiceManagement
 
     /// Starts management, or waits and rechecks while a setup problem blocks it.
     func start() {
+        guard !isQuitting else { return }
+        trustResumeTask?.cancel()
+        trustResumeTask = nil
+        trustRegrantProbeTask?.cancel()
+        trustRegrantProbeTask = nil
         stoppedByUser = false
         defaults.set(false, forKey: Self.stoppedKey)
         guard !isLicenseBlockingStart else {
@@ -692,6 +742,9 @@ import ServiceManagement
             supervisor.stop()
             pollSetupUntilReady()
             return
+        }
+        if defaults.bool(forKey: Self.recoveryPendingKey) {
+            Self.recoverWindows(clearing: defaults)
         }
         setupPoll?.cancel()
         setupPoll = nil
@@ -712,10 +765,22 @@ import ServiceManagement
     }
 
     func restart() {
+        guard !isQuitting else { return }
         stoppedByUser = false
         defaults.set(false, forKey: Self.stoppedKey)
         guard !isLicenseBlockingStart else {
             if !license.reconcileGate() { enforceLicenseBlock() }
+            return
+        }
+        refreshSetup()
+        let blockers = setupChecks.filter(\.isBlocking)
+        guard blockers.isEmpty else {
+            startBlockers = blockers
+            let timeout =
+                blockers.contains { $0.id == .accessibility }
+                ? EngineSupervisor.revocationStopTimeout : EngineSupervisor.stopTimeout
+            supervisor.stop(timeout: timeout)
+            pollSetupUntilReady()
             return
         }
         if engineState.isRunning {
@@ -728,6 +793,17 @@ import ServiceManagement
 
     /// Stops the engine and recovers windows before the app exits. It does not change the saved stopped state.
     func prepareToQuit(completion: @escaping () -> Void) {
+        isQuitting = true
+        if let accessibilityObserver {
+            DistributedNotificationCenter.default().removeObserver(accessibilityObserver)
+            self.accessibilityObserver = nil
+        }
+        if let keyboardLayoutObserver {
+            DistributedNotificationCenter.default().removeObserver(keyboardLayoutObserver)
+            self.keyboardLayoutObserver = nil
+        }
+        accessibilityPoll?.cancel()
+        accessibilityPoll = nil
         settingsGuide.close()
         miriDock?.teardown()
         license.stopMonitoring()
@@ -778,16 +854,120 @@ import ServiceManagement
         return report.rendered(with: redactor)
     }
 
+    private func syncAccessibilityMonitor() {
+        switch engineState {
+        case .running, .restarting:
+            guard !isQuitting, accessibilityPoll == nil else { return }
+            accessibilityPoll = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.accessibilityPollInterval)
+                    guard let self, !Task.isCancelled else { return }
+                    self.checkAccessibilityTrust()
+                }
+            }
+        case .stopped, .failed:
+            accessibilityPoll?.cancel()
+            accessibilityPoll = nil
+        }
+    }
+
+    private func handleAccessibilityTrustChange() {
+        guard !isQuitting else { return }
+        if !SetupProbe.accessibilityTrusted {
+            checkAccessibilityTrust()
+            // System Accessibility notifications only fire on Settings changes, so probe even on first-run setup
+            // in case an upgraded or stale TCC entry still reports false in-process.
+            if setupPoll != nil, !engineState.isRunning, !stoppedByUser, !isLicenseBlockingStart {
+                probeAccessibilityRegrantOutOfProcess(trigger: .notification)
+            }
+            return
+        }
+        hadAccessibilityTrust = true
+        lastOutOfProcessProbeAt = nil
+        consecutiveNegativeTrustProbes = 0
+        if !engineState.isRunning, defaults.bool(forKey: Self.recoveryPendingKey) {
+            refreshSetup()
+            let hasCompetingManager = setupChecks.contains { $0.id == .competingManagers && $0.isBlocking }
+            if !hasCompetingManager {
+                Self.recoverWindows(clearing: defaults)
+            }
+        }
+        guard setupPoll != nil, !engineState.isRunning, !stoppedByUser, !isLicenseBlockingStart else { return }
+        refreshSetup()
+        startBlockers = setupChecks.filter(\.isBlocking)
+        if startBlockers.isEmpty {
+            setupPoll?.cancel()
+            setupPoll = nil
+            start()
+        }
+    }
+
+    private func checkAccessibilityTrust() {
+        guard !isQuitting else { return }
+        guard !SetupProbe.accessibilityTrusted else { return }
+        guard !isLicenseBlockingStart else {
+            if !license.reconcileGate() { enforceLicenseBlock() }
+            return
+        }
+        switch engineState {
+        case .running, .restarting:
+            if stoppedByUser {
+                supervisor.stop(timeout: EngineSupervisor.revocationStopTimeout)
+            } else {
+                enforceAccessibilityRevoked()
+            }
+        case .stopped, .failed:
+            refreshSetup()
+        }
+    }
+
+    private func enforceAccessibilityRevoked() {
+        guard !isQuitting, !stoppedByUser else { return }
+        guard !isLicenseBlockingStart else {
+            if !license.reconcileGate() { enforceLicenseBlock() }
+            return
+        }
+        refreshSetup()
+        let blockers = setupChecks.filter(\.isBlocking)
+        guard !blockers.isEmpty else {
+            // Trust returned between shouldStart() and refreshSetup(); schedule a non-reentrant resume if stopped.
+            if case .stopped = engineState {
+                scheduleTrustResume()
+            }
+            return
+        }
+        trustResumeTask?.cancel()
+        trustResumeTask = nil
+        startBlockers = blockers
+        supervisor.stop(timeout: EngineSupervisor.revocationStopTimeout)
+        pollSetupUntilReady()
+    }
+
+    private func scheduleTrustResume() {
+        guard trustResumeTask == nil else { return }
+        trustResumeTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self else { return }
+            self.trustResumeTask = nil
+            guard !Task.isCancelled, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart
+            else { return }
+            if !self.engineState.isRunning {
+                self.start()
+            }
+        }
+    }
+
     private func pollSetupUntilReady() {
         guard setupPoll == nil else { return }
         setupPoll = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.setupPollInterval)
-                guard let self, !Task.isCancelled, !self.stoppedByUser else { return }
+                guard let self, !Task.isCancelled, !self.stoppedByUser, !self.isQuitting else { return }
                 if self.isLicenseBlockingStart {
                     if !self.license.reconcileGate() { self.cancelSetupPoll() }
                     return
                 }
+                guard !self.engineState.isRunning else { continue }
                 self.refreshSetup()
                 self.startBlockers = self.setupChecks.filter(\.isBlocking)
                 if self.startBlockers.isEmpty {
@@ -795,11 +975,82 @@ import ServiceManagement
                     self.start()
                     return
                 }
+                if self.hadAccessibilityTrust, !SetupProbe.accessibilityTrusted,
+                    self.startBlockers.contains(where: { $0.id == .accessibility })
+                {
+                    self.probeAccessibilityRegrantOutOfProcess(trigger: .poll)
+                }
+            }
+        }
+    }
+
+    private func probeAccessibilityRegrantOutOfProcess(trigger: AccessibilityRelaunchPolicy.ProbeTrigger) {
+        guard !isRelaunchingForTrust, trustRegrantProbeTask == nil else { return }
+        let now = Date().timeIntervalSince1970
+        let lastRelaunch = defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
+        guard
+            relaunchPolicy.shouldProbe(
+                trigger: trigger,
+                inProcessTrusted: SetupProbe.accessibilityTrusted,
+                isRunning: engineState.isRunning,
+                isWaitingForSetup: setupPoll != nil,
+                isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser,
+                isLicenseBlockingStart: isLicenseBlockingStart,
+                lastRelaunchAt: lastRelaunch,
+                lastProbeAt: lastOutOfProcessProbeAt,
+                consecutiveNegativeProbes: consecutiveNegativeTrustProbes,
+                now: now)
+        else { return }
+        lastOutOfProcessProbeAt = now
+        trustRegrantProbeTask = Task { [weak self] in
+            let outOfProcessTrusted = await SetupProbe.probeAccessibilityTrustOutOfProcess()
+            guard let self else { return }
+            self.trustRegrantProbeTask = nil
+            guard !Task.isCancelled else { return }
+            if SetupProbe.accessibilityTrusted {
+                self.hadAccessibilityTrust = true
+                self.lastOutOfProcessProbeAt = nil
+                self.consecutiveNegativeTrustProbes = 0
+                self.handleAccessibilityTrustChange()
+                return
+            }
+            guard outOfProcessTrusted == true else {
+                self.consecutiveNegativeTrustProbes += 1
+                self.lastOutOfProcessProbeAt = Date().timeIntervalSince1970
+                return
+            }
+            let relaunchNow = Date().timeIntervalSince1970
+            let relaunchLast = self.defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
+            guard !self.isRelaunchingForTrust,
+                self.relaunchPolicy.shouldRelaunch(
+                    inProcessTrusted: SetupProbe.accessibilityTrusted,
+                    outOfProcessTrusted: true,
+                    isRunning: self.engineState.isRunning,
+                    isWaitingForSetup: self.setupPoll != nil,
+                    isQuitting: self.isQuitting,
+                    stoppedByUser: self.stoppedByUser,
+                    isLicenseBlockingStart: self.isLicenseBlockingStart,
+                    lastRelaunchAt: relaunchLast,
+                    now: relaunchNow)
+            else { return }
+            self.isRelaunchingForTrust = true
+            self.defaults.set(relaunchNow, forKey: Self.lastTrustRelaunchKey)
+            if SetupProbe.relaunchCurrentApp() {
+                NSApp.terminate(nil)
+            } else {
+                self.isRelaunchingForTrust = false
             }
         }
     }
 
     private func cancelSetupPoll() {
+        trustResumeTask?.cancel()
+        trustResumeTask = nil
+        trustRegrantProbeTask?.cancel()
+        trustRegrantProbeTask = nil
+        lastOutOfProcessProbeAt = nil
+        consecutiveNegativeTrustProbes = 0
         setupPoll?.cancel()
         setupPoll = nil
         startBlockers = []
