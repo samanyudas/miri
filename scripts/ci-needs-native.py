@@ -7,8 +7,8 @@ Any unrecognized path or empty diff enables all macOS jobs so CI never silently 
 import subprocess
 import sys
 
-# The Linux lint job still checks these. Anything else, including a path this list forgets, runs macOS jobs.
-DOC_PREFIXES = ("docs/", "decisions/", ".github/ISSUE_TEMPLATE/", ".claude/")
+# The Linux lint and verify jobs still check these. Anything else, including a path this list forgets, runs macOS jobs.
+DOC_PREFIXES = ("docs/", "decisions/", ".github/ISSUE_TEMPLATE/", ".claude/", "verification/", "scripts/verify-")
 
 SWIFT_ONLY_PREFIXES = ("Tests/",)
 SWIFT_ONLY_FILES = {

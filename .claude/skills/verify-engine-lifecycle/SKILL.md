@@ -135,7 +135,7 @@ For a maintenance review, diff the modeled code and its callers from the reviewe
 Update the reviewed revision after checking the diff and rerunning the model checker.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `e90422a86e204cb1e8724e6cf7429951361f08b5`.
+Source revision last reviewed (`sync-commit`): `e25a65a0`.
 
 ### Modeled code
 
@@ -143,8 +143,8 @@ The model describes these core lifecycle areas:
 
 - `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `start()`, `restartManually()`, `stop(completion:)`, and `exited(status:)`).
 - `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` and `RunningEngine.kill()`.
-- `Sources/MiriCore/KelviqLicense.swift`: `LicenseAccessState.isAllowedToRun` and 14-day offline lease evaluation.
-- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `enforceLicenseBlock()`, `checkLicenseLease()`, `isLicenseBlockingStart`, `activateLicense(key:)`, `validateLicense(silentOnNetworkError:)`, `deactivateLicense()`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
+- `Sources/MiriCore/KelviqLicense.swift` and `Sources/MiriCore/LicenseManager.swift`: `LicenseAccessState.isAllowedToRun`, 14-day offline lease evaluation, `reconcileGate()`, `checkLease()`, `activate(key:)`, `validate(silentOnNetworkError:)`, and `deactivate()`.
+- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
 - `Sources/Miri/App.swift`: `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
 - `Sources/Miri/ApplicationShortcuts.swift`: the Carbon hot key handler that calls `stopFromShortcut()`.
 - `Sources/Miri/WindowPresenter.swift`, `Sources/Miri/LicenseSettings.swift`, `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/SettingsPages.swift`, and `Sources/Miri/InitialSetup.swift`: status text, license-gate window redirection, and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
