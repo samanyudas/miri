@@ -667,6 +667,7 @@ struct TOMLParser {
             }
         }
 
+        // Decimal integer or float: [+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?
         var i = 0
         if bytes[i] == UInt8(ascii: "+") || bytes[i] == UInt8(ascii: "-") { i += 1 }
         guard i < bytes.count else { return nil }

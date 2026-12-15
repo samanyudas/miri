@@ -28,7 +28,7 @@ enum DockMotion {
 }
 
 struct MiriDockView: View {
-    private static let slotCornerRadius: CGFloat = 10
+    fileprivate static let slotCornerRadius: CGFloat = 10
     private static let chromePadding: CGFloat = 8
     private static let dockCornerRadius: CGFloat = slotCornerRadius + chromePadding
     private static let dockCrossPadding: CGFloat = 10
@@ -208,10 +208,10 @@ struct MiriDockView: View {
 
         return ZStack(alignment: .topLeading) {
             if let lensRect = liquidViewportLensRect, lensRect.width > 0, lensRect.height > 0 {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: Self.slotCornerRadius, style: .continuous)
                     .fill(Color.primary.opacity(0.095))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: Self.slotCornerRadius, style: .continuous)
                             .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.0)
                     )
                     .frame(width: lensRect.width, height: lensRect.height)
@@ -318,7 +318,7 @@ private struct DockColumnSlotView: View {
         }
         .padding(.horizontal, 6)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: MiriDockView.slotCornerRadius, style: .continuous)
                 .fill(
                     column.isFocused
                         ? focusedSurfaceFill
@@ -333,7 +333,7 @@ private struct DockColumnSlotView: View {
                 .transaction { $0.animation = nil }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: MiriDockView.slotCornerRadius, style: .continuous)
                 .strokeBorder(
                     column.isFocused && !inViewportLens ? focusedSurfaceStroke : Color.clear,
                     lineWidth: 0.75

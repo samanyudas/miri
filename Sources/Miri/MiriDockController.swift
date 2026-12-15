@@ -924,6 +924,7 @@ import SwiftUI
         hosting.safeAreaRegions = []
         panel.contentView = hosting
         panel.orderFrontRegardless()
+        // Keep the dragged dock panel above the overlay.
         dockPanel?.orderFrontRegardless()
     }
 
