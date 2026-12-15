@@ -75,7 +75,7 @@ enum SetupProbe {
             "pid=$1; bundle=$2; i=0;",  // Not interface text
             "while kill -0 \"$pid\" 2>/dev/null && [ \"$i\" -lt 100 ];",  // Not interface text
             "do sleep 0.05; i=$((i + 1)); done;",  // Not interface text
-            "/usr/bin/open -g \"$bundle\"",  // Not interface text
+            "if ! kill -0 \"$pid\" 2>/dev/null; then /usr/bin/open -n -g \"$bundle\"; fi",  // Not interface text
         ].joined(separator: " ")
         process.arguments = ["-c", relaunchScript, "_", String(pid), bundleURL.path]
         process.standardInput = FileHandle.nullDevice
