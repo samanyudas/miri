@@ -4,6 +4,9 @@
 //   axdo <pid> status                the Settings status text in each window (General or Gestures)
 //   axdo <pid> press <title>...      presses each button, tab, radio button, or switch with that title, description, help
 //                                    text, or identifier, in order. When several match, it presses the first.
+//   axdo <pid> set-value <target> <text>
+//                                    focuses a text or search field matching placeholder, description, title, help text,
+//                                    or identifier (or "*" / "first" for the first field) and sets its AXValue.
 //   axdo <pid> windows               the CoreGraphics window number, layer, bounds, and title of each window
 //   axdo <pid> frame [x y w h]       prints the frame of the window that holds the Settings pages, or sets it first
 //   axdo <pid> cutoff                each text in view that is cut off: a one-line text or button whose whole title is
@@ -90,7 +93,7 @@ func negativeTracking(_ element: AXUIElement, _ drawn: String, font: NSFont, box
 
 func usage() -> Never {
     FileHandle.standardError.write(Data(
-        "usage: axdo <pid> dump|status|press <title>...|windows|cutoff, or axdo frontmost|builtin-display|hide <bundle id>|unhide <pid>...\n".utf8))
+        "usage: axdo <pid> dump|status|press <title>...|set-value <target> <text>|windows|cutoff, or axdo frontmost|builtin-display|hide <bundle id>|unhide <pid>...\n".utf8))
     exit(2)
 }
 
@@ -136,6 +139,9 @@ let windows = (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
 let pressableRoles: Set<String> = [
     kAXButtonRole as String, kAXRadioButtonRole as String, kAXCheckBoxRole as String, "AXTab",
 ]
+let editableTextRoles: Set<String> = [
+    kAXTextFieldRole as String, "AXSearchField", kAXTextAreaRole as String, kAXComboBoxRole as String,
+]
 
 switch arguments[2] {
 case "dump":
@@ -143,7 +149,9 @@ case "dump":
         walk(window) { element, depth in
             let role = text(element, kAXRoleAttribute) ?? "?"
             let parts = [text(element, kAXTitleAttribute), text(element, kAXDescriptionAttribute),
-                         attribute(element, kAXValueAttribute).map { "\($0)" }, text(element, kAXHelpAttribute).map { "help: \($0)" }]
+                         attribute(element, kAXValueAttribute).map { "\($0)" },
+                         text(element, kAXPlaceholderValueAttribute).map { "placeholder: \($0)" },
+                         text(element, kAXHelpAttribute).map { "help: \($0)" }]
             let label = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " | ")
             print(String(repeating: "  ", count: depth) + role + " " + label)
         }
@@ -192,6 +200,31 @@ case "press":
         print("pressed \(title) at \(Date().timeIntervalSince1970) -> AXError \(result.rawValue)")
         if result != .success { exit(1) }
     }
+case "set-value":
+    guard arguments.count == 5 else { usage() }
+    let target = arguments[3]
+    let newValue = arguments[4]
+    var found: [String: AXUIElement] = [:]
+    var firstField: AXUIElement?
+    for window in (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
+        walk(window) { element, _ in
+            guard editableTextRoles.contains(text(element, kAXRoleAttribute) ?? "") else { return }
+            if firstField == nil { firstField = element }
+            for name in [kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute, kAXHelpAttribute, "AXIdentifier"] {
+                if let key = text(element, name), !key.isEmpty, found[key] == nil { found[key] = element }
+            }
+        }
+    }
+    let element = (target == "*" || target == "first") ? firstField : found[target]
+    guard let element else {
+        print("no text field matching \(target); have \(found.keys.sorted())")
+        exit(1)
+    }
+    _ = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    let result = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, newValue as CFString)
+    let actual = text(element, kAXValueAttribute) ?? ""
+    print("set-value \(target) -> AXError \(result.rawValue) value=\(actual)")
+    if result != .success { exit(1) }
 case "menu-bar":
     guard let barRef = attribute(app, kAXExtrasMenuBarAttribute),
         CFGetTypeID(barRef) == AXUIElementGetTypeID()

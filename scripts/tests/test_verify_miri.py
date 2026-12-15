@@ -365,6 +365,29 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertEqual(display, "1")
         self.assertEqual(windows, ["501", "503"])
 
+    def test_ax_logs_set_value_calls(self):
+        vm = self.vm
+        logs = []
+        saved = {n: getattr(vm, n) for n in ("load_run", "test_pid", "build_tools", "log", "subprocess")}
+        vm.load_run = lambda required=False: {"dir": "/tmp", "test_pid": 99}
+        vm.test_pid = lambda run: 99
+        vm.build_tools = lambda quiet=False: None
+        vm.log = lambda run, msg: logs.append(msg)
+        fake_sub = type("Sub", (), {
+            "run": staticmethod(lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "set-value Search -> AXError 0 value=max\n", ""))
+        })
+        vm.subprocess = fake_sub
+        try:
+            args = type("Args", (), {"pid": "test", "rest": ["set-value", "Search", "max"]})()
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = vm.cmd_ax(args)
+        finally:
+            for n, v in saved.items():
+                setattr(vm, n, v)
+        self.assertEqual(rc, 0)
+        self.assertEqual(logs, ["set-value Search -> AXError 0 value=max"])
+
 
 if __name__ == "__main__":
     unittest.main()
