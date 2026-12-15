@@ -14,10 +14,11 @@ struct SettingsGuideTests {
     ])
     func `accessibility content adapts pane name, drag support, and prompt requirement across macOS tiers`(
         major: Int, minor: Int, expectedTitle: String, supportsDrag: Bool
-    ) {
+    ) throws {
         let content = SettingsGuideContent.make(
             for: .accessibility, macOSMajorVersion: major, macOSMinorVersion: minor)
         #expect(content.title == expectedTitle)
+        #expect(content.instruction.contains(expectedTitle))
         #expect(content.dragTileSupported == supportsDrag)
         #expect(
             SettingsGuideContent.requiresAccessibilitySystemPrompt(
@@ -28,6 +29,18 @@ struct SettingsGuideTests {
             #expect(!content.instruction.contains("Drag"))
             #expect(content.instruction.contains("Privacy & Security notification"))
         }
+
+        let observation = SetupObservation(
+            accessibilityTrusted: false, spansDisplays: false, stageManager: false, threeFingerSwipe: 0,
+            fourFingerSwipe: 0, threeFingerDrag: false, edgeTiling: false, menuBarTiling: false,
+            optionDragTiling: false, runningBundleIdentifiers: [], runningProcessNames: [],
+            macOSMajorVersion: major, macOSMinorVersion: minor)
+        let accessibilityCheck = try #require(SetupChecker.evaluate(observation).first { $0.id == .accessibility })
+        let target = try #require(SettingsGuideTarget(check: accessibilityCheck))
+        #expect(target == .accessibility)
+        let fromCheck = SettingsGuideContent.make(for: target, macOSMajorVersion: major, macOSMinorVersion: minor)
+        #expect(fromCheck == content)
+        #expect(accessibilityCheck.settingsButtonHelp == "Open the System Settings page for \(expectedTitle)")
     }
 
     @Test func `screen recording content guides the user to the Screen Recording pane without drag`() {

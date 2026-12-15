@@ -91,11 +91,14 @@ struct SetupCheckerTests {
         observation.accessibilityTrusted = false
         observation.macOSMajorVersion = major
         observation.macOSMinorVersion = minor
-        guard case .problem(let message) = status(.accessibility, observation) else {
+        guard let accessibilityCheck = SetupChecker.evaluate(observation).first(where: { $0.id == .accessibility }),
+            case .problem(let message) = accessibilityCheck.status
+        else {
             Issue.record("Expected an Accessibility problem")
             return
         }
         #expect(message.contains("System Settings > Privacy & Security > \(expectedName). Miri"))
+        #expect(accessibilityCheck.settingsButtonHelp == "Open the System Settings page for \(expectedName)")
     }
 
     @Test func isGestureCheckIdentifiesOnlyStripSwipeChecks() {
@@ -113,16 +116,34 @@ struct SetupCheckerTests {
 
         let readyChecks = Dictionary(uniqueKeysWithValues: SetupChecker.evaluate(ready).map { ($0.id, $0) })
         #expect(readyChecks[.accessibility]?.settingsButtonTitle == "Open System Settings")
+        #expect(
+            readyChecks[.accessibility]?.settingsButtonHelp
+                == "Open the System Settings page for Device Control and Data Access")
         #expect(readyChecks[.separateSpaces]?.settingsButtonTitle == "Open System Settings")
+        #expect(
+            readyChecks[.separateSpaces]?.settingsButtonHelp
+                == "Open the System Settings page for Displays have separate Spaces")
+        #expect(readyChecks[.stageManager]?.settingsButtonHelp == "Open the System Settings page for Stage Manager")
+        #expect(
+            readyChecks[.macOSTiling]?.settingsButtonHelp == "Open the System Settings page for macOS window tiling")
         #expect(readyChecks[.fourFingerGesture]?.settingsButtonTitle == "Open Trackpad Settings")
+        #expect(
+            readyChecks[.fourFingerGesture]?.settingsButtonHelp
+                == "Open the System Settings page for Four-finger strip swipe")
         #expect(readyChecks[.threeFingerGesture]?.settingsButtonTitle == "Open Trackpad Settings")
+        #expect(
+            readyChecks[.threeFingerGesture]?.settingsButtonHelp
+                == "Open the System Settings page for Three-finger strip swipe")
         #expect(readyChecks[.competingManagers]?.settingsButtonTitle == nil)
+        #expect(readyChecks[.competingManagers]?.settingsButtonHelp == nil)
         #expect(readyChecks[.snappingApps]?.settingsButtonTitle == nil)
+        #expect(readyChecks[.snappingApps]?.settingsButtonHelp == nil)
 
         var dragObservation = ready
         dragObservation.threeFingerDrag = true
         let threeFingerDrag = SetupChecker.evaluate(dragObservation).first { $0.id == .threeFingerGesture }
         #expect(threeFingerDrag?.settingsButtonTitle == "Open System Settings")
+        #expect(threeFingerDrag?.settingsButtonHelp == "Open the System Settings page for Three-finger strip swipe")
     }
 
     @Test func neverReportsAnUnreadableSettingAsPassed() {
