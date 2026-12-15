@@ -477,6 +477,13 @@ private func makeManager(
         storage: failingStorage, revokedStore: revokedStore2, transport: transport2, clock: clock)
     #expect(relaunchedBlocked.cleanupPending == true)
     #expect(relaunchedBlocked.gateState == .blocked)
+    let requestsBefore = transport2.requests.count
+    let savesBefore = failingStorage.saveCount
+    #expect(relaunchedBlocked.startMonitoring() == nil)
+    await relaunchedBlocked.validate(silentOnNetworkError: true)
+    await relaunchedBlocked.validate(silentOnNetworkError: false)
+    #expect(transport2.requests.count == requestsBefore)
+    #expect(failingStorage.saveCount == savesBefore)
 
     // Retry succeeds once storage is writable.
     failingStorage.deleteError = nil

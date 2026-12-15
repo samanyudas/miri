@@ -4,7 +4,7 @@
 ENGINE := --manifest-path vendor/paneru/Cargo.toml --target-dir vendor/paneru/target --locked --no-default-features
 SHELL_SCRIPTS := $(shell git ls-files '*.sh' .githooks)
 
-.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify verify-engine-lifecycle verify-paneru-invariants
+.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify verify-engine-lifecycle verify-license-manager verify-paneru-invariants
 
 setup:
 	git submodule update --init
@@ -90,11 +90,15 @@ format:
 	swift format format --in-place --recursive Sources Tests Package.swift
 
 # Model-checks all formal TLA+ specifications and negative mutants. CI runs this on Linux.
-verify: verify-engine-lifecycle verify-paneru-invariants
+verify: verify-engine-lifecycle verify-license-manager verify-paneru-invariants
 
 # Model-checks the engine lifecycle. .claude/skills/verify-engine-lifecycle/SKILL.md says when and how to read it.
 verify-engine-lifecycle:
 	python3 scripts/verify-engine-lifecycle.py --mutants
+
+# Model-checks LicenseManager async validation, revocation cleanup, and lease gating. .claude/skills/verify-license-manager/SKILL.md says when and how to read it.
+verify-license-manager:
+	python3 scripts/verify-license-manager.py --mutants
 
 # Model-checks Paneru focus, drag/tiling, and window-writer invariants. .claude/skills/verify-paneru-invariants/SKILL.md says when and how to read it.
 verify-paneru-invariants:
