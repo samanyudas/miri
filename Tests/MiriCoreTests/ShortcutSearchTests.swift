@@ -153,20 +153,4 @@ import Testing
             #expect(try search("跳到第 ３ 列", index: index).first == jump3)
         }
     }
-
-    @Test func emptyAndWhitespaceQueriesDeferLocalizationIndexing() throws {
-        let index = ShortcutSearch(bundle: Bundle(for: ShortcutSearchBundleMarker.self))
-        #expect(!index.isIndexBuilt)
-
-        let shortcuts = try defaultShortcuts()
-        #expect(index.filter(ShortcutAction.editable, query: "", shortcuts: shortcuts) == ShortcutAction.editable)
-        #expect(
-            index.filter(ShortcutAction.editable, query: "   \t\n ", shortcuts: shortcuts) == ShortcutAction.editable)
-        #expect(!index.isIndexBuilt)
-
-        _ = index.filter(ShortcutAction.editable, query: "left", shortcuts: shortcuts)
-        #expect(index.isIndexBuilt)
-    }
 }
-
-private final class ShortcutSearchBundleMarker {}

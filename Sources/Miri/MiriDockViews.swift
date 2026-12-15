@@ -28,6 +28,11 @@ enum DockMotion {
 }
 
 struct MiriDockView: View {
+    fileprivate static let slotCornerRadius: CGFloat = 10
+    private static let chromePadding: CGFloat = 8
+    private static let dockCornerRadius: CGFloat = slotCornerRadius + chromePadding
+    private static let dockCrossPadding: CGFloat = 10
+
     let controller: MiriDockController
     @State private var slotFrames: [Int: CGRect] = [:]
     @State private var isHoveringHandle = false
@@ -96,22 +101,20 @@ struct MiriDockView: View {
                     .onAppear { controller.setDockScrollClipFrame(nil) }
             }
         }
-        .padding(.horizontal, isVertical ? 8 : 10)
-        .padding(.vertical, isVertical ? 10 : 8)
-        // Outer radius = inner slot radius (10) + chrome padding (8) = 18 for concentric geometry.
+        .padding(.horizontal, isVertical ? Self.chromePadding : Self.dockCrossPadding)
+        .padding(.vertical, isVertical ? Self.dockCrossPadding : Self.chromePadding)
         .background(
             DockVisualEffect()
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Self.dockCornerRadius, style: .continuous))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: Self.dockCornerRadius, style: .continuous)
                 .strokeBorder(
                     controller.isDraggingDock
                         ? Color.white.opacity(0.75)
                         : (controller.isPointerInsideDock ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
                     lineWidth: controller.isDraggingDock ? 1.5 : 0.75)
         )
-        // Two-layer elevation: crisp contact shadow + soft ambient shadow.
         .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
         .shadow(
             color: Color.black.opacity(
@@ -205,10 +208,10 @@ struct MiriDockView: View {
 
         return ZStack(alignment: .topLeading) {
             if let lensRect = liquidViewportLensRect, lensRect.width > 0, lensRect.height > 0 {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: Self.slotCornerRadius, style: .continuous)
                     .fill(Color.primary.opacity(0.095))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: Self.slotCornerRadius, style: .continuous)
                             .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.0)
                     )
                     .frame(width: lensRect.width, height: lensRect.height)
@@ -315,7 +318,7 @@ private struct DockColumnSlotView: View {
         }
         .padding(.horizontal, 6)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: MiriDockView.slotCornerRadius, style: .continuous)
                 .fill(
                     column.isFocused
                         ? focusedSurfaceFill
@@ -327,11 +330,10 @@ private struct DockColumnSlotView: View {
                     x: 0,
                     y: column.isFocused ? 1 : 0
                 )
-                // Focused elevated surface updates in 0 ms on window change.
                 .transaction { $0.animation = nil }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: MiriDockView.slotCornerRadius, style: .continuous)
                 .strokeBorder(
                     column.isFocused && !inViewportLens ? focusedSurfaceStroke : Color.clear,
                     lineWidth: 0.75
@@ -513,6 +515,11 @@ struct MiriDockStackPickerView: View {
     @State private var appeared = false
     @State private var hoveredWindowId: Int32?
 
+    private static let rowCornerRadius: CGFloat = 6
+    private static let rowHorizontalInset: CGFloat = 6
+    private static let cardBorderWidth: CGFloat = 0.75
+    private static let cardCornerRadius: CGFloat = ceil(rowCornerRadius + rowHorizontalInset + cardBorderWidth)
+
     private var surfaceBorderColor: Color {
         colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
     }
@@ -564,14 +571,13 @@ struct MiriDockStackPickerView: View {
         .padding(.top, headerTitle.isEmpty ? 6 : 0)
         .padding(.bottom, 6)
         .frame(width: 260)
-        // Concentric outer radius = inner row radius (6) + horizontal inset (6) + border (0.75) -> 13.
         .background(
             DockVisualEffect()
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(surfaceBorderColor, lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous)
+                .strokeBorder(surfaceBorderColor, lineWidth: Self.cardBorderWidth)
         )
         .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
         .shadow(color: Color.black.opacity(0.24), radius: 10, x: 0, y: 4)
@@ -616,14 +622,13 @@ struct MiriDockStackPickerView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    // Concentric inner radius (6) inside picker card (13) with 6 pt horizontal inset.
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
                             .fill(isHovered ? Color.primary.opacity(0.09) : Color.clear)
                     )
                     .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, Self.rowHorizontalInset)
                 .buttonStyle(.plain)
                 .onGeometryChange(for: CGRect.self) { proxy in
                     proxy.frame(in: .global)
