@@ -93,6 +93,7 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 | `V ax test press "General"` | Presses Settings pages and buttons by title, accessibility description, or help text, in order. It looks for each one again after the previous press, so a page and a button on it work in one call. `dump` lists every element with its help text, `status` prints the status text of the page that shows, and `windows` lists window numbers. |
 | `V empty-display` | Hides each app with a managed window on the built-in display, so the display has none. `end` shows the apps again. [Empty a display](#empty-a-display) has the steps. |
 | `V standin yabai` | Runs a harmless compiled process named `yabai`, so the Setup page reports a competing window manager. |
+| `V soak [--seconds 300]` | Runs an endurance churn loop on disposable fixtures (focus, resize, spawn/close, config reload), sampling engine RSS, open file descriptors (`lsof`), and `tccd` / `EMFILE` / ScreenCapture prompt counts into `<run>/soak.json`. Exits 1 on leaks, crashes, or prompt loops. |
 | `V watch 12` | Logs every Miri app and engine start and exit for 12 seconds, at 50 ms intervals. Start it in the background before a fast sequence. |
 | `V query active` | Prints engine state. Window titles can be private. Never paste titles other than the fixtures'. |
 | `V send-cmd window focus first` | Sends an engine command, for setup only. |
