@@ -18,7 +18,7 @@ DOC_PREFIXES = (
     "scripts/verify-",
     "scripts/tests/",
 )
-LINUX_ONLY_FILES = {
+NO_MACOS_CI_FILES = {
     "scripts/check-docs.py",
     "scripts/check-compat.py",
     "scripts/check-pushed-media.py",
@@ -59,7 +59,7 @@ ALL_JOBS = frozenset({"swift", "strings", "engine", "app"})
 
 
 def jobs_for_path(path: str) -> frozenset[str]:
-    if path.endswith(".md") or path.startswith(DOC_PREFIXES) or path in LINUX_ONLY_FILES:
+    if path.endswith(".md") or path.startswith(DOC_PREFIXES) or path in NO_MACOS_CI_FILES:
         return frozenset()
     if path.startswith(SWIFT_ONLY_PREFIXES) or path in SWIFT_ONLY_FILES:
         return frozenset({"swift"})
@@ -80,6 +80,10 @@ def needed_jobs(paths: list[str]) -> set[str]:
     selected: set[str] = set()
     for path in paths:
         selected.update(jobs_for_path(path))
+    # `make strings` runs as a conditional step inside the `swift` job in ci.yml.
+    assert "strings" not in selected or "swift" in selected, (
+        f"`strings` requires `swift` to run, got {sorted(selected)}"
+    )
     return selected
 
 

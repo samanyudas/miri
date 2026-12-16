@@ -13,6 +13,17 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  # Shared artifact paths for the exact-pin Paneru crate overlay restored on top of Swatinem/rust-cache.
+  PANERU_CRATE_CACHE_PATHS: |
+    vendor/paneru/target/debug/paneru
+    vendor/paneru/target/debug/paneru.d
+    vendor/paneru/target/debug/libpaneru*
+    vendor/paneru/target/debug/deps/paneru-*
+    vendor/paneru/target/debug/deps/libpaneru-*
+    vendor/paneru/target/debug/.fingerprint/paneru-*
+    vendor/paneru/target/debug/build/paneru-*
+
 jobs:
   lint:
     name: Docs, harness, and compatibility
@@ -61,37 +72,11 @@ jobs:
         with:
           path: ~/.cache/miri/verification
           key: v0-verification-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/verify-engine-lifecycle.py') }}
-      - name: Run formal verification models in parallel
+      - name: Run formal verification models
         run: |
-          python3 - <<'PY'
-          import importlib.util
-          spec = importlib.util.spec_from_file_location("verify_engine", "scripts/verify-engine-lifecycle.py")
-          mod = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(mod)
-          mod.tools()
-          PY
-          log_engine=$(mktemp)
-          log_license=$(mktemp)
-          log_paneru=$(mktemp)
-          sum_engine=$(mktemp)
-          sum_license=$(mktemp)
-          sum_paneru=$(mktemp)
-          trap 'rm -f "$log_engine" "$log_license" "$log_paneru" "$sum_engine" "$sum_license" "$sum_paneru"' EXIT
-          python3 scripts/verify-engine-lifecycle.py --mutants --summary-md "$sum_engine" >"$log_engine" 2>&1 &
-          pid_engine=$!
-          python3 scripts/verify-license-manager.py --mutants --summary-md "$sum_license" >"$log_license" 2>&1 &
-          pid_license=$!
-          python3 scripts/verify-paneru-invariants.py --summary-md "$sum_paneru" >"$log_paneru" 2>&1 &
-          pid_paneru=$!
-          rc=0
-          wait "$pid_engine" || rc=1
-          wait "$pid_license" || rc=1
-          wait "$pid_paneru" || rc=1
-          cat "$log_engine"
-          cat "$log_license"
-          cat "$log_paneru"
-          cat "$sum_engine" "$sum_license" "$sum_paneru" >> "$GITHUB_STEP_SUMMARY"
-          exit "$rc"
+          python3 scripts/verify-engine-lifecycle.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
+          python3 scripts/verify-license-manager.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
+          python3 scripts/verify-paneru-invariants.py --summary-md "$GITHUB_STEP_SUMMARY"
 
   changes:
     name: Decide which macOS jobs run
@@ -145,13 +130,7 @@ jobs:
               ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
               os.utime(path, (ts, ts))
           PY
-      # Cache Sparkle and pin its mtime to scripts/fetch-sparkle.sh's commit so a fresh unpack does not bust SwiftPM's cache.
-      - name: Restore Sparkle cache
-        id: sparkle-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor/Sparkle.xcframework
-          key: v0-sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-sparkle.sh') }}
+      # Pin Sparkle's mtime to scripts/fetch-sparkle.sh's commit so a fresh unpack does not bust SwiftPM's cache.
       - name: Prepare Sparkle framework
         run: |
           scripts/fetch-sparkle.sh
@@ -179,12 +158,6 @@ jobs:
         if: needs.changes.outputs.strings == 'true'
         run: make strings
       - run: make swift-test
-      - name: Save Sparkle cache
-        if: github.ref == 'refs/heads/main' && steps.sparkle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor/Sparkle.xcframework
-          key: ${{ steps.sparkle-cache.outputs.cache-primary-key }}
       - name: Save Swift build cache
         if: github.ref == 'refs/heads/main' && steps.swift-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -203,20 +176,12 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
-      RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_VERSION: v0
-      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: true
           fetch-depth: 0
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
       - name: Install pinned Rust
         id: rust
         run: |
@@ -251,34 +216,18 @@ jobs:
         id: paneru-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor/paneru/target/debug/paneru
-            vendor/paneru/target/debug/paneru.d
-            vendor/paneru/target/debug/libpaneru*
-            vendor/paneru/target/debug/deps/paneru-*
-            vendor/paneru/target/debug/deps/libpaneru-*
-            vendor/paneru/target/debug/.fingerprint/paneru-*
-            vendor/paneru/target/debug/build/paneru-*
+          path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
           key: v1-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - run: make engine-lint
       - run: make engine-test
-      - name: Log Paneru pin cache and sccache stats
+      - name: Log Paneru pin cache hit
         if: always()
-        run: |
-          echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
-          "${SCCACHE_PATH:-sccache}" --show-stats || true
+        run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
       - name: Save Paneru crate cache
         if: github.ref == 'refs/heads/main' && steps.paneru-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor/paneru/target/debug/paneru
-            vendor/paneru/target/debug/paneru.d
-            vendor/paneru/target/debug/libpaneru*
-            vendor/paneru/target/debug/deps/paneru-*
-            vendor/paneru/target/debug/deps/libpaneru-*
-            vendor/paneru/target/debug/.fingerprint/paneru-*
-            vendor/paneru/target/debug/build/paneru-*
+          path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
           key: ${{ steps.paneru-cache.outputs.cache-primary-key }}
 
   app:
@@ -290,9 +239,6 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_VERSION: v0
-      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -308,13 +254,7 @@ jobs:
               ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
               os.utime(path, (ts, ts))
           PY
-      # Cache Sparkle and pin its mtime to scripts/fetch-sparkle.sh's commit so a fresh unpack does not bust SwiftPM's cache.
-      - name: Restore Sparkle cache
-        id: sparkle-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor/Sparkle.xcframework
-          key: v0-sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-sparkle.sh') }}
+      # Pin Sparkle's mtime to scripts/fetch-sparkle.sh's commit so a fresh unpack does not bust SwiftPM's cache.
       - name: Prepare Sparkle framework
         run: |
           scripts/fetch-sparkle.sh
@@ -339,33 +279,27 @@ jobs:
           key: v0-swift-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'assets/AppIcon-Developer.icon/**') }}
           restore-keys: |
             v0-swift-app-${{ runner.os }}-${{ runner.arch }}-
-      - name: Read Paneru revision
+      - name: Install pinned Rust
+        id: rust
+        run: |
+          rustup toolchain install
+          echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - name: Pin Paneru timestamps and revision
         id: paneru
         run: |
           rev=$(git -C vendor/paneru rev-parse HEAD)
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
-      # On an exact submodule pin match, reuse the prebuilt dev paneru binary and skip rustup, rust-cache, and cargo build entirely.
-      - name: Restore prebuilt Paneru binary cache
-        id: paneru-bin-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor/paneru/target/debug/paneru
-          key: v1-paneru-dev-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
-      - name: Set up sccache
-        if: steps.paneru-bin-cache.outputs.cache-hit != 'true'
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
-      - name: Install pinned Rust
-        id: rust
-        if: steps.paneru-bin-cache.outputs.cache-hit != 'true'
-        run: |
-          rustup toolchain install
-          echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import os, subprocess
+          ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
+          for rel in subprocess.check_output(["git", "-C", "vendor/paneru", "ls-files"], text=True).splitlines():
+              path = os.path.join("vendor/paneru", rel)
+              if os.path.exists(path) and not os.path.islink(path):
+                  os.utime(path, (ts, ts))
+          PY
       # Only main saves, and pull requests restore main's cache. GitHub scopes a cache to the branch that saved it,
       # so pull request saves would never be read by other pull requests and would evict main's cache.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.paneru-bin-cache.outputs.cache-hit != 'true'
         env:
           # The action runs cargo inside vendor/paneru, where the engine's own rust-toolchain.toml asks for stable.
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
@@ -373,27 +307,20 @@ jobs:
           workspaces: vendor/paneru
           key: line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin matches so Cargo checks freshness and skips unchanged rebuilds.
+      - name: Restore Paneru crate cache
+        id: paneru-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
+          key: v1-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Check prerequisites
-        if: steps.paneru-bin-cache.outputs.cache-hit != 'true'
         run: make doctor
       - name: Build
-        env:
-          MIRI_PREBUILT_ENGINE: ${{ steps.paneru-bin-cache.outputs.cache-hit == 'true' && 'vendor/paneru/target/debug/paneru' || '' }}
-          RUSTC_WRAPPER: ${{ steps.paneru-bin-cache.outputs.cache-hit != 'true' && 'sccache' || '' }}
         run: make build
-      - name: Log Paneru binary cache and sccache stats
+      - name: Log Paneru pin cache hit
         if: always()
-        run: |
-          echo "paneru_bin_cache_hit=${{ steps.paneru-bin-cache.outputs.cache-hit || 'false' }}"
-          if [[ "${{ steps.paneru-bin-cache.outputs.cache-hit }}" != "true" ]]; then
-            "${SCCACHE_PATH:-sccache}" --show-stats || true
-          fi
-      - name: Save Sparkle cache
-        if: github.ref == 'refs/heads/main' && steps.sparkle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor/Sparkle.xcframework
-          key: ${{ steps.sparkle-cache.outputs.cache-primary-key }}
+        run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
       - name: Save Swift build cache
         if: github.ref == 'refs/heads/main' && steps.swift-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -403,28 +330,16 @@ jobs:
             !.build/app
             !.build/*.dmg
           key: ${{ steps.swift-cache.outputs.cache-primary-key }}
-      - name: Save prebuilt Paneru binary cache
-        if: github.ref == 'refs/heads/main' && steps.paneru-bin-cache.outputs.cache-hit != 'true'
+      - name: Save Paneru crate cache
+        if: github.ref == 'refs/heads/main' && steps.paneru-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: vendor/paneru/target/debug/paneru
-          key: ${{ steps.paneru-bin-cache.outputs.cache-primary-key }}
-      - name: Selftest and package DMG in parallel
-        run: |
-          e2e_log=$(mktemp)
-          pkg_log=$(mktemp)
-          trap 'rm -f "$e2e_log" "$pkg_log"' EXIT
-          make e2e >"$e2e_log" 2>&1 &
-          e2e_pid=$!
-          make package >"$pkg_log" 2>&1 &
-          pkg_pid=$!
-          e2e_rc=0
-          wait "$e2e_pid" || e2e_rc=$?
-          pkg_rc=0
-          wait "$pkg_pid" || pkg_rc=$?
-          cat "$e2e_log"
-          cat "$pkg_log"
-          (( e2e_rc == 0 && pkg_rc == 0 )) || exit 1
+          path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
+          key: ${{ steps.paneru-cache.outputs.cache-primary-key }}
+      - name: Selftest
+        run: make e2e
+      - name: Package DMG
+        run: make package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: miri-developer-dmg

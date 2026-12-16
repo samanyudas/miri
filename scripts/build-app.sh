@@ -54,16 +54,11 @@ done
 
 if $release; then
     $development && { echo "Release builds cannot use --allow-dirty-engine." >&2; exit 2; }
-    [[ -z "${MIRI_PREBUILT_ENGINE:-}" ]] || { echo "Release builds cannot use MIRI_PREBUILT_ENGINE." >&2; exit 2; }
     [[ -n "$version" ]] || { echo "Release builds require --version <x.y.z>." >&2; exit 2; }
     [[ -n "$build_number" ]] || build_number="${GITHUB_RUN_NUMBER:-1}"
 else
     [[ -z "$version" && -z "$build_number" && -z "$sign_identity" ]] || usage
     $allow_adhoc && usage
-fi
-prebuilt_engine="${MIRI_PREBUILT_ENGINE:-}"
-if [[ -n "$prebuilt_engine" ]]; then
-    [[ -x "$prebuilt_engine" ]] || { echo "MIRI_PREBUILT_ENGINE is not an executable file: $prebuilt_engine" >&2; exit 1; }
 fi
 [[ "$(uname -m)" == arm64 ]] || { echo "Miri requires an arm64 Mac." >&2; exit 1; }
 scripts/fetch-sparkle.sh
@@ -86,7 +81,6 @@ swift_log=$(mktemp)
 cargo_log=$(mktemp)
 trap 'rm -f "$swift_log" "$cargo_log"' EXIT
 
-cargo_pid=""
 if $release; then
     swift build -c release -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
@@ -96,23 +90,17 @@ if $release; then
 else
     swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
-    if [[ -z "$prebuilt_engine" ]]; then
-        env -u CARGO_BUILD_TARGET cargo build --manifest-path vendor/paneru/Cargo.toml \
-            --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
-        cargo_pid=$!
-    fi
+    env -u CARGO_BUILD_TARGET cargo build --manifest-path vendor/paneru/Cargo.toml \
+        --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
+    cargo_pid=$!
 fi
 
 swift_status=0
 wait "$swift_pid" || swift_status=$?
 cargo_status=0
-if [[ -n "$cargo_pid" ]]; then
-    wait "$cargo_pid" || cargo_status=$?
-fi
+wait "$cargo_pid" || cargo_status=$?
 cat "$swift_log"
-if [[ -n "$cargo_pid" ]]; then
-    cat "$cargo_log"
-fi
+cat "$cargo_log"
 (( swift_status == 0 && cargo_status == 0 )) || exit 1
 if $release; then
     bin=$(swift build -c release --show-bin-path)
@@ -126,7 +114,7 @@ if $release; then
     bundle_version="$build_number"
 else
     bin=$(swift build --show-bin-path)
-    engine_bin="${prebuilt_engine:-vendor/paneru/target/debug/paneru}"
+    engine_bin="vendor/paneru/target/debug/paneru"
     bundle="$PWD/.build/app/Miri Developer.app"
     # Miri Developer uses the yellow icon so it never passes for the released Miri, which uses the blue AppIcon.icon.
     icon_name=AppIcon-Developer
@@ -139,11 +127,18 @@ fi
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
-# Cache by icon contents and SDK/actool versions so unchanged icons skip ibtoold's cold compile.
+# Cache by icon contents, flags, and SDK/actool versions so unchanged icons skip ibtoold's cold compile.
+actool_flags=(
+    --platform macosx
+    --target-device mac
+    --minimum-deployment-target 15.0
+    --enable-on-demand-resources NO
+)
+sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+actool_version=$(xcrun actool --version)
 icon_cache_key=$(
     {
-        xcrun --sdk macosx --show-sdk-version
-        xcrun actool --version
+        printf '%s\n' "$sdk_version" "$actool_version" "${actool_flags[@]}"
         find "assets/$icon_name.icon" -type f | LC_ALL=C sort | while IFS= read -r icon_file; do
             shasum -a 256 "$icon_file"
         done
@@ -156,7 +151,7 @@ if [[ -s "$icon_cache_dir/Assets.car" && -s "$icon_cache_dir/$icon_name.icns" ]]
 else
     icon_log="$PWD/.build/app/actool.log"
     xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
-        --platform macosx --target-device mac --minimum-deployment-target 15.0 --enable-on-demand-resources NO \
+        "${actool_flags[@]}" \
         --output-partial-info-plist "$PWD/.build/app/icon-info.plist" >"$icon_log" 2>&1 || {
         cat "$icon_log" >&2
         exit 1
@@ -185,7 +180,7 @@ fi
 [[ "$(lipo -archs "$bundle/Contents/MacOS/Miri")" == arm64 ]]
 [[ "$(lipo -archs "$bundle/Contents/Helpers/miri-engine")" == arm64 ]]
 linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" {print $2}')
-[[ "$linked_sdk" == "$(xcrun --sdk macosx --show-sdk-version)" ]] || {
+[[ "$linked_sdk" == "$sdk_version" ]] || {
     echo "Miri records SDK $linked_sdk, not the installed SDK. Check the -isysroot linker flag above." >&2
     exit 1
 }
