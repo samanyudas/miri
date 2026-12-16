@@ -73,12 +73,15 @@ jobs:
           log_engine=$(mktemp)
           log_license=$(mktemp)
           log_paneru=$(mktemp)
-          trap 'rm -f "$log_engine" "$log_license" "$log_paneru"' EXIT
-          make verify-engine-lifecycle >"$log_engine" 2>&1 &
+          sum_engine=$(mktemp)
+          sum_license=$(mktemp)
+          sum_paneru=$(mktemp)
+          trap 'rm -f "$log_engine" "$log_license" "$log_paneru" "$sum_engine" "$sum_license" "$sum_paneru"' EXIT
+          python3 scripts/verify-engine-lifecycle.py --mutants --summary-md "$sum_engine" >"$log_engine" 2>&1 &
           pid_engine=$!
-          make verify-license-manager >"$log_license" 2>&1 &
+          python3 scripts/verify-license-manager.py --mutants --summary-md "$sum_license" >"$log_license" 2>&1 &
           pid_license=$!
-          make verify-paneru-invariants >"$log_paneru" 2>&1 &
+          python3 scripts/verify-paneru-invariants.py --summary-md "$sum_paneru" >"$log_paneru" 2>&1 &
           pid_paneru=$!
           rc=0
           wait "$pid_engine" || rc=1
@@ -87,6 +90,7 @@ jobs:
           cat "$log_engine"
           cat "$log_license"
           cat "$log_paneru"
+          cat "$sum_engine" "$sum_license" "$sum_paneru" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
   changes:
@@ -258,6 +262,11 @@ jobs:
           key: v1-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - run: make engine-lint
       - run: make engine-test
+      - name: Log Paneru pin cache and sccache stats
+        if: always()
+        run: |
+          echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+          "${SCCACHE_PATH:-sccache}" --show-stats || true
       - name: Save Paneru crate cache
         if: github.ref == 'refs/heads/main' && steps.paneru-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -372,6 +381,13 @@ jobs:
           MIRI_PREBUILT_ENGINE: ${{ steps.paneru-bin-cache.outputs.cache-hit == 'true' && 'vendor/paneru/target/debug/paneru' || '' }}
           RUSTC_WRAPPER: ${{ steps.paneru-bin-cache.outputs.cache-hit != 'true' && 'sccache' || '' }}
         run: make build
+      - name: Log Paneru binary cache and sccache stats
+        if: always()
+        run: |
+          echo "paneru_bin_cache_hit=${{ steps.paneru-bin-cache.outputs.cache-hit || 'false' }}"
+          if [[ "${{ steps.paneru-bin-cache.outputs.cache-hit }}" != "true" ]]; then
+            "${SCCACHE_PATH:-sccache}" --show-stats || true
+          fi
       - name: Save Sparkle cache
         if: github.ref == 'refs/heads/main' && steps.sparkle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

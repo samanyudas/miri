@@ -5,17 +5,7 @@ import Observation
 import ServiceManagement
 
 @Observable final class AppModel {
-    enum ScreenRecordingFeature: Hashable, CaseIterable {
-        case sharedEdgeSlices
-        case slideWindowPictures
-
-        var keyPath: WritableKeyPath<MiriSettings, Bool> {
-            switch self {
-            case .sharedEdgeSlices: \.sharedEdgeSlices
-            case .slideWindowPictures: \.slideWindowPictures
-            }
-        }
-    }
+    typealias ScreenRecordingFeature = MiriCore.ScreenRecordingFeature
 
     static let stoppedKey = "managementStopped"
     /// True while an engine is running without having completed recovery, so a force-quit or crash recovers on relaunch.
@@ -70,7 +60,7 @@ import ServiceManagement
     private(set) var gestureEnvironment: GestureEnvironment
     let engineRevision: String?
     private(set) var gestureTestFingers: GestureFingers?
-    private var refusedScreenRecordingFeatures: Set<ScreenRecordingFeature> = []
+    private var screenRecordingTracker = ScreenRecordingAccessTracker()
     let license: LicenseManager
     @ObservationIgnored var onLicenseGateChanged: ((LicenseGateState) -> Void)?
 
@@ -85,11 +75,7 @@ import ServiceManagement
     @ObservationIgnored private var keyboardLayoutObserver: NSObjectProtocol?
     @ObservationIgnored private var gesturePoll: Task<Void, Never>?
     @ObservationIgnored private var isQuitting = false
-    @ObservationIgnored private var hadAccessibilityTrust = false
-    @ObservationIgnored private var isRelaunchingForTrust = false
-    @ObservationIgnored private var lastOutOfProcessProbeAt: TimeInterval?
-    @ObservationIgnored private var consecutiveNegativeTrustProbes = 0
-    @ObservationIgnored private let relaunchPolicy = AccessibilityRelaunchPolicy()
+    @ObservationIgnored private var trustTracker = AccessibilityTrustTracker()
     @ObservationIgnored private let applicationShortcuts = ApplicationShortcuts()
     @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored private lazy var settingsGuide = SettingsGuideController()
@@ -147,8 +133,12 @@ import ServiceManagement
             recoverWindows: { Self.recoverWindows(clearing: defaults) },
             shouldStart: { [weak self] in
                 guard let self else { return false }
-                return !self.isQuitting && !self.stoppedByUser && !self.isLicenseBlockingStart
-                    && self.startBlockers.isEmpty && SetupProbe.accessibilityTrusted
+                return EngineLifecycleDecision.shouldStartEngine(
+                    isQuitting: self.isQuitting,
+                    stoppedByUser: self.stoppedByUser,
+                    isLicenseBlockingStart: self.isLicenseBlockingStart,
+                    hasStartBlockers: !self.startBlockers.isEmpty,
+                    accessibilityTrusted: SetupProbe.accessibilityTrusted)
             })
         supervisor.onChange = { [weak self] state in
             guard let self else { return }
@@ -323,19 +313,18 @@ import ServiceManagement
 
     private func registerApplicationShortcuts() {
         let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let allowed: ([Chord: Set<String>]) -> (Chord) -> Bool = { exclusions in
-            { chord in
-                guard let frontmost, let excluded = exclusions[chord] else { return true }
-                return !excluded.contains(frontmost)
-            }
-        }
-        let stop = store.stopChordsToRegister.filter(allowed(store.stopChordExclusions)).map {
-            chord -> (Chord, () -> Void) in
+        let stop = ApplicationShortcutFilter.activeChords(
+            from: store.stopChordsToRegister,
+            exclusions: store.stopChordExclusions,
+            frontmostBundleIdentifier: frontmost
+        ).map { chord -> (Chord, () -> Void) in
             (chord, { [weak self] in self?.stopFromShortcut() })
         }
-        let find = store.findWindowChordsToRegister.filter(allowed(store.findWindowChordExclusions)).map {
-            ($0, findWindow)
-        }
+        let find = ApplicationShortcutFilter.activeChords(
+            from: store.findWindowChordsToRegister,
+            exclusions: store.findWindowChordExclusions,
+            frontmostBundleIdentifier: frontmost
+        ).map { ($0, findWindow) }
         applicationShortcuts.register(stop + find, layout: keyLayout)
     }
 
@@ -347,7 +336,13 @@ import ServiceManagement
         store.layout = layout
         reloadConfiguration()
         // The engine reads the layout only when it starts, so it restarts to bind the same keys as Stop and the recorder.
-        if engineState.isRunning && !stoppedByUser && !isLicenseBlockingStart && startBlockers.isEmpty {
+        if EngineLifecycleDecision.shouldRestartOnKeyboardLayoutChange(
+            isQuitting: isQuitting,
+            engineIsRunning: engineState.isRunning,
+            stoppedByUser: stoppedByUser,
+            isLicenseBlockingStart: isLicenseBlockingStart,
+            hasStartBlockers: !startBlockers.isEmpty)
+        {
             if SetupProbe.accessibilityTrusted {
                 supervisor.restartManually()
             } else {
@@ -543,34 +538,26 @@ import ServiceManagement
     }
 
     func needsScreenRecordingPermission(_ feature: ScreenRecordingFeature) -> Bool {
-        refusedScreenRecordingFeatures.contains(feature) && !settings[keyPath: feature.keyPath]
+        screenRecordingTracker.needsPermission(feature, settings: settings)
     }
 
     func setScreenRecordingFeature(_ feature: ScreenRecordingFeature, wanted: Bool) {
-        let on = wanted && SetupProbe.requestScreenRecording()
-        if wanted && !on {
-            refusedScreenRecordingFeatures.insert(feature)
-        } else {
-            refusedScreenRecordingFeatures.remove(feature)
-        }
+        let granted = wanted ? SetupProbe.requestScreenRecording() : false
+        let on = screenRecordingTracker.recordToggle(feature, wanted: wanted, granted: granted)
         update { $0[keyPath: feature.keyPath] = on }
     }
 
     func refreshSetup() {
-        if !SetupProbe.screenRecordingGranted {
-            let revoked = ScreenRecordingFeature.allCases.filter { settings[keyPath: $0.keyPath] }
-            if !revoked.isEmpty {
-                refusedScreenRecordingFeatures.formUnion(revoked)
-                update { settings in
-                    for feature in revoked { settings[keyPath: feature.keyPath] = false }
-                }
+        let revoked = screenRecordingTracker.revokedFeatures(
+            screenRecordingGranted: SetupProbe.screenRecordingGranted, settings: settings)
+        if !revoked.isEmpty {
+            update { settings in
+                for feature in revoked { settings[keyPath: feature.keyPath] = false }
             }
         }
         let observation = SetupProbe.observe()
         if observation.accessibilityTrusted {
-            hadAccessibilityTrust = true
-            lastOutOfProcessProbeAt = nil
-            consecutiveNegativeTrustProbes = 0
+            trustTracker.recordInProcessTrusted()
         }
         let checks = SetupChecker.evaluate(observation)
         if checks != setupChecks { setupChecks = checks }
@@ -851,7 +838,8 @@ import ServiceManagement
             appVersion: appVersion, engineRevision: engineRevision,
             macOSVersion: macOSVersion, architecture: "arm64",
             displays: displays, engineState: engineState, setupChecks: setupChecks,
-            configurationIssue: configurationIssue, log: log.tail(maximum: 16_384))
+            configurationIssue: configurationIssue, log: log.tail(maximum: 16_384),
+            crashSummaries: CrashReportSummary.recentSummaries())
         let redactor = Redactor(
             homeDirectory: homeDirectory, userNames: userNames,
             sensitiveStrings: AccessibilityWindows.openWindowTitles(for: pids))
@@ -887,9 +875,7 @@ import ServiceManagement
             }
             return
         }
-        hadAccessibilityTrust = true
-        lastOutOfProcessProbeAt = nil
-        consecutiveNegativeTrustProbes = 0
+        trustTracker.recordInProcessTrusted()
         if !engineState.isRunning, defaults.bool(forKey: Self.recoveryPendingKey) {
             refreshSetup()
             let hasCompetingManager = setupChecks.contains { $0.id == .competingManagers && $0.isBlocking }
@@ -982,7 +968,7 @@ import ServiceManagement
                     self.start()
                     return
                 }
-                if self.hadAccessibilityTrust, !SetupProbe.accessibilityTrusted,
+                if self.trustTracker.hadAccessibilityTrust, !SetupProbe.accessibilityTrusted,
                     self.startBlockers.contains(where: { $0.id == .accessibility })
                 {
                     self.probeAccessibilityRegrantOutOfProcess(trigger: .poll)
@@ -992,12 +978,12 @@ import ServiceManagement
     }
 
     private func probeAccessibilityRegrantOutOfProcess(trigger: AccessibilityRelaunchPolicy.ProbeTrigger) {
-        guard !isRelaunchingForTrust, trustRegrantProbeTask == nil else { return }
         let now = Date().timeIntervalSince1970
         let lastRelaunch = defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
         guard
-            relaunchPolicy.shouldProbe(
+            trustTracker.beginProbeIfAllowed(
                 trigger: trigger,
+                probeInFlight: trustRegrantProbeTask != nil,
                 inProcessTrusted: SetupProbe.accessibilityTrusted,
                 isRunning: engineState.isRunning,
                 isWaitingForSetup: setupPoll != nil,
@@ -1005,32 +991,26 @@ import ServiceManagement
                 stoppedByUser: stoppedByUser,
                 isLicenseBlockingStart: isLicenseBlockingStart,
                 lastRelaunchAt: lastRelaunch,
-                lastProbeAt: lastOutOfProcessProbeAt,
-                consecutiveNegativeProbes: consecutiveNegativeTrustProbes,
                 now: now)
         else { return }
-        lastOutOfProcessProbeAt = now
         trustRegrantProbeTask = Task { [weak self] in
             let outOfProcessTrusted = await SetupProbe.probeAccessibilityTrustOutOfProcess()
             guard let self else { return }
             self.trustRegrantProbeTask = nil
             guard !Task.isCancelled else { return }
             if SetupProbe.accessibilityTrusted {
-                self.hadAccessibilityTrust = true
-                self.lastOutOfProcessProbeAt = nil
-                self.consecutiveNegativeTrustProbes = 0
+                self.trustTracker.recordInProcessTrusted()
                 self.handleAccessibilityTrustChange()
                 return
             }
             guard outOfProcessTrusted == true else {
-                self.consecutiveNegativeTrustProbes += 1
-                self.lastOutOfProcessProbeAt = Date().timeIntervalSince1970
+                self.trustTracker.recordNegativeProbe(at: Date().timeIntervalSince1970)
                 return
             }
             let relaunchNow = Date().timeIntervalSince1970
             let relaunchLast = self.defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
-            guard !self.isRelaunchingForTrust,
-                self.relaunchPolicy.shouldRelaunch(
+            guard
+                self.trustTracker.beginRelaunchIfAllowed(
                     inProcessTrusted: SetupProbe.accessibilityTrusted,
                     outOfProcessTrusted: true,
                     isRunning: self.engineState.isRunning,
@@ -1041,12 +1021,11 @@ import ServiceManagement
                     lastRelaunchAt: relaunchLast,
                     now: relaunchNow)
             else { return }
-            self.isRelaunchingForTrust = true
             self.defaults.set(relaunchNow, forKey: Self.lastTrustRelaunchKey)
             if SetupProbe.relaunchCurrentApp() {
                 NSApp.terminate(nil)
             } else {
-                self.isRelaunchingForTrust = false
+                self.trustTracker.recordRelaunchFailed()
             }
         }
     }
@@ -1056,21 +1035,19 @@ import ServiceManagement
         trustResumeTask = nil
         trustRegrantProbeTask?.cancel()
         trustRegrantProbeTask = nil
-        lastOutOfProcessProbeAt = nil
-        consecutiveNegativeTrustProbes = 0
+        trustTracker.resetProbeHistory()
         setupPoll?.cancel()
         setupPoll = nil
         startBlockers = []
     }
 
     private func syncMenuIcon() {
-        switch engineState {
-        case .running, .restarting:
-            menuIconAnimator.transition(to: .managing, reduceMotion: reduceMotion)
-        case .stopped where isLicenseBlockingStart || startBlockers.isEmpty:
-            menuIconAnimator.transition(to: .stopped, reduceMotion: reduceMotion)
-        case .failed, .stopped:
-            break
+        if let target = EngineLifecycleDecision.menuIconTarget(
+            engineState: engineState,
+            isLicenseBlockingStart: isLicenseBlockingStart,
+            hasStartBlockers: !startBlockers.isEmpty)
+        {
+            menuIconAnimator.transition(to: target, reduceMotion: reduceMotion)
         }
     }
 
