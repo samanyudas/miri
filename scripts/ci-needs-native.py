@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""Decide which macOS CI jobs need to run for the diff since the given revision.
+"""Decide which optional CI jobs need to run for the diff since the given revision.
 
-Outputs `swift`, `strings`, `engine`, `app`, and `native` booleans for GITHUB_OUTPUT.
-Any unrecognized path or empty diff enables all macOS jobs so CI never silently skips a check.
+Outputs `swift`, `strings`, `engine`, `app`, `verify`, and `native` booleans for GITHUB_OUTPUT.
+Any unrecognized path or empty diff enables all jobs so CI never silently skips a check.
 """
 import subprocess
 import sys
 
-# The Linux lint and verify jobs still check these. Anything else, including a path this list forgets, runs macOS jobs.
+# The Linux lint job still checks these. Anything else, including a path this list forgets, runs all optional jobs.
 DOC_PREFIXES = (
     "docs/",
     "decisions/",
     ".github/ISSUE_TEMPLATE/",
     ".claude/",
     ".agents/",
+    "scripts/tests/",
+)
+VERIFY_ONLY_PREFIXES = (
     "verification/",
     "scripts/verify-",
-    "scripts/tests/",
 )
 NO_MACOS_CI_FILES = {
     "scripts/check-docs.py",
@@ -55,12 +57,15 @@ APP_ONLY_FILES = {
     "scripts/live-lock.py",
 }
 
-ALL_JOBS = frozenset({"swift", "strings", "engine", "app"})
+NATIVE_JOBS = frozenset({"swift", "strings", "engine", "app"})
+ALL_JOBS = NATIVE_JOBS | {"verify"}
 
 
 def jobs_for_path(path: str) -> frozenset[str]:
     if path.endswith(".md") or path.startswith(DOC_PREFIXES) or path in NO_MACOS_CI_FILES:
         return frozenset()
+    if path.startswith(VERIFY_ONLY_PREFIXES):
+        return frozenset({"verify"})
     if path.startswith(SWIFT_ONLY_PREFIXES) or path in SWIFT_ONLY_FILES:
         return frozenset({"swift"})
     if path in SWIFT_AND_STRINGS_FILES:
@@ -103,8 +108,8 @@ def main() -> int:
         jobs = sorted(jobs_for_path(path))
         label = ",".join(jobs) if jobs else "none"
         print(f"runs {label}: {path}", file=sys.stderr)
-    print(f"native={'true' if selected else 'false'}")
-    for job in ("swift", "strings", "engine", "app"):
+    print(f"native={'true' if (selected & NATIVE_JOBS) else 'false'}")
+    for job in ("swift", "strings", "engine", "app", "verify"):
         print(f"{job}={'true' if job in selected else 'false'}")
     return 0
 
