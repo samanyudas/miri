@@ -8798,6 +8798,136 @@
         }
       }
     },
+    "Applies when matching tiled windows open. Fill remaining space uses the width left beside the focused window.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يُطبّق عند فتح النوافذ المتجانبة المطابقة. يستخدم «ملء المساحة المتبقية» العرض المتبقي بجانب النافذة المركّز عليها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gilt beim Öffnen passender eingeordneter Fenster. „Restlichen Platz füllen“ nutzt die neben dem fokussierten Fenster verbleibende Breite."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se aplica al abrir ventanas en mosaico que coincidan. «Llenar el espacio restante» usa el ancho libre junto a la ventana activa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "S’applique à l’ouverture des fenêtres en mosaïque correspondantes. « Remplir l’espace restant » utilise la largeur libre à côté de la fenêtre active."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "मिलान करने वाली टाइल विंडो खुलने पर लागू होता है। “बची हुई जगह भरें” फ़ोकस की गई विंडो के बगल में बची चौड़ाई का उपयोग करता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Berlaku saat jendela dikotakkan yang cocok dibuka. Isi ruang tersisa menggunakan sisa lebar di samping jendela terfokus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Si applica all’apertura delle finestre a mosaico corrispondenti. «Riempi lo spazio rimanente» usa la larghezza libera accanto alla finestra attiva."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "一致するタイル表示のウインドウが開くときに適用されます。「残りのスペースを埋める」はフォーカスのあるウインドウの横の空き幅を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "일치하는 타일 윈도우가 열릴 때 적용됩니다. ‘남은 공간 채우기’는 초점이 있는 윈도우 옆에 남은 너비를 사용합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Geldt wanneer overeenkomende getegelde vensters openen. Resterende ruimte vullen gebruikt de vrije breedte naast het gefocuste venster."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dotyczy pasujących okien zadokowanych podczas ich otwierania. „Wypełnij pozostałe miejsce” używa szerokości wolnej obok aktywnego okna."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aplica-se quando janelas em mosaico correspondentes são abertas. Preencher espaço restante usa a largura livre ao lado da janela em foco."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aplica-se quando janelas em mosaico correspondentes são abertas. Preencher espaço restante usa a largura livre ao lado da janela em foco."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Применяется при открытии подходящих плиточных окон. «Заполнить оставшееся место» использует свободную ширину рядом с окном в фокусе."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gäller när matchande kaklade fönster öppnas. Fyll återstående utrymme använder bredden som blir över bredvid det fokuserade fönstret."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ใช้เมื่อเปิดหน้าต่างที่จัดเรียงซึ่งตรงกัน เติมเต็มพื้นที่ที่เหลือจะใช้ความกว้างที่เหลือข้างหน้าต่างที่โฟกัสอยู่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Eşleşen döşeli pencereler açıldığında uygulanır. Kalan alanı doldur, odaktaki pencerenin yanında kalan genişliği kullanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Застосовується під час відкриття відповідних закріплених вікон. «Заповнити решту простору» використовує вільну ширину поруч із вікном у фокусі."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Áp dụng khi mở cửa sổ xếp cạnh khớp quy tắc. Lấp đầy khoảng trống còn lại dùng độ rộng còn lại bên cạnh cửa sổ có tiêu điểm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在匹配的平铺窗口打开时生效。“填满剩余空间”会使用焦点窗口旁边的剩余宽度。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在符合條件的並排視窗開啟時套用。「填滿剩餘空間」會使用焦點視窗旁邊的剩餘寬度。"
+          }
+        }
+      }
+    },
     "Apply Window Rules": {
       "localizations": {
         "ar": {
@@ -19334,6 +19464,136 @@
         }
       }
     },
+    "Default width": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "العرض الافتراضي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Standardbreite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ancho predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largeur par défaut"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "डिफ़ॉल्ट चौड़ाई"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lebar default"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Larghezza predefinita"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "デフォルト幅"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "기본 너비"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Standaardbreedte"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Domyślna szerokość"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largura padrão"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largura predefinida"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ширина по умолчанию"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Förvald bredd"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ความกว้างเริ่มต้น"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Saptanmış genişlik"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ширина за замовчуванням"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Độ rộng mặc định"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "默认宽度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "預設寬度"
+          }
+        }
+      }
+    },
     "Developer build": {
       "localizations": {
         "ar": {
@@ -27006,6 +27266,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "意見回饋"
+          }
+        }
+      }
+    },
+    "Fill remaining space": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ملء المساحة المتبقية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Restlichen Platz füllen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Llenar el espacio restante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Remplir l’espace restant"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "बची हुई जगह भरें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Isi ruang tersisa"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Riempi lo spazio rimanente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "残りのスペースを埋める"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "남은 공간 채우기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Resterende ruimte vullen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wypełnij pozostałe miejsce"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preencher espaço restante"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preencher espaço restante"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Заполнить оставшееся место"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fyll återstående utrymme"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เติมเต็มพื้นที่ที่เหลือ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kalan alanı doldur"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Заповнити решту простору"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lấp đầy khoảng trống còn lại"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "填满剩余空间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "填滿剩餘空間"
           }
         }
       }
@@ -36496,6 +36886,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Unicode跳脫序列不完整。"
+          }
+        }
+      }
+    },
+    "Initial width": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "العرض الأولي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Anfangsbreite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ancho inicial"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largeur initiale"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "प्रारंभिक चौड़ाई"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lebar awal"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Larghezza iniziale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "初期幅"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초기 너비"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Beginbreedte"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Początkowa szerokość"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largura inicial"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largura inicial"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Начальная ширина"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Initial bredd"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ความกว้างเริ่มต้น"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Başlangıç genişliği"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Початкова ширина"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Độ rộng ban đầu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "初始宽度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "初始寬度"
           }
         }
       }
@@ -72425,6 +72945,136 @@
         }
       }
     },
+    "Switch Placement to Keep tiled or No change to set an initial width.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "غيّر الموضع إلى «إبقاء متجانبة» أو «بلا تغيير» لتعيين عرض أولي."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Stelle „Platzierung“ auf „Einordnen“ oder „Unverändert“, um eine Anfangsbreite festzulegen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cambia Colocación a «En mosaico» o «Sin cambios» para definir un ancho inicial."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Réglez Placement sur « En mosaïque » ou « Inchangée » pour définir une largeur initiale."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "प्रारंभिक चौड़ाई सेट करने के लिए प्लेसमेंट को “टाइल रखें” या “कोई बदलाव नहीं” पर बदलें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ubah Penempatan ke Tetap dikotakkan atau Tidak berubah untuk mengatur lebar awal."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Imposta Posizionamento su «A mosaico» o «Nessuna modifica» per scegliere una larghezza iniziale."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "初期幅を設定するには、配置を「タイル維持」または「変更しない」に切り替えてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초기 너비를 설정하려면 배치를 ‘타일 유지’ 또는 ‘변경 안 함’으로 바꾸세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zet Plaatsing op Getegeld of Ongewijzigd om een beginbreedte in te stellen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zmień Umieszczanie na „Zadokowane” lub „Bez zmian”, aby ustawić początkową szerokość."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mude Posicionamento para Em mosaico ou Sem alteração para definir uma largura inicial."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mude Posicionamento para Em mosaico ou Sem alteração para definir uma largura inicial."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Выберите «В плитке» или «Без изменений» в поле «Размещение», чтобы задать начальную ширину."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ändra Placering till Håll kaklad eller Ingen ändring för att ange en initial bredd."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เปลี่ยนการจัดวางเป็นจัดเรียงไว้หรือไม่เปลี่ยนเพื่อตั้งค่าความกว้างเริ่มต้น"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Başlangıç genişliği ayarlamak için Yerleşim seçeneğini Döşeli tut veya Değişiklik yok olarak değiştirin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змініть «Розміщення» на «Закріплене» або «Без змін», щоб задати початкову ширину."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Chuyển Cách đặt sang Giữ xếp cạnh hoặc Không đổi để đặt độ rộng ban đầu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "将放置方式切换为“保持平铺”或“不更改”以设置初始宽度。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將放置方式切換為「保持並排」或「不變更」以設定初始寬度。"
+          }
+        }
+      }
+    },
     "Switch to Desktop %lld": {
       "localizations": {
         "ar": {
@@ -87031,6 +87681,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "關閉時，請從選單列圖像打開Miri。"
+          }
+        }
+      }
+    },
+    "Width %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "العرض %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Breite %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ancho %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largeur %@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "चौड़ाई %@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lebar %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Larghezza %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "幅 %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "너비 %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Breedte %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Szerokość %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largura %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Largura %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ширина %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bredd %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ความกว้าง %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Genişlik %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ширина %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Độ rộng %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "宽度 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "寬度 %@"
           }
         }
       }
