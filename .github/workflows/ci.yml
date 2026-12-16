@@ -195,10 +195,9 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      # Keep Bevy dependencies at opt-level=1 from .cargo/config.toml while skipping heavy LLVM optimization and full DWARF on paneru itself in CI.
+      # Keep Bevy deps and paneru test profile at opt-level=1 from .cargo/config.toml (36s tests vs 106s at opt-0) while dropping full DWARF in CI.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_OPT_LEVEL: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -232,7 +231,7 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
-          key: line-tables-opt0
+          key: line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin matches.
       - name: Restore Paneru crate cache
