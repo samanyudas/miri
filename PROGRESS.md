@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `feat/layout-width-autocenter-border`, based on `main` at `94af052`
+Updated: 2026-12-16 on branch `ci/cache-unhashed-paneru-rlib`, based on `main` at `cab107e`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **16 Dec 2026 (Paneru crate cache misses `libpaneru.rlib`):** Cargo writes the Paneru library as `deps/libpaneru.rlib` with no hash suffix, so the `deps/libpaneru-*` glob in `PANERU_CRATE_CACHE_PATHS` never saved it and every `engine` and `app` job rebuilt `paneru` after a cache hit (`Dirty paneru: couldn't read metadata for file target/debug/deps/libpaneru.rlib`).
+  Changed the glob to `deps/libpaneru*` in `.github/workflows/ci.yml`; on branch dispatch runs, a warm `engine` job fell from 7.6 to 1.9 minutes (test build 4m 49s to 5s, 1937 tests passed).
 - **16 Dec 2026 (Layout controls for new window width, auto-center, and focused window border):** Added `NewWindowWidth` (`options.new_window_width` / `miri.new_window_width = "app"`), `autoCenter` (`options.auto_center`), and `focusBorder` / `focusBorderColor` / `focusBorderWidth` (`decorations.active.border.*`) to `Sources/MiriCore/Settings.swift` and `Sources/Miri/LayoutSettings.swift`, extended `scripts/check-compat.py` with `GeneralBorderOptions` parity, added unit tests and 21-language catalog translations, and verified all three controls live on disposable fixtures ([#694](https://github.com/samanyudas/miri/pull/694)).
 - **16 Dec 2026 (Window Rules initial width):** Exposed `[windows.*].width` (`WindowRule.InitialWidth`: width presets, preserved hand-written ratios, and `"complement_focused"` as Fill remaining space) in `Sources/MiriCore/WindowRules.swift` and `Sources/Miri/WindowRulesSettings.swift`, added unit tests and 21-language catalog translations, and verified live rule creation and window sizing on disposable fixtures ([#693](https://github.com/samanyudas/miri/pull/693)).
 - **16 Dec 2026 (Shortcuts tab missing unbound actions):** Listed `Cycle preset widths backward` (`window_resize_shrink`), `Equalize column widths` (`window_balance`), and `Focus floating window` (`window_focus_unmanaged`) in `Sources/MiriCore/Bindings.swift` without default chords, added before/after scenes in `ShortcutSceneCatalog.swift`, added 21-language catalog translations, updated `decisions/keybinding reference.md` and `decisions/release-scope.md`, and verified live recording and execution on disposable fixtures (`verify-miri` run `20261216-180931`, [#691](https://github.com/samanyudas/miri/pull/691)).
