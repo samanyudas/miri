@@ -1,8 +1,9 @@
 --------------------------- MODULE DisplayReconcile ---------------------------
 (***************************************************************************)
 (* Multi-display reconciliation, Space migration settling, and DisplayHomes *)
-(* invariants in Paneru (`vendor/paneru/src/ecs/display.rs` and            *)
-(* `vendor/paneru/src/ecs/display_homes.rs`).                              *)
+(* invariants in Paneru                                                    *)
+(* (`vendor/paneru/crates/paneru-engine/src/ecs/display.rs` and            *)
+(* `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs`).         *)
 (*                                                                         *)
 (* Models:                                                                 *)
 (*  - `DisplayReconcileState` (`pending`, `verify_again`, `retries_left`)  *)

@@ -1,8 +1,8 @@
 ---------------------------- MODULE CaptureAccess ----------------------------
 (***************************************************************************)
 (* Screen Recording refusal latching and preflight flapping invariants in  *)
-(* Paneru (`vendor/paneru/src/ecs/slice_photos.rs` and                     *)
-(* `vendor/paneru/src/ecs/strip_cover.rs`).                                *)
+(* Paneru (`vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`    *)
+(* and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`).       *)
 (*                                                                         *)
 (* Each action corresponds to one ECS system step, capture reply, or       *)
 (* macOS TCC preflight / config change event.                              *)

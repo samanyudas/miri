@@ -1,8 +1,8 @@
 ---------------------------- MODULE DragDropTiling ----------------------------
 (***************************************************************************)
 (* Drag/drop, DropUndo, EdgeScroll, and NativeResizeStart async echo        *)
-(* invariants in Paneru (`vendor/paneru/src/ecs/drag.rs` and                *)
-(* `vendor/paneru/src/ecs/drag/tiling.rs`).                                 *)
+(* invariants in Paneru (`vendor/paneru/crates/paneru-engine/src/ecs/drag.rs` *)
+(* and `vendor/paneru/crates/paneru-engine/src/ecs/drag/tiling.rs`).          *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 

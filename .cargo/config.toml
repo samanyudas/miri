@@ -1,11 +1,7 @@
 # Cargo reads this for every cargo command run from the repository root or below it, including vendor/paneru.
-# Each engine test runs hundreds of Bevy frames, and unoptimized Bevy made the 1123 tests take about 7 minutes.
-# Level 1 cut them to under 2 minutes for little compile time. Level 2 was faster to run but nearly 3 times slower to build.
-# The engine crate itself stays unoptimized, so its own code keeps full debugging.
+# Each engine test runs hundreds of Bevy frames, and unoptimized Bevy made the test suite take several minutes.
+# Level 1 on external dependencies (including Bevy) keeps test execution fast while workspace crates
+# (`paneru-engine`, `paneru-types`, `paneru`, and the 6 parallel integration test binaries) compile at opt-level = 0
+# for fast incremental builds, fast test compilation, and full debugging.
 [profile.dev.package."*"]
-opt-level = 1
-
-# Optimize the paneru crate itself during `cargo test` (hundreds of Bevy frames across ~1,765 tests)
-# while keeping `cargo build` (dev) unoptimized for fast incremental app builds and debugging.
-[profile.test]
 opt-level = 1

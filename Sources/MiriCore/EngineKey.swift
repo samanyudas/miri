@@ -2,8 +2,9 @@ import Foundation
 
 /// The engine's reading of a chord's text, such as `ctrl+alt-leftarrow`, so Miri can report a chord it cannot read.
 ///
-/// The engine splits the text on `-` and trims each part (`resolve_keybinding_str` in `vendor/paneru/src/config.rs`),
-/// reads the modifiers with `parse_modifiers`, and looks the key up with `keycode_for_key_name`.
+/// The engine splits the text on `-` and trims each part (`resolve_keybinding_str` in
+/// `vendor/paneru/crates/paneru-engine/src/config.rs`), reads the modifiers with `parse_modifiers`, and looks the key
+/// up with `keycode_for_key_name`.
 /// Names are case-sensitive. `scripts/check-compat.py` checks the tables below against the engine's.
 enum EngineKey {
     enum Problem {

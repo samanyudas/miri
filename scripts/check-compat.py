@@ -18,8 +18,8 @@ DEVELOPER_APP_ID = "io.github.samanyudas.miri.dev"
 DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
 MIRRORED_PARSER = {
-    "src/types/argv.rs": "8cc7829bab43e7023aa111f0a408d9bf7c57e2139ecbd61353a0e524d50eb8ac",
-    "src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
+    "crates/paneru-types/src/types/argv.rs": "8cc7829bab43e7023aa111f0a408d9bf7c57e2139ecbd61353a0e524d50eb8ac",
+    "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
 }
 
 
@@ -62,7 +62,7 @@ def swift_coding_keys(source: str, type_header: str, indent: int) -> set[str]:
 
 
 def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
-    state_rs = (engine_root / "src/types/state.rs").read_text(encoding="utf-8")
+    state_rs = (engine_root / "crates/paneru-types/src/types/state.rs").read_text(encoding="utf-8")
     swift = (repo_root / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
     problems: list[str] = []
     mappings = [
@@ -77,13 +77,13 @@ def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = RO
         if not rust_fields or not swift_fields:
             problems.append(
                 f"cannot parse {swift_name} in Sources/MiriCore/EngineQueryState.swift or {rust_name} in "
-                "vendor/paneru/src/types/state.rs"
+                "vendor/paneru/crates/paneru-types/src/types/state.rs"
             )
             continue
         for key in sorted(swift_fields - rust_fields):
             problems.append(
                 f'{swift_name} decodes "{key}", which is missing from {rust_name} in '
-                "vendor/paneru/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+                "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
             )
     active_rust = rust_struct_fields(state_rs, "ActiveState")
     active_match = re.search(r"public struct Active:.*?public init\(", swift, re.S)
@@ -93,28 +93,32 @@ def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = RO
         else set()
     )
     if not active_rust or not active_swift:
-        problems.append("cannot parse EngineQueryState.Active or ActiveState in vendor/paneru/src/types/state.rs")
+        problems.append(
+            "cannot parse EngineQueryState.Active or ActiveState in vendor/paneru/crates/paneru-types/src/types/state.rs"
+        )
     else:
         for key in sorted(active_swift - active_rust):
             problems.append(
                 f'EngineQueryState.Active decodes "{key}", which is missing from ActiveState in '
-                "vendor/paneru/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+                "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
             )
     event_variants = rust_enum_variants_snake(state_rs, "StateEvent")
     event_block = re.search(r"switch envelope\.event \{(.*?)\n\s*\}", swift, re.S)
     swift_events = set(re.findall(r'case\s+"(\w+)":', event_block.group(1))) if event_block else set()
     if not event_variants or not swift_events:
-        problems.append("cannot parse MiriDockEngineEvent tags or StateEvent in vendor/paneru/src/types/state.rs")
+        problems.append(
+            "cannot parse MiriDockEngineEvent tags or StateEvent in vendor/paneru/crates/paneru-types/src/types/state.rs"
+        )
     else:
         for tag in sorted(swift_events - event_variants):
             problems.append(
                 f'MiriDockEngineEvent matches event "{tag}", which is not in StateEvent in '
-                "vendor/paneru/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+                "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
             )
     return problems
 
 
-# WindowRule matching/specificity functions in vendor/paneru/src/config.rs mirrored by Sources/MiriCore/WindowRules.swift.
+# WindowRule matching/specificity functions in vendor/paneru/crates/paneru-engine/src/config.rs mirrored by Sources/MiriCore/WindowRules.swift.
 MIRRORED_WINDOW_RULE_FUNCTIONS = {
     "has_title_filter": "a2f2d40d5e48d3e1724e1f0d0219c31bc0b1dbd1f859d2e8f411057d23bbf06f",
     "targets_window_kind": "0dc0a8c7109b628d5346f3106729032e4c78c84288dd3c0aa9581f98970326a1",
@@ -160,19 +164,29 @@ def swift_toml_table_keys(source: str, table_path: tuple[str, ...]) -> set[str]:
 def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
     """Verify every engine TOML key read or written by Settings.swift exists in Paneru's config structs."""
     settings_swift = (repo_root / "Sources/MiriCore/Settings.swift").read_text(encoding="utf-8")
-    config_rs = (engine_root / "src/config.rs").read_text(encoding="utf-8")
-    padding_rs = (engine_root / "src/config/padding.rs").read_text(encoding="utf-8")
-    swipe_rs = (engine_root / "src/config/swipe.rs").read_text(encoding="utf-8")
-    decorations_rs = (engine_root / "src/config/decorations.rs").read_text(encoding="utf-8")
+    config_rs = (engine_root / "crates/paneru-engine/src/config.rs").read_text(encoding="utf-8")
+    padding_rs = (engine_root / "crates/paneru-engine/src/config/padding.rs").read_text(encoding="utf-8")
+    swipe_rs = (engine_root / "crates/paneru-engine/src/config/swipe.rs").read_text(encoding="utf-8")
+    decorations_rs = (engine_root / "crates/paneru-engine/src/config/decorations.rs").read_text(encoding="utf-8")
 
     problems: list[str] = []
     checks = [
-        (("options",), config_rs, "MainOptions", "vendor/paneru/src/config.rs"),
-        (("padding",), padding_rs, "PaddingOptions", "vendor/paneru/src/config/padding.rs"),
-        (("swipe", "gesture"), swipe_rs, "GestureOptions", "vendor/paneru/src/config/swipe.rs"),
-        (("swipe", "scroll"), swipe_rs, "ScrollOptions", "vendor/paneru/src/config/swipe.rs"),
-        (("decorations", "inactive", "dim"), decorations_rs, "GeneralDimOptions", "vendor/paneru/src/config/decorations.rs"),
-        (("decorations", "menu"), decorations_rs, "MenubarOptions", "vendor/paneru/src/config/decorations.rs"),
+        (("options",), config_rs, "MainOptions", "vendor/paneru/crates/paneru-engine/src/config.rs"),
+        (("padding",), padding_rs, "PaddingOptions", "vendor/paneru/crates/paneru-engine/src/config/padding.rs"),
+        (("swipe", "gesture"), swipe_rs, "GestureOptions", "vendor/paneru/crates/paneru-engine/src/config/swipe.rs"),
+        (("swipe", "scroll"), swipe_rs, "ScrollOptions", "vendor/paneru/crates/paneru-engine/src/config/swipe.rs"),
+        (
+            ("decorations", "inactive", "dim"),
+            decorations_rs,
+            "GeneralDimOptions",
+            "vendor/paneru/crates/paneru-engine/src/config/decorations.rs",
+        ),
+        (
+            ("decorations", "menu"),
+            decorations_rs,
+            "MenubarOptions",
+            "vendor/paneru/crates/paneru-engine/src/config/decorations.rs",
+        ),
     ]
     # Also resolve local helper bindings in Settings.swift (e.g. `let gesture = ["swipe", "gesture"]`,
     # `let rule = ["windows", ...]`, `for legacy in [...]`).
@@ -204,24 +218,27 @@ def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path
     window_fields = rust_all_struct_fields(config_rs, "WindowParams")
     window_swift_keys = set(re.findall(r'\b(?:rule|floating)\s*,\s*(?:key:\s*)?"([a-z0-9_]+)"', settings_swift))
     if not window_fields or not window_swift_keys:
-        problems.append("cannot parse [windows.*] keys in Sources/MiriCore/Settings.swift or WindowParams in vendor/paneru/src/config.rs")
+        problems.append(
+            "cannot parse [windows.*] keys in Sources/MiriCore/Settings.swift or WindowParams in "
+            "vendor/paneru/crates/paneru-engine/src/config.rs"
+        )
     else:
         for key in sorted(window_swift_keys - window_fields):
             problems.append(
                 f'Sources/MiriCore/Settings.swift uses [windows.*].{key}, which is missing from '
-                "WindowParams in vendor/paneru/src/config.rs"
+                "WindowParams in vendor/paneru/crates/paneru-engine/src/config.rs"
             )
     return problems
 
 
 def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
-    config_rs = (engine_root / "src/config.rs").read_text(encoding="utf-8")
+    config_rs = (engine_root / "crates/paneru-engine/src/config.rs").read_text(encoding="utf-8")
     problems: list[str] = []
     for fn_name, digest in MIRRORED_WINDOW_RULE_FUNCTIONS.items():
         match = re.search(rf"(?:pub\(crate\)\s+)?fn {fn_name}\(&self\) -> (?:bool|u8) \{{.*?\n    \}}", config_rs, re.S)
         if not match or hashlib.sha256(match.group(0).encode("utf-8")).hexdigest() != digest:
             problems.append(
-                f"WindowParams::{fn_name} in vendor/paneru/src/config.rs changed; "
+                f"WindowParams::{fn_name} in vendor/paneru/crates/paneru-engine/src/config.rs changed; "
                 "update Sources/MiriCore/WindowRules.swift to match, then update MIRRORED_WINDOW_RULE_FUNCTIONS in "
                 "scripts/check-compat.py"
             )
@@ -229,7 +246,7 @@ def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
 
 
 def key_name_problems() -> list[str]:
-    engine = (ENGINE / "src/config.rs").read_text()
+    engine = (ENGINE / "crates/paneru-engine/src/config.rs").read_text()
     swift = (ROOT / "Sources/MiriCore/EngineKey.swift").read_text()
     problems = []
     for engine_function, swift_list in [("virtual_keycode", "layoutKeys"), ("literal_keycode", "literalKeys"),
@@ -249,7 +266,10 @@ def key_name_problems() -> list[str]:
             swift_pairs = [(name, int(code, 16)) for name, code in re.findall(pair, listed.group(1))]
             matches = bool(engine_pairs) and engine_pairs == swift_pairs
         if not matches:
-            problems.append(f"EngineKey.{swift_list} no longer matches the engine's {engine_function} in src/config.rs")
+            problems.append(
+                f"EngineKey.{swift_list} no longer matches the engine's {engine_function} in "
+                "crates/paneru-engine/src/config.rs"
+            )
     return problems
 
 
@@ -299,9 +319,11 @@ def main() -> int:
         if git("merge-base", "--is-ancestor", pin, f"origin/{ENGINE_BRANCH}").returncode != 0:
             problems.append(f"engine pin {pin} is not published on the fork's {ENGINE_BRANCH} branch")
 
-    if "let argv = command.split('_')" not in (ENGINE / "src/config.rs").read_text():
-        problems.append("the engine no longer splits [bindings] keys on '_' in src/config.rs; "
-                        "update Sources/MiriCore/EngineCommand.swift to match")
+    if "let argv = command.split('_')" not in (ENGINE / "crates/paneru-engine/src/config.rs").read_text():
+        problems.append(
+            "the engine no longer splits [bindings] keys on '_' in crates/paneru-engine/src/config.rs; "
+            "update Sources/MiriCore/EngineCommand.swift to match"
+        )
     for name, digest in MIRRORED_PARSER.items():
         source = ENGINE / name
         if not source.exists() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:

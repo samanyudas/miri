@@ -19,18 +19,18 @@ class CheckCompatTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             engine = root / "vendor/paneru"
-            (engine / "src/config").mkdir(parents=True)
+            (engine / "crates/paneru-engine/src/config").mkdir(parents=True)
             (root / "Sources/MiriCore").mkdir(parents=True)
             for rel in (
-                "src/config.rs",
-                "src/config/padding.rs",
-                "src/config/swipe.rs",
-                "src/config/decorations.rs",
+                "crates/paneru-engine/src/config.rs",
+                "crates/paneru-engine/src/config/padding.rs",
+                "crates/paneru-engine/src/config/swipe.rs",
+                "crates/paneru-engine/src/config/decorations.rs",
             ):
                 text = (compat.ENGINE / rel).read_text(encoding="utf-8")
-                if rel == "src/config.rs":
+                if rel == "crates/paneru-engine/src/config.rs":
                     text = text.replace("pub portable_display_transfer:", "pub transfer_display_layout:")
-                if rel == "src/config/swipe.rs":
+                if rel == "crates/paneru-engine/src/config/swipe.rs":
                     text = text.replace("pub window_landing:", "pub land_on_window:")
                 (engine / rel).write_text(text, encoding="utf-8")
             swift = (compat.ROOT / "Sources/MiriCore/Settings.swift").read_text(encoding="utf-8")
@@ -45,14 +45,14 @@ class CheckCompatTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             engine = root / "vendor/paneru"
-            (engine / "src/types").mkdir(parents=True)
+            (engine / "crates/paneru-types/src/types").mkdir(parents=True)
             (root / "Sources/MiriCore").mkdir(parents=True)
 
-            state_rs = (compat.ENGINE / "src/types/state.rs").read_text(encoding="utf-8")
+            state_rs = (compat.ENGINE / "crates/paneru-types/src/types/state.rs").read_text(encoding="utf-8")
             broken_state_rs = state_rs.replace("pub manual_override:", "pub manual_placement_override:").replace(
                 "OnScreenChanged {", "VisibleWindowsChanged {"
             )
-            (engine / "src/types/state.rs").write_text(broken_state_rs, encoding="utf-8")
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(broken_state_rs, encoding="utf-8")
             swift = (compat.ROOT / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
             (root / "Sources/MiriCore/EngineQueryState.swift").write_text(swift, encoding="utf-8")
 
@@ -63,7 +63,7 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn('matches event "on_screen_changed"', joined)
 
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):
-        config_rs = (compat.ENGINE / "src/config.rs").read_text(encoding="utf-8")
+        config_rs = (compat.ENGINE / "crates/paneru-engine/src/config.rs").read_text(encoding="utf-8")
         cases = [
             ("delete role term", config_rs.replace("+ u8::from(self.role.is_some())", ""), "WindowParams::specificity"),
             (
@@ -83,8 +83,8 @@ class CheckCompatTest(unittest.TestCase):
         for label, broken, expected_fn in cases:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
                 engine = Path(tmp)
-                (engine / "src").mkdir(parents=True)
-                (engine / "src/config.rs").write_text(broken, encoding="utf-8")
+                (engine / "crates/paneru-engine/src").mkdir(parents=True)
+                (engine / "crates/paneru-engine/src/config.rs").write_text(broken, encoding="utf-8")
                 problems = compat.window_rules_parity_problems(engine_root=engine)
                 joined = "\n".join(problems)
                 self.assertIn(expected_fn, joined)

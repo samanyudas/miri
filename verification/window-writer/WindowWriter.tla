@@ -1,7 +1,7 @@
 ---------------------------- MODULE WindowWriter ----------------------------
 (***************************************************************************)
 (* Multi-threaded WindowWriters + Mailbox + FrameWrites protocol in Paneru  *)
-(* (`vendor/paneru/src/manager/window_writer.rs`).                          *)
+(* (`vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs`).     *)
 (*                                                                          *)
 (* Models the main ECS thread pushing writes/questions/external reads and   *)
 (* flushing, concurrently with the per-app writer thread taking batches,    *)
