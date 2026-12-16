@@ -223,20 +223,19 @@ jobs:
         uses: ./.github/actions/setup-sccache-r2
         with:
           account-id: ${{ vars.R2_ACCOUNT_ID }}
-          bucket: ${{ vars.SCCACHE_R2_BUCKET || 'miri-ci-cache' }}
-          rw-mode: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+          bucket: ${{ vars.SCCACHE_R2_BUCKET }}
+          rw-mode: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && 'READ_WRITE' || 'READ_ONLY' }}
           access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
           secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+          gh-token: ${{ github.token }}
       - run: make engine-lint
       - run: make engine-test
-      - name: Log Paneru pin cache hit and sccache stats
+      - name: Log Paneru pin cache hit
         if: always()
-        run: |
-          echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
-          if [[ "${{ steps.sccache.outputs.enabled }}" == "true" ]]; then
-            "${SCCACHE_PATH:-sccache}" --show-stats
-            "${SCCACHE_PATH:-sccache}" --stop-server || true
-          fi
+        run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+      - name: Stop sccache and check R2 stats
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        uses: ./.github/actions/stop-sccache-r2
       - name: Save Paneru crate cache
         if: github.ref == 'refs/heads/main' && steps.paneru-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -335,20 +334,19 @@ jobs:
         uses: ./.github/actions/setup-sccache-r2
         with:
           account-id: ${{ vars.R2_ACCOUNT_ID }}
-          bucket: ${{ vars.SCCACHE_R2_BUCKET || 'miri-ci-cache' }}
-          rw-mode: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+          bucket: ${{ vars.SCCACHE_R2_BUCKET }}
+          rw-mode: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && 'READ_WRITE' || 'READ_ONLY' }}
           access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
           secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+          gh-token: ${{ github.token }}
       - name: Build
         run: make build
-      - name: Log Paneru pin cache hit and sccache stats
+      - name: Log Paneru pin cache hit
         if: always()
-        run: |
-          echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
-          if [[ "${{ steps.sccache.outputs.enabled }}" == "true" ]]; then
-            "${SCCACHE_PATH:-sccache}" --show-stats
-            "${SCCACHE_PATH:-sccache}" --stop-server || true
-          fi
+        run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+      - name: Stop sccache and check R2 stats
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        uses: ./.github/actions/stop-sccache-r2
       - name: Save Swift build cache
         if: github.ref == 'refs/heads/main' && steps.swift-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
