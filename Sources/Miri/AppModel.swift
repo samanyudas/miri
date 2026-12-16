@@ -244,6 +244,7 @@ import ServiceManagement
                 self.handleAccessibilityTrustChange()
                 // macOS can post the notification slightly before AXIsProcessTrusted() updates.
                 Task { [weak self] in
+                    // Delay: macOS can post the trust notification slightly before AXIsProcessTrusted() updates.
                     try? await Task.sleep(for: .milliseconds(150))
                     self?.handleAccessibilityTrustChange()
                 }
@@ -650,7 +651,9 @@ import ServiceManagement
         case .off:
             throw GestureTestBlocked(message: String(localized: "Choose three or four fingers to test the swipe."))
         }
-        let fingers = settings.stripGesture.fingers!
+        guard let fingers = settings.stripGesture.fingers else {
+            throw GestureTestBlocked(message: String(localized: "Choose three or four fingers to test the swipe."))
+        }
         gestureTestFingers = fingers
         applyGestureFingers()
         return GestureVerification(
@@ -715,6 +718,7 @@ import ServiceManagement
     private func watchGestureSettings() {
         gesturePoll = Task { [weak self] in
             while !Task.isCancelled {
+                // Poll: trackpad gesture defaults have no cross-process change notification.
                 try? await Task.sleep(for: Self.gesturePollInterval)
                 guard let self, !Task.isCancelled else { return }
                 if self.settings.stripGesture != .off { self.refreshGestureSettings() }
@@ -860,6 +864,7 @@ import ServiceManagement
             guard !isQuitting, accessibilityPoll == nil else { return }
             accessibilityPoll = Task { [weak self] in
                 while !Task.isCancelled {
+                    // Poll: fallback check when TCC revokes Accessibility without posting the distributed notification.
                     try? await Task.sleep(for: Self.accessibilityPollInterval)
                     guard let self, !Task.isCancelled else { return }
                     self.checkAccessibilityTrust()
@@ -946,6 +951,7 @@ import ServiceManagement
     private func scheduleTrustResume() {
         guard trustResumeTask == nil else { return }
         trustResumeTask = Task { [weak self] in
+            // Delay: debounce relaunch briefly after mid-session Accessibility re-grant settles.
             try? await Task.sleep(for: .milliseconds(200))
             guard let self else { return }
             self.trustResumeTask = nil
@@ -961,6 +967,7 @@ import ServiceManagement
         guard setupPoll == nil else { return }
         setupPoll = Task { [weak self] in
             while !Task.isCancelled {
+                // Poll: recheck setup blockers while waiting for automatic start.
                 try? await Task.sleep(for: Self.setupPollInterval)
                 guard let self, !Task.isCancelled, !self.stoppedByUser, !self.isQuitting else { return }
                 if self.isLicenseBlockingStart {
@@ -1144,6 +1151,7 @@ final class ConfigurationWatcher {
         guard descriptor >= 0 else {
             pendingReload?.cancel()
             pendingReload = Task { [weak self] in
+                // Poll: wait for a deleted configuration file to reappear before reinstalling the vnode watcher.
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 self?.watch()
@@ -1160,6 +1168,7 @@ final class ConfigurationWatcher {
             self.pendingReload?.cancel()
             // Let the writer finish before reading.
             self.pendingReload = Task { [weak self] in
+                // Delay: debounce atomic config.toml writes so the writer finishes before Miri reads it.
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled, let self else { return }
                 let replaced = self.pendingReplace

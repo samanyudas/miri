@@ -388,6 +388,51 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(logs, ["set-value Search -> AXError 0 value=max"])
 
+    def test_soak_parsers_and_evaluator_pass_stable_run(self):
+        vm = self.vm
+        self.assertEqual(vm.parse_rss_kb("  45120 \n"), 45120)
+        self.assertIsNone(vm.parse_rss_kb(""))
+        self.assertEqual(vm.count_open_fds("p123\nfcwd\nf0\nf1\nf2\n"), 4)
+        tccd = vm.parse_tccd_log(
+            "2026-12-16 tccd[422]: request from io.github.samanyudas.miri.dev.engine\n"
+            "2026-12-16 tccd[422]: unrelated process\n"
+        )
+        self.assertEqual(tccd, {"requests": 1, "emfile_errors": 0, "screen_capture_prompts": 0})
+        samples = [
+            {"engine_pid": 500, "rss_kb": 40_000, "open_fds": 20},
+            {"engine_pid": 500, "rss_kb": 44_000, "open_fds": 24},
+            {"engine_pid": 500, "rss_kb": 45_000, "open_fds": 25},
+            {"engine_pid": 500, "rss_kb": 44_500, "open_fds": 24},
+        ]
+        failures = vm.evaluate_soak_samples(
+            samples, max_rss_growth_mb=40.0, max_fd_growth=32, max_tccd_per_sec=12.0,
+            duration_seconds=60.0, tccd=tccd,
+        )
+        self.assertEqual(failures, [])
+
+    def test_soak_evaluator_flags_rss_fd_crash_emfile_and_prompts(self):
+        vm = self.vm
+        tccd = vm.parse_tccd_log(
+            "tccd[422]: Too many open files for miri-engine\n"
+            "tccd[422]: Notifying for access kTCCServiceScreenCapture for miri-engine\n"
+        )
+        samples = [
+            {"engine_pid": 500, "rss_kb": 40_000, "open_fds": 20},
+            {"engine_pid": 500, "rss_kb": 42_000, "open_fds": 22},
+            {"engine_pid": 501, "rss_kb": 100_000, "open_fds": 80},
+        ]
+        failures = vm.evaluate_soak_samples(
+            samples, max_rss_growth_mb=40.0, max_fd_growth=32, max_tccd_per_sec=0.01,
+            duration_seconds=10.0, tccd=tccd,
+        )
+        joined = "\n".join(failures)
+        self.assertIn("restarted", joined)
+        self.assertIn("RSS grew", joined)
+        self.assertIn("open FDs grew", joined)
+        self.assertIn("EMFILE", joined)
+        self.assertIn("kTCCServiceScreenCapture", joined)
+        self.assertIn("tccd request rate", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

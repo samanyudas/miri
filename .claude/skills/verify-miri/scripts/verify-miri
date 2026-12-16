@@ -1333,6 +1333,214 @@ def cmd_empty_display(args) -> int:
     return 0
 
 
+def parse_rss_kb(ps_output: str) -> int | None:
+    """Parse `ps -o rss= -p <pid>` kilobytes output."""
+    text = ps_output.strip()
+    return int(text) if text.isdigit() else None
+
+
+def count_open_fds(lsof_output: str) -> int:
+    """Count open file descriptors reported by `lsof -p <pid> -Ff`."""
+    return sum(1 for line in lsof_output.splitlines() if line.startswith("f"))
+
+
+def parse_tccd_log(log_text: str) -> dict:
+    """Summarize tccd requests, EMFILE errors, and Screen Recording prompts from unified log output."""
+    requests = 0
+    emfile = 0
+    prompts = 0
+    for line in log_text.splitlines():
+        if "miri" in line.lower() or "paneru" in line.lower():
+            requests += 1
+        if "Too many open files" in line or "EMFILE" in line:
+            emfile += 1
+        if "Notifying for access" in line and "kTCCServiceScreenCapture" in line:
+            prompts += 1
+    return {"requests": requests, "emfile_errors": emfile, "screen_capture_prompts": prompts}
+
+
+def sample_engine_metrics(engine_pid: int) -> dict:
+    """Read current RSS (KB) and open file descriptor count for `engine_pid`."""
+    ps_out = subprocess.run(["ps", "-o", "rss=", "-p", str(engine_pid)], capture_output=True, text=True).stdout
+    lsof_out = subprocess.run(["/usr/sbin/lsof", "-a", "-p", str(engine_pid), "-Ff"], capture_output=True, text=True).stdout
+    return {
+        "time": now(),
+        "engine_pid": engine_pid,
+        "rss_kb": parse_rss_kb(ps_out),
+        "open_fds": count_open_fds(lsof_out),
+    }
+
+
+def read_tccd_window(seconds: float) -> dict:
+    """Inspect macOS unified logs for tccd requests, EMFILE errors, and ScreenCapture prompts over the last N seconds."""
+    window = max(1, int(seconds + 2))
+    proc = subprocess.run(
+        ["/usr/bin/log", "show", "--style", "compact", "--last", f"{window}s",
+         "--predicate", 'process == "tccd"'],
+        capture_output=True, text=True, timeout=30,
+    )
+    return parse_tccd_log(proc.stdout)
+
+
+def evaluate_soak_samples(samples: list[dict], *, max_rss_growth_mb: float, max_fd_growth: int,
+                          max_tccd_per_sec: float, duration_seconds: float, tccd: dict) -> list[str]:
+    """Check collected soak samples and tccd counters against stability thresholds."""
+    failures: list[str] = []
+    if len(samples) < 2:
+        return ["soak collected fewer than 2 samples"]
+    pids = {s.get("engine_pid") for s in samples}
+    if len(pids) > 1 or None in pids:
+        failures.append(f"engine restarted or disappeared during soak (pids: {sorted(p or 0 for p in pids)})")
+    # Use the second sample (after initial fixture warmup) as the settled baseline when >= 3 samples exist.
+    baseline = samples[1] if len(samples) >= 3 else samples[0]
+    final = samples[-1]
+    if baseline.get("rss_kb") is not None and final.get("rss_kb") is not None:
+        rss_delta_mb = (final["rss_kb"] - baseline["rss_kb"]) / 1024.0
+        if rss_delta_mb > max_rss_growth_mb:
+            failures.append(f"engine RSS grew by {rss_delta_mb:.1f} MB (limit {max_rss_growth_mb:.1f} MB)")
+        rss_series = [s["rss_kb"] for s in samples[1:] if s.get("rss_kb") is not None]
+        if len(rss_series) >= 6 and all(b > a for a, b in zip(rss_series, rss_series[1:])):
+            if rss_delta_mb > max_rss_growth_mb * 0.5:
+                failures.append(
+                    f"engine RSS increased monotonically across all {len(rss_series)} settled samples "
+                    f"(+{rss_delta_mb:.1f} MB)"
+                )
+    fd_delta = (final.get("open_fds") or 0) - (baseline.get("open_fds") or 0)
+    if fd_delta > max_fd_growth:
+        failures.append(f"engine open FDs grew by {fd_delta} (limit {max_fd_growth})")
+    if tccd.get("emfile_errors", 0) > 0:
+        failures.append(f"observed {tccd['emfile_errors']} EMFILE / Too many open files error(s) in tccd logs")
+    if tccd.get("screen_capture_prompts", 0) > 0:
+        failures.append(f"observed {tccd['screen_capture_prompts']} kTCCServiceScreenCapture prompt(s) during soak")
+    rate = tccd.get("requests", 0) / max(duration_seconds, 1.0)
+    if rate > max_tccd_per_sec:
+        failures.append(f"tccd request rate {rate:.2f}/s exceeded limit {max_tccd_per_sec:.2f}/s")
+    return failures
+
+
+def spawn_soak_fixture(run: dict, name: str) -> dict:
+    """Launch one disposable AXFixture for soak churn and register it on `run` so `end` always cleans it up."""
+    binary = REPO / ".build/debug/AXFixture"
+    if not binary.exists():
+        raise Failure(f"No fixture at {binary}. Run `make build` or `swift build` first.")
+    folder = Path(run["dir"])
+    ready = folder / f"{name}.pid"
+    ready.unlink(missing_ok=True)
+    bundle = fixture_bundle(binary, folder, name)
+    options = ["--ready-file", str(ready), "--label", name, "--activate", "--resizable"]
+    subprocess.run(["open", "-n", str(bundle), "--args", *options], check=True)
+    if not wait(ready.exists, 10, 0.05):
+        raise Failure(f"{name} did not start during soak")
+    pid = int(ready.read_text())
+    item = {"name": name, "pid": pid, "path": str(bundle), "window_id": None}
+    run["fixtures"].append(item)
+    save_run(run)
+    item["window_id"] = wait(lambda: fixture_window_id(pid), 5)
+    save_run(run)
+    return item
+
+
+def stop_soak_fixture(run: dict, item: dict) -> None:
+    """Terminate one soak-owned fixture process and remove it from the run list."""
+    pid = item["pid"]
+    if alive(pid):
+        os.kill(pid, signal.SIGTERM)
+        if not wait(lambda: not alive(pid), 3):
+            os.kill(pid, signal.SIGKILL)
+    run["fixtures"] = [f for f in run.get("fixtures", []) if f.get("pid") != pid]
+    save_run(run)
+
+
+def cmd_soak(args) -> int:
+    """Run an automated endurance loop on disposable fixtures, sampling RSS, open FDs, and tccd activity."""
+    run = load_run()
+    pid = test_pid(run)
+    engine = engine_of(pid)
+    if engine is None:
+        raise Failure("Miri runs without an engine. Management may be stopped.")
+    test_info = bundle_info(run["test_app"])
+    started = time.monotonic()
+    deadline = started + args.seconds
+    samples: list[dict] = []
+    soak_fixtures: list[dict] = []
+    cycle = 0
+    log(run, f"soak start: duration={args.seconds:g}s interval={args.interval:g}s engine_pid={engine['pid']}")
+    try:
+        soak_fixtures.append(spawn_soak_fixture(run, "soak-a"))
+        soak_fixtures.append(spawn_soak_fixture(run, "soak-b"))
+        time.sleep(0.5)
+        samples.append(sample_engine_metrics(engine["pid"]))
+        while time.monotonic() < deadline:
+            cycle += 1
+            current_engine = engine_of(pid)
+            if current_engine is None or current_engine["pid"] != engine["pid"]:
+                samples.append({"time": now(), "engine_pid": current_engine["pid"] if current_engine else None,
+                                "rss_kb": None, "open_fds": 0})
+                break
+            # Exercise focus, resize, hide/unhide, spawn/close, and config-reload paths on disposable fixtures only.
+            chord = "ctrl+alt-leftarrow" if cycle % 2 else "ctrl+alt-rightarrow"
+            code, flags = parse_chord(chord)
+            tool("key", str(code), format(flags, "x"), check=False)
+            time.sleep(0.25)
+            resize_chord = "ctrl+alt-equal" if cycle % 2 else "ctrl+alt-minus"
+            rcode, rflags = parse_chord(resize_chord)
+            tool("key", str(rcode), format(rflags, "x"), check=False)
+            time.sleep(0.25)
+            if cycle % 3 == 0 and soak_fixtures:
+                victim = soak_fixtures.pop()
+                stop_soak_fixture(run, victim)
+                time.sleep(0.25)
+                soak_fixtures.append(spawn_soak_fixture(run, f"soak-c{cycle}"))
+            if cycle % 4 == 0 and test_info["config"].exists():
+                os.utime(test_info["config"], None)
+            query("active", pid)
+            metric = sample_engine_metrics(current_engine["pid"])
+            metric["cycle"] = cycle
+            samples.append(metric)
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(args.interval, remaining))
+    finally:
+        for item in list(soak_fixtures):
+            stop_soak_fixture(run, item)
+    elapsed = time.monotonic() - started
+    tccd = read_tccd_window(elapsed)
+    engine_log = engine_log_since_launch(test_info["logs"])
+    if "Too many open files" in engine_log:
+        tccd["emfile_errors"] += engine_log.count("Too many open files")
+    failures = evaluate_soak_samples(
+        samples,
+        max_rss_growth_mb=args.max_rss_growth_mb,
+        max_fd_growth=args.max_fd_growth,
+        max_tccd_per_sec=args.max_tccd_per_sec,
+        duration_seconds=elapsed,
+        tccd=tccd,
+    )
+    baseline = samples[1] if len(samples) >= 3 else samples[0]
+    final = samples[-1]
+    report = {
+        "duration_seconds": round(elapsed, 2),
+        "cycles": cycle,
+        "baseline": baseline,
+        "final": final,
+        "tccd": tccd,
+        "verdict": "pass" if not failures else "fail",
+        "failures": failures,
+        "samples": samples,
+    }
+    out = Path(run["dir"]) / "soak.json"
+    out.write_text(json.dumps(report, indent=2) + "\n")
+    rss_start = (baseline.get("rss_kb") or 0) / 1024.0
+    rss_end = (final.get("rss_kb") or 0) / 1024.0
+    log(run, f"soak {report['verdict']}: {cycle} cycles in {elapsed:.1f}s, "
+             f"RSS {rss_start:.1f}->{rss_end:.1f} MB, FDs {baseline.get('open_fds')}->{final.get('open_fds')}, "
+             f"tccd={tccd['requests']} emfile={tccd['emfile_errors']} prompts={tccd['screen_capture_prompts']} "
+             f"({out.name})")
+    for reason in failures:
+        log(run, f"SOAK FAIL: {reason}")
+    return 1 if failures else 0
+
+
 def cmd_watch(args) -> int:
     run = load_run(required=False)
     seen: dict[int, str] = {}
@@ -1473,6 +1681,13 @@ def main() -> int:
                                              "none. `end` shows the apps again")
     p.add_argument("--display", type=int, help="display ID from `query state`. The built-in display by default")
     p.set_defaults(func=cmd_empty_display)
+    p = sub.add_parser("soak", help="run an endurance churn loop on disposable fixtures, sampling RSS, open FDs, and tccd")
+    p.add_argument("--seconds", type=float, default=300, help="total soak duration in seconds (default 300)")
+    p.add_argument("--interval", type=float, default=5.0, help="seconds between churn cycles and samples (default 5)")
+    p.add_argument("--max-rss-growth-mb", type=float, default=40.0, help="maximum allowed settled RSS growth in MB")
+    p.add_argument("--max-fd-growth", type=int, default=32, help="maximum allowed settled open FD growth")
+    p.add_argument("--max-tccd-per-sec", type=float, default=12.0, help="maximum allowed average tccd requests/sec")
+    p.set_defaults(func=cmd_soak)
     p = sub.add_parser("watch", help="log every Miri app and engine start and exit for N seconds")
     p.add_argument("seconds", type=float)
     p.set_defaults(func=cmd_watch)

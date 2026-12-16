@@ -53,13 +53,41 @@ class CheckSwiftInvariantsTest(unittest.TestCase):
     def test_catches_hardcoded_accessibility_pane_name_outside_owners(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            path = root / "Sources/Miri/SettingsPages.swift"
+            path = root / "Sources/Miri/GeneralSettings.swift"
             path.parent.mkdir(parents=True)
             path.write_text('let tip = "Open Device Control and Data Access"\n', encoding="utf-8")
             problems = invariants.check_swift_invariants(root)
             self.assertEqual(len(problems), 1)
             self.assertIn("single-accessibility-pane-source", problems[0])
             self.assertIn("AccessibilityPane", problems[0])
+
+    def test_catches_ui_framework_import_in_miricore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "Sources/MiriCore/Leak.swift"
+            path.parent.mkdir(parents=True)
+            path.write_text("import AppKit\nimport SwiftUI\n", encoding="utf-8")
+            problems = invariants.check_swift_invariants(root)
+            self.assertEqual(len(problems), 2)
+            self.assertTrue(all("miricore-no-ui-imports" in p for p in problems))
+
+    def test_catches_unannotated_imperative_sleep_in_miri_and_allows_justified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "Sources/Miri/Timing.swift"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "try? await Task.sleep(for: .milliseconds(50))\n"
+                "// Timer: reset button confirmation label.\n"
+                "try? await Task.sleep(for: .seconds(1))\n"
+                "DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {}\n"
+                "// Delay: wait for activation settling.\n"
+                "DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {}\n",
+                encoding="utf-8",
+            )
+            problems = invariants.check_swift_invariants(root)
+            self.assertEqual(len(problems), 2)
+            self.assertTrue(all("annotated-imperative-sleep" in p for p in problems))
 
     def test_ignores_comments_mentioning_forbidden_apis(self):
         with tempfile.TemporaryDirectory() as tmp:

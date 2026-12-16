@@ -790,6 +790,7 @@ struct LicenseSettings: View {
         copiedKey = true
         resetCopiedKey?.cancel()
         resetCopiedKey = Task {
+            // Timer: reset the transient "Copied" license key confirmation label.
             try? await Task.sleep(for: .seconds(1.6))
             guard !Task.isCancelled else { return }
             copiedKey = false

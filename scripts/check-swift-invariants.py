@@ -37,6 +37,9 @@ FORBIDDEN_SYSTEM_WRITES = (
     (re.compile(r"\.(?:setPersistentDomain|removePersistentDomain)\s*\("), "UserDefaults persistent domain write"),
 )
 STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"')
+MIRICORE_FORBIDDEN_IMPORTS = re.compile(r"^\s*import\s+(AppKit|SwiftUI)\b")
+IMPERATIVE_SLEEP = re.compile(r"\bTask\.sleep\s*\(|\.asyncAfter\s*\(")
+SLEEP_JUSTIFICATION = re.compile(r"//\s*(?:Timer|Poll|Delay):")
 
 
 def strip_line_comment(line: str) -> str:
@@ -67,9 +70,27 @@ def check_swift_invariants(root: Path = ROOT) -> list[str]:
     for path in sorted(sources.rglob("*.swift")):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        for number, raw_line in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        for number, raw_line in enumerate(lines, 1):
             code = strip_line_comment(raw_line)
             where = f"{rel}:{number}"
+
+            if rel.startswith("Sources/MiriCore/"):
+                match = MIRICORE_FORBIDDEN_IMPORTS.search(code)
+                if match:
+                    problems.append(
+                        f"{where}: [miricore-no-ui-imports] MiriCore must stay UI-framework-free "
+                        f"(imported {match.group(1)}); move AppKit/SwiftUI code into Sources/Miri/"
+                    )
+
+            if rel.startswith("Sources/Miri/") and IMPERATIVE_SLEEP.search(code):
+                prev_line = lines[number - 2] if number >= 2 else ""
+                if not (SLEEP_JUSTIFICATION.search(raw_line) or SLEEP_JUSTIFICATION.search(prev_line)):
+                    problems.append(
+                        f"{where}: [annotated-imperative-sleep] imperative Task.sleep / asyncAfter in Sources/Miri "
+                        "must justify why an event-driven alternative does not fit with a `// Timer:`, `// Poll:`, "
+                        "or `// Delay:` comment on the same or preceding line"
+                    )
 
             if rel in RUST_PARITY_SWIFT_FILES:
                 if GRAPHEME_SPLIT.search(code) or COMPONENTS_SPLIT.search(code):

@@ -50,6 +50,14 @@ private struct SplitMix64 {
 /// Property tests turning past MiriCore bug fixes into universal invariants.
 @Suite("MiriCore Property Tests")
 struct MiriCorePropertyTests {
+    /// Scales iteration budgets when `MIRI_PROP_MULTIPLIER` is set (e.g., `10` in nightly CI).
+    private static var propMultiplier: Int {
+        guard let raw = ProcessInfo.processInfo.environment["MIRI_PROP_MULTIPLIER"],
+            let value = Int(raw)
+        else { return 1 }
+        return min(max(value, 1), 50)
+    }
+
     // MARK: - 1. TOML round-trip, byte-preservation, non-editable rejection, and parser totality
 
     @Test func tomlValueRoundTripAndFramePreservation() throws {
@@ -58,7 +66,7 @@ struct MiriCorePropertyTests {
         let strChars = Array("abc123 \t\n\"\\#'[]{}=é日本語\u{0008}\u{000C}")
         let tableNames = ["options", "bindings", "miri", "windows", "custom-section"]
 
-        for iteration in 0..<120 {
+        for iteration in 0..<(120 * Self.propMultiplier) {
             let table = [rng.pick(tableNames)]
             let key = rng.string(alphabet: keyChars, length: 1...12)
             let value: TOMLValue
@@ -128,7 +136,7 @@ struct MiriCorePropertyTests {
     @Test func tomlParserTotalityAndErrorLineBounds() {
         var rng = SplitMix64(seed: 0x544F_4D4C_0003)
         let fuzzChars = Array("a1=_[]{}.,\"'\\#\n\r\t +-:09eTfu")
-        for _ in 0..<300 {
+        for _ in 0..<(300 * Self.propMultiplier) {
             let input = rng.string(alphabet: fuzzChars, length: 0...80)
             // Count LF bytes so CRLF ("\r\n") counts as a newline rather than collapsing into 1 Swift Character.
             let lineCount = input.utf8.filter { $0 == 0x0A }.count + 1
@@ -474,7 +482,7 @@ struct MiriCorePropertyTests {
         var rng = SplitMix64(seed: 0x4745_4F4D_0001)
         let eps = 1e-6
 
-        for _ in 0..<400 {
+        for _ in 0..<(400 * Self.propMultiplier) {
             let visible = CGRect(
                 x: rng.double(in: -2000...2000).rounded(),
                 y: rng.double(in: -1500...1500).rounded(),
@@ -585,7 +593,7 @@ struct MiriCorePropertyTests {
         let titleChars = Array("abc123 .+*?^$()[]{}|\\/-é")
 
         // Regex escape/unescape round-trip and exact/contains semantics.
-        for _ in 0..<150 {
+        for _ in 0..<(150 * Self.propMultiplier) {
             let literal = rng.string(alphabet: titleChars, length: 0...25)
             #expect(WindowRule.regexUnescaped(WindowRule.regexEscaped(literal)) == literal)
 
@@ -826,6 +834,34 @@ struct MiriCorePropertyTests {
                 recent = recent.filter { now.timeIntervalSince($0) < CrashPolicy.window } + [now]
                 #expect(shouldRestart == (recent.count < CrashPolicy.limit))
                 #expect(policy.crashes.count == recent.count)
+            }
+        }
+    }
+
+    // MARK: - 9. WindowRuleRegex translator totality and ICU compilation soundness
+
+    @Test func windowRuleRegexTranslatorTotalityAndValidICU() throws {
+        var rng = SplitMix64(seed: 0x5245_4758_0001)
+        let alphabet = Array("ab09^$.*+?()[]{}|\\-,&~:<>=_ \t\n/é日本語")
+        let titles = ["", "Settings", "Inspector [1]", "日本語 タイトル", "emoji 😀"]
+        for iteration in 0..<(600 * Self.propMultiplier) {
+            let pattern = rng.string(alphabet: alphabet, length: 0...32)
+            let title = rng.pick(titles)
+            // Totality: none of the regex helpers may crash on malformed or arbitrary Unicode input.
+            _ = WindowRule.literalFromRegex(pattern)
+            _ = WindowRule.regexUnescaped(pattern)
+            let escaped = WindowRule.regexEscaped(pattern)
+            #expect(WindowRule.regexUnescaped(escaped) == pattern)
+
+            if let icu = WindowRule.RawMatch.safeSimpleICUPattern(fromRustRegex: pattern, title: title) {
+                // Soundness: every translated pattern that `safeSimpleICUPattern` accepts must compile in ICU.
+                do {
+                    _ = try NSRegularExpression(pattern: icu)
+                } catch {
+                    Issue.record(
+                        "iteration \(iteration): safeSimpleICUPattern(\(pattern.debugDescription)) produced invalid ICU \(icu.debugDescription): \(error)"
+                    )
+                }
             }
         }
     }

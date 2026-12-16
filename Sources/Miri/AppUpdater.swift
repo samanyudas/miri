@@ -158,6 +158,7 @@ struct UpdatesSettingsSection: View {
                         updater.copyHomebrewUpgradeCommand()
                         copiedCommand = true
                         Task {
+                            // Timer: reset the transient "Copied" button confirmation label.
                             try? await Task.sleep(for: .seconds(2))
                             copiedCommand = false
                         }

@@ -30,15 +30,20 @@ public struct Redactor: Sendable {
 /// Support email addresses for feedback and bug reports.
 /// Each opens the user's own mail app with no diagnostics pre-filled, so opening one sends nothing from the Mac.
 public enum Feedback {
-    public static let email = URL(
-        string: "mailto:support@miriwm.app?subject=Feedback:%20"  // Not interface text
-    )!
-    public static let bugReport = URL(
-        string: "mailto:support@miriwm.app?subject=Bug%20Report:%20"  // Not interface text
-    )!
-    public static let licenseHelp = URL(
-        string: "mailto:support@miriwm.app?subject=License%20Help:%20"  // Not interface text
-    )!
+    private static func staticURL(_ raw: StaticString) -> URL {
+        guard let url = URL(string: "\(raw)") else { preconditionFailure("Invalid static URL: \(raw)") }
+        return url
+    }
+
+    public static let email = staticURL(
+        "mailto:support@miriwm.app?subject=Feedback:%20"  // Not interface text
+    )
+    public static let bugReport = staticURL(
+        "mailto:support@miriwm.app?subject=Bug%20Report:%20"  // Not interface text
+    )
+    public static let licenseHelp = staticURL(
+        "mailto:support@miriwm.app?subject=License%20Help:%20"  // Not interface text
+    )
 }
 
 /// The facts a diagnostics report contains. It never holds window titles, document paths, or raw configuration.

@@ -126,6 +126,7 @@ final class PermissionExperiment {
                     throw ExperimentError.failure(String(localized: "The engine response exceeds the size limit."))
                 }
             }
+            // Poll: bounded wait for the one-shot permission probe helper to exit.
             try await Task.sleep(for: .milliseconds(20))
         }
         process.waitUntilExit()

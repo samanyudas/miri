@@ -222,13 +222,13 @@ AppLaunches == s.app = "launching" /\ \E ok \in BOOLEAN :
 \* The menu, the Settings sidebar, Settings > General, and Set Up Miri show Start only
 \* while the license is not blocking start (or before LicenseManager.checkLease() has redrawn the UI),
 \* the engine is stopped, and nothing blocks start.
-\* Views.swift:64, :93, SettingsWindow.swift:161, SettingsPages.swift:161, InitialSetup.swift:79.
+\* Views.swift:64, :93, SettingsWindow.swift:161, GeneralSettings.swift:161, InitialSetup.swift:79.
 YouPressStart == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending) /\ s.engine = "stopped" /\ ~s.blockersShown
                  /\ \E ok \in BOOLEAN : Step(AppStart(You("start"), ok))
 
 \* Stop shows while the license is not blocking start (or before LicenseManager.checkLease() has redrawn the UI)
 \* and the engine runs or restarts, or while it is stopped and Miri waits for setup.
-\* Views.swift:64, :82, :90, SettingsWindow.swift:155, :159, SettingsPages.swift:147.
+\* Views.swift:64, :82, :90, SettingsWindow.swift:155, :159, GeneralSettings.swift:147.
 YouPressStop == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending)
                 /\ (s.engine \in {"running", "restarting"} \/ (s.engine = "stopped" /\ s.blockersShown))
                 /\ \E ok \in BOOLEAN : Step(AppStop(You("stop"), ok))
@@ -236,7 +236,7 @@ YouPressStop == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending)
 \* Restart is enabled only while the license is not blocking start (or before LicenseManager.checkLease() has redrawn the UI)
 \* and the engine runs or has failed.
 \* While it restarts after a crash, the menu and Settings > Diagnostics disable Restart, and the other places hide it.
-\* Views.swift:64, :80, :86, SettingsWindow.swift:157, SettingsPages.swift:133, :793, :857, InitialSetup.swift:83.
+\* Views.swift:64, :80, :86, SettingsWindow.swift:157, GeneralSettings.swift:133, DiagnosticsSettings.swift:22, :86, InitialSetup.swift:83.
 YouPressRestart == Open /\ (~s.licenseBlocked \/ s.leaseCheckPending) /\ s.engine \in {"running", "failed"}
                    /\ \E ok \in BOOLEAN : Step(AppRestart(You("restart"), ok))
 
