@@ -40,6 +40,23 @@ STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"')
 MIRICORE_FORBIDDEN_IMPORTS = re.compile(r"^\s*import\s+(AppKit|SwiftUI)\b")
 IMPERATIVE_SLEEP = re.compile(r"\bTask\.sleep\s*\(|\.asyncAfter\s*\(")
 SLEEP_JUSTIFICATION = re.compile(r"//\s*(?:Timer|Poll|Delay):")
+UNCHECKED_CONCURRENCY = re.compile(r"(@unchecked\s+Sendable|nonisolated\s*\(\s*unsafe\s*\))")
+PROCESS_SPAWN = re.compile(r"\bProcess\s*\(")
+SILENT_SIDE_EFFECT_TRY = re.compile(r"^\s*try\?\s+(?:await\s+client\.\w+|\w+\.write\s*\(\s*to:)")
+
+# Explicit allowlists for concurrency escape hatches and direct child-process spawning.
+UNCHECKED_CONCURRENCY_ALLOWLIST = {
+    "Sources/Miri/SetupProbe.swift": 1,
+    "Sources/MiriCore/EngineClient.swift": 2,
+    "Sources/MiriCore/EngineProcess.swift": 1,
+    "Sources/MiriCore/LicenseManager.swift": 1,
+}
+PROCESS_SPAWN_ALLOWLIST = {
+    "Sources/Miri/PermissionExperiment.swift": 1,
+    "Sources/Miri/SetupProbe.swift": 2,
+    "Sources/MiriCore/EngineClient.swift": 1,
+    "Sources/MiriCore/EngineProcess.swift": 1,
+}
 
 
 def strip_line_comment(line: str) -> str:
@@ -71,6 +88,8 @@ def check_swift_invariants(root: Path = ROOT) -> list[str]:
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
         lines = text.splitlines()
+        unchecked_hits = 0
+        process_hits = 0
         for number, raw_line in enumerate(lines, 1):
             code = strip_line_comment(raw_line)
             where = f"{rel}:{number}"
@@ -91,6 +110,32 @@ def check_swift_invariants(root: Path = ROOT) -> list[str]:
                         "must justify why an event-driven alternative does not fit with a `// Timer:`, `// Poll:`, "
                         "or `// Delay:` comment on the same or preceding line"
                     )
+
+            if UNCHECKED_CONCURRENCY.search(code):
+                unchecked_hits += 1
+                allowed = UNCHECKED_CONCURRENCY_ALLOWLIST.get(rel, 0)
+                if unchecked_hits > allowed:
+                    problems.append(
+                        f"{where}: [allowlisted-unchecked-sendable] unallowlisted `@unchecked Sendable` or "
+                        "`nonisolated(unsafe)` (prefer value types, MainActor, actor, or Synchronization.Mutex; "
+                        "audit and update UNCHECKED_CONCURRENCY_ALLOWLIST in scripts/check-swift-invariants.py only when unavoidable)"
+                    )
+
+            if PROCESS_SPAWN.search(code):
+                process_hits += 1
+                allowed = PROCESS_SPAWN_ALLOWLIST.get(rel, 0)
+                if process_hits > allowed:
+                    problems.append(
+                        f"{where}: [allowlisted-process-spawn] unallowlisted `Process()` creation; route engine "
+                        "commands through EngineClient or audit and update PROCESS_SPAWN_ALLOWLIST in "
+                        "scripts/check-swift-invariants.py"
+                    )
+
+            if SILENT_SIDE_EFFECT_TRY.search(code):
+                problems.append(
+                    f"{where}: [no-silent-try-optional-command] do not swallow errors from engine commands or file "
+                    "writes with bare `try?`; handle or log the failure"
+                )
 
             if rel in RUST_PARITY_SWIFT_FILES:
                 if GRAPHEME_SPLIT.search(code) or COMPONENTS_SPLIT.search(code):
