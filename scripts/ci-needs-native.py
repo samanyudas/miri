@@ -1,24 +1,46 @@
 #!/usr/bin/env python3
 """Decide which macOS CI jobs need to run for the diff since the given revision.
 
-Outputs `swift`, `engine`, `app`, and `native` booleans for GITHUB_OUTPUT.
+Outputs `swift`, `strings`, `engine`, `app`, and `native` booleans for GITHUB_OUTPUT.
 Any unrecognized path or empty diff enables all macOS jobs so CI never silently skips a check.
 """
 import subprocess
 import sys
 
 # The Linux lint and verify jobs still check these. Anything else, including a path this list forgets, runs macOS jobs.
-DOC_PREFIXES = ("docs/", "decisions/", ".github/ISSUE_TEMPLATE/", ".claude/", "verification/", "scripts/verify-")
+DOC_PREFIXES = (
+    "docs/",
+    "decisions/",
+    ".github/ISSUE_TEMPLATE/",
+    ".claude/",
+    ".agents/",
+    "verification/",
+    "scripts/verify-",
+    "scripts/tests/",
+)
+NO_MACOS_CI_FILES = {
+    "scripts/check-docs.py",
+    "scripts/check-compat.py",
+    "scripts/check-pushed-media.py",
+    "scripts/check-swift-invariants.py",
+    "scripts/generate-appcast.py",
+    "scripts/generate-changelog.py",
+    "scripts/render-homebrew-cask.py",
+    ".github/workflows/changelog.yml",
+    ".github/workflows/nightly.yml",
+    ".github/workflows/publish-release.yml",
+    ".github/workflows/release.yml",
+}
 
 SWIFT_ONLY_PREFIXES = ("Tests/",)
-SWIFT_ONLY_FILES = {
-    ".swift-format",
+SWIFT_ONLY_FILES = {".swift-format"}
+SWIFT_AND_STRINGS_FILES = {
     "scripts/sync-strings.sh",
     "scripts/check-strings.py",
 }
 
 SWIFT_AND_APP_PREFIXES = ("Sources/", "Localization/")
-SWIFT_AND_APP_FILES = {"Package.swift"}
+SWIFT_AND_APP_FILES = {"Package.swift", "scripts/fetch-sparkle.sh"}
 
 ENGINE_AND_APP_PREFIXES = ("vendor/paneru/", ".cargo/")
 ENGINE_AND_APP_FILES = {"vendor/paneru", "rust-toolchain.toml", ".gitmodules"}
@@ -33,16 +55,18 @@ APP_ONLY_FILES = {
     "scripts/live-lock.py",
 }
 
-ALL_JOBS = frozenset({"swift", "engine", "app"})
+ALL_JOBS = frozenset({"swift", "strings", "engine", "app"})
 
 
 def jobs_for_path(path: str) -> frozenset[str]:
-    if path.endswith(".md") or path.startswith(DOC_PREFIXES):
+    if path.endswith(".md") or path.startswith(DOC_PREFIXES) or path in NO_MACOS_CI_FILES:
         return frozenset()
     if path.startswith(SWIFT_ONLY_PREFIXES) or path in SWIFT_ONLY_FILES:
         return frozenset({"swift"})
+    if path in SWIFT_AND_STRINGS_FILES:
+        return frozenset({"swift", "strings"})
     if path.startswith(SWIFT_AND_APP_PREFIXES) or path in SWIFT_AND_APP_FILES:
-        return frozenset({"swift", "app"})
+        return frozenset({"swift", "strings", "app"})
     if path.startswith(ENGINE_AND_APP_PREFIXES) or path in ENGINE_AND_APP_FILES:
         return frozenset({"engine", "app"})
     if path.startswith(APP_ONLY_PREFIXES) or path in APP_ONLY_FILES:
@@ -56,6 +80,10 @@ def needed_jobs(paths: list[str]) -> set[str]:
     selected: set[str] = set()
     for path in paths:
         selected.update(jobs_for_path(path))
+    # `make strings` runs as a conditional step inside the `swift` job in ci.yml.
+    assert "strings" not in selected or "swift" in selected, (
+        f"`strings` requires `swift` to run, got {sorted(selected)}"
+    )
     return selected
 
 
@@ -76,7 +104,7 @@ def main() -> int:
         label = ",".join(jobs) if jobs else "none"
         print(f"runs {label}: {path}", file=sys.stderr)
     print(f"native={'true' if selected else 'false'}")
-    for job in ("swift", "engine", "app"):
+    for job in ("swift", "strings", "engine", "app"):
         print(f"{job}={'true' if job in selected else 'false'}")
     return 0
 

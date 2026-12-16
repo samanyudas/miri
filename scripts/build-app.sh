@@ -127,17 +127,43 @@ fi
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
-icon_log="$PWD/.build/app/actool.log"
-xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
-    --platform macosx --target-device mac --minimum-deployment-target 15.0 --enable-on-demand-resources NO \
-    --output-partial-info-plist "$PWD/.build/app/icon-info.plist" >"$icon_log" 2>&1 || {
-    cat "$icon_log" >&2
-    exit 1
-}
-[[ -s "$bundle/Contents/Resources/Assets.car" && -s "$bundle/Contents/Resources/$icon_name.icns" ]] || {
-    echo "actool did not write Assets.car and $icon_name.icns. See $icon_log." >&2
-    exit 1
-}
+# Cache by icon contents, flags, and SDK/actool versions so unchanged icons skip ibtoold's cold compile.
+actool_flags=(
+    --platform macosx
+    --target-device mac
+    --minimum-deployment-target 15.0
+    --enable-on-demand-resources NO
+)
+sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+actool_version=$(xcrun actool --version)
+icon_cache_key=$(
+    {
+        printf '%s\n' "$sdk_version" "$actool_version" "${actool_flags[@]}"
+        find "assets/$icon_name.icon" -type f | LC_ALL=C sort | while IFS= read -r icon_file; do
+            shasum -a 256 "$icon_file"
+        done
+    } | shasum -a 256 | awk '{print $1}'
+)
+icon_cache_dir="$PWD/.build/actool-cache/${icon_name}-${icon_cache_key}"
+if [[ -s "$icon_cache_dir/Assets.car" && -s "$icon_cache_dir/$icon_name.icns" ]]; then
+    cp "$icon_cache_dir/Assets.car" "$bundle/Contents/Resources/Assets.car"
+    cp "$icon_cache_dir/$icon_name.icns" "$bundle/Contents/Resources/$icon_name.icns"
+else
+    icon_log="$PWD/.build/app/actool.log"
+    xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
+        "${actool_flags[@]}" \
+        --output-partial-info-plist "$PWD/.build/app/icon-info.plist" >"$icon_log" 2>&1 || {
+        cat "$icon_log" >&2
+        exit 1
+    }
+    [[ -s "$bundle/Contents/Resources/Assets.car" && -s "$bundle/Contents/Resources/$icon_name.icns" ]] || {
+        echo "actool did not write Assets.car and $icon_name.icns. See $icon_log." >&2
+        exit 1
+    }
+    mkdir -p "$icon_cache_dir"
+    cp "$bundle/Contents/Resources/Assets.car" "$icon_cache_dir/Assets.car"
+    cp "$bundle/Contents/Resources/$icon_name.icns" "$icon_cache_dir/$icon_name.icns"
+fi
 cp assets/menubar-icon.svg assets/menubar-icon-stopped.svg "$bundle/Contents/Resources/"
 cp "$bin/Miri" "$bundle/Contents/MacOS/Miri"
 cp "$engine_bin" "$bundle/Contents/Helpers/miri-engine"
@@ -154,7 +180,7 @@ fi
 [[ "$(lipo -archs "$bundle/Contents/MacOS/Miri")" == arm64 ]]
 [[ "$(lipo -archs "$bundle/Contents/Helpers/miri-engine")" == arm64 ]]
 linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" {print $2}')
-[[ "$linked_sdk" == "$(xcrun --sdk macosx --show-sdk-version)" ]] || {
+[[ "$linked_sdk" == "$sdk_version" ]] || {
     echo "Miri records SDK $linked_sdk, not the installed SDK. Check the -isysroot linker flag above." >&2
     exit 1
 }
