@@ -433,6 +433,50 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertIn("kTCCServiceScreenCapture", joined)
         self.assertIn("tccd request rate", joined)
 
+    def test_fuzz_planner_is_deterministic_and_evaluator_catches_violations(self):
+        vm = self.vm
+        plan_a = vm.plan_fuzz_steps(seed=7, steps=15, config_faults=True)
+        plan_b = vm.plan_fuzz_steps(seed=7, steps=15, config_faults=True)
+        self.assertEqual(plan_a, plan_b)
+        self.assertEqual(len(plan_a), 15)
+        self.assertTrue(all(item["kind"] in {"page", "shortcut_search", "key", "spawn_close", "config_fault"} for item in plan_a))
+        plan_no_fault = vm.plan_fuzz_steps(seed=7, steps=30, config_faults=False)
+        self.assertFalse(any(item["kind"] == "config_fault" for item in plan_no_fault))
+
+        ok_records = [
+            {"step": 0, "kind": "page", "app_alive": True, "expect_engine": True, "engine_alive": True,
+             "query_ok": True, "cutoff_count": 0, "config_fault_active": False, "error_banner_seen": False},
+        ]
+        self.assertEqual(vm.evaluate_fuzz_invariants(ok_records), [])
+
+        bad_records = [
+            {"step": 0, "kind": "page", "app_alive": True, "expect_engine": True, "engine_alive": True,
+             "query_ok": False, "cutoff_count": 2, "config_fault_active": False, "error_banner_seen": False},
+            {"step": 1, "kind": "config_fault", "app_alive": False, "expect_engine": True, "engine_alive": False,
+             "query_ok": False, "cutoff_count": 0, "config_fault_active": True, "error_banner_seen": False},
+        ]
+        failures = "\n".join(vm.evaluate_fuzz_invariants(bad_records))
+        self.assertIn("cut-off text", failures)
+        self.assertIn("did not answer query active", failures)
+        self.assertIn("test app exited unexpectedly", failures)
+        self.assertIn("configuration error banner", failures)
+
+    def test_rc_sweep_markdown_formatter_renders_stage_table(self):
+        vm = self.vm
+        md = vm.format_rc_sweep_markdown({
+            "run_id": "20261216-090000",
+            "test_app": "/Applications/Miri.app",
+            "engine_revision": "d64de5b1",
+            "verdict": "pass",
+            "stages": [
+                {"name": "focus-tiling", "verdict": "Pass", "summary": "2 fixtures agreed"},
+                {"name": "soak", "verdict": "Pass", "summary": "RSS 65.0->66.1 MB"},
+            ],
+        })
+        self.assertIn("# Miri RC sweep (pass)", md)
+        self.assertIn("| `focus-tiling` | **Pass** | 2 fixtures agreed |", md)
+        self.assertIn("| `soak` | **Pass** | RSS 65.0->66.1 MB |", md)
+
 
 if __name__ == "__main__":
     unittest.main()

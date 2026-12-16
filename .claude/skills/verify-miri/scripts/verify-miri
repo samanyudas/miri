@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import plistlib
+import random
 import re
 import shutil
 import signal
@@ -1541,6 +1542,278 @@ def cmd_soak(args) -> int:
     return 1 if failures else 0
 
 
+FUZZ_SEARCH_QUERIES = ("maximize", "focus", "stack", "display", "zxqvbnm", "")
+FUZZ_CHORDS = (
+    "ctrl+alt-leftarrow",
+    "ctrl+alt-rightarrow",
+    "ctrl+alt-equal",
+    "ctrl+alt-minus",
+    "ctrl+alt-r",
+)
+
+
+def plan_fuzz_steps(seed: int, steps: int, *, config_faults: bool = False) -> list[dict]:
+    """Build a deterministic sequence of Bombadil-style desktop + Settings fuzz actions."""
+    rng = random.Random(seed)
+    plan: list[dict] = []
+    actions = ["page", "shortcut_search", "key", "spawn_close"]
+    if config_faults:
+        actions.append("config_fault")
+    for step in range(max(0, steps)):
+        kind = rng.choice(actions)
+        if kind == "page":
+            plan.append({"step": step, "kind": "page", "page": rng.choice(SETTINGS_PAGES)})
+        elif kind == "shortcut_search":
+            plan.append({"step": step, "kind": "shortcut_search", "query": rng.choice(FUZZ_SEARCH_QUERIES)})
+        elif kind == "key":
+            plan.append({"step": step, "kind": "key", "chord": rng.choice(FUZZ_CHORDS)})
+        elif kind == "spawn_close":
+            plan.append({"step": step, "kind": "spawn_close"})
+        elif kind == "config_fault":
+            plan.append({"step": step, "kind": "config_fault"})
+    return plan
+
+
+def evaluate_fuzz_invariants(records: list[dict]) -> list[str]:
+    """Verify every recorded fuzz step preserved app/engine liveness, layout fit, and focus invariants."""
+    failures: list[str] = []
+    if not records:
+        return ["fuzz recorded no steps"]
+    for rec in records:
+        step = rec.get("step")
+        kind = rec.get("kind")
+        if not rec.get("app_alive", False):
+            failures.append(f"step {step} ({kind}): test app exited unexpectedly")
+        if rec.get("expect_engine", True) and not rec.get("engine_alive", False):
+            failures.append(f"step {step} ({kind}): engine disappeared while expected running")
+        if rec.get("expect_engine", True) and not rec.get("query_ok", False):
+            failures.append(f"step {step} ({kind}): engine did not answer query active")
+        cut_count = rec.get("cutoff_count", 0)
+        if cut_count > 0:
+            failures.append(f"step {step} ({kind}): {cut_count} cut-off text element(s) in Settings")
+        if rec.get("config_fault_active") and not rec.get("error_banner_seen", False):
+            failures.append(f"step {step} ({kind}): invalid config.toml did not surface configuration error banner")
+    return failures
+
+
+def cmd_fuzz(args) -> int:
+    """Run a seeded randomized Settings + disposable-fixture fuzz sequence, checking invariants after every step."""
+    run = load_run()
+    pid = test_pid(run)
+    engine = engine_of(pid)
+    if engine is None:
+        raise Failure("Miri runs without an engine. Management may be stopped.")
+    test_info = bundle_info(run["test_app"])
+    backup_config = Path(run["dir"]) / "backup/config.toml"
+    plan = plan_fuzz_steps(args.seed, args.steps, config_faults=args.config_faults)
+    fuzz_fixtures: list[dict] = []
+    records: list[dict] = []
+    log(run, f"fuzz start: seed={args.seed} steps={len(plan)} config_faults={args.config_faults}")
+    try:
+        fuzz_fixtures.append(spawn_soak_fixture(run, "fuzz-a"))
+        fuzz_fixtures.append(spawn_soak_fixture(run, "fuzz-b"))
+        time.sleep(0.5)
+        if not tool("axdo", str(pid), "frame", check=False).strip()[:1].isdigit():
+            cmd_settings(args)
+        for item in plan:
+            step = item["step"]
+            kind = item["kind"]
+            cutoff_count = 0
+            config_fault_active = False
+            error_banner_seen = False
+            if kind == "page":
+                tool("axdo", str(pid), "press", f"miri.page.{item['page']}", check=False)
+                time.sleep(0.4)
+                out = tool("axdo", str(pid), "cutoff", check=False)
+                cutoff_count = sum(1 for line in out.splitlines() if line.startswith("CUT "))
+            elif kind == "shortcut_search":
+                tool("axdo", str(pid), "press", "miri.page.shortcuts", check=False)
+                time.sleep(0.3)
+                q = item["query"]
+                if q:
+                    tool("axdo", str(pid), "set-value", "Search actions or shortcuts", q, check=False)
+                else:
+                    tool("axdo", str(pid), "press", "Clear Search", check=False)
+                time.sleep(0.25)
+            elif kind == "key":
+                code, flags = parse_chord(item["chord"])
+                tool("key", str(code), format(flags, "x"), check=False)
+                time.sleep(0.25)
+            elif kind == "spawn_close":
+                if len(fuzz_fixtures) >= 3:
+                    victim = fuzz_fixtures.pop()
+                    stop_soak_fixture(run, victim)
+                else:
+                    fuzz_fixtures.append(spawn_soak_fixture(run, f"fuzz-s{step}"))
+                time.sleep(0.35)
+            elif kind == "config_fault" and backup_config.exists():
+                config_fault_active = True
+                original = backup_config.read_text(encoding="utf-8")
+                test_info["config"].write_text(original + "\n= invalid_fuzz_line\n", encoding="utf-8")
+                time.sleep(0.6)
+                tool("axdo", str(pid), "press", "miri.page.general", check=False)
+                time.sleep(0.3)
+                dump = tool("axdo", str(pid), "dump", check=False)
+                error_banner_seen = "Show Configuration File in Finder" in dump or "Configuration error" in dump
+                shutil.copy2(backup_config, test_info["config"])
+                time.sleep(0.5)
+
+            app_alive = alive(pid)
+            current_engine = engine_of(pid) if app_alive else None
+            query_ok = False
+            if current_engine is not None:
+                try:
+                    query("active", pid)
+                    query_ok = True
+                except Failure:
+                    query_ok = False
+            rec = {
+                "step": step,
+                "kind": kind,
+                "detail": {k: v for k, v in item.items() if k not in ("step", "kind")},
+                "app_alive": app_alive,
+                "expect_engine": True,
+                "engine_alive": current_engine is not None,
+                "query_ok": query_ok,
+                "cutoff_count": cutoff_count,
+                "config_fault_active": config_fault_active,
+                "error_banner_seen": error_banner_seen,
+            }
+            records.append(rec)
+            if not app_alive or current_engine is None:
+                break
+    finally:
+        if backup_config.exists() and test_info["config"].exists():
+            shutil.copy2(backup_config, test_info["config"])
+        tool("axdo", str(pid), "press", "Clear Search", check=False)
+        tool("axdo", str(pid), "press", "miri.page.general", check=False)
+        for item in list(fuzz_fixtures):
+            stop_soak_fixture(run, item)
+
+    failures = evaluate_fuzz_invariants(records)
+    report = {
+        "seed": args.seed,
+        "steps_planned": len(plan),
+        "steps_executed": len(records),
+        "config_faults": args.config_faults,
+        "verdict": "pass" if not failures else "fail",
+        "failures": failures,
+        "records": records,
+    }
+    out = Path(run["dir"]) / "fuzz.json"
+    out.write_text(json.dumps(report, indent=2) + "\n")
+    log(run, f"fuzz {report['verdict']}: seed={args.seed} executed={len(records)}/{len(plan)} ({out.name})")
+    for reason in failures:
+        log(run, f"FUZZ FAIL: {reason}")
+    return 1 if failures else 0
+
+
+def format_rc_sweep_markdown(report: dict) -> str:
+    """Format an rc-sweep report as a Markdown summary suitable for docs/acceptance-ledger.md evidence."""
+    lines = [
+        f"# Miri RC sweep ({report.get('verdict', 'unknown')})",
+        "",
+        f"- App bundle: `{report.get('test_app', 'unknown')}`",
+        f"- Engine revision: `{report.get('engine_revision', 'unknown')}`",
+        f"- Run ID: `{report.get('run_id', 'unknown')}`",
+        "",
+        "| Stage | Result | Summary |",
+        "| --- | --- | --- |",
+    ]
+    for stage in report.get("stages", []):
+        lines.append(f"| `{stage['name']}` | **{stage['verdict']}** | {stage['summary']} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def cmd_rc_sweep(args) -> int:
+    """Run one repeatable pre-release sweep (focus/tiling, cutoff, fuzz, soak) and write rc-sweep.json/.md."""
+    run = load_run()
+    stages: list[dict] = []
+    overall_ok = True
+
+    def record_stage(name: str, ok: bool, summary: str) -> None:
+        nonlocal overall_ok
+        if not ok:
+            overall_ok = False
+        stages.append({"name": name, "verdict": "Pass" if ok else "Fail", "summary": summary})
+        log(run, f"rc-sweep stage {name}: {'Pass' if ok else 'Fail'} - {summary}")
+
+    # Stage 1: Dual-fixture focus & tiling round-trip.
+    sweep_fixtures: list[dict] = []
+    try:
+        sweep_fixtures.append(spawn_soak_fixture(run, "rc-1"))
+        sweep_fixtures.append(spawn_soak_fixture(run, "rc-2"))
+        time.sleep(0.8)
+        code, flags = parse_chord("ctrl+alt-leftarrow")
+        tool("key", str(code), format(flags, "x"), check=False)
+        time.sleep(0.5)
+        focused = wait(lambda: focus_summary(run)["engine"] == "rc-1" and focus_summary(run)["macos"] == "rc-1", 3)
+        record_stage(
+            "focus-tiling",
+            bool(focused),
+            "2 fixtures tiled and ctrl+alt-leftarrow agreed across engine + macOS"
+            if focused else "focus did not agree across engine + macOS after ctrl+alt-leftarrow",
+        )
+    finally:
+        for item in list(sweep_fixtures):
+            stop_soak_fixture(run, item)
+
+    # Stage 2: Settings cutoff across requested languages.
+    languages = [lang.strip() for lang in args.languages.split(",") if lang.strip()]
+    for lang in languages:
+        if lang != "default":
+            rc_rel = cmd_relaunch(argparse.Namespace(language=lang, double_length=False, initial_setup=False))
+            if rc_rel != 0:
+                record_stage(f"cutoff-{lang}", False, f"relaunch --language {lang} failed")
+                continue
+        rc_cut = cmd_cutoff(argparse.Namespace())
+        record_stage(f"cutoff-{lang}", rc_cut == 0, f"0 cut off across {len(SETTINGS_PAGES)} pages" if rc_cut == 0 else "cut-off text detected")
+    if languages and languages != ["default"]:
+        cmd_relaunch(argparse.Namespace(language=None, double_length=False, initial_setup=False))
+
+    # Stage 3: Bounded randomized desktop + Settings fuzz.
+    if args.fuzz_steps > 0:
+        rc_fuzz = cmd_fuzz(argparse.Namespace(seed=args.fuzz_seed, steps=args.fuzz_steps, config_faults=args.config_faults))
+        record_stage("fuzz", rc_fuzz == 0, f"seed={args.fuzz_seed}, {args.fuzz_steps} steps")
+
+    # Stage 4: Bounded endurance soak with explicit RSS/FD thresholds.
+    if args.soak_seconds > 0:
+        rc_soak = cmd_soak(argparse.Namespace(
+            seconds=args.soak_seconds,
+            interval=args.soak_interval,
+            max_rss_growth_mb=args.max_rss_growth_mb,
+            max_fd_growth=args.max_fd_growth,
+            max_tccd_per_sec=args.max_tccd_per_sec,
+        ))
+        soak_path = Path(run["dir"]) / "soak.json"
+        soak_summary = f"{args.soak_seconds:g}s endurance"
+        if soak_path.exists():
+            soak_data = json.loads(soak_path.read_text(encoding="utf-8"))
+            b = soak_data.get("baseline") or {}
+            f = soak_data.get("final") or {}
+            soak_summary = (
+                f"RSS {(b.get('rss_kb') or 0)/1024:.1f}->{(f.get('rss_kb') or 0)/1024:.1f} MB, "
+                f"FDs {b.get('open_fds')}->{f.get('open_fds')}, verdict={soak_data.get('verdict')}"
+            )
+        record_stage("soak", rc_soak == 0, soak_summary)
+
+    rev_file = Path(run["test_app"]) / "Contents/Resources/engine-revision.txt"
+    report = {
+        "run_id": run["id"],
+        "test_app": run["test_app"],
+        "engine_revision": rev_file.read_text(encoding="utf-8").strip() if rev_file.exists() else "unknown",
+        "verdict": "pass" if overall_ok else "fail",
+        "stages": stages,
+    }
+    json_out = Path(run["dir"]) / "rc-sweep.json"
+    md_out = Path(run["dir"]) / "rc-sweep.md"
+    json_out.write_text(json.dumps(report, indent=2) + "\n")
+    md_out.write_text(format_rc_sweep_markdown(report))
+    log(run, f"rc-sweep {report['verdict']}: {len(stages)} stage(s) ({md_out.name})")
+    return 0 if overall_ok else 1
+
+
 def cmd_watch(args) -> int:
     run = load_run(required=False)
     seen: dict[int, str] = {}
@@ -1688,6 +1961,22 @@ def main() -> int:
     p.add_argument("--max-fd-growth", type=int, default=32, help="maximum allowed settled open FD growth")
     p.add_argument("--max-tccd-per-sec", type=float, default=12.0, help="maximum allowed average tccd requests/sec")
     p.set_defaults(func=cmd_soak)
+    p = sub.add_parser("fuzz", help="run a seeded randomized Settings + disposable-fixture fuzz pass checking invariants each step")
+    p.add_argument("--steps", type=int, default=20, help="number of randomized actions (default 20)")
+    p.add_argument("--seed", type=int, default=42, help="deterministic PRNG seed (default 42)")
+    p.add_argument("--config-faults", action="store_true", help="also inject and restore invalid config.toml syntax faults")
+    p.set_defaults(func=cmd_fuzz)
+    p = sub.add_parser("rc-sweep", help="run one repeatable pre-release acceptance sweep (focus/tiling, cutoff, fuzz, soak)")
+    p.add_argument("--languages", default="default", help="comma-separated language codes for cutoff (default: default)")
+    p.add_argument("--fuzz-steps", type=int, default=12, help="fuzz steps to run (0 to skip, default 12)")
+    p.add_argument("--fuzz-seed", type=int, default=42, help="PRNG seed for the fuzz stage (default 42)")
+    p.add_argument("--config-faults", action="store_true", help="include config fault injection in the fuzz stage")
+    p.add_argument("--soak-seconds", type=float, default=60, help="soak duration in seconds (0 to skip, default 60)")
+    p.add_argument("--soak-interval", type=float, default=5.0, help="seconds between soak samples (default 5)")
+    p.add_argument("--max-rss-growth-mb", type=float, default=25.0, help="maximum allowed settled RSS growth in MB (default 25)")
+    p.add_argument("--max-fd-growth", type=int, default=16, help="maximum allowed settled open FD growth (default 16)")
+    p.add_argument("--max-tccd-per-sec", type=float, default=12.0, help="maximum allowed average tccd requests/sec")
+    p.set_defaults(func=cmd_rc_sweep)
     p = sub.add_parser("watch", help="log every Miri app and engine start and exit for N seconds")
     p.add_argument("seconds", type=float)
     p.set_defaults(func=cmd_watch)

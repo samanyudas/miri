@@ -94,6 +94,8 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 | `V empty-display` | Hides each app with a managed window on the built-in display, so the display has none. `end` shows the apps again. [Empty a display](#empty-a-display) has the steps. |
 | `V standin yabai` | Runs a harmless compiled process named `yabai`, so the Setup page reports a competing window manager. |
 | `V soak [--seconds 300]` | Runs an endurance churn loop on disposable fixtures (focus, resize, spawn/close, config reload), sampling engine RSS, open file descriptors (`lsof`), and `tccd` / `EMFILE` / ScreenCapture prompt counts into `<run>/soak.json`. Exits 1 on leaks, crashes, or prompt loops. |
+| `V fuzz [--steps 20 --seed 42]` | Runs a seeded randomized Settings + disposable-fixture fuzz pass (sidebar switches, `cutoff`, Shortcuts search, fixture chords, spawn/close, optional `--config-faults`), checking app/engine liveness and layout invariants after every step into `<run>/fuzz.json`. |
+| `V rc-sweep [--soak-seconds 60]` | Runs one repeatable pre-release acceptance sweep (dual-fixture focus/tiling, multi-language `cutoff`, `fuzz`, and `soak` with RSS/FD limits) and writes `<run>/rc-sweep.json` and `<run>/rc-sweep.md` for `docs/acceptance-ledger.md`. |
 | `V watch 12` | Logs every Miri app and engine start and exit for 12 seconds, at 50 ms intervals. Start it in the background before a fast sequence. |
 | `V query active` | Prints engine state. Window titles can be private. Never paste titles other than the fixtures'. |
 | `V send-cmd window focus first` | Sends an engine command, for setup only. |

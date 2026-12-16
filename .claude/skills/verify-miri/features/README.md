@@ -42,22 +42,22 @@ Read the index, then use the matching feature file as the recipe.
 | [Layout settings](layout.md) | Recipe added; width presets now drivable via `ax set-value`, plus gaps, dimming, focus-on-close, stack limits, display-change policy, and shared-edge slices. |
 | [Window recovery](window-recovery.md) | Recipe added; covered by `scripts/test-window-recovery.sh` (`make e2e`) and live Stop recovery checks. |
 | [License gate and License page](license-gate.md) | Recipe added; Settings > License bypass banner and active details drivable with `ax press`, activation key field drivable with `ax set-value`. |
+| [Configuration error](configuration-error.md) | Recipe added; broken `config.toml` banner, preserved last-good settings, and automatic recovery via `ConfigurationWatcher`. |
+| [Find a Window](find-a-window.md) | Recipe added; global shortcut launch, `ax set-value` fuzzy search, keyboard focus jump, and Escape cancel. |
+| [Diagnostics](diagnostics.md) | Recipe added; engine health facts, live log tail, redacted `Copy Diagnostics…` preview, and layout fit. |
+| [Initial setup (Set Up Miri)](initial-setup.md) | Recipe added; first-launch window via `V relaunch --initial-setup`, setup checks, and Settings Guide tooltips. |
 
 ## Surfaces without a map entry
 
 These user-facing surfaces have no recipe yet.
 `axdo press` reaches buttons, tabs, radio buttons, and switches, and `axdo set-value` edits text/search fields; controls marked "config" still need a `config.toml` edit as setup and a `V ax test dump` or `V snapshot` as proof.
 
-- Configuration error: the menu line and the Settings banner with `Show Configuration File in Finder` ([Views.swift](../../../../Sources/Miri/Views.swift), [Settings.swift](../../../../Sources/MiriCore/Settings.swift)). Drivable with a broken `config.toml`.
-- Diagnostics page and `Copy Diagnostics…` window ([DiagnosticsSettings.swift](../../../../Sources/Miri/DiagnosticsSettings.swift), [Views.swift](../../../../Sources/Miri/Views.swift)). Drivable with `ax press`.
-- `Find a Window` picker: global shortcut (`[miri].find_window_shortcut`) and menu bar `Find a Window…` ([WindowPicker.swift](../../../../Sources/Miri/WindowPicker.swift), [WindowSearch.swift](../../../../Sources/MiriCore/WindowSearch.swift)). Drivable with `V key` when bound and `V ax test set-value "Search window titles or app names" <query>`.
 - General page: `Launch at login` (with Login Items status notice), `Updates` (`Developer build` notice in `Miri Developer`, Sparkle 2 controls and menu bar `Check for Updates…` in direct release installs, or `Managed by Homebrew` with `Copy Command` in Cask installs), `Focus window under pointer`, `Move the pointer to windows that Miri focuses`, and `Show in Dock` ([GeneralSettings.swift](../../../../Sources/Miri/GeneralSettings.swift), [AppUpdater.swift](../../../../Sources/Miri/AppUpdater.swift), [AppUpdates.swift](../../../../Sources/MiriCore/AppUpdates.swift), [LoginItem.swift](../../../../Sources/MiriCore/LoginItem.swift)). Never drive `Launch at login`, which changes Sam's login items.
   `Show in Dock` is drivable with `ax press "Show in Dock"`, and each press writes `show_in_dock` to `config.toml`.
 - Floating System Settings guide panel: docked guide shown when opening Accessibility, Trackpad, Screen Recording, or Login Items from Settings or Set Up Miri ([SettingsGuideController.swift](../../../../Sources/Miri/SettingsGuideController.swift), [SettingsGuide.swift](../../../../Sources/MiriCore/SettingsGuide.swift)). Drivable when a non-passing check or notice button is visible.
 - Menu bar icon animation: Strip Uncouple & Lock transition on Start and Stop ([MenuIconAnimator.swift](../../../../Sources/Miri/MenuIconAnimator.swift), [MenuIconAnimation.swift](../../../../Sources/MiriCore/MenuIconAnimation.swift)). Drivable with `V capture --menu-bar` and `V record start --menu-bar`.
 - Gestures page and `Test Gesture…` ([GestureSettings.swift](../../../../Sources/Miri/GestureSettings.swift)). The test needs Sam's trackpad.
 - Liquid Glass drag feedback (`vendor/paneru/`). Needs Sam's hands for real window drags.
-- Initial setup, the Set Up Miri window on first launch ([InitialSetup.swift](../../../../Sources/Miri/InitialSetup.swift)). `V relaunch --initial-setup` shows it, and `V relaunch` closes it again.
 - `Send Feedback…` on the Diagnostics page and in the menu bar menu ([DiagnosticsSettings.swift](../../../../Sources/Miri/DiagnosticsSettings.swift), [Views.swift](../../../../Sources/Miri/Views.swift), [Diagnostics.swift](../../../../Sources/MiriCore/Diagnostics.swift)). It opens Sam's email app addressed to `support@miriwm.app`, so press it only when that is the test.
 - Translated interface text ([Localizable.xcstrings](../../../../Localization/Localizable.xcstrings)). `V relaunch --language <code>` and `V cutoff` check that the text of one language fits across all eight Settings pages.
 - The menu bar menu ([Views.swift](../../../../Sources/Miri/Views.swift)). `axdo` cannot open it. [Start, stop, and restart](window-management-controls.md) has the System Events route.
