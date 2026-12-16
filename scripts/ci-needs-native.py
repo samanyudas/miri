@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Decide which optional CI jobs need to run for the diff since the given revision.
 
-Outputs `swift`, `strings`, `engine`, `app`, `verify`, and `native` booleans for GITHUB_OUTPUT.
+Outputs `swift`, `strings`, `engine`, `app`, and `verify` booleans for GITHUB_OUTPUT.
 Any unrecognized path or empty diff enables all jobs so CI never silently skips a check.
 """
 import subprocess
 import sys
 
-# The Linux lint job still checks these. Anything else, including a path this list forgets, runs all optional jobs.
-DOC_PREFIXES = (
+# The Linux lint job still checks these prefixes and files, so they run no optional jobs.
+# Anything unrecognized, including a path these lists forget, runs all optional jobs.
+LINT_ONLY_PREFIXES = (
     "docs/",
     "decisions/",
     ".github/ISSUE_TEMPLATE/",
@@ -16,11 +17,7 @@ DOC_PREFIXES = (
     ".agents/",
     "scripts/tests/",
 )
-VERIFY_ONLY_PREFIXES = (
-    "verification/",
-    "scripts/verify-",
-)
-NO_MACOS_CI_FILES = {
+LINT_ONLY_FILES = {
     "scripts/check-docs.py",
     "scripts/check-compat.py",
     "scripts/check-pushed-media.py",
@@ -33,6 +30,10 @@ NO_MACOS_CI_FILES = {
     ".github/workflows/publish-release.yml",
     ".github/workflows/release.yml",
 }
+VERIFY_ONLY_PREFIXES = (
+    "verification/",
+    "scripts/verify-",
+)
 
 SWIFT_ONLY_PREFIXES = ("Tests/",)
 SWIFT_ONLY_FILES = {".swift-format"}
@@ -57,12 +58,11 @@ APP_ONLY_FILES = {
     "scripts/live-lock.py",
 }
 
-NATIVE_JOBS = frozenset({"swift", "strings", "engine", "app"})
-ALL_JOBS = NATIVE_JOBS | {"verify"}
+ALL_JOBS = frozenset({"swift", "strings", "engine", "app", "verify"})
 
 
 def jobs_for_path(path: str) -> frozenset[str]:
-    if path.endswith(".md") or path.startswith(DOC_PREFIXES) or path in NO_MACOS_CI_FILES:
+    if path.endswith(".md") or path.startswith(LINT_ONLY_PREFIXES) or path in LINT_ONLY_FILES:
         return frozenset()
     if path.startswith(VERIFY_ONLY_PREFIXES):
         return frozenset({"verify"})
@@ -108,7 +108,6 @@ def main() -> int:
         jobs = sorted(jobs_for_path(path))
         label = ",".join(jobs) if jobs else "none"
         print(f"runs {label}: {path}", file=sys.stderr)
-    print(f"native={'true' if (selected & NATIVE_JOBS) else 'false'}")
     for job in ("swift", "strings", "engine", "app", "verify"):
         print(f"{job}={'true' if job in selected else 'false'}")
     return 0
