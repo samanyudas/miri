@@ -1,9 +1,10 @@
 /// The engine's reading of a `[bindings]` key, so that two spellings of one command compare equal.
 ///
-/// The engine splits a key on `_` (`vendor/paneru/src/config.rs` line 1214), parses the words with `parse_command`
-/// (`vendor/paneru/src/types/argv.rs` lines 43-191), and ignores words after the ones a command needs. Several keys
-/// therefore name one command, such as `window_grow`, `window_resize`, and `window_resize_grow`. This mirrors that
-/// parser at the pinned engine and writes the result in the engine's own encoding (`to_argv`, argv.rs lines 200-300).
+/// The engine splits a key on `_` (`vendor/paneru/crates/paneru-engine/src/config.rs`), parses the words with
+/// `parse_command` (`vendor/paneru/crates/paneru-types/src/types/argv.rs` lines 43-191), and ignores words after the
+/// ones a command needs. Several keys therefore name one command, such as `window_grow`, `window_resize`, and
+/// `window_resize_grow`. This mirrors that parser at the pinned engine and writes the result in the engine's own
+/// encoding (`to_argv`, argv.rs lines 200-300).
 enum EngineCommand {
     /// The engine's own spelling of the command a key names, such as `window_resize_grow` for `window_grow`.
     /// Returns `nil` for a key the engine rejects.
@@ -84,7 +85,7 @@ enum EngineCommand {
         }
     }
 
-    /// `Direction::parse` (`vendor/paneru/src/types/commands.rs` line 49).
+    /// `Direction::parse` (`vendor/paneru/crates/paneru-types/src/types/commands.rs` line 49).
     private static func direction(_ word: String) -> String? {
         ["north", "south", "west", "east", "first", "last"].contains(word) ? word : nil
     }

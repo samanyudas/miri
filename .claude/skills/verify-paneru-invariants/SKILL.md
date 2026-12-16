@@ -148,11 +148,11 @@ Source revision last reviewed (`sync-commit`): `76a6f2c577e95ee80e92826f0e3beb43
 
 ### Modeled code
 
-- `focus-history`: `vendor/paneru/src/ecs/focus.rs`, `vendor/paneru/src/ecs/triggers.rs`, and `vendor/paneru/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
-- `drag-tiling`: `vendor/paneru/src/ecs/drag.rs`, `vendor/paneru/src/ecs/drag/tiling.rs`, and `vendor/paneru/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
-- `window-writer`: `vendor/paneru/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
-- `capture-access`: `vendor/paneru/src/ecs/slice_photos.rs` and `vendor/paneru/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `apply_cover_reply`).
-- `display-reconcile`: `vendor/paneru/src/ecs/display.rs` and `vendor/paneru/src/ecs/display_homes.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
+- `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
+- `drag-tiling`: `vendor/paneru/crates/paneru-engine/src/ecs/drag.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/drag/tiling.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
+- `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
+- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `apply_cover_reply`).
+- `display-reconcile`: `vendor/paneru/crates/paneru-engine/src/ecs/display.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
 
 ## What the check does not cover
 
