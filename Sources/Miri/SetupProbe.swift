@@ -54,6 +54,7 @@ enum SetupProbe {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while process.isRunning {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return nil }
+            // Poll: bounded wait for the out-of-process Accessibility trust probe to exit.
             try? await Task.sleep(for: .milliseconds(25))
         }
         guard process.terminationStatus == 0,
@@ -123,6 +124,7 @@ enum SetupProbe {
             MainActor.assumeIsolated { finish() }
         }
         NSApp.activate(ignoringOtherApps: true)
+        // Delay: fallback timeout if activation notification does not arrive before switching apps.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
 

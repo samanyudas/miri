@@ -101,7 +101,10 @@ public struct SystemShortcuts: Sendable {
             self.id = id
             self.name = name
             self.modifiers = modifiers
-            self.keyCode = EngineKey.code(for: keyName)!
+            guard let code = EngineKey.code(for: keyName) else {
+                preconditionFailure("Unknown default hot key: \(keyName)")
+            }
+            self.keyCode = code
             enabledByDefault = enabled
         }
     }

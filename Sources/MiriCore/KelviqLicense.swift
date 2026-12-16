@@ -20,17 +20,22 @@ public enum KelviqEnvironment: String, Codable, Equatable, Sendable {
     case sandbox
     case production
 
+    private static func staticURL(_ raw: StaticString) -> URL {
+        guard let url = URL(string: "\(raw)") else { preconditionFailure("Invalid static URL: \(raw)") }
+        return url
+    }
+
     public var apiBaseURL: URL {
         switch self {
-        case .sandbox: URL(string: "https://sandboxapi.kelviq.com/api/v1")!
-        case .production: URL(string: "https://api.kelviq.com/api/v1")!
+        case .sandbox: Self.staticURL("https://sandboxapi.kelviq.com/api/v1")
+        case .production: Self.staticURL("https://api.kelviq.com/api/v1")
         }
     }
 
     public var checkoutBaseURL: URL {
         switch self {
-        case .sandbox: URL(string: "https://www.kelviq.com/sandbox/buy")!
-        case .production: URL(string: "https://www.kelviq.com/buy")!
+        case .sandbox: Self.staticURL("https://www.kelviq.com/sandbox/buy")
+        case .production: Self.staticURL("https://www.kelviq.com/buy")
         }
     }
 
@@ -73,7 +78,7 @@ public enum KelviqCheckoutLinks {
         productID: String? = nil
     ) -> URL? {
         let defaultID = environment == .production ? productionProductID : sandboxProductID
-        let resolvedID = (productID?.isEmpty == false) ? productID! : defaultID
+        let resolvedID = productID.flatMap { $0.isEmpty ? nil : $0 } ?? defaultID
         let base = environment.checkoutBaseURL.appending(path: resolvedID).appending(path: "")
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
         // Passing only the selected plan hides the redundant plan picker and empty billing-period header.

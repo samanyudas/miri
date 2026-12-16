@@ -509,7 +509,7 @@ public enum MiriDockGeometry {
             let dy = max(pocket.minY - point.y, 0, point.y - pocket.maxY)
             let distance = hypot(dx, dy)
             guard distance <= radius else { continue }
-            if bestFallback == nil || distance < bestFallback!.distance {
+            if bestFallback.map({ distance < $0.distance }) ?? true {
                 bestFallback = (placement, distance)
             }
         }
