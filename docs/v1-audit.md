@@ -92,7 +92,7 @@ Columns:
   Native means natively tested with synthetic input, and Hand means hand checked by Sam.
 - **Checks** are the acceptance ledger rows that verify the requirement.
 
-Abbreviations: `SC` is `Sources/MiriCore`, `SM` is `Sources/Miri`, `E` is `vendor/paneru/src`, `T` is `Tests/MiriCoreTests`, `ET` is `vendor/paneru/src/tests`, and TLA is the lifecycle model check.
+Abbreviations: `SC` is `Sources/MiriCore`, `SM` is `Sources/Miri`, `E` is `vendor/paneru/crates/paneru-engine/src`, `T` is `Tests/MiriCoreTests`, `ET` is `vendor/paneru/tests/suite`, and TLA is the lifecycle model check.
 
 ### App controls and window recovery
 

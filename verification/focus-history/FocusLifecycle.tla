@@ -1,8 +1,9 @@
 ---------------------------- MODULE FocusLifecycle ----------------------------
 (***************************************************************************)
 (* Implicit focus, VisitHistory, ApplicationHidden, and floating-survivor   *)
-(* invariants in Paneru (`vendor/paneru/src/ecs/focus.rs` and               *)
-(* `vendor/paneru/src/ecs/triggers.rs`).                                    *)
+(* invariants in Paneru                                                     *)
+(* (`vendor/paneru/crates/paneru-engine/src/ecs/focus.rs` and               *)
+(* `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`).               *)
 (*                                                                          *)
 (* Each action corresponds to one ECS system/trigger step or user/OS event. *)
 (***************************************************************************)

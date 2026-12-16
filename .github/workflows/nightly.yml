@@ -118,13 +118,13 @@ jobs:
       matrix:
         include:
           - name: refusal
-            file: src/ecs/refusal.rs
+            file: crates/paneru-engine/src/ecs/refusal.rs
           - name: focus
-            file: src/ecs/focus.rs
+            file: crates/paneru-engine/src/ecs/focus.rs
           - name: drag-tiling
-            file: src/ecs/drag/tiling.rs
+            file: crates/paneru-engine/src/ecs/drag/tiling.rs
           - name: maximize
-            file: src/ecs/maximize.rs
+            file: crates/paneru-engine/src/ecs/maximize.rs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,6 +157,7 @@ jobs:
           env -u CARGO_BUILD_TARGET cargo mutants \
             --manifest-path vendor/paneru/Cargo.toml \
             --file "$TARGET_FILE" \
+            --test-workspace=true \
             --no-default-features \
             --jobs 2 \
             --timeout 120 \

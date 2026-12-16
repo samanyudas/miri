@@ -21,9 +21,18 @@ env:
     vendor/paneru/target/debug/paneru.d
     vendor/paneru/target/debug/libpaneru*
     vendor/paneru/target/debug/deps/paneru-*
+    vendor/paneru/target/debug/deps/paneru_*
     vendor/paneru/target/debug/deps/libpaneru*
+    vendor/paneru/target/debug/deps/displays_and_spaces-*
+    vendor/paneru/target/debug/deps/drag_and_stacks-*
+    vendor/paneru/target/debug/deps/interaction_and_input-*
+    vendor/paneru/target/debug/deps/layout_and_tiling-*
+    vendor/paneru/target/debug/deps/lifecycle_and_invariants-*
+    vendor/paneru/target/debug/deps/strip_cover_and_slices-*
     vendor/paneru/target/debug/.fingerprint/paneru-*
+    vendor/paneru/target/debug/.fingerprint/paneru_*
     vendor/paneru/target/debug/build/paneru-*
+    vendor/paneru/target/debug/build/paneru_*
 
 jobs:
   lint:
@@ -173,7 +182,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      # Keep Bevy deps and paneru test profile at opt-level=1 from .cargo/config.toml (36s tests vs 106s at opt-0) while dropping full DWARF in CI.
+      # Keep external deps (such as Bevy) at opt-level=1 from .cargo/config.toml while workspace crates stay at opt-level=0 and CI drops full DWARF.
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -218,7 +227,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
-          key: v1-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          key: v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Set up sccache (Cloudflare R2)
         id: sccache
         uses: ./.github/actions/setup-sccache-r2
@@ -327,7 +336,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
-          key: v1-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          key: v2-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Check prerequisites
         run: make doctor
       - name: Set up sccache (Cloudflare R2)

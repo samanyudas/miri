@@ -4,8 +4,8 @@ import Foundation
 /// A keyboard layout as the engine reads it, so Miri resolves a key name to the same physical key the engine does.
 ///
 /// The engine translates each key in its US-position table with no modifiers (`generate_virtual_keymap` in
-/// `vendor/paneru/src/config.rs`) and reads the layout once when it starts. On AZERTY, `a` therefore names the key at
-/// the US Q position, while `minus` always names the US minus position.
+/// `vendor/paneru/crates/paneru-engine/src/config.rs`) and reads the layout once when it starts. On AZERTY, `a`
+/// therefore names the key at the US Q position, while `minus` always names the US minus position.
 public struct KeyLayout: Equatable, Sendable {
     struct Key: Equatable, Sendable {
         let code: UInt16
