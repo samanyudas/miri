@@ -28,6 +28,9 @@ final class ConfigurationStoreTests {
         #expect(document.value(at: ["options", "stack_limit"]) == .integer(5))
         #expect(document.value(at: ["options", "maximized_window_side"]) == .string("right"))
         #expect(document.value(at: ["options", "focus_on_close"]) == .string("left"))
+        #expect(document.value(at: ["options", "auto_center"]) == .boolean(false))
+        #expect(document.value(at: ["decorations", "active", "border", "enabled"]) == nil)
+        #expect(document.value(at: ["miri", "new_window_width"]) == nil)
         #expect(document.value(at: ["options", "focus_follows_mouse"]) == .boolean(false))
         #expect(document.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
         #expect(document.value(at: ["options", "display_layout_policy"]) == .string("restore"))
@@ -229,6 +232,16 @@ final class ConfigurationStoreTests {
         ("options", "maximized_window_side", "1"),
         ("options", "focus_on_close", "\"up\""),
         ("options", "focus_on_close", "1"),
+        ("options", "auto_center", "1"),
+        ("options", "new_window_width", "0"),
+        ("options", "new_window_width", "1.5"),
+        ("options", "new_window_width", "\"half\""),
+        ("miri", "new_window_width", "\"custom\""),
+        ("decorations.active.border", "enabled", "1"),
+        ("decorations.active.border", "color", "\"blue\""),
+        ("decorations.active.border", "color", "\"#12345\""),
+        ("decorations.active.border", "width", "-1"),
+        ("decorations.active.border", "width", "\"wide\""),
         ("options", "shared_edge_slices", "\"yes\""),
         ("options", "focus_follows_mouse", "1"),
         ("options", "mouse_follows_focus", "1"),
@@ -392,6 +405,143 @@ final class ConfigurationStoreTests {
         let saved = try TOMLDocument(contents())
         #expect(saved.value(at: ["decorations", "inactive", "dim", "color"]) == .string("#000000"))
         #expect(saved.value(at: ["decorations", "inactive", "dim", "opacity"]) == .float(0.3))
+    }
+
+    @Test func newWindowWidthRoundTripsRatiosAppSizeAndHandWrittenOverrides() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.settings.newWindowWidth == .ratio(0.5))
+        #expect(try TOMLDocument(contents()).value(at: ["options", "new_window_width"]) == .float(0.5))
+        #expect(try TOMLDocument(contents()).value(at: ["miri", "new_window_width"]) == nil)
+
+        try store.update(reduceMotion: false) { $0.newWindowWidth = .appSize }
+        let appSizeDoc = try TOMLDocument(contents())
+        #expect(appSizeDoc.value(at: ["options", "new_window_width"]) == nil)
+        #expect(appSizeDoc.value(at: ["miri", "new_window_width"]) == .string("app"))
+
+        // Reloading keeps appSize without writing options.new_window_width back.
+        let reloaded = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        reloaded.load(reduceMotion: false)
+        #expect(reloaded.issue == nil)
+        #expect(reloaded.settings.newWindowWidth == .appSize)
+        #expect(try TOMLDocument(contents()).value(at: ["options", "new_window_width"]) == nil)
+
+        // Switching to a ratio writes options.new_window_width and removes miri.new_window_width.
+        try reloaded.update(reduceMotion: false) { $0.newWindowWidth = .ratio(0.33) }
+        let ratioDoc = try TOMLDocument(contents())
+        #expect(ratioDoc.value(at: ["options", "new_window_width"]) == .float(0.33))
+        #expect(ratioDoc.value(at: ["miri", "new_window_width"]) == nil)
+
+        // A hand-edited options.new_window_width overrides a stale miri.new_window_width marker.
+        try "[miri]\nnew_window_width = \"app\"\n\n[options]\nnew_window_width = 0.66\n"
+            .write(to: url, atomically: true, encoding: .utf8)
+        let handEdited = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        handEdited.load(reduceMotion: false)
+        #expect(handEdited.issue == nil)
+        #expect(handEdited.settings.newWindowWidth == .ratio(0.66))
+        #expect(try TOMLDocument(contents()).value(at: ["options", "new_window_width"]) == .float(0.66))
+        #expect(try TOMLDocument(contents()).value(at: ["miri", "new_window_width"]) == nil)
+
+        // Offered options preserve a saved hand-written ratio even after selecting another preset.
+        #expect(
+            NewWindowWidth.offeredOptions(
+                presets: [0.33, 0.5, 0.66], preserving: .ratio(0.42), selected: .ratio(0.5)
+            ) == [.ratio(0.33), .ratio(0.5), .ratio(0.66), .ratio(0.42), .appSize])
+    }
+
+    @Test func autoCenterRoundTrips() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.settings.autoCenter == false)
+        try store.update(reduceMotion: false) { $0.autoCenter = true }
+        #expect(try TOMLDocument(contents()).value(at: ["options", "auto_center"]) == .boolean(true))
+
+        let reloaded = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        reloaded.load(reduceMotion: false)
+        #expect(reloaded.issue == nil)
+        #expect(reloaded.settings.autoCenter == true)
+    }
+
+    @Test func focusBorderRoundTripsAndPreservesHandWrittenConfig() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.settings.focusBorder == false)
+        #expect(store.settings.focusBorderColor == MiriSettings.defaultFocusBorderColor)
+        #expect(store.settings.focusBorderWidth == 2.0)
+        #expect(try TOMLDocument(contents()).value(at: ["decorations", "active", "border", "enabled"]) == nil)
+
+        try store.update(reduceMotion: false) {
+            $0.focusBorder = true
+            $0.focusBorderColor = "#1F9D55"
+            $0.focusBorderWidth = 3.0
+        }
+        let enabled = try TOMLDocument(contents())
+        #expect(enabled.value(at: ["decorations", "active", "border", "enabled"]) == .boolean(true))
+        #expect(enabled.value(at: ["decorations", "active", "border", "color"]) == .string("#1F9D55"))
+        #expect(enabled.value(at: ["decorations", "active", "border", "width"]) == .float(3.0))
+
+        // Turning off keeps the chosen color and width for when it is turned back on.
+        try store.update(reduceMotion: false) { $0.focusBorder = false }
+        let disabled = try TOMLDocument(contents())
+        #expect(disabled.value(at: ["decorations", "active", "border", "enabled"]) == .boolean(false))
+        #expect(disabled.value(at: ["decorations", "active", "border", "color"]) == .string("#1F9D55"))
+        #expect(disabled.value(at: ["decorations", "active", "border", "width"]) == .float(3.0))
+
+        // Hand-written lowercase color, integer width, and color_night survive load unchanged,
+        // and changing color in Settings removes color_night so the new color applies in dark mode too.
+        try """
+        [decorations.active.border]
+        enabled = true
+        color = "#ff00aa"
+        color_night = "#ffffff"
+        width = 4
+        """.write(to: url, atomically: true, encoding: .utf8)
+        let custom = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        custom.load(reduceMotion: false)
+        #expect(custom.issue == nil)
+        #expect(custom.settings.focusBorder == true)
+        #expect(custom.settings.focusBorderColor == "#FF00AA")
+        #expect(custom.settings.focusBorderWidth == 4.0)
+        let preserved = try TOMLDocument(contents())
+        #expect(preserved.value(at: ["decorations", "active", "border", "color"]) == .string("#ff00aa"))
+        #expect(preserved.value(at: ["decorations", "active", "border", "color_night"]) == .string("#ffffff"))
+        #expect(preserved.value(at: ["decorations", "active", "border", "width"]) == .integer(4))
+
+        try custom.update(reduceMotion: false) { $0.focusBorderColor = "#4F6BF5" }
+        let recolored = try TOMLDocument(contents())
+        #expect(recolored.value(at: ["decorations", "active", "border", "color"]) == .string("#4F6BF5"))
+        #expect(recolored.value(at: ["decorations", "active", "border", "color_night"]) == nil)
+        #expect(recolored.value(at: ["decorations", "active", "border", "width"]) == .integer(4))
+
+        // Legacy options.border_active_window = true (including widths outside the Stepper range) is reflected on load
+        // without rewriting the border keys, and overridden cleanly when turned off.
+        try "[options]\nborder_active_window = true\nborder_color = \"#00AAFF\"\nborder_width = 10\n"
+            .write(to: url, atomically: true, encoding: .utf8)
+        let legacy = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        legacy.load(reduceMotion: false)
+        #expect(legacy.issue == nil)
+        #expect(legacy.settings.focusBorder == true)
+        #expect(legacy.settings.focusBorderColor == "#00AAFF")
+        #expect(legacy.settings.focusBorderWidth == 10.0)
+        #expect(try TOMLDocument(contents()).value(at: ["decorations", "active", "border", "width"]) == nil)
+        try legacy.update(reduceMotion: false) { $0.focusBorder = false }
+        #expect(
+            try TOMLDocument(contents()).value(at: ["decorations", "active", "border", "enabled"]) == .boolean(false))
+
+        // Hand-written decorations.active.border.width outside the 1...6 Stepper range loads and stays untouched.
+        let outOfRangeWidths: [(raw: String, loaded: Double, toml: TOMLValue)] = [
+            ("0.5", 0.5, .float(0.5)),
+            ("8", 8.0, .integer(8)),
+        ]
+        for entry in outOfRangeWidths {
+            try "[decorations.active.border]\nenabled = true\nwidth = \(entry.raw)\n"
+                .write(to: url, atomically: true, encoding: .utf8)
+            let wide = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+            wide.load(reduceMotion: false)
+            #expect(wide.issue == nil)
+            #expect(wide.settings.focusBorderWidth == entry.loaded)
+            #expect(try TOMLDocument(contents()).value(at: ["decorations", "active", "border", "width"]) == entry.toml)
+        }
     }
 }
 

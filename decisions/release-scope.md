@@ -257,10 +257,11 @@ When a player window that entered Picture-in-Picture returns, it takes back its 
 Known limitation: the macOS system Picture-in-Picture window, which Safari, QuickTime Player, and IINA use, cannot take keyboard focus.
 It ignores the keyboard even when it is frontmost, so Miri leaves it alone, and macOS keeps it above other windows.
 Only an app's own Picture-in-Picture window, such as Chrome's, can take keyboard focus when it opens.
-When focus moves, the strip moves only as far as needed to show the focused column fully.
+When focus moves, the strip defaults to moving only as far as needed to show the focused column fully.
 A partly hidden column ends with its edge on the screen edge, and a fully visible column does not move.
 Keyboard focus and trackpad or modifier scrolling follow this rule, and the Centre column command still centers on demand.
-Sam replaced the earlier rule, which centered the focused column whenever the strip overflowed, on 19 October 2026.
+Sam replaced the earlier default, which centered the focused column whenever the strip overflowed, on 19 October 2026.
+Settings > Layout also exposes Always center (`options.auto_center`) for users who prefer automatic centering, and New window width (`options.new_window_width`, or Keep app size when omitted), as Sam decided on 16 December 2026.
 The layout reserves space for the visible macOS Dock without a separate v1 setting.
 Miri respects macOS Reduce Motion and provides a setting to disable animation.
 Either Reduce Motion or the disable-animation setting makes strip movement instant.
@@ -281,7 +282,8 @@ Each direction also accepts H, J, K, and L, and W, A, S, and D.
 Shortcut recording follows [Binding customization](keybinding%20reference.md#binding-customization).
 Tabbed columns and the minimap are deferred to v2.
 Settings > Window Rules (`#569`) is implemented on `main` for per-app and per-window float/keep-tiled rules, Open in background, display assignment, and initial width (`[windows.*].width`, including `"complement_focused"`).
-Focus borders, display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
+Display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
+An opt-in focused window border (`decorations.active.border.*`, with color and width controls) is available in Settings > Layout, as Sam decided on 16 December 2026.
 Recording Hyper key chords is v1 work, as Sam decided on 5 November 2026 in [#302](https://github.com/samanyudas/miri/issues/302).
 The switch that moves the pointer to windows that Miri focuses is v1 work, as Sam decided on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
 The switch that focuses the window under the pointer is v1 work, as Sam decided on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
