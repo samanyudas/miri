@@ -1206,13 +1206,18 @@ def cmd_ax(args) -> int:
     return result.returncode
 
 
+def has_ax_frame(output: str) -> bool:
+    """Return True when `axdo <pid> frame` returned `x y width height` (supporting negative display coordinates)."""
+    return bool(re.match(r"^-?\d+\s+-?\d+\s+\d+\s+\d+$", output.strip()))
+
+
 def cmd_settings(_args) -> int:
     """Reopening the running app shows Settings, as a user does from Launchpad or the Dock."""
     run = load_run()
     pid = test_pid(run)
     subprocess.run(["open", run["test_app"]], check=True)
     # Settings reopens on its last page. Setup and Shortcuts have no status text, so the window is the proof it opened.
-    shown = wait(lambda: tool("axdo", str(pid), "frame", check=False).strip()[:1].isdigit(), 5, 0.2)
+    shown = wait(lambda: has_ax_frame(tool("axdo", str(pid), "frame", check=False)), 5, 0.2)
     if not shown:
         log(run, "Settings did not open within 5 s")
         return 1
@@ -1258,7 +1263,7 @@ def cmd_cutoff(args) -> int:
     Run it after `relaunch --double-length` to check that long text wraps (#350)."""
     run = load_run()
     pid = str(test_pid(run))
-    if not tool("axdo", pid, "frame", check=False).strip()[:1].isdigit():
+    if not has_ax_frame(tool("axdo", pid, "frame", check=False)):
         cmd_settings(args)
     x, y, width, height = tool("axdo", pid, "frame").split()
     tool("axdo", pid, "frame", x, y, *SETTINGS_DEFAULT_SIZE)
@@ -1613,7 +1618,7 @@ def cmd_fuzz(args) -> int:
         fuzz_fixtures.append(spawn_soak_fixture(run, "fuzz-a"))
         fuzz_fixtures.append(spawn_soak_fixture(run, "fuzz-b"))
         time.sleep(0.5)
-        if not tool("axdo", str(pid), "frame", check=False).strip()[:1].isdigit():
+        if not has_ax_frame(tool("axdo", str(pid), "frame", check=False)):
             cmd_settings(args)
         for item in plan:
             step = item["step"]
@@ -1742,13 +1747,21 @@ def cmd_rc_sweep(args) -> int:
     # Stage 1: Dual-fixture focus & tiling round-trip.
     sweep_fixtures: list[dict] = []
     try:
-        sweep_fixtures.append(spawn_soak_fixture(run, "rc-1"))
-        sweep_fixtures.append(spawn_soak_fixture(run, "rc-2"))
-        time.sleep(0.8)
+        def focused_on(name: str) -> bool:
+            record = focus_record(run)
+            return record["engine_focused_fixture"] == name and record["macos_frontmost_fixture"] == name
+
+        rc1 = spawn_soak_fixture(run, "rc-1")
+        sweep_fixtures.append(rc1)
+        wait(lambda: tiled(run, rc1) and focused_on("rc-1"), 5, 0.1)
+        time.sleep(0.3)
+        rc2 = spawn_soak_fixture(run, "rc-2")
+        sweep_fixtures.append(rc2)
+        wait(lambda: tiled(run, rc2) and focused_on("rc-2"), 5, 0.1)
+        time.sleep(0.3)
         code, flags = parse_chord("ctrl+alt-leftarrow")
         tool("key", str(code), format(flags, "x"), check=False)
-        time.sleep(0.5)
-        focused = wait(lambda: focus_summary(run)["engine"] == "rc-1" and focus_summary(run)["macos"] == "rc-1", 3)
+        focused = wait(lambda: focused_on("rc-1"), 3, 0.1)
         record_stage(
             "focus-tiling",
             bool(focused),
