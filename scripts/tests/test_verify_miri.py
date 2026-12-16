@@ -477,6 +477,38 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertIn("| `focus-tiling` | **Pass** | 2 fixtures agreed |", md)
         self.assertIn("| `soak` | **Pass** | RSS 65.0->66.1 MB |", md)
 
+    def test_has_ax_frame_accepts_negative_display_coordinates(self):
+        vm = self.vm
+        self.assertTrue(vm.has_ax_frame("-1008 -313 880 640\n"))
+        self.assertTrue(vm.has_ax_frame("0 25 880 640"))
+        self.assertFalse(vm.has_ax_frame(""))
+        self.assertFalse(vm.has_ax_frame("no window"))
+        self.assertFalse(vm.has_ax_frame("-1008 -313"))
+
+    def test_all_verify_miri_functions_reference_only_defined_globals(self):
+        import builtins
+        import dis
+        import types
+
+        vm = self.vm
+        known = set(vars(vm)) | set(dir(builtins))
+        for fn in vars(vm).values():
+            if not isinstance(fn, types.FunctionType) or fn.__module__ != vm.__name__:
+                continue
+            queue = [fn.__code__]
+            while queue:
+                code = queue.pop()
+                for instr in dis.get_instructions(code):
+                    if instr.opname == "LOAD_GLOBAL":
+                        self.assertIn(
+                            instr.argval,
+                            known,
+                            f"{fn.__name__} references undefined global {instr.argval!r}",
+                        )
+                for const in code.co_consts:
+                    if hasattr(const, "co_code"):
+                        queue.append(const)
+
 
 if __name__ == "__main__":
     unittest.main()
