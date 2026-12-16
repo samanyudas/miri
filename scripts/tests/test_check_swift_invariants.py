@@ -97,6 +97,25 @@ class CheckSwiftInvariantsTest(unittest.TestCase):
             path.write_text("// Never calls CFPreferencesSetAppValue or tccutil\n", encoding="utf-8")
             self.assertEqual(invariants.check_swift_invariants(root), [])
 
+    def test_catches_unallowlisted_unchecked_sendable_process_and_silent_try_optional(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "Sources/Miri/NewHelper.swift"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                "final class Leaky: @unchecked Sendable {}\n"
+                "let proc = Process()\n"
+                "try? await client.focusWindow(id: 1)\n"
+                "try? payload.write(to: url, options: .atomic)\n",
+                encoding="utf-8",
+            )
+            problems = invariants.check_swift_invariants(root)
+            joined = "\n".join(problems)
+            self.assertEqual(len(problems), 4, problems)
+            self.assertIn("allowlisted-unchecked-sendable", joined)
+            self.assertIn("allowlisted-process-spawn", joined)
+            self.assertIn("no-silent-try-optional-command", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

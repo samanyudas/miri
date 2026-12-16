@@ -61,7 +61,7 @@ public enum EngineState: Equatable, Sendable {
 
     private let launcher: any EngineLauncher
     private let recoverWindows: () -> Void
-    private let shouldStart: () -> Bool
+    public var shouldStart: () -> Bool
     private var process: (any EngineProcess)?
     private var policy = CrashPolicy()
     /// Separate retry budget for `permissionRevokedExitCode` exits that arrive while `shouldStart()` is true

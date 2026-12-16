@@ -18,8 +18,12 @@ enum MiriEntry {
                 exit(2)
             }
             let payload = Data((AXIsProcessTrusted() ? "1" : "0").utf8)
-            try? payload.write(to: outputURL, options: .atomic)
-            exit(0)
+            do {
+                try payload.write(to: outputURL, options: .atomic)
+                exit(0)
+            } catch {
+                exit(1)
+            }
         }
         MiriApp.main()
     }

@@ -12,7 +12,34 @@ spec.loader.exec_module(compat)
 class CheckCompatTest(unittest.TestCase):
     def test_current_repo_passes_query_state_and_window_rules_parity(self):
         self.assertEqual(compat.query_state_schema_problems(), [])
+        self.assertEqual(compat.settings_options_parity_problems(), [])
         self.assertEqual(compat.window_rules_parity_problems(), [])
+
+    def test_settings_options_parity_catches_renamed_option_and_swipe_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            engine = root / "vendor/paneru"
+            (engine / "src/config").mkdir(parents=True)
+            (root / "Sources/MiriCore").mkdir(parents=True)
+            for rel in (
+                "src/config.rs",
+                "src/config/padding.rs",
+                "src/config/swipe.rs",
+                "src/config/decorations.rs",
+            ):
+                text = (compat.ENGINE / rel).read_text(encoding="utf-8")
+                if rel == "src/config.rs":
+                    text = text.replace("pub portable_display_transfer:", "pub transfer_display_layout:")
+                if rel == "src/config/swipe.rs":
+                    text = text.replace("pub window_landing:", "pub land_on_window:")
+                (engine / rel).write_text(text, encoding="utf-8")
+            swift = (compat.ROOT / "Sources/MiriCore/Settings.swift").read_text(encoding="utf-8")
+            (root / "Sources/MiriCore/Settings.swift").write_text(swift, encoding="utf-8")
+
+            problems = compat.settings_options_parity_problems(engine_root=engine, repo_root=root)
+            joined = "\n".join(problems)
+            self.assertIn("[options].portable_display_transfer", joined)
+            self.assertIn("[swipe.gesture].window_landing", joined)
 
     def test_query_state_schema_catches_renamed_rust_field_and_event_tag(self):
         with tempfile.TemporaryDirectory() as tmp:

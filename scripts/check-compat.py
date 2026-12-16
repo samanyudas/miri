@@ -122,6 +122,98 @@ MIRRORED_WINDOW_RULE_FUNCTIONS = {
 }
 
 
+def rust_all_struct_fields(source: str, struct_name: str) -> set[str]:
+    """Return every field (pub or private) of a Rust struct, excluding `#[serde(skip)]` fields."""
+    match = re.search(rf"\bpub struct {struct_name}\s*\{{(.*?)\n\}}", source, re.S)
+    if not match:
+        return set()
+    fields: set[str] = set()
+    skip_next = False
+    for line in match.group(1).splitlines():
+        stripped = line.strip()
+        if "#[serde(skip" in stripped:
+            skip_next = True
+            continue
+        field = re.match(r"^(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:", stripped)
+        if field:
+            if not skip_next:
+                fields.add(field.group(1))
+            skip_next = False
+    return fields
+
+
+def swift_toml_table_keys(source: str, table_path: tuple[str, ...]) -> set[str]:
+    """Extract TOML keys referenced for a given engine table path in Settings.swift."""
+    keys: set[str] = set()
+    table_pattern = r",\s*".join(rf'"{re.escape(part)}"' for part in table_path)
+    # Matches ["options", "key"] and ["decorations", "inactive", "dim", "key"]
+    for match in re.finditer(rf"\[\s*{table_pattern},\s*\"([a-z0-9_]+)\"\s*\]", source):
+        keys.add(match.group(1))
+    # Matches table: ["options"], key: "key" or set(..., ["options"], "key")
+    for match in re.finditer(
+        rf"(?:table:\s*)?\[\s*{table_pattern}\s*\]\s*,\s*(?:key:\s*)?\"([a-z0-9_]+)\"", source
+    ):
+        keys.add(match.group(1))
+    return keys
+
+
+def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
+    """Verify every engine TOML key read or written by Settings.swift exists in Paneru's config structs."""
+    settings_swift = (repo_root / "Sources/MiriCore/Settings.swift").read_text(encoding="utf-8")
+    config_rs = (engine_root / "src/config.rs").read_text(encoding="utf-8")
+    padding_rs = (engine_root / "src/config/padding.rs").read_text(encoding="utf-8")
+    swipe_rs = (engine_root / "src/config/swipe.rs").read_text(encoding="utf-8")
+    decorations_rs = (engine_root / "src/config/decorations.rs").read_text(encoding="utf-8")
+
+    problems: list[str] = []
+    checks = [
+        (("options",), config_rs, "MainOptions", "vendor/paneru/src/config.rs"),
+        (("padding",), padding_rs, "PaddingOptions", "vendor/paneru/src/config/padding.rs"),
+        (("swipe", "gesture"), swipe_rs, "GestureOptions", "vendor/paneru/src/config/swipe.rs"),
+        (("swipe", "scroll"), swipe_rs, "ScrollOptions", "vendor/paneru/src/config/swipe.rs"),
+        (("decorations", "inactive", "dim"), decorations_rs, "GeneralDimOptions", "vendor/paneru/src/config/decorations.rs"),
+        (("decorations", "menu"), decorations_rs, "MenubarOptions", "vendor/paneru/src/config/decorations.rs"),
+    ]
+    # Also resolve local helper bindings in Settings.swift (e.g. `let gesture = ["swipe", "gesture"]`,
+    # `let rule = ["windows", ...]`, `for legacy in [...]`).
+    extra_keys: dict[tuple[str, ...], set[str]] = {
+        ("options",): set(re.findall(r'for legacy in \[(.*?)\]', settings_swift) and re.findall(
+            r'"([a-z0-9_]+)"', re.search(r'for legacy in \[(.*?)\]', settings_swift).group(1)
+        )),
+        ("padding",): set(re.findall(r'"([a-z0-9_]+)"', re.search(
+            r'for side in \[(.*?)\]', settings_swift
+        ).group(1))) if re.search(r'for side in \[(.*?)\]', settings_swift) else set(),
+        ("swipe", "gesture"): set(re.findall(r'\bgesture\s*,\s*(?:key:\s*)?"([a-z0-9_]+)"', settings_swift)),
+    }
+
+    for table_path, rust_source, struct_name, rust_rel in checks:
+        rust_fields = rust_all_struct_fields(rust_source, struct_name)
+        swift_keys = swift_toml_table_keys(settings_swift, table_path) | extra_keys.get(table_path, set())
+        table_label = ".".join(table_path)
+        if not rust_fields or not swift_keys:
+            problems.append(
+                f"cannot parse [{table_label}] keys in Sources/MiriCore/Settings.swift or {struct_name} in {rust_rel}"
+            )
+            continue
+        for key in sorted(swift_keys - rust_fields):
+            problems.append(
+                f'Sources/MiriCore/Settings.swift uses [{table_label}].{key}, which is missing from '
+                f"{struct_name} in {rust_rel}; update Settings.swift or Paneru config to match"
+            )
+
+    window_fields = rust_all_struct_fields(config_rs, "WindowParams")
+    window_swift_keys = set(re.findall(r'\b(?:rule|floating)\s*,\s*(?:key:\s*)?"([a-z0-9_]+)"', settings_swift))
+    if not window_fields or not window_swift_keys:
+        problems.append("cannot parse [windows.*] keys in Sources/MiriCore/Settings.swift or WindowParams in vendor/paneru/src/config.rs")
+    else:
+        for key in sorted(window_swift_keys - window_fields):
+            problems.append(
+                f'Sources/MiriCore/Settings.swift uses [windows.*].{key}, which is missing from '
+                "WindowParams in vendor/paneru/src/config.rs"
+            )
+    return problems
+
+
 def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
     config_rs = (engine_root / "src/config.rs").read_text(encoding="utf-8")
     problems: list[str] = []
@@ -218,6 +310,7 @@ def main() -> int:
 
     problems += key_name_problems()
     problems += query_state_schema_problems()
+    problems += settings_options_parity_problems()
     problems += window_rules_parity_problems()
 
     for problem in problems:
