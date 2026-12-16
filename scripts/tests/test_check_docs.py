@@ -70,6 +70,13 @@ class CheckDocsTest(unittest.TestCase):
             "PROGRESS.md: missing 'Updated: YYYY-MM-DD' line",
         ])
 
+    def test_rejects_oversized_progress_handoff(self):
+        code, problems = self.run_checker({
+            "PROGRESS.md": PROGRESS + ("- item\n" * 140),
+        })
+        self.assertEqual(code, 1)
+        self.assertTrue(any("PROGRESS.md: longer than 140 lines" in p for p in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,42 @@ import AppKit
 import ApplicationServices
 import Darwin
 import MiriCore
+import Synchronization
+
+/// One-shot signal bridging `Process.terminationHandler` into Swift concurrency without polling.
+private nonisolated final class ProcessExitSignal: Sendable {
+    private struct State {
+        var exited = false
+        var continuation: CheckedContinuation<Void, Never>?
+    }
+
+    private let state = Mutex(State())
+
+    func signal() {
+        let continuation = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            state.exited = true
+            let pending = state.continuation
+            state.continuation = nil
+            return pending
+        }
+        continuation?.resume()
+    }
+
+    func wait() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let shouldResumeNow = state.withLock { state -> Bool in
+                    if state.exited { return true }
+                    state.continuation = continuation
+                    return false
+                }
+                if shouldResumeNow { continuation.resume() }
+            }
+        } onCancel: {
+            signal()
+        }
+    }
+}
 
 /// Reads macOS permissions and preferences for setup checks, and hosts small AppKit system helpers.
 /// It never writes preferences.
@@ -15,6 +51,34 @@ enum SetupProbe {
 
     /// Reads Accessibility trust without prompting.
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
+
+    /// Runs `process` and awaits its exit via `terminationHandler`, returning `true` if it finished before `timeout`.
+    /// Kills and reaps the child if `timeout` elapses or the current task is cancelled.
+    @concurrent
+    static func runAndWait(_ process: Process, timeout: Duration) async throws -> Bool {
+        let exitSignal = ProcessExitSignal()
+        process.terminationHandler = { _ in exitSignal.signal() }
+        try process.run()
+        let finished = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                await exitSignal.wait()
+                return true
+            }
+            group.addTask {
+                // Timer: bounded timeout for child process exit.
+                try? await Task.sleep(for: timeout)
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first && !Task.isCancelled
+        }
+        if !finished, process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
+        process.waitUntilExit()
+        return finished
+    }
 
     /// Checks Accessibility trust from a fresh Launch Services instance of this bundle so macOS 27's live-process TCC
     /// revocation cache cannot mask a subsequent re-grant. Returns `nil` outside a packaged `.app` bundle or on error.
@@ -42,22 +106,13 @@ enum SetupProbe {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        let finished: Bool
         do {
-            try process.run()
+            finished = try await runAndWait(process, timeout: .seconds(5))
         } catch {
             return nil
         }
-        defer {
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            process.waitUntilExit()
-        }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while process.isRunning {
-            guard !Task.isCancelled, ContinuousClock.now < deadline else { return nil }
-            // Poll: bounded wait for the out-of-process Accessibility trust probe to exit.
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-        guard process.terminationStatus == 0,
+        guard finished, process.terminationStatus == 0,
             let raw = try? String(contentsOf: output, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
         switch raw {

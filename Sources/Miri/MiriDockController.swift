@@ -277,8 +277,13 @@ import SwiftUI
         snapshot = snapshot.updatingFocus(windowId: id)
         guard let model, model.engineState.isRunning else { return }
         let client = model.engineClient
+        let log = model.log
         Task {
-            try? await client.focusWindow(id: id)
+            do {
+                try await client.focusWindow(id: id)
+            } catch {
+                log.append(Data("Miri: dock focusWindow(\(id)) failed: \(error.localizedDescription)\n".utf8))
+            }
         }
     }
 

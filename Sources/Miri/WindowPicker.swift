@@ -91,8 +91,13 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         close()
         guard model.engineState == .running(pid: enginePid) else { return }
         let client = model.engineClient
+        let log = model.log
         Task {
-            try? await client.focusWindow(id: window.id)
+            do {
+                try await client.focusWindow(id: window.id)
+            } catch {
+                log.append(Data("Miri: picker focusWindow(\(window.id)) failed: \(error.localizedDescription)\n".utf8))
+            }
         }
     }
 

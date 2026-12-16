@@ -109,27 +109,11 @@ final class PermissionExperiment {
         process.environment = environment
         process.standardOutput = stdout
         process.standardError = stderr
-        try process.run()
-        defer {
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            process.waitUntilExit()
+        let finished = try await SetupProbe.runAndWait(process, timeout: .seconds(5))
+        try Task.checkCancellation()
+        guard finished else {
+            throw ExperimentError.failure(String(localized: "The engine did not finish within five seconds."))
         }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while process.isRunning {
-            try Task.checkCancellation()
-            guard ContinuousClock.now < deadline else {
-                throw ExperimentError.failure(String(localized: "The engine did not finish within five seconds."))
-            }
-            for url in [output, errors] {
-                let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-                guard ((attributes[.size] as? NSNumber)?.intValue ?? 0) <= 16_384 else {
-                    throw ExperimentError.failure(String(localized: "The engine response exceeds the size limit."))
-                }
-            }
-            // Poll: bounded wait for the one-shot permission probe helper to exit.
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        process.waitUntilExit()
         for url in [output, errors] {
             let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
             guard ((attributes[.size] as? NSNumber)?.intValue ?? 0) <= 16_384 else {

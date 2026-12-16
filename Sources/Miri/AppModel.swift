@@ -75,7 +75,7 @@ import ServiceManagement
     @ObservationIgnored var onLicenseGateChanged: ((LicenseGateState) -> Void)?
 
     @ObservationIgnored private let store: ConfigurationStore
-    @ObservationIgnored private var supervisor: EngineSupervisor!
+    @ObservationIgnored private let supervisor: EngineSupervisor
     @ObservationIgnored private var watcher: ConfigurationWatcher?
     @ObservationIgnored private var setupPoll: Task<Void, Never>?
     @ObservationIgnored private var trustResumeTask: Task<Void, Never>?
@@ -144,12 +144,12 @@ import ServiceManagement
         let defaults = self.defaults
         supervisor = EngineSupervisor(
             launcher: ProcessEngineLauncher(paths: paths, log: log),
-            recoverWindows: { Self.recoverWindows(clearing: defaults) },
-            shouldStart: { [weak self] in
-                guard let self else { return false }
-                return !self.isQuitting && !self.stoppedByUser && !self.isLicenseBlockingStart
-                    && self.startBlockers.isEmpty && SetupProbe.accessibilityTrusted
-            })
+            recoverWindows: { Self.recoverWindows(clearing: defaults) })
+        supervisor.shouldStart = { [weak self] in
+            guard let self else { return false }
+            return !self.isQuitting && !self.stoppedByUser && !self.isLicenseBlockingStart
+                && self.startBlockers.isEmpty && SetupProbe.accessibilityTrusted
+        }
         supervisor.onChange = { [weak self] state in
             guard let self else { return }
             if state.isRunning {
@@ -424,8 +424,13 @@ import ServiceManagement
         guard case .running = engineState, window.id != 0, !window.isFloating else { return }
         let client = engineClient
         let targetID = window.id
+        let log = self.log
         Task {
-            try? await client.floatWindow(id: targetID)
+            do {
+                try await client.floatWindow(id: targetID)
+            } catch {
+                log.append(Data("Miri: floatWindow(\(targetID)) failed: \(error.localizedDescription)\n".utf8))
+            }
         }
     }
 

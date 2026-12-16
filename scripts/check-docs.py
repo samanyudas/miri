@@ -7,6 +7,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 AGENTS_MAX_LINES = 140
+PROGRESS_MAX_LINES = 140
+PROGRESS_MAX_BYTES = 20_000
 BANNED = {chr(0x2014): "em dash; use a plain dash"}
 SKIPPED_PREFIXES = ("vendor/",)
 SKIPPED_FILES = {"LICENSE"}
@@ -83,6 +85,18 @@ def check_progress(root: Path) -> list[str]:
                 if not re.search(rf"^## {re.escape(name)}\s*$", text, re.M)]
     if not re.search(r"^Updated: \d{4}-\d{2}-\d{2}\b", text, re.M):
         problems.append("PROGRESS.md: missing 'Updated: YYYY-MM-DD' line")
+    line_count = len(text.splitlines())
+    if line_count > PROGRESS_MAX_LINES:
+        problems.append(
+            f"PROGRESS.md: longer than {PROGRESS_MAX_LINES} lines ({line_count}); "
+            "trim older Done/Last verification entries (git log owns history)"
+        )
+    byte_count = len(text.encode("utf-8"))
+    if byte_count > PROGRESS_MAX_BYTES:
+        problems.append(
+            f"PROGRESS.md: larger than {PROGRESS_MAX_BYTES} bytes ({byte_count}); "
+            "trim older Done/Last verification entries (git log owns history)"
+        )
     return problems
 
 
