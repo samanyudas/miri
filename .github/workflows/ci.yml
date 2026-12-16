@@ -61,7 +61,11 @@ jobs:
         with:
           path: ~/.cache/miri/verification
           key: v0-verification-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/verify-engine-lifecycle.py') }}
-      - run: make verify
+      - name: Run formal verification models
+        run: |
+          python3 scripts/verify-engine-lifecycle.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
+          python3 scripts/verify-license-manager.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
+          python3 scripts/verify-paneru-invariants.py --summary-md "$GITHUB_STEP_SUMMARY"
 
   changes:
     name: Decide which macOS jobs run

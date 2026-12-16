@@ -146,6 +146,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--mutants", action="store_true", help="also check that each mutant breaks its rule")
     parser.add_argument("--traces", action="store_true", help="also print the path of each mutant")
+    parser.add_argument("--summary-md", type=Path, help="append a Markdown verification summary row to this path")
     args = parser.parse_args()
 
     java, jar = load_tools()
@@ -172,11 +173,21 @@ def main() -> int:
         if verdict == "breaks" and (status == "UNEXPECTED" or status == "finding" or args.traces):
             for line in trace(output):
                 print(f"          {line}")
+    distinct_states = "?"
     for mutant, rule, verdict, output in results:
         found = re.search(r"(\d+) distinct states found", output)
         if mutant == "none" and verdict == "holds" and found:
-            print(f"State space: {found.group(1)} distinct states, every one checked for {rule}.")
+            distinct_states = found.group(1)
+            print(f"State space: {distinct_states} distinct states, every one checked for {rule}.")
             break
+
+    if args.summary_md:
+        rules_ok = sum(1 for m, _, v, _ in results if m == "none" and v == "holds")
+        rules_total = len(INVARIANTS) + len(PROPERTIES)
+        mutants_ok = sum(1 for m, _, v, _ in results if m != "none" and v == "breaks")
+        mutants_total = (len(MUTANTS) + 1) if args.mutants else 0
+        with args.summary_md.open("a", encoding="utf-8") as fh:
+            fh.write(f"| `license-manager` (`LicenseManager.tla`) | {distinct_states} | {rules_ok}/{rules_total} | {mutants_ok}/{mutants_total} |\n")
 
     return 1 if unexpected else 0
 

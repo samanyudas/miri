@@ -42,6 +42,7 @@ The script's exit status:
 | `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 3,888 | 5 invariants | 5 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 90 | 4 invariants | 3 |
+| `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 6 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -99,9 +100,25 @@ Models Screen Recording refusal latching and preflight flapping across `slice_ph
 
 Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`).
 
+### `display-reconcile` (`DisplayReconcile.tla`)
+
+Models `DisplayReconcileState` (`is_settling()` deferral, retries, two-pass settle), `DisplayHomes` burst-start freezing, absent-home retention, `portable_display_transfer`, and `DisplayLayoutPolicy::Rules`.
+
+| Rule | It means |
+| --- | --- |
+| `SettlingDefersTiledFrames` | Tiled frame echoes are deferred while `DisplayReconcileState::is_settling()` is true ([#656](https://github.com/samanyudas/miri/issues/656)). |
+| `BurstPreservesInitialFreeze` | Later display events during an active burst never overwrite `present_at_freeze`. |
+| `AbsentHomeSurvivesFinalPass` | A home whose display is absent at `Pass::Final` without transfer stays retained as returning. |
+| `TransferOnlyOnFinalPass` | Portable display transfer runs only on `Pass::Final` and targets only newly arrived displays. |
+| `RulesOnlyOnFinalPass` | `DisplayLayoutPolicy::Rules` applies only on `Pass::Final`, never on `Pass::First`. |
+| `IncompleteScanNeverAppliesBeforeRetriesExhausted` | Incomplete OS display scans retry while `retries_left > 0` before applying. |
+| `ReconcileEventuallyQuiescent` | Every finite display reconfiguration burst eventually settles back to idle. |
+
+Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`).
+
 ## Read the result
 
-Run with `--traces` to inspect the full state transitions for any unexpected break, or pass the spec to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
+Run with `--traces` to inspect the full state transitions for any unexpected break, or pass any spec and its checked-in `.cfg` file to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
 
 When a rule breaks unexpectedly on `Mutant = "none"`, decide which kind of break it is:
 
@@ -135,6 +152,7 @@ Source revision last reviewed (`sync-commit`): `76a6f2c577e95ee80e92826f0e3beb43
 - `drag-tiling`: `vendor/paneru/src/ecs/drag.rs`, `vendor/paneru/src/ecs/drag/tiling.rs`, and `vendor/paneru/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
 - `window-writer`: `vendor/paneru/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
 - `capture-access`: `vendor/paneru/src/ecs/slice_photos.rs` and `vendor/paneru/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `apply_cover_reply`).
+- `display-reconcile`: `vendor/paneru/src/ecs/display.rs` and `vendor/paneru/src/ecs/display_homes.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
 
 ## What the check does not cover
 

@@ -17,6 +17,13 @@ class VerifyPaneruInvariantsTest(unittest.TestCase):
         for name, cfg in verify.MODELS.items():
             spec_path = cfg["spec"]
             self.assertTrue(spec_path.is_file(), f"Missing spec for {name}: {spec_path}")
+            cfg_path = spec_path.with_suffix(".cfg")
+            self.assertTrue(cfg_path.is_file(), f"Missing .cfg for {name} (/statechart support): {cfg_path}")
+            cfg_text = cfg_path.read_text(encoding="utf-8")
+            for inv in cfg["invariants"]:
+                self.assertRegex(cfg_text, rf"(?m)^INVARIANT {inv}$", f"{name}.cfg missing INVARIANT {inv}")
+            for prop in cfg["properties"]:
+                self.assertRegex(cfg_text, rf"(?m)^PROPERTY {prop}$", f"{name}.cfg missing PROPERTY {prop}")
             spec_text = spec_path.read_text(encoding="utf-8")
             all_rules = set(cfg["invariants"] + cfg["properties"])
             self.assertTrue(all_rules, f"No rules configured for {name}")

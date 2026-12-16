@@ -100,6 +100,27 @@ MODELS = {
             ("cover_preflight_flap", "breaks:NoCoverCaptureAfterRefusal"),
         ],
     },
+    "display-reconcile": {
+        "spec": ROOT / "verification" / "display-reconcile" / "DisplayReconcile.tla",
+        "invariants": [
+            "SettlingDefersTiledFrames",
+            "BurstPreservesInitialFreeze",
+            "AbsentHomeSurvivesFinalPass",
+            "TransferOnlyOnFinalPass",
+            "RulesOnlyOnFinalPass",
+            "IncompleteScanNeverAppliesBeforeRetriesExhausted",
+        ],
+        "properties": ["ReconcileEventuallyQuiescent"],
+        "findings_on_none": set(),
+        "mutants": [
+            ("refreeze_on_burst_restart", "breaks:BurstPreservesInitialFreeze"),
+            ("process_frames_while_settling", "breaks:SettlingDefersTiledFrames"),
+            ("drop_absent_home_on_final", "breaks:AbsentHomeSurvivesFinalPass"),
+            ("transfer_on_first_pass", "breaks:TransferOnlyOnFinalPass"),
+            ("rules_on_first_pass", "breaks:RulesOnlyOnFinalPass"),
+            ("apply_incomplete_immediately", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
+        ],
+    },
 }
 
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
@@ -189,6 +210,7 @@ def full_trace(output: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--traces", action="store_true", help="print state values for every counterexample step")
+    parser.add_argument("--summary-md", type=Path, help="append a Markdown verification summary table to this path")
     args = parser.parse_args()
 
     java, jar = load_tools()
@@ -215,10 +237,16 @@ def main() -> int:
         )
 
     unexpected = False
+    summary_rows: list[str] = []
     for model_name in MODELS:
         cfg = MODELS[model_name]
         print(f"\n=== {model_name} ({cfg['spec'].name}) ===")
         states_printed = False
+        distinct_states = "?"
+        rules_ok = 0
+        rules_total = len(cfg["invariants"]) + len(cfg["properties"])
+        mutants_ok = 0
+        mutants_total = len(cfg["mutants"])
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name != model_name:
                 continue
@@ -228,12 +256,16 @@ def main() -> int:
             if mutant == "none":
                 expected = "breaks" if rule in cfg["findings_on_none"] else "holds"
                 tag = "finding" if verdict == "breaks" and expected == "breaks" else ("ok" if verdict == expected else "UNEXPECTED")
+                if tag == "ok":
+                    rules_ok += 1
             elif mutant == "fix_all":
                 expected = "holds"
                 tag = "ok (fix)" if verdict == "holds" else "UNEXPECTED"
             else:
                 expected = "breaks"
                 tag = "ok (mut)" if verdict == "breaks" else "UNEXPECTED"
+                if tag == "ok (mut)":
+                    mutants_ok += 1
             if tag == "UNEXPECTED":
                 unexpected = True
             label = rule if mutant == "none" else f"{rule} [Mutant={mutant}]"
@@ -247,7 +279,8 @@ def main() -> int:
             if not states_printed and verdict == "holds" and mutant == "none":
                 m = re.search(r"(\d+) distinct states found", output)
                 if m:
-                    print(f"            state space (Mutant=none): {m.group(1)} distinct states")
+                    distinct_states = m.group(1)
+                    print(f"            state space (Mutant=none): {distinct_states} distinct states")
                     states_printed = True
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name == model_name and mutant == "fix_all" and verdict == "holds":
@@ -255,6 +288,17 @@ def main() -> int:
                 if m:
                     print(f"            state space (Mutant=fix_all): {m.group(1)} distinct states verified")
                     break
+        summary_rows.append(
+            f"| `{model_name}` (`{cfg['spec'].name}`) | {distinct_states} | {rules_ok}/{rules_total} | {mutants_ok}/{mutants_total} |"
+        )
+
+    if args.summary_md:
+        with args.summary_md.open("a", encoding="utf-8") as fh:
+            fh.write("\n### Paneru TLA+ models\n\n")
+            fh.write("| Model | Distinct states | Rules | Mutants caught |\n")
+            fh.write("| --- | ---: | ---: | ---: |\n")
+            for row in summary_rows:
+                fh.write(row + "\n")
 
     return 1 if unexpected else 0
 
