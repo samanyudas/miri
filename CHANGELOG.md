@@ -4,6 +4,46 @@
 
 All notable changes to Miri are generated here from published GitHub Releases.
 
+## [v0.1.4](https://github.com/samanyudas/miri/releases/tag/v0.1.4) - 2026-12-16
+
+### Added
+
+- **Layout controls for new windows, auto-center, and focused borders** ([#694](https://github.com/samanyudas/miri/pull/694))
+  Settings > Layout now lets you set the initial width for new windows (a width preset or the app's own size), turn on auto-centering when switching focus, and enable a customizable border around the focused window without editing `config.toml`.
+- **Initial width for window rules** ([#693](https://github.com/samanyudas/miri/pull/693))
+  Settings > Window Rules now includes an Initial width picker with your configured width presets and a Fill remaining space option.
+- **Additional bindable shortcut actions** ([#691](https://github.com/samanyudas/miri/pull/691))
+  Settings > Shortcuts now lists Cycle preset widths backward, Equalize column widths, and Focus floating window so you can bind them without editing `config.toml`.
+- **Updated launch pricing** ([#661](https://github.com/samanyudas/miri/pull/661))
+  Updated in-app license tier labels to match the tax-inclusive launch pricing ($13.99 for 1 Mac, $24.99 for 3 Macs, $39.99 for 5 Macs, and $139.99 for 20 Macs).
+
+### Fixed
+
+- **Mid-session Accessibility revocation and recovery** ([#663](https://github.com/samanyudas/miri/pull/663))
+  Miri now detects when Accessibility permission is revoked mid-session, stops window management cleanly into Waiting for setup, and automatically resumes management and window recovery when permission is re-enabled.
+- **Side-by-side display rescale jumps** ([#668](https://github.com/samanyudas/miri/pull/668))
+  Fixed windows jumping, flashing, or clipping off-screen when changing display resolution or scaling in a side-by-side multi-monitor setup.
+- **Repeated Screen Recording prompts** ([#665](https://github.com/samanyudas/miri/pull/665))
+  Fixed repeated macOS Screen Recording permission dialogs while using shared-edge slices by pacing background captures and stopping retries after a refusal.
+- **Daily Sparkle update checks on direct installs** ([#648](https://github.com/samanyudas/miri/pull/648))
+  Direct DMG installs now enable daily Sparkle update checks automatically on first launch while keeping silent background installation opt-in.
+- **Accessibility Settings tooltip on macOS 27** ([#662](https://github.com/samanyudas/miri/pull/662))
+  The Open System Settings tooltip for Accessibility now names the matching System Settings pane for your macOS version (`Accessibility`, `Device Control and Data Access`, or `System & App Protection Override`).
+- **Fixed: License gate, offline lease, and initial setup edge cases**
+  License gate, offline lease, and initial setup edge cases ([#645](https://github.com/samanyudas/miri/pull/645), [#646](https://github.com/samanyudas/miri/pull/646), [#649](https://github.com/samanyudas/miri/pull/649), [#676](https://github.com/samanyudas/miri/pull/676)) Fixed edge cases where keyboard layout changes, offline lease expiry, system clock changes, or revoked licenses pending cleanup could bypass the license gate, skip initial setup, or leave setup polling running.
+
+### Improved
+
+- **Lower background and diagnostics overhead** ([#650](https://github.com/samanyudas/miri/pull/650))
+  Copy Diagnostics now gathers logs and window titles off the main thread, and trackpad gesture polling reads only trackpad preferences instead of running a full setup scan every 5 seconds.
+- **Consistent license window styling** ([#651](https://github.com/samanyudas/miri/pull/651))
+  Aligned the License settings and activation windows with Miri's shared theme tokens and native macOS link pointer styling.
+
+### Changed
+
+- **AGPL-3.0-or-later licensing** ([#669](https://github.com/samanyudas/miri/pull/669))
+  Miri and its bundled Paneru fork are now licensed under AGPL-3.0-or-later while retaining upstream Paneru's MIT license notice.
+
 ## [v0.1.3](https://github.com/samanyudas/miri/releases/tag/v0.1.3) - 2026-12-12
 
 ### Added
