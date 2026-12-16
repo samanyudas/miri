@@ -4,22 +4,37 @@ public struct MiriSettings: Equatable, Sendable {
     public static let gapRange = 0...32
     public static let dimInactivePercentRange = 10...80
     public static let dockHideDelayMsRange = 200...3000
+    public static let focusBorderWidthRange = 1.0...6.0
+    // Not interface text: hex color codes.
+    public static let defaultFocusBorderColor = "#4F6BF5"
+    // Not interface text: hex color code.
+    static let engineDefaultFocusBorderColor = "#FFFFFF"
+    static let engineDefaultFocusBorderWidth = 2.0
     static let presetRange = 0.05...1.0
     static let presetCountRange = 1...10
     /// The engine's exponential ease-out rate when animation is on. Unset in the engine means instant movement.
     static let animationSpeed = 14.0
     /// The share of the display width a window that opens while the engine runs starts at. Windows open when the
     /// engine starts keep their widths.
-    static let newWindowWidth = 0.5
+    static let defaultNewWindowWidth = 0.5
     static let gapRuleName = "miri-gaps"
     static let floatingRuleName = "miri-settings"
 
     public var innerGap = 8
     public var outerGap = 8
     public var widthPresets = [0.25, 0.33, 0.5, 0.66, 0.75]
+    public var newWindowWidth = NewWindowWidth.ratio(defaultNewWindowWidth)
     public var stackLimit = StackLimit.count(5)
     public var maximizedWindowSide = MaximizedWindowSide.right
     public var focusOnClose = FocusOnClose.left
+    /// Centers the focused column whenever focus moves. Off scrolls only as far as needed to show the column.
+    public var autoCenter = false
+    /// Draws a rounded border around the focused window.
+    public var focusBorder = false
+    /// Hex color (`#RRGGBB`) for the focused window border.
+    public var focusBorderColor = defaultFocusBorderColor
+    /// Width of the focused window border in points.
+    public var focusBorderWidth = engineDefaultFocusBorderWidth
     public var animations = true
     public var launchAtLogin = true
     /// Shows Miri's icon in the Dock and the Command-Tab switcher. Off leaves only the menu bar icon.
@@ -113,6 +128,15 @@ public struct MiriSettings: Equatable, Sendable {
             try Self.validateWidthPresets(parsed)
             widthPresets = parsed
         }
+        if let value = document.value(at: ["options", "new_window_width"]) {
+            guard let ratio = Self.numericValue(value), ratio.isFinite, ratio > 0, ratio <= 1 else {
+                throw Self.newWindowWidthIssue
+            }
+            newWindowWidth = .ratio(ratio)
+        } else if let value = document.value(at: ["miri", "new_window_width"]) {
+            guard case .string("app") = value else { throw Self.miriNewWindowWidthIssue }
+            newWindowWidth = .appSize
+        }
         if let value = document.value(at: ["options", "stack_limit"]) {
             switch value {
             case .integer(let count) where count >= 1: stackLimit = .count(Int(clamping: count))
@@ -126,6 +150,36 @@ public struct MiriSettings: Equatable, Sendable {
         try Self.readEnum(
             ["options", "focus_on_close"], from: document, into: &focusOnClose,
             message: String(localized: "options.focus_on_close must be \"left\" or \"right\"."))
+        try Self.readBool(["options", "auto_center"], from: document, into: &autoCenter)
+        if document.value(at: ["decorations", "active", "border", "enabled"]) != nil {
+            try Self.readBool(["decorations", "active", "border", "enabled"], from: document, into: &focusBorder)
+        } else if document.value(at: ["options", "border_active_window"]) != nil {
+            try Self.readBool(["options", "border_active_window"], from: document, into: &focusBorder)
+        }
+        if let value = document.value(at: ["decorations", "active", "border", "color"]) {
+            guard case .string(let raw) = value, let normalized = Self.normalizedHexColor(raw) else {
+                throw Self.focusBorderColorIssue
+            }
+            focusBorderColor = normalized
+        } else if focusBorder {
+            if case .string(let legacy) = document.value(at: ["options", "border_color"]),
+                let normalized = Self.normalizedHexColor(legacy)
+            {
+                focusBorderColor = normalized
+            } else {
+                focusBorderColor = Self.engineDefaultFocusBorderColor
+            }
+        }
+        if let value = document.value(at: ["decorations", "active", "border", "width"]) {
+            guard let width = Self.numericValue(value), width.isFinite, width >= 0 else {
+                throw Self.focusBorderWidthIssue
+            }
+            focusBorderWidth = width
+        } else if focusBorder, let legacy = document.value(at: ["options", "border_width"]),
+            let width = Self.numericValue(legacy), width.isFinite, width >= 0
+        {
+            focusBorderWidth = width
+        }
         try Self.readBool(["options", "shared_edge_slices"], from: document, into: &sharedEdgeSlices)
         try Self.readBool(["options", "slide_window_pictures"], from: document, into: &slideWindowPictures)
         try Self.readBool(["options", "focus_follows_mouse"], from: document, into: &focusFollowsMouse)
@@ -141,9 +195,16 @@ public struct MiriSettings: Equatable, Sendable {
             throw Self.gapIssue(key)
         }
         try Self.validateWidthPresets(widthPresets)
+        if case .ratio(let ratio) = newWindowWidth, !(ratio.isFinite && ratio > 0 && ratio <= 1) {
+            throw Self.newWindowWidthIssue
+        }
         if case .count(let count) = stackLimit, count < 1 { throw Self.stackLimitIssue }
         if !Self.dockHideDelayMsRange.contains(miriDockHideDelayMs) { throw Self.dockHideDelayIssue }
         if !Self.dimInactivePercentRange.contains(dimInactivePercent) { throw Self.dimInactivePercentIssue }
+        if Self.normalizedHexColor(focusBorderColor) == nil { throw Self.focusBorderColorIssue }
+        if !(focusBorderWidth.isFinite && focusBorderWidth >= 0) {
+            throw Self.focusBorderWidthIssue
+        }
     }
 
     private static func validateWidthPresets(_ presets: [Double]) throws(ConfigurationIssue) {
@@ -223,6 +284,51 @@ public struct MiriSettings: Equatable, Sendable {
         try set(stackLimit.tomlValue, ["options"], "stack_limit")
         try set(.string(maximizedWindowSide.rawValue), ["options"], "maximized_window_side")
         try set(.string(focusOnClose.rawValue), ["options"], "focus_on_close")
+        try set(.boolean(autoCenter), ["options"], "auto_center")
+        let normalizedBorderColor = Self.normalizedHexColor(focusBorderColor) ?? Self.defaultFocusBorderColor
+        let wasBorderEnabled = result.value(at: ["decorations", "active", "border", "enabled"]) == .boolean(true)
+        let hasLegacyBorderEnabled = result.value(at: ["options", "border_active_window"]) == .boolean(true)
+        if focusBorder {
+            let effectiveBefore: Bool = wasBorderEnabled || hasLegacyBorderEnabled
+            try set(.boolean(true), ["decorations", "active", "border"], "enabled")
+            let existingColor = result.value(at: ["decorations", "active", "border", "color"])
+            let existingColorMatches: Bool =
+                if case .string(let raw) = existingColor {
+                    Self.normalizedHexColor(raw) == normalizedBorderColor
+                } else if existingColor == nil && effectiveBefore {
+                    if case .string(let legacy) = result.value(at: ["options", "border_color"]),
+                        let legacyHex = Self.normalizedHexColor(legacy)
+                    {
+                        legacyHex == normalizedBorderColor
+                    } else {
+                        Self.engineDefaultFocusBorderColor == normalizedBorderColor
+                    }
+                } else {
+                    false
+                }
+            if !existingColorMatches {
+                try set(.string(normalizedBorderColor), ["decorations", "active", "border"], "color")
+                try edit(nil) { try result.removing(table: ["decorations", "active", "border"], key: "color_night") }
+            }
+            let existingWidth = result.value(at: ["decorations", "active", "border", "width"])
+            let existingWidthMatches: Bool =
+                if let current = existingWidth.flatMap(Self.numericValue) {
+                    current == focusBorderWidth
+                } else if existingWidth == nil && effectiveBefore {
+                    if let legacy = result.value(at: ["options", "border_width"]).flatMap(Self.numericValue) {
+                        legacy == focusBorderWidth
+                    } else {
+                        Self.engineDefaultFocusBorderWidth == focusBorderWidth
+                    }
+                } else {
+                    false
+                }
+            if !existingWidthMatches {
+                try set(.float(focusBorderWidth), ["decorations", "active", "border"], "width")
+            }
+        } else if wasBorderEnabled || hasLegacyBorderEnabled {
+            try set(.boolean(false), ["decorations", "active", "border"], "enabled")
+        }
         try set(.boolean(sharedEdgeSlices), ["options"], "shared_edge_slices")
         try set(.boolean(slideWindowPictures), ["options"], "slide_window_pictures")
         try set(.boolean(focusFollowsMouse), ["options"], "focus_follows_mouse")
@@ -236,8 +342,16 @@ public struct MiriSettings: Equatable, Sendable {
         } else {
             try edit(nil) { try result.removing(table: ["options"], key: "animation_speed") }
         }
-        if result.value(at: ["options", "new_window_width"]) == nil {
-            try set(.float(Self.newWindowWidth), ["options"], "new_window_width")
+        switch newWindowWidth {
+        case .ratio(let ratio):
+            let existing = result.value(at: ["options", "new_window_width"])
+            if existing.flatMap(Self.numericValue) != ratio {
+                try set(.float(ratio), ["options"], "new_window_width")
+            }
+            try edit(nil) { try result.removing(table: ["miri"], key: "new_window_width") }
+        case .appSize:
+            try edit(nil) { try result.removing(table: ["options"], key: "new_window_width") }
+            try set(.string("app"), ["miri"], "new_window_width")
         }
         for side in ["top", "right", "bottom", "left"] {
             try set(.integer(Int64(edgePadding)), ["padding"], side)
@@ -273,6 +387,25 @@ public struct MiriSettings: Equatable, Sendable {
             try edit(nil) { try result.removing(table: ["options"], key: legacy) }
         }
         return (result, skipped)
+    }
+
+    /// Validates a 6-digit hex color string (with or without leading `#`) and returns `#RRGGBB` in uppercase.
+    public static func normalizedHexColor(_ raw: String) -> String? {
+        let stripped = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
+        guard stripped.count == 6,
+            stripped.utf8.allSatisfy({ byte in
+                (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x46) || (byte >= 0x61 && byte <= 0x66)
+            })
+        else { return nil }
+        return "#\(stripped.uppercased())"
+    }
+
+    private static func numericValue(_ value: TOMLValue) -> Double? {
+        switch value {
+        case .float(let number): number
+        case .integer(let number): Double(number)
+        default: nil
+        }
     }
 
     private static func readBool(
@@ -347,6 +480,51 @@ public struct MiriSettings: Equatable, Sendable {
                 "miri.dim_inactive_percent must be a whole number from \(dimInactivePercentRange.lowerBound) to \(dimInactivePercentRange.upperBound)."
         )
     )
+
+    private static let newWindowWidthIssue = ConfigurationIssue.invalidValue(
+        key: "options.new_window_width",
+        message: String(localized: "options.new_window_width must be a number greater than 0 and up to 1.")
+    )
+
+    private static let miriNewWindowWidthIssue = ConfigurationIssue.invalidValue(
+        key: "miri.new_window_width",
+        message: String(localized: "miri.new_window_width must be \"app\".")
+    )
+
+    private static let focusBorderColorIssue = ConfigurationIssue.invalidValue(
+        key: "decorations.active.border.color",
+        message: String(
+            localized: "decorations.active.border.color must be a 6-digit hex color such as \"#4F6BF5\".")
+    )
+
+    private static let focusBorderWidthIssue = ConfigurationIssue.invalidValue(
+        key: "decorations.active.border.width",
+        message: String(localized: "decorations.active.border.width must be 0 or greater.")
+    )
+}
+
+/// The width a window opening while Miri runs starts at, stored in `[options].new_window_width`
+/// (or `[miri].new_window_width = "app"` when keeping the app's own width).
+public enum NewWindowWidth: Hashable, Sendable {
+    /// A fraction of the display's tiling width (`0 < ratio <= 1`).
+    case ratio(Double)
+    /// Keeps the width the application opens with (`options.new_window_width` omitted).
+    case appSize
+
+    /// The choices Settings offers in order: `presets`, plus `preserving` and `selected` when either is a
+    /// custom ratio not already listed, followed by `.appSize`.
+    public static func offeredOptions(
+        presets: [Double], preserving saved: Self? = nil, selected: Self? = nil
+    ) -> [Self] {
+        var options = presets.map(Self.ratio)
+        for extra in [saved, selected] {
+            if case .ratio(let ratio) = extra, !options.contains(.ratio(ratio)) {
+                options.append(.ratio(ratio))
+            }
+        }
+        options.append(.appSize)
+        return options
+    }
 }
 
 /// How a strip swipe and a modifier-scroll wheel input move the strip, stored in `[miri].strip_scrolling`.
