@@ -132,7 +132,7 @@ struct WindowRulesTests {
             bundle_id = "com.example.app"
             title = ".*"
             floating = true
-            width = 0.5
+            border_radius = 12.0
             """)
         let rules = WindowRules(document: doc)
         let win = OpenWindowSnapshot(
@@ -144,10 +144,10 @@ struct WindowRulesTests {
         #expect(preview.count == 1)
         #expect(preview[0].willFloat == true)
 
-        // Editing miri-rule-1 in place preserves its extra `width = 0.5` key and its position after hand_float.
+        // Editing miri-rule-1 in place preserves its extra `border_radius = 12.0` key and its position after hand_float.
         let edited = try rules.saving(
             WindowRule(id: "miri-rule-1", bundleID: "com.example.app", matcher: .allWindows, placement: .keepTiled))
-        #expect(edited.value(at: ["windows", "miri-rule-1", "width"]) == .float(0.5))
+        #expect(edited.value(at: ["windows", "miri-rule-1", "border_radius"]) == .float(12.0))
         #expect(edited.value(at: ["windows", "miri-rule-1", "floating"]) == .boolean(false))
 
         // Narrowing an edited rule still previews windows that stop matching and will change back.
@@ -965,5 +965,78 @@ struct WindowRulesTests {
             openWindows: [notionReportWin, blankBundleReportWin])
         #expect(emptyBundlePreview.count == 1)
         #expect(emptyBundlePreview.first { $0.id == 55 }?.willFloat == true)
+    }
+
+    @Test func initialWidthRoundTripsRatiosIntegersAndComplementFocused() throws {
+        let initial = try TOMLDocument(
+            """
+            [windows.miri-rule-1]
+            bundle_id = "com.apple.Terminal"
+            title = ".*"
+            width = 0.33
+
+            [windows.miri-rule-2]
+            bundle_id = "com.apple.Notes"
+            title = ".*"
+            width = "complement_focused"
+
+            [windows.miri-rule-3]
+            bundle_id = "com.apple.Safari"
+            title = ".*"
+            width = 1
+            """)
+        let rules = WindowRules(document: initial)
+        #expect(rules.rules.map(\.initialWidth) == [.ratio(0.33), .complementFocused, .ratio(1.0)])
+
+        // Re-saving preserves an integer `width = 1` literal when unchanged.
+        let preserved = try rules.saving(rules.rules[2])
+        #expect(preserved.value(at: ["windows", "miri-rule-3", "width"]) == .integer(1))
+
+        // Changing to complement_focused writes the string token, and clearing removes the key.
+        var edited = rules.rules[0]
+        edited.initialWidth = .complementFocused
+        let updated = try rules.saving(edited)
+        #expect(updated.value(at: ["windows", "miri-rule-1", "width"]) == .string("complement_focused"))
+
+        edited.initialWidth = nil
+        let cleared = try WindowRules(document: updated).saving(edited)
+        #expect(cleared.value(at: ["windows", "miri-rule-1", "width"]) == nil)
+
+        // Saving a brand-new width-only rule writes the float ratio cleanly.
+        let added = try WindowRules(document: cleared).saving(
+            WindowRule(
+                bundleID: "com.example.editor",
+                matcher: .allWindows,
+                placement: nil,
+                initialWidth: .ratio(0.66)))
+        #expect(added.value(at: ["windows", "miri-rule-4", "width"]) == .float(0.66))
+        #expect(added.value(at: ["windows", "miri-rule-4", "floating"]) == nil)
+    }
+
+    @Test func offeredInitialWidthOptionsPreserveHandWrittenRatiosAndFloatRulesIgnoreWidth() {
+        let presets = [0.25, 0.33, 0.5, 0.66, 0.75]
+        #expect(
+            WindowRule.InitialWidth.offeredOptions(presets: presets, preserving: .ratio(0.5))
+                == [.ratio(0.25), .ratio(0.33), .ratio(0.5), .ratio(0.66), .ratio(0.75), .complementFocused])
+        // Switching away from a saved hand-written ratio keeps it selectable until the user saves.
+        #expect(
+            WindowRule.InitialWidth.offeredOptions(presets: presets, preserving: .ratio(0.42), selected: .ratio(0.5))
+                == [
+                    .ratio(0.25), .ratio(0.33), .ratio(0.5), .ratio(0.66), .ratio(0.75), .ratio(0.42),
+                    .complementFocused,
+                ])
+        #expect(
+            WindowRule.InitialWidth.offeredOptions(presets: presets, preserving: .complementFocused)
+                == [.ratio(0.25), .ratio(0.33), .ratio(0.5), .ratio(0.66), .ratio(0.75), .complementFocused])
+
+        let floatRule = WindowRule(
+            bundleID: "com.example.app", matcher: .allWindows, placement: .float, initialWidth: .ratio(0.33))
+        let tiledRule = WindowRule(
+            bundleID: "com.example.app", matcher: .allWindows, placement: .keepTiled, initialWidth: .ratio(0.33))
+        let widthOnlyRule = WindowRule(
+            bundleID: "com.example.app", matcher: .allWindows, placement: nil, initialWidth: .complementFocused)
+        #expect(floatRule.effectiveInitialWidth == nil)
+        #expect(tiledRule.effectiveInitialWidth == .ratio(0.33))
+        #expect(widthOnlyRule.effectiveInitialWidth == .complementFocused)
     }
 }
