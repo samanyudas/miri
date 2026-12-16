@@ -18164,6 +18164,136 @@
         }
       }
     },
+    "Cycle preset widths backward": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التنقل للخلف بين العروض المعدة مسبقًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Breitenvorgaben rückwärts durchlaufen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pasar al ancho predefinido anterior"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Passer à la largeur prédéfinie précédente"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "प्रीसेट चौड़ाइयों में पीछे जाएँ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ganti ke lebar prasetel sebelumnya"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Passa alla larghezza predefinita precedente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プリセット幅を逆順に切り替え"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이전 사전 설정 너비로 순환"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Doorloop breedtevoorinstellingen achteruit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Poprzednia predefiniowana szerokość"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Voltar nas larguras predefinidas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Recuar nas larguras predefinidas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Предыдущая заданная ширина"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Växla förinställda bredder bakåt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "วนความกว้างที่ตั้งไว้ย้อนกลับ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hazır genişlikler arasında geri geç"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Попередня задана ширина"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Chuyển ngược qua các độ rộng đặt sẵn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "反向循环切换预设宽度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "反向循環切換預設寬度"
+          }
+        }
+      }
+    },
     "Cycle preset widths forward": {
       "localizations": {
         "ar": {
@@ -24014,6 +24144,136 @@
         }
       }
     },
+    "Equalize column widths": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "مساواة عروض الأعمدة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Spaltenbreiten angleichen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Igualar el ancho de las columnas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Égaliser la largeur des colonnes"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "कॉलम की चौड़ाई बराबर करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Samakan lebar kolom"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Uniforma la larghezza delle colonne"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "列の幅を均等にする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "열 너비 맞추기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maak kolombreedtes gelijk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wyrównaj szerokość kolumn"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Igualar larguras das colunas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Igualar larguras das colunas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Выровнять ширину колонок"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Utjämna kolumnbredder"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปรับความกว้างคอลัมน์ให้เท่ากัน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sütun genişliklerini eşitle"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Вирівняти ширину колонок"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cân bằng độ rộng các cột"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "均分列宽"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "平均分配欄寬"
+          }
+        }
+      }
+    },
     "Equalize window heights within column": {
       "localizations": {
         "ar": {
@@ -24270,6 +24530,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "錯誤： "
+          }
+        }
+      }
+    },
+    "Every column on the strip takes the focused column's width. Maximized columns stay as they are.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يأخذ كل عمود في الشريط عرض العمود المركّز عليه. تبقى الأعمدة المكبّرة كما هي."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Jede Spalte im Streifen übernimmt die Breite der fokussierten Spalte. Maximierte Spalten bleiben unverändert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cada columna de la tira toma el ancho de la columna activa. Las columnas maximizadas no cambian."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Chaque colonne de la bande prend la largeur de la colonne active. Les colonnes maximisées ne changent pas."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "स्ट्रिप का हर कॉलम फ़ोकस किए गए कॉलम की चौड़ाई ले लेता है। अधिकतम किए गए कॉलम जैसे हैं वैसे रहते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Setiap kolom di lajur mengikuti lebar kolom terfokus. Kolom yang dimaksimalkan tetap seperti semula."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ogni colonna nella striscia prende la larghezza della colonna attiva. Le colonne massimizzate restano come sono."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ストリップ上のすべての列が、フォーカスのある列と同じ幅になります。最大化された列はそのままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "스트립의 모든 열이 초점이 있는 열과 같은 너비가 됩니다. 최대화된 열은 그대로 유지됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Elke kolom op de strook krijgt de breedte van de gefocuste kolom. Gemaximaliseerde kolommen blijven zoals ze zijn."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Każda kolumna na pasie przyjmuje szerokość aktywnej kolumny. Zmaksymalizowane kolumny się nie zmieniają."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cada coluna na faixa assume a largura da coluna em foco. Colunas maximizadas não mudam."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cada coluna na faixa assume a largura da coluna em foco. As colunas maximizadas não mudam."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Каждая колонка в ленте получает ширину колонки в фокусе. Развёрнутые колонки не меняются."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Varje kolumn på remsan får samma bredd som den fokuserade kolumnen. Maximerade kolumner förblir som de är."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ทุกคอลัมน์ในแถวจะใช้ความกว้างเท่ากับคอลัมน์ที่โฟกัสอยู่ คอลัมน์ที่ขยายเต็มจะคงเดิม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Şeritteki her sütun, odaktaki sütunun genişliğini alır. Büyütülmüş sütunlar olduğu gibi kalır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Кожна колонка у стрічці отримує ширину колонки у фокусі. Розгорнуті колонки не змінюються."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mọi cột trên dải đều nhận độ rộng của cột có tiêu điểm. Các cột phóng to giữ nguyên."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "条带上的每一列都采用焦点列的宽度。已最大化的列保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "條帶上的每一欄都採用焦點欄的寬度。已最大化的欄保持不變。"
           }
         }
       }
@@ -29480,6 +29870,136 @@
         }
       }
     },
+    "Focus floating window": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التركيز على النافذة العائمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Schwebendes Fenster fokussieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activar ventana flotante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Activer la fenêtre flottante"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़्लोटिंग विंडो पर फ़ोकस करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokuskan jendela mengambang"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Attiva finestra fluttuante"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フロートウインドウにフォーカス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "떠 있는 윈도우에 초점 맞추기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focus op zwevend venster"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktywuj okno pływające"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar janela flutuante"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Focar janela flutuante"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Перевести фокус на плавающее окно"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokusera flytande fönster"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสหน้าต่างลอย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Yüzen pencereye odaklan"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Перевести фокус на плаваюче вікно"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tập trung vào cửa sổ thả nổi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦浮动窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "聚焦浮動視窗"
+          }
+        }
+      }
+    },
     "Focus forward": {
       "localizations": {
         "ar": {
@@ -30906,6 +31426,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "焦點移至條帶的最後一欄。如果該欄不在顯示器上，條帶會捲動。"
+          }
+        }
+      }
+    },
+    "Focus moves to the last used floating window on the active display. No tiled window moves.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ينتقل التركيز إلى آخر نافذة عائمة مستخدمة على شاشة العرض النشطة. لا تتحرك أي نافذة مرتّبة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Fokus wechselt zum zuletzt verwendeten schwebenden Fenster auf dem aktiven Display. Kein gekacheltes Fenster bewegt sich."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El foco pasa a la última ventana flotante usada en la pantalla activa. Ninguna ventana en mosaico se mueve."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le focus passe à la dernière fenêtre flottante utilisée sur le moniteur actif. Aucune fenêtre en mosaïque ne bouge."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़ोकस सक्रिय डिस्प्ले पर आखिरी बार इस्तेमाल की गई फ़्लोटिंग विंडो पर चला जाता है। कोई भी टाइल की गई विंडो नहीं हिलती।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus berpindah ke jendela mengambang yang terakhir digunakan di layar aktif. Tidak ada jendela berubin yang berpindah."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Il fuoco passa all'ultima finestra fluttuante usata sullo schermo attivo. Nessuna finestra affiancata si sposta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アクティブなディスプレイで最後に使ったフロートウインドウにフォーカスが移ります。タイル表示のウインドウは動きません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초점이 활성 디스플레이에서 마지막으로 사용한 떠 있는 윈도우로 이동합니다. 타일 윈도우는 움직이지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De focus gaat naar het laatst gebruikte zwevende venster op het actieve beeldscherm. Geen enkel betegeld venster verplaatst."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus przenosi się na ostatnio używane okno pływające na aktywnym wyświetlaczu. Żadne kafelkowe okno się nie przesuwa."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco vai para a última janela flutuante usada na tela ativa. Nenhuma janela lado a lado se move."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O foco passa para a última janela flutuante usada no monitor ativo. Nenhuma janela em mosaico se move."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус переходит на последнее использованное плавающее окно на активном дисплее. Плиточные окна не сдвигаются."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fokus flyttas till det senast använda flytande fönstret på den aktiva bildskärmen. Inget rutnätsfönster flyttas."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "โฟกัสจะย้ายไปยังหน้าต่างลอยที่ใช้ล่าสุดบนจอภาพที่ใช้งานอยู่ หน้าต่างที่จัดเรียงจะไม่ขยับ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Odak, etkin ekranda son kullanılan yüzen pencereye geçer. Hiçbir döşeli pencere hareket etmez."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Фокус переходить на останнє використане плаваюче вікно на активному дисплеї. Жодне плиткове вікно не рухається."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tiêu điểm chuyển đến cửa sổ thả nổi dùng gần nhất trên màn hình đang hoạt động. Không cửa sổ xếp lát nào di chuyển."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦点移动到当前显示器上上次使用的浮动窗口。平铺窗口不会移动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦點移至目前顯示器上上次使用的浮動視窗。平鋪視窗不會移動。"
           }
         }
       }
@@ -76217,6 +76867,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "焦點欄以其中心為基準切換至下一個預設寬度。旁邊的欄會滑動，寬度保持不變。"
+          }
+        }
+      }
+    },
+    "The focused column takes the previous preset width around its center. The columns beside it slide and keep their widths.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يأخذ العمود المركّز عليه العرض السابق من العروض المعدة مسبقًا حول مركزه. تنزلق الأعمدة المجاورة له وتحتفظ بعروضها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die fokussierte Spalte nimmt um ihre Mitte die vorherige Breitenvorgabe an. Die Spalten daneben rücken nach und behalten ihre Breite."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La columna activa toma el ancho predefinido anterior alrededor de su centro. Las columnas de al lado se deslizan y mantienen su ancho."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La colonne active prend la largeur prédéfinie précédente autour de son centre. Les colonnes voisines glissent et gardent leur largeur."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "फ़ोकस किया गया कॉलम अपना केंद्र स्थिर रखते हुए पिछली प्रीसेट चौड़ाई पर आ जाता है। उसके पास के कॉलम खिसकते हैं और अपनी चौड़ाई बनाए रखते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kolom terfokus beralih ke lebar prasetel sebelumnya di sekitar titik tengahnya. Kolom di sampingnya bergeser dan mempertahankan lebarnya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "La colonna attiva prende la larghezza predefinita precedente attorno al suo centro. Le colonne accanto scorrono e mantengono la loro larghezza."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "フォーカスのある列が中心を基準に前のプリセット幅になります。隣の列はスライドし、幅は変わりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "초점이 있는 열이 가운데를 기준으로 이전 사전 설정 너비로 바뀝니다. 양옆의 열은 너비를 유지한 채 따라 움직입니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De gefocuste kolom krijgt de vorige breedtevoorinstelling rond zijn midden. De kolommen ernaast schuiven mee en houden hun breedte."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Aktywna kolumna przyjmuje poprzednią predefiniowaną szerokość wokół swojego środka. Sąsiednie kolumny się przesuwają i zachowują swoje szerokości."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A coluna em foco passa para a largura predefinida anterior em torno do seu centro. As colunas ao lado deslizam e mantêm suas larguras."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "A coluna em foco passa para a largura predefinida anterior em torno do seu centro. As colunas ao lado deslizam e mantêm as suas larguras."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Колонка в фокусе получает предыдущую заданную ширину относительно своего центра. Соседние колонки сдвигаются и сохраняют ширину."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Den fokuserade kolumnen får föregående förinställda bredd runt sin mitt. Kolumnerna bredvid glider och behåller sina bredder."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "คอลัมน์ที่โฟกัสอยู่เปลี่ยนเป็นความกว้างที่ตั้งไว้ก่อนหน้ารอบจุดกึ่งกลาง คอลัมน์ข้างๆ จะเลื่อนตามโดยคงความกว้างไว้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Odaktaki sütun, ortası yerinde kalarak bir önceki hazır genişliği alır. Yanındaki sütunlar kayar ve genişliklerini korur."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Колонка у фокусі отримує попередню задану ширину відносно свого центру. Сусідні колонки зсуваються й зберігають ширину."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cột có tiêu điểm chuyển sang độ rộng đặt sẵn trước đó quanh tâm của nó. Các cột bên cạnh trượt theo và giữ nguyên độ rộng."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦点列以其中心为基准切换到上一个预设宽度。旁边的列会滑动，宽度保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "焦點欄以其中心為基準切換至上一個預設寬度。旁邊的欄會滑動，寬度保持不變。"
           }
         }
       }

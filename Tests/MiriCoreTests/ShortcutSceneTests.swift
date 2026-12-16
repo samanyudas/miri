@@ -73,8 +73,9 @@ struct ShortcutSceneTests {
             #expect(after.displays.flatMap(\.columns).contains { $0.windows == old })
         case "window_manage":
             #expect(to.column == nil, "the floated window is still in a column")
-        case "window_resize_grow", "window_step_grow", "window_step_shrink", "window_maximize", "window_center",
-            "window_vertical_step_grow", "window_vertical_step_shrink", "window_equalize":
+        case "window_resize_grow", "window_resize_shrink", "window_step_grow", "window_step_shrink", "window_maximize",
+            "window_center", "window_vertical_step_grow", "window_vertical_step_shrink", "window_equalize",
+            "window_balance":
             // Sizing and centering keep the column order.
             #expect(
                 before.displays.map { $0.columns.map(\.windows) } == after.displays.map { $0.columns.map(\.windows) })
@@ -104,7 +105,7 @@ struct ShortcutSceneTests {
     }
 
     /// Width changes keep the column's center, as the keybinding reference says.
-    @Test(arguments: ["window_resize", "window_step_grow", "window_step_shrink"])
+    @Test(arguments: ["window_resize", "window_resize_shrink", "window_step_grow", "window_step_shrink"])
     func widthChangesKeepTheColumnCenter(_ command: String) throws {
         let scene = try #require(ShortcutAction.engine(command: EngineCommand.canonical(command)!).scene)
         let size = CGSize(width: 160, height: 100)
