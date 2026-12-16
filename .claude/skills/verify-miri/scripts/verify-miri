@@ -1200,7 +1200,7 @@ def cmd_ax(args) -> int:
     build_tools(quiet=True)
     result = subprocess.run([str(TOOLS / "axdo"), pid, *args.rest], capture_output=True, text=True, timeout=30)
     print(result.stdout + result.stderr, end="")
-    if run and args.rest and args.rest[0] == "press":
+    if run and args.rest and args.rest[0] in ("press", "set-value"):
         log(run, (result.stdout + result.stderr).strip())
     return result.returncode
 
@@ -1660,7 +1660,7 @@ def main() -> int:
     p.add_argument("--width", type=int, default=480, help="display width of each image in the PR body")
     p.add_argument("files", nargs="+")
     p.set_defaults(func=cmd_upload)
-    p = sub.add_parser("ax", help="axdo: dump, status, press <title>..., windows. PID 'test' means the test build")
+    p = sub.add_parser("ax", help="axdo: dump, status, press <title>..., set-value <target> <text>, windows. PID 'test' means the test build")
     p.add_argument("pid")
     p.add_argument("rest", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_ax)
