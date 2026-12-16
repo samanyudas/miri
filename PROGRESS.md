@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `ci/cache-unhashed-paneru-rlib`, based on `main` at `9ecef8e`
+Updated: 2026-12-16 on branch `docs/v0.1.4-acceptance-ledger`, based on `main` at `cc344e35`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,10 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the remaining open v1 work, such as [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **16 Dec 2026 (`v0.1.4` release and full automated acceptance sweep):** Published [`v0.1.4`](https://github.com/samanyudas/miri/releases/tag/v0.1.4) (`c6bc8836`, build `14`, engine `0315f4b8`, `KELVIQ_ENV=sandbox`) via [run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784) (including passing `#642` release-bundle selftests in CI, [#395](https://github.com/samanyudas/miri/issues/395)) and published to R2/Sparkle/Homebrew ([run 49862250580](https://github.com/samanyudas/miri/actions/runs/49862250580)).
+  Verified 62 ledger checks directly on `v0.1.4` (all 57 automated observations across `verify-miri` runs `20261216-214306`, `20261216-221626`, and `20261216-222200` plus granted release-bundle selftests and `rc-sweep` 4/4 stages; and Sam's 5 manual permission grants and hardware checks: `AP-1`, `AP-2`, `AP-3`, `AG-3`, `HD-6`), bringing [docs/acceptance-ledger.md](docs/acceptance-ledger.md) to 90 Pass, 2 Fail (`AS-2` [#658](https://github.com/samanyudas/miri/issues/658), `HD-7` [#657](https://github.com/samanyudas/miri/issues/657)), and 13 Pending ([#697](https://github.com/samanyudas/miri/pull/697)).
+  Reproduced and filed [#698](https://github.com/samanyudas/miri/issues/698) for Sparkle update dialogs opening at `layer=0` behind floating Miri Settings (`layer=3`).
 
 - **16 Dec 2026 (Paneru crate cache misses `libpaneru.rlib`):** The root `paneru` crate builds as `rlib` and `cdylib`, so Cargo writes `deps/libpaneru.rlib` with no hash suffix, and the `deps/libpaneru-*` glob in `PANERU_CRATE_CACHE_PATHS` never saved it; every `engine` and `app` job rebuilt `paneru` after a cache hit (`Dirty paneru: couldn't read metadata for file target/debug/deps/libpaneru.rlib`).
   Collapsed `deps/libpaneru-*` and `deps/libpaneru_*` into `deps/libpaneru*` in `.github/workflows/ci.yml`; on the split layout (`0315f4b8`), a warm `engine` job's test build fell from 29s to 1.3s with every Paneru crate `Fresh` (1984 tests passed), about 28s per engine run; the rest of that run's 212s to 124s drop was runner variance in test time.
@@ -41,8 +45,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
    - Run the stack overflow (S-5) and stack limit (S-7) hardware checks, and record them against the frozen release candidate.
    - Verify every Strip gestures checklist item and the settling behavior on a real trackpad.
 2. Finish the remaining v1 release-readiness items in [#82](https://github.com/samanyudas/miri/issues/82) and [#395](https://github.com/samanyudas/miri/issues/395).
-   The public release path (Developer ID signing, Apple notarization, Cloudflare R2 DMG/appcast hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap`) is built and live-verified on pre-launch `v0.1.1`-`v0.1.3` (`KELVIQ_ENV=sandbox`).
-   Before `v1.0.0`, run one `Release` workflow on `main` to confirm the landed `#642` release-bundle selftests in CI ([#395](https://github.com/samanyudas/miri/issues/395)), switch `KELVIQ_ENV` to `production` with production Kelviq credentials, wire `miriwm.app` download links, and freeze the `v1.0.0` release candidate ([#82](https://github.com/samanyudas/miri/issues/82)).
+   The public release path (Developer ID signing, Apple notarization, Cloudflare R2 DMG/appcast hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap`) is built and live-verified on pre-launch `v0.1.1`-`v0.1.4` (`KELVIQ_ENV=sandbox`), including `#642` release-bundle selftests in CI ([run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784), [#395](https://github.com/samanyudas/miri/issues/395)).
+   Before `v1.0.0`, fix remaining open acceptance failures ([#658](https://github.com/samanyudas/miri/issues/658) Dvorak shortcuts, [#657](https://github.com/samanyudas/miri/issues/657) fullscreen display unplug) and [#698](https://github.com/samanyudas/miri/issues/698) (Sparkle update dialog behind floating Settings), switch `KELVIQ_ENV` to `production` with production Kelviq credentials, wire `miriwm.app` download links, and freeze the `v1.0.0` release candidate ([#82](https://github.com/samanyudas/miri/issues/82)).
 3. Freeze one release candidate, then run the complete app and multi-monitor acceptance checklists on that bundle with Accessibility granted.
 4. Define the engine memory-stability rule, complete the endurance period, and have Sam decide Q6 at the final check before publishing v1.
 
@@ -52,6 +56,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   Developer ID signing, Apple notarization, Cloudflare R2 release hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap` are live.
 
 ## Last verification
+
+- **16 Dec 2026 (`v0.1.4` release `c6bc8836`, build `14`, engine `0315f4b8`):** CI Release [run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784) passed Developer ID signing, Apple notarization, stapling, `spctl`, and `#642` release-bundle selftests; `Publish Release` [run 49862250580](https://github.com/samanyudas/miri/actions/runs/49862250580) succeeded.
+  Local automated verification on `v0.1.4` passed all 57 automated acceptance ledger checks (`AR-1`, `AR-3`, `AU-1`, `AU-3`-`AU-5`, `AP-4`, `AL-1`-`AL-3`, `AL-5`-`AL-7`, `AW-1`-`AW-5`, `AC-1`-`AC-9`, `S-2`, `S-4`, `S-5`, `S-7`, `AS-1`, `AS-3`-`AS-6`, `AS-11`-`AS-14`, `AS-16`, `AS-17`, `AG-1`, `AG-2`, `AG-6`, `AG-7`, `AG-10`, `AG-16`, `HQ-2`, `HQ-3`, `HQ-7`, `HM-1`-`HM-3`, `HR-1`-`HR-3`), granted `test-permission-prototype.sh --release` (`observed-granted`), granted `test-window-recovery.sh --release` (`recovered`), and `rc-sweep` 4/4 stages (`verify-miri` runs `20261216-214306`, `20261216-221626`, `20261216-222200`); Sam's manual permission grants and hardware checks passed `AP-1`, `AP-2`, `AP-3`, `AG-3`, and `HD-6`.
 
 - **16 Dec 2026 (`chore/pin-paneru-workspace-split`, engine pin `0315f4b8`):** Local native MacBook verification passed `make lint` (128/128 harness tests, 0 doc/compat/invariant problems), `make swift-lint`, `make strings` (22 languages, 0 missing/broken), `make engine-lint` (`--workspace --lib --bins` and `--all-targets`, 3m27s cold), `make swift-test` (370/370 in 38 suites, 24.1s test run / 2m30s cold), `make engine-test` (1,983/1,983 across workspace crates and 6 integration test binaries, 4m31s cold / 69.53s warm), `make build` (51.76s, signed `Miri Developer.app` bundling engine `0315f4b8`), `make package` (6.29s, 27M DMG), and `make verify` (all 7 TLA+ models + mutants, 50s).
   `make e2e` was skipped per live-desktop boundary and will run in CI `app`.
