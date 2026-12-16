@@ -40,7 +40,7 @@ class CiNeedsNativeTest(unittest.TestCase):
                    ".github/ISSUE_TEMPLATE/task.yml": "x\n", ".claude/hooks/guard-command.py": "x\n"}
         self.assertEqual(
             self.decide(changes),
-            {"native": "false", "swift": "false", "engine": "false", "app": "false"},
+            {"native": "false", "swift": "false", "strings": "false", "engine": "false", "app": "false"},
         )
 
     def test_verification_models_skip_macos_jobs_and_run_on_linux(self):
@@ -51,24 +51,46 @@ class CiNeedsNativeTest(unittest.TestCase):
         }
         self.assertEqual(
             self.decide(changes),
-            {"native": "false", "swift": "false", "engine": "false", "app": "false"},
+            {"native": "false", "swift": "false", "strings": "false", "engine": "false", "app": "false"},
         )
 
-    def test_swift_sources_run_swift_and_app_without_engine(self):
-        for code in ["Sources/MiriCore/Bindings.swift", "Localization/Localizable.xcstrings", "Package.swift"]:
+    def test_linux_harness_and_non_ci_workflows_skip_macos_jobs(self):
+        changes = {
+            "scripts/tests/test_verify_miri.py": "x\n",
+            "scripts/check-swift-invariants.py": "x\n",
+            "scripts/generate-changelog.py": "x\n",
+            ".github/workflows/nightly.yml": "x\n",
+            ".github/workflows/release.yml": "x\n",
+            ".agents/skills/verify-miri/SKILL.md": "x\n",
+        }
+        self.assertEqual(
+            self.decide(changes),
+            {"native": "false", "swift": "false", "strings": "false", "engine": "false", "app": "false"},
+        )
+
+    def test_swift_sources_run_swift_strings_and_app_without_engine(self):
+        for code in ["Sources/MiriCore/Bindings.swift", "Localization/Localizable.xcstrings",
+                     "Package.swift", "scripts/fetch-sparkle.sh"]:
             with self.subTest(code=code):
                 self.assertEqual(
                     self.decide({"docs/notes.md": "x\n", code: "x\n"}),
-                    {"native": "true", "swift": "true", "engine": "false", "app": "true"},
+                    {"native": "true", "swift": "true", "strings": "true", "engine": "false", "app": "true"},
                 )
 
-    def test_swift_tests_and_format_run_swift_only(self):
-        for code in ["Tests/MiriCoreTests/BindingsTests.swift", ".swift-format",
-                     "scripts/sync-strings.sh", "scripts/check-strings.py"]:
+    def test_swift_tests_and_format_run_swift_without_strings(self):
+        for code in ["Tests/MiriCoreTests/BindingsTests.swift", ".swift-format"]:
             with self.subTest(code=code):
                 self.assertEqual(
                     self.decide({code: "x\n"}),
-                    {"native": "true", "swift": "true", "engine": "false", "app": "false"},
+                    {"native": "true", "swift": "true", "strings": "false", "engine": "false", "app": "false"},
+                )
+
+    def test_string_scripts_run_swift_and_strings_without_app(self):
+        for code in ["scripts/sync-strings.sh", "scripts/check-strings.py"]:
+            with self.subTest(code=code):
+                self.assertEqual(
+                    self.decide({code: "x\n"}),
+                    {"native": "true", "swift": "true", "strings": "true", "engine": "false", "app": "false"},
                 )
 
     def test_engine_changes_run_engine_and_app_without_swift(self):
@@ -76,7 +98,7 @@ class CiNeedsNativeTest(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertEqual(
                     self.decide({"docs/notes.md": "x\n", code: "x\n"}),
-                    {"native": "true", "swift": "false", "engine": "true", "app": "true"},
+                    {"native": "true", "swift": "false", "strings": "false", "engine": "true", "app": "true"},
                 )
 
     def test_app_packaging_changes_run_app_only(self):
@@ -84,7 +106,7 @@ class CiNeedsNativeTest(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertEqual(
                     self.decide({code: "x\n"}),
-                    {"native": "true", "swift": "false", "engine": "false", "app": "true"},
+                    {"native": "true", "swift": "false", "strings": "false", "engine": "false", "app": "true"},
                 )
 
     def test_shared_or_unknown_files_run_all_macos_jobs(self):
@@ -92,13 +114,13 @@ class CiNeedsNativeTest(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertEqual(
                     self.decide({"docs/notes.md": "x\n", code: "x\n"}),
-                    {"native": "true", "swift": "true", "engine": "true", "app": "true"},
+                    {"native": "true", "swift": "true", "strings": "true", "engine": "true", "app": "true"},
                 )
 
     def test_mixed_swift_and_engine_changes_run_all_macos_jobs(self):
         self.assertEqual(
             self.decide({"Sources/Miri/App.swift": "x\n", "vendor/paneru": "x\n"}),
-            {"native": "true", "swift": "true", "engine": "true", "app": "true"},
+            {"native": "true", "swift": "true", "strings": "true", "engine": "true", "app": "true"},
         )
 
     def test_moving_code_into_documentation_runs_its_macos_jobs(self):
@@ -107,13 +129,13 @@ class CiNeedsNativeTest(unittest.TestCase):
         moved = {"Sources/MiriCore/Bindings.swift": None, "docs/Bindings.md": "struct Bindings {}\n"}
         self.assertEqual(
             self.decide(moved, base=code),
-            {"native": "true", "swift": "true", "engine": "false", "app": "true"},
+            {"native": "true", "swift": "true", "strings": "true", "engine": "false", "app": "true"},
         )
 
     def test_an_empty_diff_runs_all_macos_jobs(self):
         self.assertEqual(
             self.decide({}),
-            {"native": "true", "swift": "true", "engine": "true", "app": "true"},
+            {"native": "true", "swift": "true", "strings": "true", "engine": "true", "app": "true"},
         )
 
     def test_a_bad_revision_fails_instead_of_skipping(self):
