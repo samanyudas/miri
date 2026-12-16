@@ -133,6 +133,7 @@ If the engine rejects the binding section, or `[miri].stop_shortcut` is invalid,
 | Action | Default shortcut |
 | --- | --- |
 | Cycle preset widths forward | ⌃⌥R |
+| Cycle preset widths backward | |
 | Maximize or restore window | ⌃⌥F |
 | Centre column | ⌃⌥C |
 | Make column wider | ⌃⌥= |
@@ -140,6 +141,7 @@ If the engine rejects the binding section, or `[miri].stop_shortcut` is invalid,
 | Make window taller | ⌃⌥⇧= |
 | Make window shorter | ⌃⌥⇧- |
 | Equalize window heights within column | ⌃⌥0 |
+| Equalize column widths | |
 
 A width change grows or shrinks the column around its own center.
 The column shifts inward only when it would leave the display.
@@ -167,6 +169,7 @@ The width and height adjustment increment follows [Default shortcuts and layout]
 | Float or unfloat focused window | ⌃⌥T |
 | Bring floating windows to front | ⌃⌥⇧F |
 | Focus tiled window | |
+| Focus floating window | |
 
 An opening bracket `[` means left and a closing bracket `]` means right, for both stacking and popping out.
 Sam chose this rule in [issue #92](https://github.com/samanyudas/miri/issues/92), which reversed the earlier join defaults.
@@ -209,6 +212,9 @@ Any action not listed here maps directly, and the live run confirmed it.
 | Focus first or last column, Jump to column 1 through 9 | `window_focus_first`, `window_focus_last`, `window_focus_1` through `window_focus_9` | None. The engine counts columns, and in a stack it focuses the window that last had focus in that column. |
 | Move column to first or last position | `window_swap_first`, `window_swap_last` | None. The column moves past every column between it and the strip's end, and stays on its display. |
 | Cycle preset widths forward | `window_resize` | None. |
+| Cycle preset widths backward | `window_resize_shrink` | None. Listed in Settings without a default shortcut. |
+| Equalize column widths | `window_balance` | None. Listed in Settings without a default shortcut. |
+| Focus floating window | `window_focus_unmanaged` | None. Listed in Settings without a default shortcut. |
 | Make column wider or narrower | `window_step_grow`, `window_step_shrink` | None. Each press changes the width by `window_resize_step` of the display, 0.05 by default, and stops at full width without wrapping. |
 | Make window taller or shorter | `window_vertical_step_grow`, `window_vertical_step_shrink` | The height changes only for a window in a stack, because a column's only window always fills the display height. The neighbouring window absorbs the change and keeps a layout slot of at least 200 points, including the gap. With the default 8-point gap, the native window keeps at least 192 points, subject to its own minimum height. |
 | Centre column | `window_center` | None. The pointer stays where it is. |
@@ -319,10 +325,7 @@ Hyper and one of those keys therefore runs its default, and the recorder rejects
 
 ## Actions without selected bindings
 
-This default set does not assign bindings for cycling presets backward, expanding to available width, centering all visible columns, or pulling a neighboring window into the focused column.
+This default set does not assign default bindings for cycling presets backward, equalizing column widths, focusing a floating window, expanding to available width, centering all visible columns, or pulling a neighboring window into the focused column.
 Paneru's default configuration binds no keys.
-Cycling presets backward is the engine's `window_resize_shrink`, which a user can bind in `config.toml`.
-The pinned engine has no command for the other three actions.
-
-V1 has no dedicated binding to switch focus between floating and tiled windows.
-Users can click a window or use macOS app and window switching.
+Cycle preset widths backward (`window_resize_shrink`), Equalize column widths (`window_balance`), and Focus floating window (`window_focus_unmanaged`) are listed in Settings without default shortcuts so users can bind them directly.
+The pinned engine has no command for expanding to available width, centering all visible columns, or pulling a neighboring window into the focused column.

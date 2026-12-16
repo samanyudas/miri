@@ -34,7 +34,7 @@ The native app is implemented, but no complete acceptance run has passed.
   Plain moves arrive at the crossed destination edge, so the opposite press returns them to the source end.
   Plain focus lands on the destination column nearest the crossed edge, so the opposite press returns to the column it left ([#332](https://github.com/samanyudas/miri/issues/332)).
   Command-layer moves retain arrival after the active column.
-- V1 uses clicking and macOS window switching to access floating windows without a dedicated floating-to-tiled focus shortcut.
+- V1 uses clicking, macOS window switching, Bring floating windows to front (⌃⌥⇧F), and unbound Focus tiled window and Focus floating window actions in Settings to access floating windows.
 - Fixed-size windows and Miri's settings float automatically.
 - When focus moves, the strip moves only as far as needed to show the focused column fully.
   Sam replaced the earlier rule, which centered the focused column whenever the strip overflowed, on 19 October 2026.

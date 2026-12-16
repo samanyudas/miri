@@ -193,6 +193,7 @@ struct DefaultBinding: Sendable {
             DefaultBinding(
                 LocalizedStringResource("Send column to next display"), "window_nextdisplay", ctrlAlt("n")),
             DefaultBinding(LocalizedStringResource("Cycle preset widths forward"), "window_resize", ctrlAlt("r")),
+            DefaultBinding(LocalizedStringResource("Cycle preset widths backward"), "window_resize_shrink"),
             // Version 1 offered this as `window_fullwidth`, which the engine still reads as `window_maximize`.
             DefaultBinding(LocalizedStringResource("Maximize or restore window"), "window_maximize", ctrlAlt("f")),
             DefaultBinding(LocalizedStringResource("Centre column"), "window_center", ctrlAlt("c")),
@@ -208,6 +209,7 @@ struct DefaultBinding: Sendable {
                 version: 2),
             DefaultBinding(
                 LocalizedStringResource("Equalize window heights within column"), "window_equalize", ctrlAlt("0")),
+            DefaultBinding(LocalizedStringResource("Equalize column widths"), "window_balance"),
             DefaultBinding(
                 LocalizedStringResource("Stack focused window into left column"), "window_stack_west",
                 ctrlAlt("leftbracket")),
@@ -225,6 +227,7 @@ struct DefaultBinding: Sendable {
                 LocalizedStringResource("Bring floating windows to front"), "window_raise_floating",
                 ctrlAlt("f", .shift), version: 7),
             DefaultBinding(LocalizedStringResource("Focus tiled window"), "window_focus_managed"),
+            DefaultBinding(LocalizedStringResource("Focus floating window"), "window_focus_unmanaged"),
             DefaultBinding(LocalizedStringResource("Focus first column"), "window_focus_first"),
             DefaultBinding(LocalizedStringResource("Focus last column"), "window_focus_last"),
             DefaultBinding(LocalizedStringResource("Focus previous window"), "window_focus_previous"),

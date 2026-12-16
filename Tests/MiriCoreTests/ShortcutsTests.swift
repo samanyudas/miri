@@ -539,6 +539,43 @@ import Testing
         #expect(store.stopChordExclusions[stop] == [ghostty])
         #expect(store.findWindowChordExclusions[stop] == [finder])
     }
+
+    @Test func listsUnboundPresetShrinkBalanceAndFocusFloatingActions() throws {
+        let store = try store("")
+        let shortcuts = try #require(store.shortcuts)
+        let actions: [(command: String, title: String, chord: Chord)] = [
+            ("window_resize_shrink", "Cycle preset widths backward", Chord([.control, .option, .shift], "r")),
+            ("window_balance", "Equalize column widths", Chord([.control, .option, .shift], "0")),
+            ("window_focus_unmanaged", "Focus floating window", Chord([.control, .option, .shift], "u")),
+        ]
+        for entry in actions {
+            let action = ShortcutAction.engine(command: entry.command)
+            #expect(ShortcutAction.editable.contains(action))
+            #expect(action.title == entry.title)
+            #expect(shortcuts.chords(for: action).isEmpty)
+            try store.apply(.add(entry.chord, to: action))
+            #expect(store.shortcuts?.chords(for: action) == [entry.chord])
+        }
+        let saved = try TOMLDocument(String(contentsOf: url, encoding: .utf8))
+        #expect(saved.value(at: ["bindings", "window_resize_shrink"]) == .string("ctrl+alt+shift-r"))
+        #expect(saved.value(at: ["bindings", "window_balance"]) == .string("ctrl+alt+shift-0"))
+        #expect(saved.value(at: ["bindings", "window_focus_unmanaged"]) == .string("ctrl+alt+shift-u"))
+        #expect(store.shortcuts?.others.isEmpty == true)
+    }
+
+    @Test func handWrittenShrinkAliasEditsUnderCyclePresetWidthsBackward() throws {
+        let store = try store(
+            "[bindings]\nwindow_shrink = \"ctrl+alt+shift-r\"\n[miri]\ndefault_bindings_version = \(DefaultBinding.currentVersion)\n"
+        )
+        let action = ShortcutAction.engine(command: "window_resize_shrink")
+        let chord = Chord([.control, .option, .shift], "r")
+        #expect(store.shortcuts?.chords(for: action) == [chord])
+        #expect(store.shortcuts?.others.isEmpty == true)
+        try store.apply(.remove(chord, from: action))
+        #expect(store.shortcuts?.chords(for: action) == [])
+        let saved = try TOMLDocument(String(contentsOf: url, encoding: .utf8))
+        #expect(saved.value(at: ["bindings", "window_shrink"]) == nil)
+    }
 }
 
 @MainActor struct SystemShortcutsTests {

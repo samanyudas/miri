@@ -229,6 +229,16 @@ private enum Scenes {
                     localized:
                         "The focused column takes the next preset width around its center. The columns beside it slide and keep their widths."
                 ))
+        case "window_resize_shrink":
+            return scene(
+                strip(
+                    Column("a", width: 0.2), Column("b", width: 0.45), Column("c", width: 0.2), focused: "b",
+                    offset: -0.085),
+                strip(Column("a", width: 0.2), Column("b", width: 0.28), Column("c", width: 0.2), focused: "b"),
+                String(
+                    localized:
+                        "The focused column takes the previous preset width around its center. The columns beside it slide and keep their widths."
+                ))
         case "window_step_grow":
             return scene(
                 strip(Column("a"), Column("b"), Column("c"), focused: "b"),
@@ -283,6 +293,14 @@ private enum Scenes {
                 String(
                     localized:
                         "Every window in the focused column gets the same height. Other columns stay as they are."))
+        case "window_balance":
+            return scene(
+                strip(Column("a", width: 0.22), Column("b", width: 0.28), Column("c", width: 0.38), focused: "b"),
+                strip(Column("a", width: 0.28), Column("b", width: 0.28), Column("c", width: 0.28), focused: "b"),
+                String(
+                    localized:
+                        "Every column on the strip takes the focused column's width. Maximized columns stay as they are."
+                ))
         case "window_stack_west":
             return scene(
                 strip(Column("a"), Column("b", "e"), Column("c"), focused: "b"),
@@ -346,6 +364,15 @@ private enum Scenes {
                 String(
                     localized:
                         "Focus returns to the last tiled window in the strip. The strip scrolls if that column is off the display."
+                ))
+        case "window_focus_unmanaged":
+            let floating = [SketchFloat("c", x: 0.37, y: 0.14, width: 0.28, height: 0.72)]
+            return scene(
+                StripSketch([Display([Column("a"), Column("b")], floating: floating)], focused: "a"),
+                StripSketch([Display([Column("a"), Column("b")], floating: floating)], focused: "c"),
+                String(
+                    localized:
+                        "Focus moves to the last used floating window on the active display. No tiled window moves."
                 ))
         default:
             guard command.hasPrefix("window_focus_"), let number = Int(command.dropFirst("window_focus_".count)),

@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `ci/sccache-r2`, merged `main` at `cc721ed`
+Updated: 2026-12-16 on branch `feat/shortcuts-missing-actions`, based on `main` at `5a61711`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **16 Dec 2026 (Shortcuts tab missing unbound actions):** Listed `Cycle preset widths backward` (`window_resize_shrink`), `Equalize column widths` (`window_balance`), and `Focus floating window` (`window_focus_unmanaged`) in `Sources/MiriCore/Bindings.swift` without default chords, added before/after scenes in `ShortcutSceneCatalog.swift`, added 21-language catalog translations, updated `decisions/keybinding reference.md` and `decisions/release-scope.md`, and verified live recording and execution on disposable fixtures (`verify-miri` run `20261216-180931`).
 - **16 Dec 2026 (Cloudflare R2 sccache in CI):** Added `.github/actions/setup-sccache-r2/action.yml` (direct SHA-256-verified `sccache v0.21.0` download, graceful fallback if startup fails) and `.github/actions/stop-sccache-r2/action.yml` (`--stop-server`, `RUSTC_WRAPPER` cleanup, and `READ_WRITE` error warnings) wired into `.github/workflows/ci.yml` (`engine` and `app`, [#690](https://github.com/samanyudas/miri/pull/690)) and Paneru [#248](https://github.com/samanyudas/paneru/pull/248), backed by the private `miri-ci-cache` R2 bucket (`READ_WRITE` on `main`/`workflow_dispatch`, `READ_ONLY` on PRs, disabled when credentials are absent).
 - **16 Dec 2026 (CI profiling and overhead reduction):** Profiled 18 completed CI runs and updated `.github/workflows/ci.yml`, `scripts/ci-needs-native.py`, `scripts/build-app.sh`, and `scripts/sync-strings.sh` ([#682](https://github.com/samanyudas/miri/pull/682)): skipped macOS jobs for non-macOS files and `make strings` for `Tests/`-only PRs, merged `engine-lint` and `engine-test` onto one runner with `line-tables-only` debuginfo, added exact-pin Paneru crate caches on top of `Swatinem/rust-cache` in `engine` and `app`, pinned Sparkle's mtime to preserve SwiftPM's cache, cached `actool` icon outputs by contents/flags/SDK/tool version, and restricted `selftest-evidence` uploads to failures.
 - **16 Dec 2026 (Agent-environment hardening wave 2 across Paneru and Miri):**
