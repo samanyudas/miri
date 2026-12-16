@@ -15,14 +15,14 @@ concurrency:
 
 env:
   # Shared artifact paths for the exact-pin Paneru crate overlay restored on top of Swatinem/rust-cache.
+  # Cargo writes the library as deps/libpaneru.rlib with no hash suffix, so its glob must not require a dash.
   PANERU_CRATE_CACHE_PATHS: |
     vendor/paneru/target/debug/paneru
     vendor/paneru/target/debug/paneru.d
     vendor/paneru/target/debug/libpaneru*
     vendor/paneru/target/debug/deps/paneru-*
     vendor/paneru/target/debug/deps/paneru_*
-    vendor/paneru/target/debug/deps/libpaneru-*
-    vendor/paneru/target/debug/deps/libpaneru_*
+    vendor/paneru/target/debug/deps/libpaneru*
     vendor/paneru/target/debug/deps/displays_and_spaces-*
     vendor/paneru/target/debug/deps/drag_and_stacks-*
     vendor/paneru/target/debug/deps/interaction_and_input-*
