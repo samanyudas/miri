@@ -212,5 +212,6 @@ jobs:
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else
-            gh issue create --title "$title" --label bug --body "$body"
+            gh label create nightly-bugs --color d93f0b --description "Failures reported by nightly verification" --force
+            gh issue create --title "$title" --label nightly-bugs --body "$body"
           fi
