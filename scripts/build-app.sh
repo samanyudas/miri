@@ -54,11 +54,16 @@ done
 
 if $release; then
     $development && { echo "Release builds cannot use --allow-dirty-engine." >&2; exit 2; }
+    [[ -z "${MIRI_PREBUILT_ENGINE:-}" ]] || { echo "Release builds cannot use MIRI_PREBUILT_ENGINE." >&2; exit 2; }
     [[ -n "$version" ]] || { echo "Release builds require --version <x.y.z>." >&2; exit 2; }
     [[ -n "$build_number" ]] || build_number="${GITHUB_RUN_NUMBER:-1}"
 else
     [[ -z "$version" && -z "$build_number" && -z "$sign_identity" ]] || usage
     $allow_adhoc && usage
+fi
+prebuilt_engine="${MIRI_PREBUILT_ENGINE:-}"
+if [[ -n "$prebuilt_engine" ]]; then
+    [[ -x "$prebuilt_engine" ]] || { echo "MIRI_PREBUILT_ENGINE is not an executable file: $prebuilt_engine" >&2; exit 1; }
 fi
 [[ "$(uname -m)" == arm64 ]] || { echo "Miri requires an arm64 Mac." >&2; exit 1; }
 scripts/fetch-sparkle.sh
@@ -81,6 +86,7 @@ swift_log=$(mktemp)
 cargo_log=$(mktemp)
 trap 'rm -f "$swift_log" "$cargo_log"' EXIT
 
+cargo_pid=""
 if $release; then
     swift build -c release -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
@@ -90,17 +96,23 @@ if $release; then
 else
     swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
-    env -u CARGO_BUILD_TARGET cargo build --manifest-path vendor/paneru/Cargo.toml \
-        --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
-    cargo_pid=$!
+    if [[ -z "$prebuilt_engine" ]]; then
+        env -u CARGO_BUILD_TARGET cargo build --manifest-path vendor/paneru/Cargo.toml \
+            --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
+        cargo_pid=$!
+    fi
 fi
 
 swift_status=0
 wait "$swift_pid" || swift_status=$?
 cargo_status=0
-wait "$cargo_pid" || cargo_status=$?
+if [[ -n "$cargo_pid" ]]; then
+    wait "$cargo_pid" || cargo_status=$?
+fi
 cat "$swift_log"
-cat "$cargo_log"
+if [[ -n "$cargo_pid" ]]; then
+    cat "$cargo_log"
+fi
 (( swift_status == 0 && cargo_status == 0 )) || exit 1
 if $release; then
     bin=$(swift build -c release --show-bin-path)
@@ -114,7 +126,7 @@ if $release; then
     bundle_version="$build_number"
 else
     bin=$(swift build --show-bin-path)
-    engine_bin="vendor/paneru/target/debug/paneru"
+    engine_bin="${prebuilt_engine:-vendor/paneru/target/debug/paneru}"
     bundle="$PWD/.build/app/Miri Developer.app"
     # Miri Developer uses the yellow icon so it never passes for the released Miri, which uses the blue AppIcon.icon.
     icon_name=AppIcon-Developer
@@ -127,17 +139,36 @@ fi
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
-icon_log="$PWD/.build/app/actool.log"
-xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
-    --platform macosx --target-device mac --minimum-deployment-target 15.0 --enable-on-demand-resources NO \
-    --output-partial-info-plist "$PWD/.build/app/icon-info.plist" >"$icon_log" 2>&1 || {
-    cat "$icon_log" >&2
-    exit 1
-}
-[[ -s "$bundle/Contents/Resources/Assets.car" && -s "$bundle/Contents/Resources/$icon_name.icns" ]] || {
-    echo "actool did not write Assets.car and $icon_name.icns. See $icon_log." >&2
-    exit 1
-}
+# Cache by icon contents and SDK/actool versions so unchanged icons skip ibtoold's cold compile.
+icon_cache_key=$(
+    {
+        xcrun --sdk macosx --show-sdk-version
+        xcrun actool --version
+        find "assets/$icon_name.icon" -type f | LC_ALL=C sort | while IFS= read -r icon_file; do
+            shasum -a 256 "$icon_file"
+        done
+    } | shasum -a 256 | awk '{print $1}'
+)
+icon_cache_dir="$PWD/.build/actool-cache/${icon_name}-${icon_cache_key}"
+if [[ -s "$icon_cache_dir/Assets.car" && -s "$icon_cache_dir/$icon_name.icns" ]]; then
+    cp "$icon_cache_dir/Assets.car" "$bundle/Contents/Resources/Assets.car"
+    cp "$icon_cache_dir/$icon_name.icns" "$bundle/Contents/Resources/$icon_name.icns"
+else
+    icon_log="$PWD/.build/app/actool.log"
+    xcrun actool "assets/$icon_name.icon" --compile "$bundle/Contents/Resources" --app-icon "$icon_name" \
+        --platform macosx --target-device mac --minimum-deployment-target 15.0 --enable-on-demand-resources NO \
+        --output-partial-info-plist "$PWD/.build/app/icon-info.plist" >"$icon_log" 2>&1 || {
+        cat "$icon_log" >&2
+        exit 1
+    }
+    [[ -s "$bundle/Contents/Resources/Assets.car" && -s "$bundle/Contents/Resources/$icon_name.icns" ]] || {
+        echo "actool did not write Assets.car and $icon_name.icns. See $icon_log." >&2
+        exit 1
+    }
+    mkdir -p "$icon_cache_dir"
+    cp "$bundle/Contents/Resources/Assets.car" "$icon_cache_dir/Assets.car"
+    cp "$bundle/Contents/Resources/$icon_name.icns" "$icon_cache_dir/$icon_name.icns"
+fi
 cp assets/menubar-icon.svg assets/menubar-icon-stopped.svg "$bundle/Contents/Resources/"
 cp "$bin/Miri" "$bundle/Contents/MacOS/Miri"
 cp "$engine_bin" "$bundle/Contents/Helpers/miri-engine"

@@ -18,10 +18,14 @@ stringsdata=.build/strings/stringsdata
 mkdir -p "$stringsdata"
 swift build --product Miri --build-path .build/strings \
     -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$PWD/$stringsdata" >/dev/null
-for file in "$stringsdata"/*.stringsdata; do
-    source=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["source"])' "$file")
-    [[ -f "$source" ]] || rm "$file"
-done
+python3 - "$stringsdata" <<'PY'
+import glob, json, os, sys
+for path in glob.glob(os.path.join(sys.argv[1], "*.stringsdata")):
+    with open(path, encoding="utf-8") as handle:
+        source = json.load(handle)["source"]
+    if not os.path.isfile(source):
+        os.remove(path)
+PY
 
 # Every literal that reads like interface text must be localized where it stands.
 python3 scripts/check-strings.py --check "$stringsdata"
