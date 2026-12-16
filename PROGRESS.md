@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-17 on branch `docs/record-as2-hd7-pass`, based on `main` at `4dc2b4c4`
+Updated: 2026-12-17 on branch `ci/gate-formal-verification`, based on `main` at `db884067`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **17 Dec 2026 (Gate formal verification job in CI):** Added `verify` output to `scripts/ci-needs-native.py` and gated the `verify` (`Formal verification models`) job in `.github/workflows/ci.yml` on `needs.changes.outputs.verify == 'true'` so PRs only run TLC when `verification/`, `scripts/verify-*`, or shared/unknown CI files change, while `push` to `main` and `workflow_dispatch` still run all jobs.
 - **17 Dec 2026 (`AS-2` and `HD-7` acceptance passes, [#657](https://github.com/samanyudas/miri/issues/657), [#658](https://github.com/samanyudas/miri/issues/658)):** Verified `AS-2` live on `v0.1.4` and `4dc2b4c4` / `6dfe93e` (`verify-miri` `20261217-002340`: all 8 Dvorak letter keys `W/S/K/J/A/D/H/L` bound with 0 collisions and moved focus cleanly after `Australian -> ABC-AZERTY -> ABC-QWERTZ -> Arabic -> Dvorak`; Sam confirmed physical QWERTY positions had been pressed during the earlier check) and closed [#658](https://github.com/samanyudas/miri/issues/658) as working as designed.
   Verified `HD-7` via automated native fullscreen enter/exit (`verify-miri` `20261217-002435`) and Sam's physical external-display unplug/replug/exit hardware check on `Miri Developer.app` (`4dc2b4c4`, engine `6dfe93e`, [#700](https://github.com/samanyudas/miri/pull/700)), with zero `Unable to get active workspace id!` or `display_homes` no-strip warnings in `engine.log`, and closed [#657](https://github.com/samanyudas/miri/issues/657).
   Updated [docs/acceptance-ledger.md](docs/acceptance-ledger.md) to 92 Pass, 0 Fail, and 13 Pending.

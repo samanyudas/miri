@@ -71,6 +71,8 @@ jobs:
 
   verify:
     name: Formal verification models
+    needs: changes
+    if: needs.changes.outputs.verify == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -89,7 +91,7 @@ jobs:
           python3 scripts/verify-paneru-invariants.py --summary-md "$GITHUB_STEP_SUMMARY"
 
   changes:
-    name: Decide which macOS jobs run
+    name: Decide which CI jobs run
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -97,6 +99,7 @@ jobs:
       strings: ${{ steps.decide.outputs.strings }}
       engine: ${{ steps.decide.outputs.engine }}
       app: ${{ steps.decide.outputs.app }}
+      verify: ${{ steps.decide.outputs.verify }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,6 +118,7 @@ jobs:
               echo strings=true
               echo engine=true
               echo app=true
+              echo verify=true
             } >> "$GITHUB_OUTPUT"
           fi
 
