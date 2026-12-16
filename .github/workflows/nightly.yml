@@ -9,6 +9,10 @@ on:
         description: "Property-test seed multiplier"
         default: "10"
         required: false
+      fuzz_seconds:
+        description: "Seconds per libFuzzer target"
+        default: "45"
+        required: false
 
 permissions:
   contents: read
@@ -59,10 +63,68 @@ jobs:
           env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml \
             --target-dir vendor/paneru/target --locked --no-default-features tests::property_invariants
 
-  engine-mutants:
-    name: Engine mutation check (core invariants)
+  engine-libfuzzer:
+    name: Engine libFuzzer sweep
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Install nightly Rust for libFuzzer
+        run: rustup toolchain install nightly --profile minimal --component llvm-tools-preview
+      - name: Cache cargo-fuzz binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: v0-cargo-fuzz-${{ runner.os }}-${{ runner.arch }}
+      - name: Install cargo-fuzz if absent
+        run: |
+          if ! command -v cargo-fuzz >/dev/null 2>&1; then
+            cargo +nightly install --locked cargo-fuzz
+          fi
+      - name: Cache libFuzzer corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor/paneru/fuzz/corpus
+          key: v0-paneru-fuzz-corpus-${{ github.run_id }}
+          restore-keys: |
+            v0-paneru-fuzz-corpus-
+      - name: Run time-boxed libFuzzer targets
+        env:
+          FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '45' }}
+        run: |
+          cd vendor/paneru
+          for target in fuzz_argv fuzz_wire fuzz_windowset; do
+            echo "::group::Fuzzing $target (${FUZZ_SECONDS}s)"
+            env -u CARGO_BUILD_TARGET cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: paneru-fuzz-artifacts
+          path: vendor/paneru/fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  engine-mutants:
+    name: Engine mutation check (${{ matrix.name }})
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: refusal
+            file: src/ecs/refusal.rs
+          - name: focus
+            file: src/ecs/focus.rs
+          - name: drag-tiling
+            file: src/ecs/drag/tiling.rs
+          - name: maximize
+            file: src/ecs/maximize.rs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,18 +150,67 @@ jobs:
           if ! command -v cargo-mutants >/dev/null 2>&1; then
             cargo install --locked cargo-mutants
           fi
-      - name: Run bounded mutation sweep on Paneru refusal invariants
+      - name: Run bounded mutation sweep on ${{ matrix.file }}
+        env:
+          TARGET_FILE: ${{ matrix.file }}
         run: |
           env -u CARGO_BUILD_TARGET cargo mutants \
             --manifest-path vendor/paneru/Cargo.toml \
-            --file src/ecs/refusal.rs \
+            --file "$TARGET_FILE" \
             --no-default-features \
+            --jobs 2 \
             --timeout 120 \
             --output mutants.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: paneru-mutants-report
+          name: paneru-mutants-report-${{ matrix.name }}
           path: mutants.out/
           if-no-files-found: ignore
           retention-days: 14
+
+  notify-failure:
+    name: Track nightly failure
+    needs: [swift-deep-properties, engine-deep-properties, engine-libfuzzer, engine-mutants]
+    if: >-
+      always() && (
+        needs.swift-deep-properties.result == 'failure' ||
+        needs.engine-deep-properties.result == 'failure' ||
+        needs.engine-libfuzzer.result == 'failure' ||
+        needs.engine-mutants.result == 'failure'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update nightly failure tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SWIFT_RESULT: ${{ needs.swift-deep-properties.result }}
+          PROP_RESULT: ${{ needs.engine-deep-properties.result }}
+          FUZZ_RESULT: ${{ needs.engine-libfuzzer.result }}
+          MUTANTS_RESULT: ${{ needs.engine-mutants.result }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="Nightly verification failure"
+          body=$(cat <<EOF
+          Nightly verification failed on \`${SHA}\`.
+
+          - Run: ${RUN_URL}
+          - Swift deep properties: \`${SWIFT_RESULT}\`
+          - Engine deep properties: \`${PROP_RESULT}\`
+          - Engine libFuzzer: \`${FUZZ_RESULT}\`
+          - Engine mutation matrix: \`${MUTANTS_RESULT}\`
+
+          Check the uploaded crash artifacts or mutation reports attached to the run.
+          EOF
+          )
+          existing=$(gh issue list --state open --search "in:title \"${title}\"" --json number,title --jq ".[] | select(.title == \"${title}\") | .number" | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --label bug --body "$body"
+          fi
