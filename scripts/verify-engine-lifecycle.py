@@ -195,6 +195,7 @@ def main() -> int:
     parser.add_argument("--mutants", action="store_true", help="also check that each mutant breaks its rule")
     parser.add_argument("--quiet", action="store_true", help="leave counterexamples out")
     parser.add_argument("--traces", action="store_true", help="also print the path of each mutant")
+    parser.add_argument("--summary-md", type=Path, help="append a Markdown verification summary row to this path")
     args = parser.parse_args()
 
     java, jar = tools()
@@ -222,11 +223,24 @@ def main() -> int:
             for line in trace(output):
                 print(f"          {line}")
     # A run that breaks a rule stops early, so only a rule that holds explores every state.
+    distinct_states = "?"
     for mutant, rule, verdict, output in results:
         found = re.search(r"(\d+) distinct states found", output)
         if mutant == "none" and verdict == "holds" and found:
-            print(f"State space: {found.group(1)} distinct states, every one checked for {rule}.")
+            distinct_states = found.group(1)
+            print(f"State space: {distinct_states} distinct states, every one checked for {rule}.")
             break
+
+    if args.summary_md:
+        rules_ok = sum(1 for m, _, v, _ in results if m == "none" and v == "holds")
+        rules_total = len(INVARIANTS) + len(PROPERTIES)
+        mutants_ok = sum(1 for m, _, v, _ in results if m != "none" and v == "breaks")
+        mutants_total = len(MUTANTS) if args.mutants else 0
+        with args.summary_md.open("a", encoding="utf-8") as fh:
+            fh.write("\n### Miri TLA+ models\n\n")
+            fh.write("| Model | Distinct states | Rules | Mutants caught |\n")
+            fh.write("| --- | ---: | ---: | ---: |\n")
+            fh.write(f"| `engine-lifecycle` (`EngineLifecycle.tla`) | {distinct_states} | {rules_ok}/{rules_total} | {mutants_ok}/{mutants_total} |\n")
 
     if unexpected:
         print("A result differs from the expected one. Read the skill's 'Read the result' section.")
