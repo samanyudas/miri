@@ -9,6 +9,7 @@ struct LayoutSettings: View {
     @State private var presetsError: String?
     @FocusState private var editingPresets: Bool
     @State private var mainDisplayHeight = LayoutSettings.currentMainDisplayHeight()
+    @State private var initialNewWindowWidth: NewWindowWidth?
 
     var body: some View {
         SettingsPage(
@@ -39,6 +40,28 @@ struct LayoutSettings: View {
                 if let presetsError {
                     NoticeRow(kind: .error, text: presetsError)
                 }
+                SettingsRow(
+                    title: String(localized: "New window width"),
+                    detail: String(
+                        localized:
+                            "Share of the display width for windows that open while Miri runs. Windows already open keep their widths."
+                    )
+                ) {
+                    Picker("New window width", selection: model.setting(\.newWindowWidth)) {
+                        ForEach(
+                            NewWindowWidth.offeredOptions(
+                                presets: model.settings.widthPresets,
+                                preserving: initialNewWindowWidth,
+                                selected: model.settings.newWindowWidth
+                            ),
+                            id: \.self
+                        ) { option in
+                            Text(Self.newWindowWidthLabel(for: option)).tag(option)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
                 SettingsRow(title: String(localized: "Animate window movement"), detail: motionDetail) {
                     RowSwitch(label: String(localized: "Animate window movement"), isOn: model.setting(\.animations))
                 }
@@ -62,6 +85,21 @@ struct LayoutSettings: View {
             }
             SettingsSection(String(localized: "Focus")) {
                 SettingsRow(
+                    title: String(localized: "When focusing a column"),
+                    detail: String(
+                        localized:
+                            "Reveal on screen scrolls only when needed. Always center moves every focused column to the middle."
+                    )
+                ) {
+                    SegmentedChoice(
+                        label: String(localized: "When focusing a column"),
+                        selection: model.setting(\.autoCenter),
+                        options: [
+                            (String(localized: "Reveal on screen"), false),
+                            (String(localized: "Always center"), true),
+                        ])
+                }
+                SettingsRow(
                     title: String(localized: "When a window closes, focus"),
                     detail: String(localized: "Falls back to the other side at the end of a strip.")
                 ) {
@@ -72,6 +110,36 @@ struct LayoutSettings: View {
                             (String(localized: "Left"), .left),
                             (String(localized: "Right"), .right),
                         ])
+                }
+                SettingsRow(
+                    title: String(localized: "Focused window border"),
+                    detail: String(
+                        localized: "Draws a rounded border around the focused window, matching its corner radius.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Focused window border"),
+                        isOn: model.setting(\.focusBorder))
+                }
+                if model.settings.focusBorder {
+                    SettingsRow(title: String(localized: "Border color")) {
+                        FocusBorderColorControl(hex: model.setting(\.focusBorderColor))
+                    }
+                    SettingsRow(
+                        title: String(localized: "Border width"),
+                        detail: String(localized: "Thickness of the border in points.")
+                    ) {
+                        Stepper(
+                            value: model.setting(\.focusBorderWidth),
+                            in: MiriSettings.focusBorderWidthRange,
+                            step: 1
+                        ) {
+                            LiveText(String(localized: "\(formattedFocusBorderWidth) pt"))
+                                .font(.rowTitle)
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.primaryText)
+                        }
+                        .accessibilityLabel(String(localized: "Border width"))
+                    }
                 }
                 SettingsRow(
                     title: String(localized: "Dim unfocused windows"),
@@ -257,7 +325,10 @@ struct LayoutSettings: View {
                 }
             }
         }
-        .onAppear(perform: showPresets)
+        .onAppear {
+            showPresets()
+            if initialNewWindowWidth == nil { initialNewWindowWidth = model.settings.newWindowWidth }
+        }
         .onChange(of: model.settings.widthPresets) { showPresets() }
         .onChange(of: presetsError) {
             if let presetsError { AccessibilityNotification.Announcement(presetsError).post() }
@@ -294,6 +365,19 @@ struct LayoutSettings: View {
         let seconds = (Double(model.settings.miriDockHideDelayMs) / 1000.0)
             .formatted(.number.precision(.fractionLength(1...3)))
         return String(localized: "\(seconds) s")
+    }
+
+    private var formattedFocusBorderWidth: String {
+        model.settings.focusBorderWidth.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    private static func newWindowWidthLabel(for option: NewWindowWidth) -> String {
+        switch option {
+        case .ratio(let ratio):
+            ratio.formatted(.percent.precision(.fractionLength(0...2)))
+        case .appSize:
+            String(localized: "Keep app size")
+        }
     }
 
     private var motionDetail: String {
@@ -360,6 +444,153 @@ struct LayoutSettings: View {
         } catch {
             presetsError = error.description
         }
+    }
+}
+
+private struct FocusBorderColorControl: View {
+    @Binding var hex: String
+    @State private var pickerColor: Color
+    @State private var pendingHex: String?
+    @State private var saveTask: Task<Void, Never>?
+
+    init(hex: Binding<String>) {
+        self._hex = hex
+        self._pickerColor = State(initialValue: Self.color(fromHex: hex.wrappedValue))
+    }
+
+    private enum Swatch: String, CaseIterable {
+        // Not interface text: hex color codes.
+        case blue = "#4F6BF5"
+        // Not interface text: hex color code.
+        case green = "#1F9D55"
+        // Not interface text: hex color code.
+        case orange = "#C2410C"
+        // Not interface text: hex color code.
+        case red = "#D92D20"
+        // Not interface text: hex color code.
+        case gray = "#8E8E93"
+        // Not interface text: hex color code.
+        case white = "#FFFFFF"
+
+        var title: String {
+            switch self {
+            case .blue: String(localized: "Blue")
+            case .green: String(localized: "Green")
+            case .orange: String(localized: "Orange")
+            case .red: String(localized: "Red")
+            case .gray: String(localized: "Gray")
+            case .white: String(localized: "White")
+            }
+        }
+
+        var checkmarkColor: Color {
+            self == .white ? Color(nsColor: NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)) : .white
+        }
+    }
+
+    var body: some View {
+        let normalized = MiriSettings.normalizedHexColor(pendingHex ?? hex)
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(Swatch.allCases, id: \.self) { swatch in
+                    let isSelected = normalized == swatch.rawValue
+                    Button {
+                        saveTask?.cancel()
+                        saveTask = nil
+                        pendingHex = nil
+                        pickerColor = Self.color(fromHex: swatch.rawValue)
+                        hex = swatch.rawValue
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(Self.color(fromHex: swatch.rawValue))
+                                .frame(width: 20, height: 20)
+                                .overlay {
+                                    Circle().strokeBorder(
+                                        isSelected ? Palette.primaryText.opacity(0.6) : Palette.fieldRing,
+                                        lineWidth: isSelected ? 1.5 : 1)
+                                }
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(swatch.checkmarkColor)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .frame(width: 22, height: 22)
+                        .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .help(swatch.title)
+                    .accessibilityLabel(swatch.title)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            Rectangle()
+                .fill(Palette.divider)
+                .frame(width: 1, height: 18)
+                .accessibilityHidden(true)
+            ColorPicker(
+                String(localized: "Custom border color"),
+                selection: $pickerColor,
+                supportsOpacity: false
+            )
+            .labelsHidden()
+        }
+        .fixedSize()
+        .onChange(of: pickerColor) { _, newColor in
+            guard let updated = Self.hexString(from: newColor) else { return }
+            guard MiriSettings.normalizedHexColor(updated) != MiriSettings.normalizedHexColor(pendingHex ?? hex) else {
+                return
+            }
+            pendingHex = updated
+            saveTask?.cancel()
+            saveTask = Task {
+                // Delay: ColorPicker emits continuous updates while dragging the color panel without an end-of-drag event.
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                commitPendingColor()
+            }
+        }
+        .onChange(of: hex) { _, newHex in
+            guard pendingHex == nil else { return }
+            pickerColor = Self.color(fromHex: newHex)
+        }
+        .onDisappear {
+            saveTask?.cancel()
+            saveTask = nil
+            commitPendingColor()
+        }
+    }
+
+    private func commitPendingColor() {
+        guard let updated = pendingHex else { return }
+        pendingHex = nil
+        saveTask = nil
+        if MiriSettings.normalizedHexColor(updated) != MiriSettings.normalizedHexColor(hex) {
+            hex = updated
+        }
+    }
+
+    private static func hexString(from color: Color) -> String? {
+        guard let converted = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        let red = Int(round(min(max(converted.redComponent, 0), 1) * 255))
+        let green = Int(round(min(max(converted.greenComponent, 0), 1) * 255))
+        let blue = Int(round(min(max(converted.blueComponent, 0), 1) * 255))
+        // Not interface text: hex color format.
+        return String(format: "#%02X%02X%02X", red, green, blue)
+    }
+
+    private static func color(fromHex raw: String) -> Color {
+        let fallback = MiriSettings.defaultFocusBorderColor
+        let normalized = MiriSettings.normalizedHexColor(raw) ?? fallback
+        let value = UInt32(normalized.dropFirst(), radix: 16) ?? 0x4F6BF5
+        return Color(
+            nsColor: NSColor(
+                srgbRed: Double((value >> 16) & 0xFF) / 255,
+                green: Double((value >> 8) & 0xFF) / 255,
+                blue: Double(value & 0xFF) / 255,
+                alpha: 1))
     }
 }
 

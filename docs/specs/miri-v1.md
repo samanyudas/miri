@@ -628,7 +628,6 @@ An accepted deferral does not commit every candidate to a future implementation.
   Miri's ordinary icon in the macOS Dock remains part of v1.
 - Tabbed columns and the Control-Option-Shift-T tabbed-column command.
 - The minimap and inactive-window dimming.
-- Focus borders.
 - Advanced per-app window rules, title regular expressions, strip-placement rules, and an app-picker rules interface.
 - Display exclusions and their proposed configuration controls.
 - Portable display layouts, saved reconnection policies, display profiles, and monitor matching.
@@ -637,7 +636,7 @@ An accepted deferral does not commit every candidate to a future implementation.
   The v2 display-count discussion does not establish a v1 eight-display guarantee.
 - Five-finger strip gestures and other gesture controls beyond the accepted v1 selections, target choice, and direction reversal.
 - Fixed-pixel width presets and animation duration or damping controls.
-- Alternative automatic-centering controls for `never` and `always`.
+- An automatic-centering control for `never` (Settings > Layout offers reveal-on-screen and always-center).
 - The guided shortcut tutorial, its taught-shortcut selection, and other deferred first-run teaching.
 - A public Miri CLI, URL scheme, and Raycast automation commands.
   The engine's internal command-line integration remains part of the accepted helper design.

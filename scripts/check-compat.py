@@ -176,6 +176,12 @@ def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path
         (("swipe", "gesture"), swipe_rs, "GestureOptions", "vendor/paneru/crates/paneru-engine/src/config/swipe.rs"),
         (("swipe", "scroll"), swipe_rs, "ScrollOptions", "vendor/paneru/crates/paneru-engine/src/config/swipe.rs"),
         (
+            ("decorations", "active", "border"),
+            decorations_rs,
+            "GeneralBorderOptions",
+            "vendor/paneru/crates/paneru-engine/src/config/decorations.rs",
+        ),
+        (
             ("decorations", "inactive", "dim"),
             decorations_rs,
             "GeneralDimOptions",

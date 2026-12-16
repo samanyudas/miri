@@ -180,11 +180,13 @@ Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)),
 Inactive-window dimming moved into v1 on 3 December 2026.
 Virtual workspaces are dropped, not deferred, as the [v2 roadmap](v2-roadmap.md#dropped-ideas) records.
 Dragging windows into columns, to new columns, and between displays is v1 work.
-Focus borders, display exclusions, fixed-pixel presets, and animation tuning are also excluded from v1.
+Display exclusions, fixed-pixel presets, and animation tuning are also excluded from v1.
+An opt-in focused window border moved into v1 in Settings > Layout on 16 December 2026.
 Recording Hyper key chords is v1 work ([#302](https://github.com/samanyudas/miri/issues/302)).
 Five-finger strip gestures are also deferred.
-Alternative automatic centering modes, `never` and `always`, remain unselected proposals outside the accepted v1 controls.
-Their detailed design can remain unresolved without blocking the v1 interview.
+The alternative automatic centering mode `never` remains an unselected proposal.
+Settings > Layout exposes reveal-on-screen (default) and always-center (`options.auto_center`), as Sam decided on 16 December 2026.
+Its detailed design can remain unresolved without blocking the v1 interview.
 The [v2 roadmap](v2-roadmap.md) distinguishes accepted deferrals from candidate improvements.
 The custom Miri dock is implemented on `main` (see the [Miri dock plan](v2-roadmap.md#miri-dock) for its toggle, placement, visibility, and dimming behavior).
 
