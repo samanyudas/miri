@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `ci/reduce-ci-overhead`, based on `main` at `77dce82`
+Updated: 2026-12-16 on branch `ci/sccache-r2`, stacked on `ci/reduce-ci-overhead` (#682) based on `main` at `77dce82`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **16 Dec 2026 (Cloudflare R2 sccache in CI):** Added `.github/actions/setup-sccache-r2/action.yml` and wired `sccache` backed by the private `miri-ci-cache` R2 bucket (`READ_WRITE` on `main`, `READ_ONLY` on PRs, skipped cleanly on fork PRs) in `.github/workflows/ci.yml` (`engine` and `app`) and Paneru [#248](https://github.com/samanyudas/paneru/pull/248).
 - **16 Dec 2026 (CI profiling and overhead reduction):** Profiled 18 completed CI runs and updated `.github/workflows/ci.yml`, `scripts/ci-needs-native.py`, `scripts/build-app.sh`, and `scripts/sync-strings.sh` ([#682](https://github.com/samanyudas/miri/pull/682)): skipped macOS jobs for non-macOS files and `make strings` for `Tests/`-only PRs, merged `engine-lint` and `engine-test` onto one runner with `line-tables-only` debuginfo, added exact-pin Paneru crate caches on top of `Swatinem/rust-cache` in `engine` and `app`, pinned Sparkle's mtime to preserve SwiftPM's cache, cached `actool` icon outputs by contents/flags/SDK/tool version, and restricted `selftest-evidence` uploads to failures.
 - **16 Dec 2026 (Agent-environment hardening wave 2 across Paneru and Miri):**
   - Paneru ([engine PR #244](https://github.com/samanyudas/paneru/pull/244), [engine PR #245](https://github.com/samanyudas/paneru/pull/245), pinned at `454b9868`): denied non-test `clippy::expect_used`/`panic`/`todo`/`unimplemented`, enabled `clippy::undocumented_unsafe_blocks` with `// SAFETY:` comments, fixed multi-line `#[allow(clippy::...)]` scanning, allowlisted ECS AX IPC and production `thread::sleep`, added multi-display randomized property tests and `PaneruState` JSON fuzzing, added `fuzz_windowset` (fixing `WindowSet` self/floating-stack drops), added hot-path perf budgets (`src/tests/perf_budget.rs`), and added rate-limited `paneru::perf` slow-tick logging.

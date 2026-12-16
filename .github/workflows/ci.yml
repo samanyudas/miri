@@ -218,11 +218,25 @@ jobs:
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
           key: v1-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+      - name: Set up sccache (Cloudflare R2)
+        id: sccache
+        uses: ./.github/actions/setup-sccache-r2
+        with:
+          account-id: ${{ vars.R2_ACCOUNT_ID }}
+          bucket: ${{ vars.SCCACHE_R2_BUCKET || 'miri-ci-cache' }}
+          rw-mode: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       - run: make engine-lint
       - run: make engine-test
-      - name: Log Paneru pin cache hit
+      - name: Log Paneru pin cache hit and sccache stats
         if: always()
-        run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+        run: |
+          echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+          if [[ "${{ steps.sccache.outputs.enabled }}" == "true" ]]; then
+            "${SCCACHE_PATH:-sccache}" --show-stats
+            "${SCCACHE_PATH:-sccache}" --stop-server || true
+          fi
       - name: Save Paneru crate cache
         if: github.ref == 'refs/heads/main' && steps.paneru-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -316,11 +330,25 @@ jobs:
           key: v1-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Check prerequisites
         run: make doctor
+      - name: Set up sccache (Cloudflare R2)
+        id: sccache
+        uses: ./.github/actions/setup-sccache-r2
+        with:
+          account-id: ${{ vars.R2_ACCOUNT_ID }}
+          bucket: ${{ vars.SCCACHE_R2_BUCKET || 'miri-ci-cache' }}
+          rw-mode: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
       - name: Build
         run: make build
-      - name: Log Paneru pin cache hit
+      - name: Log Paneru pin cache hit and sccache stats
         if: always()
-        run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+        run: |
+          echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
+          if [[ "${{ steps.sccache.outputs.enabled }}" == "true" ]]; then
+            "${SCCACHE_PATH:-sccache}" --show-stats
+            "${SCCACHE_PATH:-sccache}" --stop-server || true
+          fi
       - name: Save Swift build cache
         if: github.ref == 'refs/heads/main' && steps.swift-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
