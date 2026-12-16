@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `ci/expand-nightly-fuzz-mutants-and-pin-paneru`, based on `main` at `0cfebccb`
+Updated: 2026-12-16 on branch `fix/verify-miri-negative-frame-and-rc-sweep-focus`, based on `main` at `14977668`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -45,7 +45,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
-- **16 Dec 2026 (branch `ci/expand-nightly-fuzz-mutants-and-pin-paneru`, engine pin `454b9868`, Paneru [#244](https://github.com/samanyudas/paneru/pull/244)-[#245](https://github.com/samanyudas/paneru/pull/245), Miri [#683](https://github.com/samanyudas/miri/pull/683)-[#686](https://github.com/samanyudas/miri/pull/686)):** Passed all GitHub Actions checks on Paneru PRs [#244](https://github.com/samanyudas/paneru/pull/244)-[#245](https://github.com/samanyudas/paneru/pull/245) and Miri PRs [#683](https://github.com/samanyudas/miri/pull/683)-[#686](https://github.com/samanyudas/miri/pull/686).
-  Local verification passed `make lint` (124/124 harness tests, `actionlint`, `check-docs: 0`, `check-compat: engine 454b986, 0`, `check-swift-invariants: 0`), `make verify` (all 7 TLA+ models including `DisplayReconcile`: 904 states, 7/7 rules, 6/6 mutants), `make swift-lint`, `make strings` (22 languages, 0 missing), `make engine-lint`, `make build` (`Miri Developer.app` signed with engine `454b9868`), `make swift-test` (370 tests in 38 suites), `make engine-test` (46 lib + 1,937 bin = 1,983 tests), and `make package` (`Miri-Developer-0cfebccb.dmg`).
-  Local desktop `make e2e` and live `verify-miri fuzz` + `rc-sweep` were deferred while Sam was active at the Mac (`idle 3s`); `make e2e` runs in CI on `xcode-27`.
+- **16 Dec 2026 (`main` `14977668`, engine pin `454b9868`, Paneru [#244](https://github.com/samanyudas/paneru/pull/244)-[#245](https://github.com/samanyudas/paneru/pull/245), Miri [#683](https://github.com/samanyudas/miri/pull/683)-[#687](https://github.com/samanyudas/miri/pull/687)):** Passed all GitHub Actions checks on Paneru PRs [#244](https://github.com/samanyudas/paneru/pull/244)-[#245](https://github.com/samanyudas/paneru/pull/245) and Miri PRs [#683](https://github.com/samanyudas/miri/pull/683)-[#687](https://github.com/samanyudas/miri/pull/687).
+  Local verification passed full `make check` (`make lint` with 126/126 harness tests, `make swift-lint`, `make strings` across 22 languages, `make engine-lint`, `make build` signed with engine `454b9868`, `make swift-test` 370/370, `make engine-test` 1,983/1,983, `make e2e` permission + window recovery, `make package`) and `make verify` (all 7 TLA+ models including `DisplayReconcile`).
+  Live desktop `verify-miri` run `20261216-101449` on `.build/app/Miri Developer.app` (`454b9868`) passed `rc-sweep` 4/4 stages (`focus-tiling` agreement, `cutoff-default` 0/8 cut off at 880x640, `fuzz` 6/6 with `--config-faults` banner recovery, `soak` 15s RSS `65.6->66.8 MB` FDs `27->27` `emfile=0` `prompts=0`), live Diagnostics page check (`Engine 454b986`, 2 displays), and 8-window layout restore.
 - **16 Dec 2026 (`main` `4a54af1b`, engine pin `d64de5b1`, PRs [#677](https://github.com/samanyudas/miri/pull/677)-[#681](https://github.com/samanyudas/miri/pull/681)):** Live `verify-miri` run `20261216-014404` passed `ax set-value`, 8-page `cutoff` (0 cut off), and `soak --seconds 25 --interval 4` (RSS `65.7->67.5 MB`, FDs `30->30`, `emfile=0`, `prompts=0`, clean 6-window restore).
