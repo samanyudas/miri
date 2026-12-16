@@ -46,6 +46,135 @@ public enum Feedback {
     )
 }
 
+/// Redacted summary of one local macOS `.ips` crash report for Miri or `miri-engine`.
+/// Read locally from `~/Library/Logs/DiagnosticReports` only when the user opens Copy Diagnostics; never uploaded.
+public struct CrashReportSummary: Equatable, Sendable {
+    public let fileName: String
+    public let appName: String
+    public let timestamp: String
+    public let exception: String
+    public let topFrames: [String]
+
+    public init(fileName: String, appName: String, timestamp: String, exception: String, topFrames: [String]) {
+        self.fileName = fileName
+        self.appName = appName
+        self.timestamp = timestamp
+        self.exception = exception
+        self.topFrames = topFrames
+    }
+
+    /// Parses a two-JSON-object macOS `.ips` file, returning `nil` if malformed or not a crash report.
+    public static func parse(ipsData: Data, fileName: String) -> CrashReportSummary? {
+        guard !ipsData.isEmpty, ipsData.count <= 262_144,
+            let text = String(data: ipsData, encoding: .utf8),
+            let split = text.firstIndex(of: "\n")
+        else { return nil }
+        let headerData = Data(text[..<split].utf8)
+        let bodyData = Data(text[text.index(after: split)...].utf8)
+        guard
+            let header = (try? JSONSerialization.jsonObject(with: headerData)) as? [String: Any],
+            let body = (try? JSONSerialization.jsonObject(with: bodyData)) as? [String: Any]
+        else { return nil }
+
+        let appName = (header["app_name"] as? String) ?? (body["procName"] as? String) ?? "unknown"
+        let timestamp = (header["timestamp"] as? String) ?? (body["captureTime"] as? String) ?? "unknown"
+
+        var exceptionParts: [String] = []
+        if let exc = body["exception"] as? [String: Any] {
+            if let type = exc["type"] as? String { exceptionParts.append(type) }
+            if let signal = exc["signal"] as? String { exceptionParts.append(signal) }
+        }
+        if let term = body["termination"] as? [String: Any], let indicator = term["indicator"] as? String {
+            exceptionParts.append(indicator)
+        }
+        let exception = exceptionParts.isEmpty ? "unknown" : exceptionParts.joined(separator: " / ")
+
+        var topFrames: [String] = []
+        let usedImages = (body["usedImages"] as? [[String: Any]]) ?? []
+        if let faulting = body["faultingThread"] as? Int,
+            let threads = body["threads"] as? [[String: Any]],
+            threads.indices.contains(faulting),
+            let frames = threads[faulting]["frames"] as? [[String: Any]]
+        {
+            for frame in frames.prefix(5) {
+                let symbol = frame["symbol"] as? String
+                let imageName: String? =
+                    if let idx = frame["imageIndex"] as? Int, usedImages.indices.contains(idx) {
+                        usedImages[idx]["name"] as? String
+                    } else {
+                        nil
+                    }
+                if let symbol, let imageName {
+                    topFrames.append("\(imageName): \(symbol)")
+                } else if let symbol {
+                    topFrames.append(symbol)
+                } else if let imageName {
+                    topFrames.append(imageName)
+                }
+            }
+        }
+        return CrashReportSummary(
+            fileName: fileName, appName: appName, timestamp: timestamp, exception: exception, topFrames: topFrames)
+    }
+
+    /// Scans `directory` (defaults to `~/Library/Logs/DiagnosticReports`) for recent Miri / `miri-engine` `.ips` files.
+    public static func recentSummaries(
+        in directory: URL = URL(filePath: NSHomeDirectory()).appending(path: "Library/Logs/DiagnosticReports"),
+        limit: Int = 3
+    ) -> [CrashReportSummary] {
+        guard limit > 0,
+            let files = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+                options: [.skipsHiddenFiles])
+        else { return [] }
+        let matching =
+            files
+            .filter { url in
+                let name = url.lastPathComponent
+                // Not interface text: macOS DiagnosticReports filename prefixes.
+                return name.hasSuffix(".ips") && (name.hasPrefix("miri-engine") || name.hasPrefix("Miri"))
+            }
+            .sorted { lhs, rhs in
+                let lhsValues = try? lhs.resourceValues(forKeys: [.contentModificationDateKey])
+                let rhsValues = try? rhs.resourceValues(forKeys: [.contentModificationDateKey])
+                return (lhsValues?.contentModificationDate ?? .distantPast)
+                    > (rhsValues?.contentModificationDate ?? .distantPast)
+            }
+        var summaries: [CrashReportSummary] = []
+        for url in matching.prefix(limit) {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            guard size > 0, size <= 262_144, let data = try? Data(contentsOf: url) else { continue }
+            if let summary = parse(ipsData: data, fileName: url.lastPathComponent) {
+                summaries.append(summary)
+            }
+        }
+        return summaries
+    }
+}
+
+/// Summary of slow-tick warnings extracted from `engine.log` (`paneru::perf`).
+public struct EngineHealthSummary: Equatable, Sendable {
+    public let slowTickCount: Int
+    public let maxTickMs: Int
+
+    public init(slowTickCount: Int, maxTickMs: Int) {
+        self.slowTickCount = slowTickCount
+        self.maxTickMs = maxTickMs
+    }
+
+    public static func extract(fromLog log: String) -> EngineHealthSummary? {
+        var count = 0
+        var maxMs = 0
+        for line in log.split(separator: "\n") where line.contains("paneru::perf") {
+            if let match = line.firstMatch(of: /tick_ms=(\d+)/), let ms = Int(match.1) {
+                count += 1
+                if ms > maxMs { maxMs = ms }
+            }
+        }
+        return count > 0 ? EngineHealthSummary(slowTickCount: count, maxTickMs: maxMs) : nil
+    }
+}
+
 /// The facts a diagnostics report contains. It never holds window titles, document paths, or raw configuration.
 public struct DiagnosticsReport: Sendable {
     public struct Display: Sendable {
@@ -70,10 +199,12 @@ public struct DiagnosticsReport: Sendable {
     let setupChecks: [SetupCheck]
     let configurationIssue: ConfigurationIssue?
     let log: String
+    let crashSummaries: [CrashReportSummary]
 
     public init(
         appVersion: String, engineRevision: String, macOSVersion: String, architecture: String, displays: [Display],
-        engineState: EngineState, setupChecks: [SetupCheck], configurationIssue: ConfigurationIssue?, log: String
+        engineState: EngineState, setupChecks: [SetupCheck], configurationIssue: ConfigurationIssue?, log: String,
+        crashSummaries: [CrashReportSummary] = []
     ) {
         self.appVersion = appVersion
         self.engineRevision = engineRevision
@@ -84,6 +215,7 @@ public struct DiagnosticsReport: Sendable {
         self.setupChecks = setupChecks
         self.configurationIssue = configurationIssue
         self.log = log
+        self.crashSummaries = crashSummaries
     }
 
     /// Markdown for a GitHub issue, in the language that `bundle` picks for the Mac.
@@ -118,6 +250,19 @@ public struct DiagnosticsReport: Sendable {
         }
         lines += ["", String(localized: "### Setup checks", bundle: bundle), ""]
         for check in setupChecks { lines.append("- \(check.title): \(Self.describe(check.status, bundle: bundle))") }
+        if let health = EngineHealthSummary.extract(fromLog: log) {
+            // Not interface text: technical diagnostics metric summary.
+            lines.append("- slow_ticks: \(health.slowTickCount) (max_tick_ms=\(health.maxTickMs))")
+        }
+        if !crashSummaries.isEmpty {
+            // Not interface text: technical crash-report heading and stack summary for issue reports.
+            lines += ["", "### Crash reports (local, redacted)", ""]
+            for crash in crashSummaries {
+                let frames = crash.topFrames.isEmpty ? "none" : crash.topFrames.joined(separator: " -> ")
+                lines.append(
+                    redactor.redact("- \(crash.timestamp) \(crash.appName) (\(crash.exception)): \(frames)"))
+            }
+        }
         lines += [
             "", String(localized: "### Engine log (redacted)", bundle: bundle), "", "```",
             redactor.redact(log).trimmingCharacters(in: .newlines), "```",
