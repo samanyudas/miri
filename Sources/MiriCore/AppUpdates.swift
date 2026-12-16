@@ -68,3 +68,33 @@ public enum AppInstallChannel: Equatable, Sendable {
         return .direct
     }
 }
+
+/// Window-level policy keeping Sparkle update windows and alerts above Miri's floating Settings window.
+public enum UpdateWindowPolicy {
+    /// Whether an app window should be raised to Miri's floating window level so it opens above Miri Settings.
+    ///
+    /// - Parameters:
+    ///   - isVisible: `true` when the window is currently on screen (hidden/closed windows must never be resurrected).
+    ///   - isOwnedBySparkleBundle: `true` when the window's controller comes from `Sparkle.framework`
+    ///     (`SUUpdateAlert`, `SUStatusController`, `SUUpdatePermissionPrompt`).
+    ///   - isActiveModalAlert: `true` when Sparkle is presenting a modal alert (`standardUserDriverWillShowModalAlert`
+    ///     through `standardUserDriverDidShowModalAlert`) and this window is `NSApp.modalWindow`.
+    ///   - isAttachedSheet: `true` when the window has a `sheetParent` (sheets already track their parent).
+    ///   - isMiriWindow: `true` for Miri's own presented windows and panels.
+    ///   - currentLevel: The window's current `NSWindow.Level.rawValue`.
+    ///   - floatingLevel: `NSWindow.Level.floating.rawValue`.
+    public static func shouldElevateWindow(
+        isVisible: Bool,
+        isOwnedBySparkleBundle: Bool,
+        isActiveModalAlert: Bool,
+        isAttachedSheet: Bool,
+        isMiriWindow: Bool,
+        currentLevel: Int,
+        floatingLevel: Int
+    ) -> Bool {
+        guard isVisible, !isAttachedSheet, !isMiriWindow, currentLevel < floatingLevel else {
+            return false
+        }
+        return isOwnedBySparkleBundle || isActiveModalAlert
+    }
+}

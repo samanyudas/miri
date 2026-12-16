@@ -97,4 +97,62 @@ struct AppUpdatesTests {
             caskroomRoots: [caskroom])
         #expect(channel == .homebrew(upgradeCommand: AppInstallChannel.defaultHomebrewUpgradeCommand))
     }
+
+    @Test func sparkleWindowPolicyElevatesSparkleControllersAndModalAlertsOnly() {
+        let floating = 3
+        let normal = 0
+        let statusBar = 25
+
+        // Sparkle's SUUpdateAlert / SUStatusController at normal level should be elevated to floating.
+        #expect(
+            UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: true, isActiveModalAlert: false,
+                isAttachedSheet: false, isMiriWindow: false,
+                currentLevel: normal, floatingLevel: floating))
+
+        // Sparkle's active modal NSAlert ("You're up to date!" / update error) should be elevated.
+        #expect(
+            UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: false, isActiveModalAlert: true,
+                isAttachedSheet: false, isMiriWindow: false,
+                currentLevel: normal, floatingLevel: floating))
+
+        // Hidden or already-closed windows are never elevated or brought back on screen.
+        #expect(
+            !UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: false, isOwnedBySparkleBundle: true, isActiveModalAlert: true,
+                isAttachedSheet: false, isMiriWindow: false,
+                currentLevel: normal, floatingLevel: floating))
+
+        // Unrelated normal windows outside a Sparkle modal session stay untouched.
+        #expect(
+            !UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: false, isActiveModalAlert: false,
+                isAttachedSheet: false, isMiriWindow: false,
+                currentLevel: normal, floatingLevel: floating))
+
+        // Already-floating Sparkle windows and status-bar windows stay untouched (idempotent).
+        #expect(
+            !UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: true, isActiveModalAlert: true,
+                isAttachedSheet: false, isMiriWindow: false,
+                currentLevel: floating, floatingLevel: floating))
+        #expect(
+            !UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: false, isActiveModalAlert: true,
+                isAttachedSheet: false, isMiriWindow: false,
+                currentLevel: statusBar, floatingLevel: floating))
+
+        // Attached sheets and Miri's own windows are never re-leveled.
+        #expect(
+            !UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: true, isActiveModalAlert: true,
+                isAttachedSheet: true, isMiriWindow: false,
+                currentLevel: normal, floatingLevel: floating))
+        #expect(
+            !UpdateWindowPolicy.shouldElevateWindow(
+                isVisible: true, isOwnedBySparkleBundle: false, isActiveModalAlert: true,
+                isAttachedSheet: false, isMiriWindow: true,
+                currentLevel: normal, floatingLevel: floating))
+    }
 }

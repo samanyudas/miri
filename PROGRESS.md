@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `docs/v0.1.4-acceptance-ledger`, based on `main` at `cc344e35`
+Updated: 2026-12-16 on branch `fix/sparkle-window-above-settings`, based on `main` at `e48f0147`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **16 Dec 2026 (Sparkle update dialogs above floating Settings, [#698](https://github.com/samanyudas/miri/issues/698)):** Added `UpdateWindowPolicy.shouldElevateWindow` in `Sources/MiriCore/AppUpdates.swift` and `SparkleUserDriverDelegate` (`SPUStandardUserDriverDelegate`) in `Sources/Miri/AppUpdater.swift` so Sparkle update windows (`SUUpdateAlert`, `SUStatusController`, `SUUpdatePermissionPrompt`) open at `.floating` (`layer=3`) and modal alerts (`"You're up to date!"`) activate above Miri's floating Settings window (`layer=3`) instead of opening behind it at `layer=0`.
+  Verified live Before/After on patched `v0.1.4` and `v0.1.3` bundles with exact window count 2 (`You're up to date!` modal alert `wid=96786, layer=8, z=9` in front of Settings `wid=96783, layer=3, z=10`; `Software Update` `SUUpdateAlert` `wid=96799, layer=3, z=9` in front of Settings `wid=96796, layer=3, z=10`), plus `make pre-push` and `make swift-test` (378/378).
 - **16 Dec 2026 (`v0.1.4` release and full automated acceptance sweep):** Published [`v0.1.4`](https://github.com/samanyudas/miri/releases/tag/v0.1.4) (`c6bc8836`, build `14`, engine `0315f4b8`, `KELVIQ_ENV=sandbox`) via [run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784) (including passing `#642` release-bundle selftests in CI, [#395](https://github.com/samanyudas/miri/issues/395)) and published to R2/Sparkle/Homebrew ([run 49862250580](https://github.com/samanyudas/miri/actions/runs/49862250580)).
   Verified 62 ledger checks directly on `v0.1.4` (all 57 automated observations across `verify-miri` runs `20261216-214306`, `20261216-221626`, and `20261216-222200` plus granted release-bundle selftests and `rc-sweep` 4/4 stages; and Sam's 5 manual permission grants and hardware checks: `AP-1`, `AP-2`, `AP-3`, `AG-3`, `HD-6`), bringing [docs/acceptance-ledger.md](docs/acceptance-ledger.md) to 90 Pass, 2 Fail (`AS-2` [#658](https://github.com/samanyudas/miri/issues/658), `HD-7` [#657](https://github.com/samanyudas/miri/issues/657)), and 13 Pending ([#697](https://github.com/samanyudas/miri/pull/697)).
   Reproduced and filed [#698](https://github.com/samanyudas/miri/issues/698) for Sparkle update dialogs opening at `layer=0` behind floating Miri Settings (`layer=3`).
