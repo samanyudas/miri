@@ -106,4 +106,32 @@ struct DiagnosticsReportTests {
         #expect(text.contains("- Stage Manager: \(try translation("passed"))\n"))
         #expect(text.contains(try translation("### Engine log (redacted)")))
     }
+
+    @Test func parsesRedactedLocalCrashSummariesAndSlowTickHealth() throws {
+        let ips = """
+            {"app_name":"miri-engine","timestamp":"2026-12-16 04:00:00 +0400","bug_type":"309"}
+            {"exception":{"type":"EXC_BAD_ACCESS","signal":"SIGSEGV"},"termination":{"indicator":"Namespace SIGNAL"},"faultingThread":0,"usedImages":[{"name":"miri-engine"}],"threads":[{"frames":[{"imageIndex":0,"symbol":"paneru::ecs::focus::step /Users/sam/secret"}]}]}
+            """
+        let summary = try #require(CrashReportSummary.parse(ipsData: Data(ips.utf8), fileName: "miri-engine-1.ips"))
+        #expect(summary.appName == "miri-engine")
+        #expect(summary.exception.contains("SIGSEGV"))
+        #expect(summary.topFrames.count == 1)
+
+        let log = """
+            2026-12-16T04:01:00Z WARN paneru::perf: slow frame tick_ms=72
+            2026-12-16T04:01:05Z WARN paneru::perf: slow frame tick_ms=118
+            """
+        let health = try #require(EngineHealthSummary.extract(fromLog: log))
+        #expect(health == EngineHealthSummary(slowTickCount: 2, maxTickMs: 118))
+
+        let report = DiagnosticsReport(
+            appVersion: "0.1.3 (12)", engineRevision: "d64de5b1", macOSVersion: "27.0", architecture: "arm64",
+            displays: [], engineState: .running(pid: 99), setupChecks: [], configurationIssue: nil,
+            log: log, crashSummaries: [summary])
+        let rendered = report.rendered(with: Redactor(homeDirectory: "/Users/sam", userNames: ["sam"]))
+        #expect(rendered.contains("- slow_ticks: 2 (max_tick_ms=118)"))
+        #expect(rendered.contains("### Crash reports (local, redacted)"))
+        #expect(rendered.contains("miri-engine (EXC_BAD_ACCESS / SIGSEGV / Namespace SIGNAL)"))
+        #expect(!rendered.contains("secret") && !rendered.contains("/Users/sam"))
+    }
 }
