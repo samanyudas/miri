@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-16 on branch `ci/sccache-r2`, stacked on `ci/reduce-ci-overhead` (#682) based on `main` at `77dce82`
+Updated: 2026-12-16 on branch `ci/sccache-r2`, merged `main` at `cc721ed`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -47,7 +47,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
-- **16 Dec 2026 (`ci/sccache-r2`, stacked on PR [#682](https://github.com/samanyudas/miri/pull/682), PR [#690](https://github.com/samanyudas/miri/pull/690)):** Passed all 6 GitHub Actions checks on `d96e76c` (`engine`: 325 R2 lookups, 0 read errors; `app`: 173 R2 lookups, 0 read errors in `READ_ONLY` mode); `READ_WRITE` upload and cache-hit verification via `workflow_dispatch` is pending after review fixes.
+- **16 Dec 2026 (`ci/sccache-r2`, merged `main` at `cc721ed`, PR [#690](https://github.com/samanyudas/miri/pull/690)):** Passed all 6 GitHub Actions checks on `330cfd8`: `workflow_dispatch` `READ_WRITE` run `49793310506` wrote 497/497 objects to `miri-ci-cache` (`engine` 325/325, `app` 172/172, 0 read/write errors), and warm-R2 `READ_ONLY` PR rerun `49793325160` hit **100.00%** on both `engine` (325/325 hits, 0 read errors, 10m33s) and `app` (173/173 hits, 0 read errors, 5m05s).
 - **16 Dec 2026 (`ci/reduce-ci-overhead`, merged `main` at `77dce82`, PR [#682](https://github.com/samanyudas/miri/pull/682)):** Passed all 6 GitHub Actions checks on `5074a8b` (all runs started with empty caches, so cache-hit paths are pending the first save on `main`).
 - **16 Dec 2026 (`main` `14977668`, engine pin `454b9868`, Paneru [#244](https://github.com/samanyudas/paneru/pull/244)-[#245](https://github.com/samanyudas/paneru/pull/245), Miri [#683](https://github.com/samanyudas/miri/pull/683)-[#687](https://github.com/samanyudas/miri/pull/687)):** Passed all GitHub Actions checks on Paneru PRs [#244](https://github.com/samanyudas/paneru/pull/244)-[#245](https://github.com/samanyudas/paneru/pull/245) and Miri PRs [#683](https://github.com/samanyudas/miri/pull/683)-[#687](https://github.com/samanyudas/miri/pull/687).
   Local verification passed full `make check` (`make lint` with 126/126 harness tests, `make swift-lint`, `make strings` across 22 languages, `make engine-lint`, `make build` signed with engine `454b9868`, `make swift-test` 370/370, `make engine-test` 1,983/1,983, `make e2e` permission + window recovery, `make package`) and `make verify` (all 7 TLA+ models including `DisplayReconcile`).
