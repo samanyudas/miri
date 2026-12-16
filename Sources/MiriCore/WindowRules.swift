@@ -143,6 +143,60 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// The initial width a rule gives matching tiled windows when they open, stored as `width` in `[windows.*]`.
+    public enum InitialWidth: Equatable, Hashable, Sendable {
+        /// A positive share of the display's tiling area (`width = 0.5`).
+        case ratio(Double)
+        /// Fills the remaining width beside the focused column (`width = "complement_focused"`).
+        case complementFocused
+
+        init?(tomlValue: TOMLValue) {
+            switch tomlValue {
+            case .float(let value) where value.isFinite && value > 0:
+                self = .ratio(value)
+            case .integer(let value) where value > 0:
+                self = .ratio(Double(value))
+            case .string("complement_focused"):
+                self = .complementFocused
+            default:
+                return nil
+            }
+        }
+
+        /// The value written to `width` in `config.toml`, preserving an existing integer literal such as `1`
+        /// when the numeric ratio has not changed.
+        func tomlValue(preserving existing: TOMLValue?) -> TOMLValue {
+            switch self {
+            case .complementFocused:
+                return .string("complement_focused")
+            case .ratio(let ratio):
+                if case .integer(let current) = existing, Double(current) == ratio {
+                    return .integer(current)
+                }
+                return .float(ratio)
+            }
+        }
+
+        /// The width options Settings offers: the configured width presets, plus any hand-written `saved` or
+        /// `selected` ratio not among the presets so editing preserves it, followed by `complementFocused`.
+        public static func offeredOptions(
+            presets: [Double], preserving saved: InitialWidth?, selected: InitialWidth? = nil
+        ) -> [InitialWidth] {
+            var options = presets.map(InitialWidth.ratio)
+            for extra in [saved, selected] {
+                if case .ratio(let ratio) = extra,
+                    !options.contains(where: {
+                        if case .ratio(let existing) = $0 { existing == ratio } else { false }
+                    })
+                {
+                    options.append(.ratio(ratio))
+                }
+            }
+            options.append(.complementFocused)
+            return options
+        }
+    }
+
     /// Full matcher fields preserved for hand-written `[windows.*]` rules so preview matches Paneru's exact semantics.
     public struct RawMatch: Equatable, Sendable {
         public let role: String?
@@ -226,6 +280,10 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     public var openInBackground: Bool
     /// The display the engine places matching windows on. `nil` means any display.
     public var display: DisplayTarget?
+    /// The initial width matching tiled windows open at. `nil` uses the global default.
+    public var initialWidth: InitialWidth?
+    /// The initial width that applies when a matching window opens. Floating windows open at their own size.
+    public var effectiveInitialWidth: InitialWidth? { placement == .float ? nil : initialWidth }
     var matchEvaluation: MatchEvaluation
 
     public init(
@@ -234,7 +292,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         matcher: Matcher,
         placement: Placement? = .float,
         openInBackground: Bool = false,
-        display: DisplayTarget? = nil
+        display: DisplayTarget? = nil,
+        initialWidth: InitialWidth? = nil
     ) {
         self.init(
             id: id,
@@ -242,7 +301,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             matcher: matcher,
             placement: placement,
             openInBackground: openInBackground,
-            display: display)
+            display: display,
+            initialWidth: initialWidth)
     }
 
     public init(
@@ -251,7 +311,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         matcher: Matcher,
         placement: Placement? = .float,
         openInBackground: Bool = false,
-        display: DisplayTarget? = nil
+        display: DisplayTarget? = nil,
+        initialWidth: InitialWidth? = nil
     ) {
         self.id = id
         self.bundleFilter = bundleFilter
@@ -259,6 +320,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         self.placement = placement
         self.openInBackground = openInBackground
         self.display = display
+        self.initialWidth = initialWidth
         self.matchEvaluation = .structured(preservedRole: nil)
     }
 
@@ -678,6 +740,12 @@ public struct WindowRules: Sendable {
         } else {
             result = try result.removing(table: table, key: "display")
         }
+        if let initialWidth = normalized.initialWidth {
+            let existing = result.value(at: table + ["width"])
+            result = try result.setting(initialWidth.tomlValue(preserving: existing), table: table, key: "width")
+        } else {
+            result = try result.removing(table: table, key: "width")
+        }
         return result
     }
 
@@ -751,13 +819,15 @@ public struct WindowRules: Sendable {
         }
         let display: WindowRule.DisplayTarget? =
             if case .string(let value) = entry["display"] { WindowRule.DisplayTarget(tomlValue: value) } else { nil }
+        let initialWidth = entry["width"].flatMap(WindowRule.InitialWidth.init(tomlValue:))
         var rule = WindowRule(
             id: id,
             bundleFilter: explicitBundleID.map(WindowRule.BundleFilter.exact) ?? .any,
             matcher: matcher,
             placement: placement,
             openInBackground: openInBackground,
-            display: display)
+            display: display,
+            initialWidth: initialWidth)
         let rawRole: String? = if case .string(let v) = entry["role"] { v } else { nil }
         let rawSubrole: String? = if case .string(let v) = entry["subrole"] { v } else { nil }
         let rawIdentifier: String? = if case .string(let v) = entry["identifier"] { v } else { nil }

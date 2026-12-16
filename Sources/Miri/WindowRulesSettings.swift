@@ -93,6 +93,7 @@ struct WindowRulesSettings: View {
                     existingRules: allRules,
                     openWindows: openWindows,
                     displays: connectedDisplays,
+                    widthPresets: model.settings.widthPresets,
                     onSave: { rule in
                         model.saveWindowRule(rule)
                         activeSheet = nil
@@ -109,6 +110,7 @@ struct WindowRulesSettings: View {
                     existingRules: allRules,
                     openWindows: openWindows,
                     displays: connectedDisplays,
+                    widthPresets: model.settings.widthPresets,
                     onSave: { rule in
                         model.saveWindowRule(rule)
                         activeSheet = nil
@@ -121,6 +123,7 @@ struct WindowRulesSettings: View {
                     existingRules: allRules,
                     openWindows: openWindows,
                     displays: connectedDisplays,
+                    widthPresets: model.settings.widthPresets,
                     onSave: { updated in
                         model.saveWindowRule(updated)
                         activeSheet = nil
@@ -180,6 +183,9 @@ struct WindowRulesSettings: View {
                 }
                 if let display = rule.display {
                     RuleBadge(text: DisplayTargetPicker.label(for: display, displays: connectedDisplays))
+                }
+                if let initialWidth = rule.effectiveInitialWidth {
+                    RuleBadge(text: InitialWidthPicker.badgeLabel(for: initialWidth))
                 }
             }
             HStack(spacing: 2) {
@@ -298,6 +304,70 @@ private struct DisplayTargetPicker: View {
     }
 }
 
+private struct InitialWidthPicker: View {
+    @Binding var selection: WindowRule.InitialWidth?
+    let preserved: WindowRule.InitialWidth?
+    let presets: [Double]
+    let isDisabled: Bool
+
+    var body: some View {
+        let effectiveSelection = Binding<WindowRule.InitialWidth?>(
+            get: { isDisabled ? nil : selection },
+            set: { selection = $0 })
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Initial width")
+                    .font(.rowTitle)
+                    .foregroundStyle(isDisabled ? Palette.secondaryText : Palette.primaryText)
+                Spacer()
+                Picker("Initial width", selection: effectiveSelection) {
+                    Text("Default width").tag(WindowRule.InitialWidth?.none)
+                    ForEach(
+                        WindowRule.InitialWidth.offeredOptions(
+                            presets: presets, preserving: preserved, selected: selection),
+                        id: \.self
+                    ) { option in
+                        Text(Self.label(for: option)).tag(Optional(option))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(isDisabled)
+            }
+            Text(
+                isDisabled
+                    ? String(localized: "Switch Placement to Keep tiled or No change to set an initial width.")
+                    : String(
+                        localized:
+                            "Applies when matching tiled windows open. Fill remaining space uses the width left beside the focused window."
+                    )
+            )
+            .font(.small)
+            .foregroundStyle(Palette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static func label(for width: WindowRule.InitialWidth) -> String {
+        switch width {
+        case .ratio(let ratio):
+            ratio.formatted(.percent.precision(.fractionLength(0...2)))
+        case .complementFocused:
+            String(localized: "Fill remaining space")
+        }
+    }
+
+    static func badgeLabel(for width: WindowRule.InitialWidth) -> String {
+        switch width {
+        case .ratio(let ratio):
+            let formatted = ratio.formatted(.percent.precision(.fractionLength(0...2)))
+            return String(localized: "Width \(formatted)")
+        case .complementFocused:
+            return String(localized: "Fill remaining space")
+        }
+    }
+}
+
 private enum PlacementChoice: String, CaseIterable {
     case float
     case keepTiled
@@ -328,7 +398,7 @@ extension WindowRule {
         case .identifier(let value), .subrole(let value), .exactTitle(let value), .titleContains(let value):
             if value.isEmpty { return false }
         }
-        return placement != nil || openInBackground || display != nil
+        return placement != nil || openInBackground || display != nil || effectiveInitialWidth != nil
     }
 }
 
@@ -336,7 +406,10 @@ private struct RuleActionSection: View {
     @Binding var placement: PlacementChoice
     @Binding var openInBackground: Bool
     @Binding var display: WindowRule.DisplayTarget?
+    @Binding var initialWidth: WindowRule.InitialWidth?
+    var preservedInitialWidth: WindowRule.InitialWidth?
     let displays: [ConnectedDisplay]
+    let widthPresets: [Double]
     let candidate: WindowRule?
     var replacingRuleID: String?
     let existingRules: [WindowRule]
@@ -361,6 +434,11 @@ private struct RuleActionSection: View {
                 Toggle("Open in background", isOn: $openInBackground)
                     .toggleStyle(.switch)
                 DisplayTargetPicker(selection: $display, displays: displays)
+                InitialWidthPicker(
+                    selection: $initialWidth,
+                    preserved: preservedInitialWidth,
+                    presets: widthPresets,
+                    isDisabled: placement == .float)
             }
             if let candidate {
                 RulePreviewList(
@@ -397,6 +475,7 @@ private struct PickOpenWindowSheet: View {
     let existingRules: [WindowRule]
     let openWindows: [OpenWindowSnapshot]
     let displays: [ConnectedDisplay]
+    let widthPresets: [Double]
     let onSave: (WindowRule) -> Void
     let onFloatOnce: (OpenWindowSnapshot) -> Void
     let onCancel: () -> Void
@@ -407,6 +486,7 @@ private struct PickOpenWindowSheet: View {
     @State private var placementSelection: PlacementChoice = .float
     @State private var openInBackground = false
     @State private var display: WindowRule.DisplayTarget?
+    @State private var initialWidth: WindowRule.InitialWidth?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -525,7 +605,9 @@ private struct PickOpenWindowSheet: View {
                         placement: $placementSelection,
                         openInBackground: $openInBackground,
                         display: $display,
+                        initialWidth: $initialWidth,
                         displays: displays,
+                        widthPresets: widthPresets,
                         candidate: candidate,
                         existingRules: existingRules,
                         openWindows: openWindows)
@@ -565,6 +647,7 @@ private struct PickOpenWindowSheet: View {
         placementSelection = .float
         openInBackground = false
         display = nil
+        initialWidth = nil
     }
 
     private func candidateRule(for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion) -> WindowRule? {
@@ -585,7 +668,8 @@ private struct PickOpenWindowSheet: View {
             matcher: matcher,
             placement: placementSelection.placement,
             openInBackground: openInBackground,
-            display: display)
+            display: display,
+            initialWidth: placementSelection == .float ? nil : initialWidth)
     }
 }
 
@@ -602,6 +686,7 @@ private struct WindowRuleEditorSheet: View {
     let existingRules: [WindowRule]
     let openWindows: [OpenWindowSnapshot]
     let displays: [ConnectedDisplay]
+    let widthPresets: [Double]
     let onSave: (WindowRule) -> Void
     let onCancel: () -> Void
 
@@ -612,12 +697,14 @@ private struct WindowRuleEditorSheet: View {
     @State private var placementSelection: PlacementChoice
     @State private var openInBackground: Bool
     @State private var display: WindowRule.DisplayTarget?
+    @State private var initialWidth: WindowRule.InitialWidth?
 
     init(
         initialRule: WindowRule?,
         existingRules: [WindowRule],
         openWindows: [OpenWindowSnapshot],
         displays: [ConnectedDisplay],
+        widthPresets: [Double],
         onSave: @escaping (WindowRule) -> Void,
         onCancel: @escaping () -> Void
     ) {
@@ -625,6 +712,7 @@ private struct WindowRuleEditorSheet: View {
         self.existingRules = existingRules
         self.openWindows = openWindows
         self.displays = displays
+        self.widthPresets = widthPresets
         self.onSave = onSave
         self.onCancel = onCancel
         _bundleID = State(initialValue: initialRule?.bundleID ?? "")
@@ -650,6 +738,7 @@ private struct WindowRuleEditorSheet: View {
             initialValue: PlacementChoice(placement: initialRule?.placement, defaultForNew: initialRule == nil))
         _openInBackground = State(initialValue: initialRule?.openInBackground ?? false)
         _display = State(initialValue: initialRule?.display)
+        _initialWidth = State(initialValue: initialRule?.initialWidth)
     }
 
     var body: some View {
@@ -699,7 +788,10 @@ private struct WindowRuleEditorSheet: View {
                         placement: $placementSelection,
                         openInBackground: $openInBackground,
                         display: $display,
+                        initialWidth: $initialWidth,
+                        preservedInitialWidth: initialRule?.initialWidth,
                         displays: displays,
+                        widthPresets: widthPresets,
                         candidate: candidate,
                         replacingRuleID: initialRule?.id,
                         existingRules: existingRules,
@@ -742,7 +834,8 @@ private struct WindowRuleEditorSheet: View {
             matcher: matcher,
             placement: placementSelection.placement,
             openInBackground: openInBackground,
-            display: display)
+            display: display,
+            initialWidth: placementSelection == .float ? nil : initialWidth)
     }
 }
 
