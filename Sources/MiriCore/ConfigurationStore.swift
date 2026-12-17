@@ -122,6 +122,7 @@ public final class ConfigurationStore {
         try commit(
             next, replacing: current,
             backingUpBefore: edit == .resetToDefaults ? String(localized: "resetting shortcuts") : nil)
+        clearTransientIssue()
         syncShortcutState(from: next)
     }
 
@@ -144,6 +145,7 @@ public final class ConfigurationStore {
             throw .notEditable(String(describing: error))
         }
         try commit(next, replacing: current, backingUpBefore: nil)
+        clearTransientIssue()
     }
 
     private func read() throws(ConfigurationIssue) -> String {
@@ -208,9 +210,20 @@ public final class ConfigurationStore {
         let versionPath = ["miri", "default_bindings_version"]
         let upgrades = current.value(at: versionPath) != next.value(at: versionPath)
         try commit(next, replacing: current, backingUpBefore: upgrades ? String(localized: "upgrading it") : nil)
-        if !hasUnresolvedEngineKeys { issue = nil }
+        if !hasUnresolvedEngineKeys {
+            issue = nil
+        } else {
+            clearTransientIssue()
+        }
         writtenGestureFingers = fingers
         syncShortcutState(from: next)
+    }
+
+    /// Clears transient save errors (such as `.unwritable`) once a later save succeeds, while keeping
+    /// `.notEditable` engine-key issues visible until the file itself resolves them.
+    private func clearTransientIssue() {
+        if case .notEditable = issue { return }
+        issue = nil
     }
 
     private func syncShortcutState(from document: TOMLDocument) {

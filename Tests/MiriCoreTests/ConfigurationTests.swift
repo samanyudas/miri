@@ -895,4 +895,26 @@ final class GestureConfigurationTests {
         let targetDocument = try TOMLDocument(String(contentsOf: realTarget, encoding: .utf8))
         #expect(targetDocument.value(at: ["options", "preset_column_widths"]) == .array([.float(0.33), .float(0.66)]))
     }
+
+    @Test func successfulRuleSaveClearsTransientUnwritableIssueFromLoad() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try "[options]\nfocus_follows_mouse = true\n".write(to: url, atomically: true, encoding: .utf8)
+        // Make the directory read-only so `load()` reads the file but its derived-key atomic write fails with `.unwritable`.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        guard case .unwritable = store.issue else {
+            Issue.record("Expected transient unwritable issue on load, got \(String(describing: store.issue))")
+            return
+        }
+
+        // Restoring write permission and saving a window rule must clear the stale transient error banner.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try store.apply(
+            WindowRuleEdit.save(
+                WindowRule(bundleID: "com.example.app", matcher: .allWindows, placement: .float)))
+        #expect(store.issue == nil)
+    }
 }
