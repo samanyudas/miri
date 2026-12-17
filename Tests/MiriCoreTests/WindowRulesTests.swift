@@ -1039,4 +1039,68 @@ struct WindowRulesTests {
         #expect(tiledRule.effectiveInitialWidth == .ratio(0.33))
         #expect(widthOnlyRule.effectiveInitialWidth == .complementFocused)
     }
+
+    @Test func squareBracketTitlesRoundTripAndReDoSPatternsReturnUnknownFast() throws {
+        // Titles containing `]` (such as `[zsh]` or `a[0]`) must round-trip cleanly as literal matchers and match.
+        let bracketRule = WindowRule(
+            bundleID: "com.apple.Terminal", matcher: .exactTitle("[zsh]"), placement: .float)
+        let saved = try WindowRules(document: TOMLDocument("")).saving(bracketRule)
+        #expect(saved.value(at: ["windows", "miri-rule-1", "title"]) == .string(#"^\[zsh\]$"#))
+
+        let reloaded = try #require(WindowRules(document: saved).rules.first)
+        #expect(reloaded.matcher == .exactTitle("[zsh]"))
+        let zshWin = OpenWindowSnapshot(
+            id: 60, pid: 100, bundleID: "com.apple.Terminal", appName: "Terminal", title: "[zsh]")
+        let otherWin = OpenWindowSnapshot(
+            id: 61, pid: 100, bundleID: "com.apple.Terminal", appName: "Terminal", title: "zsh")
+        #expect(reloaded.certainMatch(zshWin) == true)
+        #expect(reloaded.certainMatch(otherWin) == false)
+
+        // Legacy saved pattern with unescaped `]` (`^\[zsh]$`) also decodes cleanly as literal `[zsh]`.
+        let legacyDoc = try TOMLDocument(
+            """
+            [windows.miri-rule-1]
+            bundle_id = "com.apple.Terminal"
+            title = "^\\\\[zsh]$"
+            floating = true
+            """)
+        let legacyRule = try #require(WindowRules(document: legacyDoc).rules.first)
+        #expect(legacyRule.matcher == .exactTitle("[zsh]"))
+        #expect(legacyRule.certainMatch(zshWin) == true)
+
+        // Standalone `]` in a regex pattern also matches literally.
+        let regexWithBracket = WindowRule.RawMatch(
+            role: nil, subrole: nil, identifier: nil, titlePattern: #"^\[[a-z]+\]$"#)
+        #expect(regexWithBracket.certainMatch(zshWin) == true)
+        let legacyRegexWithBracket = WindowRule.RawMatch(
+            role: nil, subrole: nil, identifier: nil, titlePattern: #"^\[[a-z]+]$"#)
+        #expect(legacyRegexWithBracket.certainMatch(zshWin) == true)
+
+        // Astral Unicode (emoji) titles match `.` as one Unicode scalar, matching Rust `regex`.
+        let emojiWin = OpenWindowSnapshot(
+            id: 63, pid: 100, bundleID: "com.example.app", appName: "App", title: "Note 😀 1")
+        let dotRegex = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "^Note . 1$")
+        #expect(dotRegex.certainMatch(emojiWin) == true)
+
+        // Backtracking-hostile regexes evaluate in linear time via the Thompson NFA and return exact answers.
+        let attackTitle = String(repeating: "a", count: 800) + "!"
+        let attackWin = OpenWindowSnapshot(
+            id: 62, pid: 100, bundleID: "com.example.app", appName: "App", title: attackTitle)
+        let matchingWin = OpenWindowSnapshot(
+            id: 64, pid: 100, bundleID: "com.example.app", appName: "App", title: String(repeating: "a", count: 800))
+        let repeatedAlt = String(repeating: "(a|a)", count: 22) + "b"
+        for pattern in ["^(a+)+$", "^(a*)*$", "^(a|aa)+$", "a*a*a*a*a*a*a*a*b", "a*a*b", repeatedAlt] {
+            let raw = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: pattern)
+            #expect(raw.certainMatch(attackWin) == false, "Expected \(pattern) to evaluate cleanly to false")
+        }
+        #expect(
+            WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "^(a+)+$")
+                .certainMatch(matchingWin) == true)
+
+        // Oversized repetitions that can exceed Rust's compiled-size limit stay conservatively uncertain (`nil`).
+        for pattern in ["^(a{1000}){1000}$", "^a{1000}$", "^(a{25}){25}$"] {
+            let raw = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: pattern)
+            #expect(raw.certainMatch(attackWin) == nil, "Expected \(pattern) to return uncertain (nil)")
+        }
+    }
 }

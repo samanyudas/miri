@@ -181,6 +181,21 @@ final class ConfigurationStoreTests {
         let saved = try TOMLDocument(contents())
         #expect(saved.text.hasPrefix("padding = { top = 1 }\n"))
         #expect(saved.value(at: ["options", "preset_column_widths"]) == .array([.float(0.4), .float(0.6)]))
+        // Saving an unrelated setting or window rule must keep reporting the unresolved non-editable key.
+        guard case .notEditable(let remainingAfterUpdate) = store.issue else {
+            Issue.record("Expected unresolved notEditable issue to remain, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(remainingAfterUpdate.contains("padding"))
+        try store.apply(
+            WindowRuleEdit.save(
+                WindowRule(bundleID: "com.example.app", matcher: .allWindows, placement: .float)))
+        guard case .notEditable(let remainingAfterRule) = store.issue else {
+            Issue.record(
+                "Expected unresolved notEditable issue after rule save, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(remainingAfterRule.contains("padding"))
     }
 
     @Test func readsAndWritesSingleKeySwitchesAndChoices() throws {
@@ -859,5 +874,25 @@ final class GestureConfigurationTests {
         }
         #expect(message.contains("swipe.gesture"))
         #expect(try contents() == original)
+    }
+
+    @Test func preservesSymlinkedConfigurationFileOnSave() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let dotfilesDir = directory.appending(path: "dotfiles", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dotfilesDir, withIntermediateDirectories: true)
+        let realTarget = dotfilesDir.appending(path: "miri.toml")
+        try "[options]\npreset_column_widths = [0.25, 0.5]\n".write(to: realTarget, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: realTarget)
+
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        try store.update(reduceMotion: false) { $0.widthPresets = [0.33, 0.66] }
+
+        // The configuration path must still be a symlink pointing to the dotfiles target, with the update written there.
+        let destination = try FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+        #expect(destination == realTarget.path)
+        let targetDocument = try TOMLDocument(String(contentsOf: realTarget, encoding: .utf8))
+        #expect(targetDocument.value(at: ["options", "preset_column_widths"]) == .array([.float(0.33), .float(0.66)]))
     }
 }

@@ -294,9 +294,9 @@ import ServiceManagement
         return true
     }
 
-    private func syncFromStore(clearingIssue: Bool = false) {
+    private func syncFromStore() {
         settings = store.settings
-        configurationIssue = clearingIssue ? nil : store.issue
+        configurationIssue = store.issue
         shortcuts = store.shortcuts
         windowRules = store.windowRules
         keptDefaults = store.keptDefaults
@@ -434,7 +434,7 @@ import ServiceManagement
     private func applyWindowRule(_ edit: WindowRuleEdit) {
         do {
             try store.apply(edit)
-            syncFromStore(clearingIssue: true)
+            syncFromStore()
         } catch {
             reloadConfiguration()
             configurationIssue = configurationIssue ?? error
@@ -444,7 +444,7 @@ import ServiceManagement
     private func apply(_ edit: ShortcutEdit) -> ShortcutAddOutcome {
         do {
             try store.apply(edit)
-            syncFromStore(clearingIssue: true)
+            syncFromStore()
             registerApplicationShortcuts()
             return .added
         } catch let rejection as ShortcutRejection {
@@ -460,7 +460,7 @@ import ServiceManagement
     func update(_ change: (inout MiriSettings) -> Void) {
         do {
             try store.update(reduceMotion: reduceMotion, change)
-            syncFromStore(clearingIssue: true)
+            syncFromStore()
             dropStaleGestureVerification()
         } catch {
             reloadConfiguration()
