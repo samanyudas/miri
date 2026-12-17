@@ -252,8 +252,8 @@ struct TOMLParser {
         }
     }
 
-    /// Skips spaces, newlines, and comments between array elements.
-    private mutating func skipArrayFiller() throws(TOMLError) {
+    /// Skips spaces, newlines, and comments inside arrays and inline tables.
+    private mutating func skipFiller() throws(TOMLError) {
         while true {
             skipSpaces()
             try skipComment()
@@ -269,6 +269,7 @@ struct TOMLParser {
     }
 
     mutating func parse() throws(TOMLError) {
+        if peek == "\u{FEFF}" { index += 1 }
         while true {
             let lineStart = index
             skipSpaces()
@@ -276,7 +277,7 @@ struct TOMLParser {
             switch scalar {
             case "#", "\n", "\r": try expectLineEnd()
             case "[": try parseHeader(lineStart: lineStart)
-            default: try parseAssignment()
+            default: try parseAssignment(lineStart: lineStart)
             }
         }
     }
@@ -368,9 +369,7 @@ struct TOMLParser {
         return table
     }
 
-    private mutating func parseAssignment() throws(TOMLError) {
-        var lineStart = index
-        while lineStart > 0, scalars[lineStart - 1] != "\n" { lineStart -= 1 }
+    private mutating func parseAssignment(lineStart: Int) throws(TOMLError) {
         let statementLine = line
         let (key, value, range) = try parseKeyValue()
         do {
@@ -385,14 +384,16 @@ struct TOMLParser {
                 lineStart: lineStart))
     }
 
-    private mutating func parseKeyValue() throws(TOMLError) -> ([String], TOMLValue, Range<Int>) {
+    private mutating func parseKeyValue(allowFiller: Bool = false) throws(TOMLError) -> (
+        [String], TOMLValue, Range<Int>
+    ) {
         let key = try parseKey()
-        skipSpaces()
+        if allowFiller { try skipFiller() } else { skipSpaces() }
         guard peek == "=" else {
             throw fail(String(localized: "Expected = after the key \(key.joined(separator: "."))."))
         }
         index += 1
-        skipSpaces()
+        if allowFiller { try skipFiller() } else { skipSpaces() }
         let start = index
         let value = try parseValue()
         return (key, value, start..<index)
@@ -489,13 +490,13 @@ struct TOMLParser {
         index += 1
         var values: [TOMLValue] = []
         while true {
-            try skipArrayFiller()
+            try skipFiller()
             if peek == "]" {
                 index += 1
                 return .array(values)
             }
             values.append(try parseValue())
-            try skipArrayFiller()
+            try skipFiller()
             switch peek {
             case ",": index += 1
             case "]":
@@ -509,16 +510,15 @@ struct TOMLParser {
     private mutating func parseInlineTable() throws(TOMLError) -> TOMLValue {
         index += 1
         let table = Table(.header)
-        skipSpaces()
-        if peek == "}" {
-            index += 1
-            return table.value
-        }
         while true {
-            skipSpaces()
-            let (key, value, _) = try parseKeyValue()
+            try skipFiller()
+            if peek == "}" {
+                index += 1
+                return table.value
+            }
+            let (key, value, _) = try parseKeyValue(allowFiller: true)
             try assign(value, to: key, in: table)
-            skipSpaces()
+            try skipFiller()
             switch peek {
             case ",": index += 1
             case "}":
@@ -610,13 +610,22 @@ struct TOMLParser {
         case "e": return "\u{1B}"
         case "\"": return "\""
         case "\\": return "\\"
-        case "u", "U":
-            let length = scalar == "u" ? 4 : 8
+        case "x", "u", "U":
+            let length =
+                switch scalar {
+                case "x": 2
+                case "u": 4
+                default: 8
+                }
             guard index + length <= scalars.count else { throw fail(String(localized: "Incomplete Unicode escape.")) }
-            let digits = String(String.UnicodeScalarView(scalars[index..<index + length]))
+            let digits = scalars[index..<index + length]
             index += length
-            guard let code = UInt32(digits, radix: 16), let result = Unicode.Scalar(code) else {
-                throw fail(String(localized: "Invalid Unicode escape \\\(String(scalar))\(digits)."))
+            guard digits.allSatisfy(TOMLParser.isHexDigit),
+                let code = UInt32(String(String.UnicodeScalarView(digits)), radix: 16),
+                let result = Unicode.Scalar(code)
+            else {
+                let text = String(String.UnicodeScalarView(digits))
+                throw fail(String(localized: "Invalid Unicode escape \\\(String(scalar))\(text)."))
             }
             return result
         default: throw fail(String(localized: "Invalid escape sequence \\\(String(scalar))."))
@@ -796,18 +805,26 @@ struct TOMLParser {
         return !prevUnderscore
     }
 
-    /// Accepts RFC 3339 dates and times with the field ranges TOML 1.0 requires, including seconds.
+    private static func isHexDigit(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar {
+        case "0"..."9", "A"..."F", "a"..."f": true
+        default: false
+        }
+    }
+
+    /// Accepts RFC 3339 dates and times with TOML 1.1 field ranges, including optional seconds.
     static func isDateTime(_ token: String) -> Bool {
-        let time = /(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?/
-        if let match = token.wholeMatch(of: time) { return validTime(match.1, match.2, match.3) }
-        let pattern = /(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[zZ]|[+-](\d{2}):(\d{2}))?)?/
+        let time = /(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?/
+        if let match = token.wholeMatch(of: time) { return validTime(match.1, match.2, match.3 ?? "00") }
+        let pattern =
+            /(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:[zZ]|[+-](\d{2}):(\d{2}))?)?/
         guard let match = token.wholeMatch(of: pattern), let year = Int(match.1), let month = Int(match.2),
             let day = Int(match.3), (1...12).contains(month)
         else { return false }
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
         let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
         guard (1...days).contains(day) else { return false }
-        if let hour = match.4, let minute = match.5, let second = match.6, !validTime(hour, minute, second) {
+        if let hour = match.4, let minute = match.5, !validTime(hour, minute, match.6 ?? "00") {
             return false
         }
         if let hour = match.7.flatMap({ Int($0) }), let minute = match.8.flatMap({ Int($0) }) {

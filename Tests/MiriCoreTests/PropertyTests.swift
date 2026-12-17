@@ -912,6 +912,7 @@ struct MiriCorePropertyTests {
     @Test func tomlEditingCRLFImplicitTablesAndNaNRoundTrip() throws {
         var rng = SplitMix64(seed: 0x4352_4C46_0001)
         for _ in 0..<(100 * Self.propMultiplier) {
+            let leadingBOM = rng.bool() ? "\u{FEFF}" : ""
             let newline = rng.bool() ? "\r\n" : "\n"
             let trailingEOFNewline = rng.bool()
             let sectionCount = rng.int(in: 2...5)
@@ -919,7 +920,7 @@ struct MiriCorePropertyTests {
             for idx in 0..<sectionCount {
                 sections.append("[windows.r\(idx)]\(newline)title = \"v\(idx)\"")
             }
-            let raw = sections.joined(separator: newline + newline) + (trailingEOFNewline ? newline : "")
+            let raw = leadingBOM + sections.joined(separator: newline + newline) + (trailingEOFNewline ? newline : "")
             var doc = try TOMLDocument(raw)
             var order = (0..<sectionCount).map { "r\($0)" }
             #expect(doc.subtableNames(in: ["windows"]) == order)
@@ -931,6 +932,7 @@ struct MiriCorePropertyTests {
                 doc = try doc.swappingTables(["windows", order[a]], ["windows", order[b]])
                 order.swapAt(a, b)
                 #expect(doc.subtableNames(in: ["windows"]) == order)
+                #expect(doc.text.hasPrefix(leadingBOM))
                 #expect(
                     !doc.text.unicodeScalars.enumerated().contains { idx, scalar in
                         scalar == "\r"
@@ -945,7 +947,29 @@ struct MiriCorePropertyTests {
 
             let victim = order.remove(at: rng.int(in: 0...(order.count - 1)))
             let afterRemove = try doc.removingTable(["windows", victim])
+            #expect(afterRemove.text.hasPrefix(leadingBOM))
             #expect(afterRemove.subtableNames(in: ["windows"]) == order)
+        }
+
+        // TOML 1.1: \xHH escapes, multiline inline tables, and optional-seconds times/date-times.
+        for code in UInt32(0x00)...UInt32(0xFF) {
+            let hex = String(format: "%02x", code)
+            let doc = try TOMLDocument("v = \"\\x\(hex)\"\n")
+            #expect(doc.value(at: ["v"]) == .string(String(Unicode.Scalar(code)!)))
+        }
+        for _ in 0..<(60 * Self.propMultiplier) {
+            let hour = rng.int(in: 0...23)
+            let minute = rng.int(in: 0...59)
+            let hm = String(format: "%02d:%02d", hour, minute)
+            let sep = rng.pick(["T", "t", " "])
+            let offset = rng.pick(["", "Z", "z", "+05:30", "-08:00"])
+            let dt = "2026-04-15\(sep)\(hm)\(offset)"
+            let trailingComma = rng.bool() ? "," : ""
+            let doc = try TOMLDocument(
+                "\(rng.bool() ? "\u{FEFF}" : "")t = {\n  # comment\n  hm = \(hm),\n  dt = \(dt)\(trailingComma)\n}\n"
+            )
+            #expect(doc.value(at: ["t", "hm"]) == .dateTime(hm))
+            #expect(doc.value(at: ["t", "dt"]) == .dateTime(dt))
         }
 
         // Implicit parent tables created by subtable headers accept new parent keys without losing subtables.

@@ -83,6 +83,18 @@ struct TOMLParsingTests {
         ("a.b = 1\n[a]", 2),
         ("[a.b]\n[a]\nb.c = 1", 3),
         ("s = \"\"\"\na \\\n\rb\"\"\"", 3),
+        ("s = \"\\x4\"", 1),
+        ("s = \"\\x+1\"", 1),
+        ("s = \"\\u+041\"", 1),
+        ("a = { , }", 1),
+        ("a = { x = 1, , }", 1),
+        ("a = {\n x = 1\n y = 2\n}", 3),
+        ("t = 12:34.5", 1),
+        ("t = 1979-05-27T07:32.5Z", 1),
+        ("t = 1979-05-27T24:00Z", 1),
+        ("t = 1979-05-27T07:32+24:00", 1),
+        ("a = 1\n\u{FEFF}b = 2", 2),
+        ("\u{FEFF}\u{FEFF}a = 1", 1),
     ])
     func reportsErrorsWithLines(source: String, line: Int) {
         #expect {
@@ -107,6 +119,44 @@ struct TOMLParsingTests {
         #expect(document.value(at: ["hex"]) == .integer(0xDEAD))
         #expect(document.value(at: ["oct"]) == .integer(0o755))
         #expect(document.value(at: ["bin"]) == .integer(0b1010_0101))
+    }
+
+    @Test func parsesTOML11EscapesMultilineInlineTablesTimesAndBOM() throws {
+        let document = try TOMLDocument(
+            "\u{FEFF}"
+                + #"""
+                hex = "\x41\x00\xff"
+                multi_hex = """\x41\e"""
+                "\x42" = 2
+                short_time = 12:34
+                local_dt = 1979-05-27 07:32
+                offset_dt = 1979-05-27T07:32+05:30
+                utc_dt = 1979-05-27t07:32z
+                empty_inline = {
+                  # comment inside empty inline table
+                }
+                inline = {
+                  first = 1, # comment
+                  nested = {
+                    a = "ok",
+                  },
+                  second = 2,
+                }
+                """#)
+        #expect(document.value(at: ["hex"]) == .string("A\u{00}\u{FF}"))
+        #expect(document.value(at: ["multi_hex"]) == .string("A\u{1B}"))
+        #expect(document.value(at: ["B"]) == .integer(2))
+        #expect(document.value(at: ["short_time"]) == .dateTime("12:34"))
+        #expect(document.value(at: ["local_dt"]) == .dateTime("1979-05-27 07:32"))
+        #expect(document.value(at: ["offset_dt"]) == .dateTime("1979-05-27T07:32+05:30"))
+        #expect(document.value(at: ["utc_dt"]) == .dateTime("1979-05-27t07:32z"))
+        #expect(document.value(at: ["empty_inline"]) == .table([:]))
+        #expect(document.value(at: ["inline", "first"]) == .integer(1))
+        #expect(document.value(at: ["inline", "nested", "a"]) == .string("ok"))
+        #expect(document.value(at: ["inline", "second"]) == .integer(2))
+
+        let bomOnly = try TOMLDocument("\u{FEFF}")
+        #expect(bomOnly.root == .table([:]))
     }
 
     @Test func readsEveryTOMLExampleInTheEngineDocumentation() throws {
@@ -268,5 +318,30 @@ struct TOMLEditingTests {
             return
         }
         #expect(parsed.isNaN)
+    }
+
+    @Test func preservesLeadingUTF8BOMAcrossEditsAndSwaps() throws {
+        let bomDoc = try TOMLDocument("\u{FEFF}[windows.first]\ntitle = \"a\"\n\n[windows.second]\ntitle = \"b\"\n")
+        let withRoot = try bomDoc.setting(.integer(1), table: [], key: "version")
+        #expect(withRoot.text.unicodeScalars.first == "\u{FEFF}")
+        #expect(withRoot.value(at: ["version"]) == .integer(1))
+        #expect(withRoot.value(at: ["windows", "first", "title"]) == .string("a"))
+
+        let removedRoot = try withRoot.removing(table: [], key: "version")
+        #expect(removedRoot.text == bomDoc.text)
+
+        let swapped = try bomDoc.swappingTables(["windows", "first"], ["windows", "second"])
+        #expect(swapped.text.unicodeScalars.first == "\u{FEFF}")
+        #expect(swapped.subtableNames(in: ["windows"]) == ["second", "first"])
+
+        let removedFirst = try bomDoc.removingTable(["windows", "first"])
+        #expect(removedFirst.text.unicodeScalars.first == "\u{FEFF}")
+        #expect(removedFirst.subtableNames(in: ["windows"]) == ["second"])
+
+        let bomEmpty = try TOMLDocument("\u{FEFF}")
+        let addedSection = try bomEmpty.setting(.integer(8), table: ["miri"], key: "inner_gap")
+        #expect(addedSection.text == "\u{FEFF}[miri]\ninner_gap = 8\n")
+        let addedRoot = try bomEmpty.setting(.boolean(true), table: [], key: "enabled")
+        #expect(addedRoot.text == "\u{FEFF}enabled = true\n")
     }
 }
