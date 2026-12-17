@@ -75,12 +75,11 @@ DisplayEventArrives ==
   /\ LET firstInBurst == ~s.pending
          doFreeze == (firstInBurst \/ Mutant = "refreeze_on_burst_restart") /\ s.policy = "restore"
          newPresentAtFreeze ==
-           IF doFreeze /\ (firstInBurst \/ Mutant = "refreeze_on_burst_restart")
+           IF doFreeze
            THEN s.present
            ELSE s.presentAtFreeze
          overwroteFreeze ==
-           ~firstInBurst /\ Mutant = "refreeze_on_burst_restart" /\ s.policy = "restore"
-           /\ s.presentAtFreeze # {} /\ s.present # s.presentAtFreeze
+           ~firstInBurst /\ s.presentAtFreeze # {} /\ newPresentAtFreeze # s.presentAtFreeze
          newHomeD2 ==
            IF doFreeze /\ s.homeD2 \in {"none", "restored"} /\ "D2" \in s.present
            THEN "waiting"
@@ -99,11 +98,8 @@ DisplayEventArrives ==
 \* `window_frame_update` defers tiled frame echoes while `DisplayReconcileState::is_settling()`.
 TiledFrameEchoArrives ==
   /\ s.pending
-  /\ IF IsSettling(s)
-     THEN IF Mutant = "process_frames_while_settling"
-          THEN s' = [s EXCEPT !.frameProcessedWhileSettling = TRUE]
-          ELSE UNCHANGED s
-     ELSE UNCHANGED s
+  /\ LET processed == ~IsSettling(s) \/ Mutant = "process_frames_while_settling" IN
+     s' = [s EXCEPT !.frameProcessedWhileSettling = @ \/ (processed /\ IsSettling(s))]
 
 \* Settle/retry timer fires, but macOS returns an empty or incomplete display list.
 \* `reconcile_displays` retries while `retries_left > 0` before applying.
@@ -114,7 +110,7 @@ TimerFiresIncomplete ==
      ELSE s' = [s EXCEPT
             !.pending = s.verifyAgain,
             !.verifyAgain = FALSE,
-            !.appliedIncompleteEarly = @ \/ (s.retriesLeft > 0 /\ Mutant = "apply_incomplete_immediately")
+            !.appliedIncompleteEarly = @ \/ (s.retriesLeft > 0)
           ]
 
 \* Settle/verify timer fires with a complete OS display scan: applies `Pass::First` or `Pass::Final`.
@@ -146,8 +142,10 @@ TimerFiresComplete ==
          droppedAbsent ==
            s.policy = "restore" /\ ~d2Present /\ ~didTransfer /\ pass = "final"
            /\ s.homeD2 \in {"waiting", "returning"} /\ nextHomeD2 = "none"
+         didRunRules ==
+           s.policy = "rules" /\ (pass = "final" \/ Mutant = "rules_on_first_pass")
          ranRulesOnFirst ==
-           s.policy = "rules" /\ pass = "first" /\ Mutant = "rules_on_first_pass"
+           didRunRules /\ pass = "first"
          nextPresentAtFreeze == IF pass = "final" THEN {} ELSE s.presentAtFreeze
      IN s' = [s EXCEPT
           !.pending = (pass = "first"),

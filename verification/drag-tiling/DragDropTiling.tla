@@ -105,14 +105,12 @@ DespawnW1MidDrag ==
 DropMouseUp ==
   /\ s.drag = "dragging"
   /\ IF s.dragWin = "w1" /\ ~s.w1Alive
-     THEN IF Mutant = "drop_without_home_check"
-          THEN s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
-                              !.hasUndo = FALSE, !.undoWin = "none",
-                              !.undoUntil = 0, !.undoOriginPos = 0,
-                              !.w2Maximized = FALSE, !.deadDropUnmaximized = TRUE]
-          ELSE s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
-                              !.hasUndo = FALSE, !.undoWin = "none",
-                              !.undoUntil = 0, !.undoOriginPos = 0]
+     THEN LET nextW2Maximized == IF Mutant = "drop_without_home_check" THEN FALSE ELSE s.w2Maximized IN
+          s' = [s EXCEPT !.drag = "idle", !.dragWin = "none",
+                         !.hasUndo = FALSE, !.undoWin = "none",
+                         !.undoUntil = 0, !.undoOriginPos = 0,
+                         !.w2Maximized = nextW2Maximized,
+                         !.deadDropUnmaximized = @ \/ (s.w2Maximized /\ ~nextW2Maximized)]
      ELSE s' = [s EXCEPT
             !.drag = "idle",
             !.dragWin = "none",
@@ -158,9 +156,11 @@ JitterWhileObserving ==
   /\ s.snapCandidate
   /\ s.clock > s.undoUntil
   /\ ~s.jittered
-  /\ IF Mutant = "drop_snap_candidate_on_jitter"
-     THEN s' = [s EXCEPT !.snapCandidate = FALSE, !.jittered = TRUE, !.snapCandidateLostToJitter = TRUE]
-     ELSE s' = [s EXCEPT !.jittered = TRUE]
+  /\ LET nextSnapCandidate == IF Mutant = "drop_snap_candidate_on_jitter" THEN FALSE ELSE s.snapCandidate IN
+     s' = [s EXCEPT
+       !.snapCandidate = nextSnapCandidate,
+       !.jittered = TRUE,
+       !.snapCandidateLostToJitter = @ \/ (s.snapCandidate /\ ~nextSnapCandidate)]
 
 \* Observation timer elapses and enters Phase::Settling retry (drag/tiling.rs).
 RetrySettling ==

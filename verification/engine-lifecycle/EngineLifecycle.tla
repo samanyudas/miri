@@ -10,7 +10,7 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANT Mutant  \* "none" checks the code as it is. Other values break one rule on purpose.
 
-Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting"}
+Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping"}
 ASSUME Mutant \in Mutants
 
 Ids == 1..3        \* Process identities. An identity is reused only after the process is gone.
@@ -163,7 +163,7 @@ AppStart(t, ok) ==
   ELSE LET u == [t EXCEPT !.stoppedByUser = FALSE] IN
        IF u.licenseBlocked
        THEN EnforceLicenseBlock(u, ok)
-       ELSE IF u.engine = "running" THEN u
+       ELSE IF u.engine = "running" /\ ~u.stopRequested THEN u
        ELSE LET v == [u EXCEPT !.blockersShown = SetupBlocked(u)] IN
             IF SetupBlocked(v)
             THEN [SupStop(v, "none", ok) EXCEPT !.polling = TRUE] \* pollSetupUntilReady keeps a running poll.
@@ -273,15 +273,21 @@ LicenseRevoked == Open /\ ~s.licenseBlocked /\ \E ok \in BOOLEAN :
            ELSE CancelPoll([s EXCEPT !.licenseBlocked = TRUE, !.leaseCheckPending = FALSE]) IN
   Step(SupStop(u, "none", ok))
 
-\* LicenseManager.activate(), LicenseManager.swift:331 -> AppModel.handleLicenseGateChange(), AppModel.swift:259.
+\* LicenseManager.activate(), LicenseManager.swift:331 -> AppModel.handleLicenseGateChange(), AppModel.swift:260.
 LicenseActivated == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
-  LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE] IN
-  Step(IF (Mutant = "activate_ignores_stopped" \/ ~u.stoppedByUser) /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
+  LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE]
+      needsStart == IF Mutant = "license_recovery_ignores_stopping"
+                    THEN u.engine # "running"
+                    ELSE u.engine # "running" \/ u.stopRequested
+  IN Step(IF (Mutant = "activate_ignores_stopped" \/ ~u.stoppedByUser) /\ needsStart THEN AppStart(u, ok) ELSE u)
 
 \* LicenseManager.validate() valid branch or checkLease() clock restoration clears the gate.
 LicenseVerified == Open /\ s.licenseBlocked /\ \E ok \in BOOLEAN :
-  LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE] IN
-  Step(IF ~u.stoppedByUser /\ u.engine # "running" THEN AppStart(u, ok) ELSE u)
+  LET u == [s EXCEPT !.licenseBlocked = FALSE, !.leaseCheckPending = FALSE]
+      needsStart == IF Mutant = "license_recovery_ignores_stopping"
+                    THEN u.engine # "running"
+                    ELSE u.engine # "running" \/ u.stopRequested
+  IN Step(IF ~u.stoppedByUser /\ needsStart THEN AppStart(u, ok) ELSE u)
 
 \* Quit Miri or SIGTERM -> applicationShouldTerminate, App.swift:53. A second quit does nothing.
 YouQuit == Open /\ \E ok \in BOOLEAN : Step(PrepareToQuit([s EXCEPT !.app = "quitting"], ok))
@@ -313,11 +319,11 @@ KillTimerFires == s.app # "quit" /\ s.killArmed /\
 RestartTimerFires == s.app # "quit" /\ s.restartArmed /\ \E ok \in BOOLEAN :
   Step(SupStart([s EXCEPT !.restartArmed = FALSE], ok))
 
-\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:936.
+\* pollSetupUntilReady() wakes after setupPollInterval, AppModel.swift:965.
 PollTick == s.app # "quit" /\ s.polling /\ \E ok \in BOOLEAN :
   Step(IF s.licenseBlocked
        THEN CancelPoll(s)
-       ELSE IF s.engine = "running"
+       ELSE IF s.engine = "running" /\ ~s.stopRequested
        THEN s
        ELSE IF SetupBlocked(s)
        THEN [s EXCEPT !.blockersShown = TRUE]
@@ -370,6 +376,12 @@ StoppedMeansNoEngine == s.engine \in {"stopped", "failed"} => s.alive = {}
 \* (once a wall-clock lease check is not still pending).
 WaitingIsShown == (s.polling /\ s.engine \in {"stopped", "failed"} /\ ~s.leaseCheckPending)
                   => (s.engine = "stopped" /\ ~s.licenseBlocked /\ s.blockersShown)
+
+\* When Miri is open, you have not stopped it, and the license does not block start,
+\* a stopped engine is always waiting on setup rather than stranded stopped after an in-flight stop finishes.
+StoppedNeedsReason ==
+  (s.app = "open" /\ s.engine = "stopped")
+  => (s.stoppedByUser \/ s.licenseBlocked \/ s.polling)
 
 \* A quit always finishes.
 QuitFinishes == s.app = "quitting" ~> s.app = "quit"

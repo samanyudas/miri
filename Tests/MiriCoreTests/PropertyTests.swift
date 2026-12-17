@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MiriCore
@@ -828,10 +829,17 @@ struct MiriCorePropertyTests {
                     recent.removeAll()
                     continue
                 }
-                let step = Double(rng.int(in: 0...400))
+                let step =
+                    rng.int(in: 0...5) == 0
+                    ? -Double(rng.int(in: 1...10_000))
+                    : Double(rng.int(in: 0...400))
                 now = now.addingTimeInterval(step)
                 let shouldRestart = policy.recordCrash(at: now)
-                recent = recent.filter { now.timeIntervalSince($0) < CrashPolicy.window } + [now]
+                recent =
+                    recent.filter {
+                        let elapsed = now.timeIntervalSince($0)
+                        return elapsed >= 0 && elapsed < CrashPolicy.window
+                    } + [now]
                 #expect(shouldRestart == (recent.count < CrashPolicy.limit))
                 #expect(policy.crashes.count == recent.count)
             }
@@ -863,6 +871,249 @@ struct MiriCorePropertyTests {
                     )
                 }
             }
+        }
+    }
+
+    // MARK: - 10. EngineSupervisor randomized state-machine invariants
+
+    @MainActor @Test func engineSupervisorStateMachineInvariants() {
+        var rng = SplitMix64(seed: 0x454E_4749_0001)
+        for _ in 0..<(80 * Self.propMultiplier) {
+            let launcher = FakeLauncher()
+            var allowed = rng.bool()
+            var now = Date(timeIntervalSince1970: 100_000)
+            var liveEngine: FakeEngine?
+            var recoveries = 0
+            var exitedCount = 0
+            var expectingStop = false
+
+            let supervisor = EngineSupervisor(
+                launcher: launcher,
+                recoverWindows: { recoveries += 1 },
+                shouldStart: { allowed },
+                now: { now },
+                sleep: { _ in await Task.yield() })
+
+            for _ in 0..<40 {
+                let liveCountBefore = launcher.engines.count
+                switch rng.int(in: 0...8) {
+                case 0:
+                    supervisor.start()
+                    if allowed && liveEngine == nil { expectingStop = false }
+                case 1:
+                    expectingStop = true
+                    supervisor.stop()
+                    if let current = liveEngine, current.exitsOnInterrupt {
+                        liveEngine = nil
+                        exitedCount += 1
+                    }
+                case 2:
+                    supervisor.restartManually()
+                    if allowed { expectingStop = false }
+                    if let current = liveEngine, current.exitsOnInterrupt {
+                        liveEngine = nil
+                        exitedCount += 1
+                    }
+                case 3:
+                    allowed.toggle()
+                case 4:
+                    let jump = rng.bool() ? Double(rng.int(in: 0...400)) : -Double(rng.int(in: 1...1000))
+                    now = now.addingTimeInterval(jump)
+                case 5:
+                    if let current = liveEngine {
+                        liveEngine = nil
+                        exitedCount += 1
+                        current.crash()
+                    }
+                case 6:
+                    if let current = liveEngine {
+                        liveEngine = nil
+                        exitedCount += 1
+                        current.onExit(EngineSupervisor.permissionRevokedExitCode)
+                    }
+                case 7:
+                    if let current = liveEngine {
+                        liveEngine = nil
+                        exitedCount += 1
+                        current.onExit(0)
+                    }
+                default:
+                    launcher.failure = rng.bool() ? CocoaError(.fileNoSuchFile) : nil
+                }
+
+                if launcher.engines.count > liveCountBefore {
+                    let newest = launcher.engines.last!
+                    newest.exitsOnInterrupt = rng.bool()
+                    // OneEngine + StopStands: a new engine can only launch when no prior engine was live and allowed.
+                    #expect(liveEngine == nil)
+                    #expect(allowed)
+                    #expect(!expectingStop)
+                    liveEngine = newest
+                }
+
+                // StoppedMeansNoEngine: stopped or failed implies no live process.
+                if case .stopped = supervisor.state { #expect(liveEngine == nil) }
+                if case .failed = supervisor.state { #expect(liveEngine == nil) }
+                if case .running(let pid) = supervisor.state { #expect(liveEngine?.pid == pid) }
+                // Recovery runs on every single engine exit.
+                #expect(recoveries == exitedCount)
+                // `isStopping` can only be true while a live engine exists.
+                if supervisor.isStopping { #expect(liveEngine != nil) }
+            }
+            supervisor.stop()
+        }
+    }
+
+    // MARK: - 11. LicenseManager randomized state-machine invariants
+
+    @MainActor @Test func licenseManagerStateMachineInvariants() async {
+        var rng = SplitMix64(seed: 0x4C49_4345_0001)
+        for run in 0..<(30 * Self.propMultiplier) {
+            let clock = FakeClock(Date(timeIntervalSince1970: 1_750_000_000 + Double(run * 1000)))
+            let storage = InMemoryLicenseStorage()
+            let revokedStore = InMemoryRevokedStore()
+            let timers = FakeTimerScheduler()
+            let serverState = Mutex((outcome: 0, nextInstance: 1))
+            var revokedOnServer: Set<String> = []
+
+            let transport = ScriptedTransport { request in
+                let url = request.url?.absoluteString ?? ""
+                if url.hasSuffix("/license/activate/") {
+                    let (outcome, instID) = serverState.withLock { state -> (Int, Int) in
+                        let current = state.nextInstance
+                        if state.outcome != 2 { state.nextInstance += 1 }
+                        return (state.outcome, current)
+                    }
+                    if outcome == 2 { throw URLError(.notConnectedToInternet) }
+                    return httpResponse(for: request, status: 201, json: activationJSON(instanceId: "inst-\(instID)"))
+                }
+                let outcome = serverState.withLock { $0.outcome }
+                if url.hasSuffix("/license/deactivate/") {
+                    if outcome == 2 { throw URLError(.notConnectedToInternet) }
+                    return httpResponse(for: request, status: 200, json: #"{"message":"Deactivated"}"#)
+                }
+                switch outcome {
+                case 0:
+                    return httpResponse(for: request, status: 200, json: validationValidJSON())
+                case 1:
+                    return httpResponse(
+                        for: request, status: 404,
+                        json: #"{"valid":false,"code":"REVOKED","detail":"Revoked"}"#)
+                default:
+                    throw URLError(.notConnectedToInternet)
+                }
+            }
+
+            var manager = makeManager(
+                storage: storage, revokedStore: revokedStore, transport: transport, clock: clock, timers: timers)
+            _ = manager.startMonitoring()
+
+            for _ in 0..<25 {
+                storage.saveError = rng.int(in: 0...4) == 0 ? TestStorageError(message: "save fail") : nil
+                storage.deleteError = rng.int(in: 0...4) == 0 ? TestStorageError(message: "delete fail") : nil
+                let outcome = rng.int(in: 0...2)
+                serverState.withLock { $0.outcome = outcome }
+
+                switch rng.int(in: 0...6) {
+                case 0:
+                    await manager.activate(key: "MIR-PROP-KEY")
+                    if let inst = manager.storedLicense?.instanceId {
+                        revokedOnServer.remove(inst)
+                    }
+                case 1:
+                    let beforeInst = manager.storedLicense?.instanceId
+                    await manager.validate(silentOnNetworkError: rng.bool())
+                    if outcome == 1, let beforeInst, !manager.cleanupPending || manager.storedLicense == nil {
+                        revokedOnServer.insert(beforeInst)
+                    }
+                case 2:
+                    let beforeInst = manager.storedLicense?.instanceId
+                    await manager.deactivate()
+                    if outcome != 2, let beforeInst {
+                        revokedOnServer.insert(beforeInst)
+                    }
+                case 3:
+                    manager.retryCleanup()
+                case 4:
+                    let delta: TimeInterval = rng.pick([
+                        -3_600, 3_600, StoredLicense.refreshInterval,
+                        StoredLicense.offlineLeaseDuration - 60, StoredLicense.offlineLeaseDuration + 60,
+                    ])
+                    clock.advance(by: delta)
+                    let task = manager.checkLease()
+                    await task?.value
+                case 5:
+                    manager.stopMonitoring()
+                    manager = makeManager(
+                        storage: storage, revokedStore: revokedStore, transport: transport, clock: clock,
+                        timers: timers)
+                    let task = manager.startMonitoring()
+                    await task?.value
+                default:
+                    let task = manager.checkLease()
+                    await task?.value
+                }
+
+                // Reconcile and verify core invariants after every step.
+                _ = manager.reconcileGate()
+                #expect((manager.gateState == .blocked) == manager.isBlockingStart)
+                if manager.gateState == .blocked {
+                    #expect(timers.activeHandle == nil)
+                } else if let handle = timers.activeHandle {
+                    // Refresh retry invariant: while allowed, timer never jumps past refreshInterval.
+                    #expect(handle.interval >= 1)
+                    #expect(handle.interval <= StoredLicense.refreshInterval)
+                }
+                if let stored = manager.storedLicense, revokedOnServer.contains(stored.instanceId) {
+                    #expect(manager.gateState == .blocked)
+                }
+            }
+            manager.stopMonitoring()
+        }
+    }
+
+    // MARK: - 12. EngineLifecycleDecision and SetupChecker exhaustive gating invariants
+
+    @Test func engineLifecycleDecisionAndSetupCheckerExhaustiveGating() {
+        // Exhaustively verify all 2^6 = 64 boolean input combinations for shouldStartEngine.
+        for mask in 0..<64 {
+            let isQuitting = (mask & 1) != 0
+            let stoppedByUser = (mask & 2) != 0
+            let isLicenseBlockingStart = (mask & 4) != 0
+            let hasStartBlockers = (mask & 8) != 0
+            let accessibilityTrusted = (mask & 16) != 0
+            let hasCompetingManager = (mask & 32) != 0
+            let expected =
+                !isQuitting && !stoppedByUser && !isLicenseBlockingStart && !hasStartBlockers
+                && accessibilityTrusted && !hasCompetingManager
+            #expect(
+                EngineLifecycleDecision.shouldStartEngine(
+                    isQuitting: isQuitting,
+                    stoppedByUser: stoppedByUser,
+                    isLicenseBlockingStart: isLicenseBlockingStart,
+                    hasStartBlockers: hasStartBlockers,
+                    accessibilityTrusted: accessibilityTrusted,
+                    hasCompetingManager: hasCompetingManager) == expected)
+        }
+
+        // Verify SetupChecker.hasCompetingManager agrees with SetupChecker.evaluate(.competingManagers) on all subsets.
+        let bundlePool = [
+            "com.github.karinushka.paneru", "bobko.aerospace", "com.amethyst.Amethyst", "com.apple.Safari",
+        ]
+        let processPool = ["paneru", "AeroSpace", "yabai", "zsh"]
+        var rng = SplitMix64(seed: 0x5345_5455_0001)
+        for _ in 0..<(100 * Self.propMultiplier) {
+            let bundles = Set(bundlePool.filter { _ in rng.bool() })
+            let procs = Set(processPool.filter { _ in rng.bool() })
+            let obs = SetupObservation(
+                accessibilityTrusted: true, spansDisplays: false, stageManager: false,
+                threeFingerSwipe: 0, fourFingerSwipe: 0, threeFingerDrag: false,
+                edgeTiling: false, menuBarTiling: false, optionDragTiling: false,
+                runningBundleIdentifiers: bundles, runningProcessNames: procs, macOSMajorVersion: 27)
+            let checkBlocking = SetupChecker.evaluate(obs).first { $0.id == .competingManagers }?.isBlocking == true
+            let liveCheck = SetupChecker.hasCompetingManager(
+                runningBundleIdentifiers: bundles, runningProcessNames: procs)
+            #expect(checkBlocking == liveCheck)
         }
     }
 }
