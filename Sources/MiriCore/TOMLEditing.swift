@@ -29,7 +29,7 @@ extension TOMLDocument {
             throw TOMLEditError.notEditable(path: path)
         } else if let offset = insertionOffset(for: table) {
             result = try TOMLDocument(inserting("\(TOMLValue.encodeKey(key)) = \(value.encoded)\n", at: offset))
-        } else if table.isEmpty || self.value(at: table) != nil {
+        } else if table.isEmpty || (self.value(at: table) != nil && !implicitTables.contains(table)) {
             throw TOMLEditError.notEditable(path: path)
         } else {
             let header = table.map(TOMLValue.encodeKey).joined(separator: ".")
@@ -43,7 +43,9 @@ extension TOMLDocument {
                 throw TOMLEditError.notEditable(path: path)
             }
         }
-        guard result.value(at: table + [key]) == value else { throw TOMLEditError.verificationFailed(path: path) }
+        guard let actual = result.value(at: table + [key]), actual.matchesEdited(value) else {
+            throw TOMLEditError.verificationFailed(path: path)
+        }
         return result
     }
 
@@ -96,6 +98,10 @@ extension TOMLDocument {
         // Trim one separator blank line so adding and removing a section leaves no extra blank lines.
         if end < scalars.count, scalars[end] == "\n" {
             end += 1
+        } else if end + 1 < scalars.count, scalars[end] == "\r", scalars[end + 1] == "\n" {
+            end += 2
+        } else if start >= 3, scalars[start - 3] == "\n", scalars[start - 2] == "\r", scalars[start - 1] == "\n" {
+            start -= 2
         } else if start >= 2, scalars[start - 1] == "\n", scalars[start - 2] == "\n" {
             start -= 1
         }
@@ -117,19 +123,28 @@ extension TOMLDocument {
         var scalars = Array(text.unicodeScalars)
         var earlierSlice = Array(scalars[earlier])
         var laterSlice = Array(scalars[later])
-        // Ensure a section moved earlier from EOF without a trailing newline stays separated from the next header.
-        let earlierHasNewline = earlierSlice.last == "\n"
-        let laterHasNewline = laterSlice.last == "\n"
-        if earlierHasNewline && !laterHasNewline {
-            laterSlice.append("\n")
-            earlierSlice.removeLast()
-        } else if !earlierHasNewline && laterHasNewline {
-            earlierSlice.append("\n")
-            laterSlice.removeLast()
+        // Ensure a section moved earlier from EOF without a trailing newline stays separated from the next header,
+        // preserving CRLF line endings as a two-scalar unit so removing a trailing newline never leaves a bare `\r`.
+        let earlierNewline = Self.trailingNewline(of: earlierSlice)
+        let laterNewline = Self.trailingNewline(of: laterSlice)
+        if !earlierNewline.isEmpty && laterNewline.isEmpty {
+            laterSlice.append(contentsOf: earlierNewline)
+            earlierSlice.removeLast(earlierNewline.count)
+        } else if earlierNewline.isEmpty && !laterNewline.isEmpty {
+            earlierSlice.append(contentsOf: laterNewline)
+            laterSlice.removeLast(laterNewline.count)
         }
         scalars.replaceSubrange(later, with: earlierSlice)
         scalars.replaceSubrange(earlier, with: laterSlice)
         return try TOMLDocument(String(String.UnicodeScalarView(scalars)))
+    }
+
+    private static func trailingNewline(of scalars: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        guard scalars.last == "\n" else { return [] }
+        if scalars.count >= 2, scalars[scalars.count - 2] == "\r" {
+            return ["\r", "\n"]
+        }
+        return ["\n"]
     }
 
     func sectionScalarRange(for table: [String]) -> Range<Int>? {

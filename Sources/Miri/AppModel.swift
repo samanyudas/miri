@@ -138,7 +138,8 @@ import ServiceManagement
                 stoppedByUser: self.stoppedByUser,
                 isLicenseBlockingStart: self.isLicenseBlockingStart,
                 hasStartBlockers: !self.startBlockers.isEmpty,
-                accessibilityTrusted: SetupProbe.accessibilityTrusted)
+                accessibilityTrusted: SetupProbe.accessibilityTrusted,
+                hasCompetingManager: SetupProbe.hasCompetingManager)
         }
         supervisor.onChange = { [weak self] state in
             guard let self else { return }
@@ -263,7 +264,7 @@ import ServiceManagement
         case .blocked:
             enforceLicenseBlock()
         case .allowed:
-            if !stoppedByUser && !engineState.isRunning { start() }
+            if !stoppedByUser && (!engineState.isRunning || supervisor.isStopping) { start() }
             syncMenuIcon()
         }
         onLicenseGateChanged?(state)
@@ -294,9 +295,9 @@ import ServiceManagement
         return true
     }
 
-    private func syncFromStore(clearingIssue: Bool = false) {
+    private func syncFromStore() {
         settings = store.settings
-        configurationIssue = clearingIssue ? nil : store.issue
+        configurationIssue = store.issue
         shortcuts = store.shortcuts
         windowRules = store.windowRules
         keptDefaults = store.keptDefaults
@@ -434,7 +435,7 @@ import ServiceManagement
     private func applyWindowRule(_ edit: WindowRuleEdit) {
         do {
             try store.apply(edit)
-            syncFromStore(clearingIssue: true)
+            syncFromStore()
         } catch {
             reloadConfiguration()
             configurationIssue = configurationIssue ?? error
@@ -444,7 +445,7 @@ import ServiceManagement
     private func apply(_ edit: ShortcutEdit) -> ShortcutAddOutcome {
         do {
             try store.apply(edit)
-            syncFromStore(clearingIssue: true)
+            syncFromStore()
             registerApplicationShortcuts()
             return .added
         } catch let rejection as ShortcutRejection {
@@ -460,7 +461,7 @@ import ServiceManagement
     func update(_ change: (inout MiriSettings) -> Void) {
         do {
             try store.update(reduceMotion: reduceMotion, change)
-            syncFromStore(clearingIssue: true)
+            syncFromStore()
             dropStaleGestureVerification()
         } catch {
             reloadConfiguration()
@@ -739,7 +740,7 @@ import ServiceManagement
             if !license.reconcileGate() { enforceLicenseBlock() }
             return
         }
-        if engineState.isRunning { return }
+        if engineState.isRunning && !supervisor.isStopping { return }
         refreshSetup()
         startBlockers = setupChecks.filter(\.isBlocking)
         guard startBlockers.isEmpty else {
@@ -747,7 +748,7 @@ import ServiceManagement
             pollSetupUntilReady()
             return
         }
-        if defaults.bool(forKey: Self.recoveryPendingKey) {
+        if !supervisor.isStopping, defaults.bool(forKey: Self.recoveryPendingKey) {
             Self.recoverWindows(clearing: defaults)
         }
         setupPoll?.cancel()
@@ -896,7 +897,8 @@ import ServiceManagement
                 Self.recoverWindows(clearing: defaults)
             }
         }
-        guard setupPoll != nil, !engineState.isRunning, !stoppedByUser, !isLicenseBlockingStart else { return }
+        guard setupPoll != nil, !engineState.isRunning || supervisor.isStopping, !stoppedByUser, !isLicenseBlockingStart
+        else { return }
         refreshSetup()
         startBlockers = setupChecks.filter(\.isBlocking)
         if startBlockers.isEmpty {
@@ -943,7 +945,10 @@ import ServiceManagement
         trustResumeTask?.cancel()
         trustResumeTask = nil
         startBlockers = blockers
-        supervisor.stop(timeout: EngineSupervisor.revocationStopTimeout)
+        let timeout =
+            blockers.contains { $0.id == .accessibility }
+            ? EngineSupervisor.revocationStopTimeout : EngineSupervisor.stopTimeout
+        supervisor.stop(timeout: timeout)
         pollSetupUntilReady()
     }
 
@@ -956,7 +961,7 @@ import ServiceManagement
             self.trustResumeTask = nil
             guard !Task.isCancelled, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart
             else { return }
-            if !self.engineState.isRunning {
+            if !self.engineState.isRunning || self.supervisor.isStopping {
                 self.start()
             }
         }
@@ -973,7 +978,7 @@ import ServiceManagement
                     if !self.license.reconcileGate() { self.cancelSetupPoll() }
                     return
                 }
-                guard !self.engineState.isRunning else { continue }
+                guard !self.engineState.isRunning || self.supervisor.isStopping else { continue }
                 self.refreshSetup()
                 self.startBlockers = self.setupChecks.filter(\.isBlocking)
                 if self.startBlockers.isEmpty {

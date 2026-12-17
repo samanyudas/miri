@@ -9,7 +9,11 @@ struct CrashPolicy: Sendable {
 
     /// Records a crash and returns `true` when Miri should restart the engine.
     mutating func recordCrash(at time: Date) -> Bool {
-        crashes = crashes.filter { time.timeIntervalSince($0) < Self.window } + [time]
+        crashes =
+            crashes.filter {
+                let elapsed = time.timeIntervalSince($0)
+                return elapsed >= 0 && elapsed < Self.window
+            } + [time]
         return crashes.count < Self.limit
     }
 
@@ -69,6 +73,8 @@ public enum EngineState: Equatable, Sendable {
     /// so quick re-grants do not consume real crash retries and persistent disagreements cannot spin without bound.
     private var permissionRevokedPolicy = CrashPolicy()
     private var stopRequested = false
+    /// `true` while a running engine has been asked to stop and has not yet exited.
+    public var isStopping: Bool { process != nil && stopRequested }
     private var activeStopTimeout: Duration?
     private var stopCompletions: [() -> Void] = []
     /// A restart waits for the engine to exit. A later `stop()` cancels it, so the latest command wins.

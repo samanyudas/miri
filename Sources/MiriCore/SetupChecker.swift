@@ -220,6 +220,16 @@ public enum SetupChecker {
         }
     }
 
+    public static func hasCompetingManager(
+        runningBundleIdentifiers: Set<String>,
+        runningProcessNames: Set<String>
+    ) -> Bool {
+        competingManagers.contains {
+            !$0.bundleIdentifiers.isDisjoint(with: runningBundleIdentifiers)
+                || !$0.processNames.isDisjoint(with: runningProcessNames)
+        }
+    }
+
     private static func runningCompetitors(_ observation: SetupObservation) -> [String] {
         competingManagers.filter {
             !$0.bundleIdentifiers.isDisjoint(with: observation.runningBundleIdentifiers)

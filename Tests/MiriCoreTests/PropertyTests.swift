@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MiriCore
@@ -592,23 +593,35 @@ struct MiriCorePropertyTests {
         var rng = SplitMix64(seed: 0x5255_4C45_0001)
         let titleChars = Array("abc123 .+*?^$()[]{}|\\/-é")
 
-        // Regex escape/unescape round-trip and exact/contains semantics.
+        // Regex escape/unescape and TOML save/reload round-trip with exact/contains semantics.
         for _ in 0..<(150 * Self.propMultiplier) {
             let literal = rng.string(alphabet: titleChars, length: 0...25)
-            #expect(WindowRule.regexUnescaped(WindowRule.regexEscaped(literal)) == literal)
+            let escaped = WindowRule.regexEscaped(literal)
+            #expect(WindowRule.regexUnescaped(escaped) == literal)
+            #expect(WindowRule.literalFromRegex(escaped) == literal)
 
             let exact = WindowRule(bundleID: "com.example.App", matcher: .exactTitle(literal))
+            let savedExact = try WindowRules(document: TOMLDocument("")).saving(exact)
+            let reloadedExact = try #require(WindowRules(document: savedExact).rules.first)
             let matchWin = OpenWindowSnapshot(
                 id: 1, pid: 1, bundleID: "com.example.App", appName: "App", title: literal)
             let otherWin = OpenWindowSnapshot(
                 id: 2, pid: 1, bundleID: "com.example.App", appName: "App", title: literal + "X")
+            #expect(reloadedExact.matcher == .exactTitle(literal))
             #expect(exact.matches(matchWin))
             #expect(!exact.matches(otherWin))
+            #expect(reloadedExact.matches(matchWin))
+            #expect(!reloadedExact.matches(otherWin))
 
-            if !literal.isEmpty {
+            if !literal.isEmpty && literal != ".*" && literal != "^.*$" {
                 let contains = WindowRule(bundleID: "com.example.App", matcher: .titleContains(literal))
+                let savedContains = try WindowRules(document: TOMLDocument("")).saving(contains)
+                let reloadedContains = try #require(WindowRules(document: savedContains).rules.first)
+                #expect(reloadedContains.matcher == .titleContains(literal))
                 #expect(contains.matches(matchWin))
                 #expect(contains.matches(otherWin))
+                #expect(reloadedContains.matches(matchWin))
+                #expect(reloadedContains.matches(otherWin))
             }
         }
 
@@ -828,45 +841,383 @@ struct MiriCorePropertyTests {
                     recent.removeAll()
                     continue
                 }
-                let step = Double(rng.int(in: 0...400))
+                let step =
+                    rng.int(in: 0...5) == 0
+                    ? -Double(rng.int(in: 1...10_000))
+                    : Double(rng.int(in: 0...400))
                 now = now.addingTimeInterval(step)
                 let shouldRestart = policy.recordCrash(at: now)
-                recent = recent.filter { now.timeIntervalSince($0) < CrashPolicy.window } + [now]
+                recent =
+                    recent.filter {
+                        let elapsed = now.timeIntervalSince($0)
+                        return elapsed >= 0 && elapsed < CrashPolicy.window
+                    } + [now]
                 #expect(shouldRestart == (recent.count < CrashPolicy.limit))
                 #expect(policy.crashes.count == recent.count)
             }
         }
     }
 
-    // MARK: - 9. WindowRuleRegex translator totality and ICU compilation soundness
+    // MARK: - 9. WindowRuleRegex Thompson NFA totality, equivalence, and linear-time safety
 
-    @Test func windowRuleRegexTranslatorTotalityAndValidICU() throws {
+    @Test func windowRuleRegexNFATotalityAndLinearTimeSafety() throws {
         var rng = SplitMix64(seed: 0x5245_4758_0001)
         let alphabet = Array("ab09^$.*+?()[]{}|\\-,&~:<>=_ \t\n/é日本語")
-        let titles = ["", "Settings", "Inspector [1]", "日本語 タイトル", "emoji 😀"]
-        for iteration in 0..<(600 * Self.propMultiplier) {
+        let titles = ["", "Settings", "Inspector [1]", "日本語 タイトル", "emoji 😀", "aaa\nbbb"]
+        for _ in 0..<(600 * Self.propMultiplier) {
             let pattern = rng.string(alphabet: alphabet, length: 0...32)
             let title = rng.pick(titles)
-            // Totality: none of the regex helpers may crash on malformed or arbitrary Unicode input.
+            // Totality: none of the regex helpers may crash or hang on malformed or arbitrary Unicode input.
             _ = WindowRule.literalFromRegex(pattern)
             _ = WindowRule.regexUnescaped(pattern)
             let escaped = WindowRule.regexEscaped(pattern)
             #expect(WindowRule.regexUnescaped(escaped) == pattern)
+            #expect(WindowRule.literalFromRegex(escaped) == pattern)
+            _ = WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: pattern, title: title)
+        }
 
-            if let icu = WindowRule.RawMatch.safeSimpleICUPattern(fromRustRegex: pattern, title: title) {
-                // Soundness: every translated pattern that `safeSimpleICUPattern` accepts must compile in ICU.
-                do {
-                    _ = try NSRegularExpression(pattern: icu)
-                } catch {
-                    Issue.record(
-                        "iteration \(iteration): safeSimpleICUPattern(\(pattern.debugDescription)) produced invalid ICU \(icu.debugDescription): \(error)"
-                    )
-                }
-            }
+        // Literal equivalence: any escaped ASCII literal matches via the NFA iff it is a UTF-8 substring.
+        let asciiAlphabet = Array("ab09[](){}^$.*+?|\\- :/")
+        for _ in 0..<(200 * Self.propMultiplier) {
+            let needle = rng.string(alphabet: asciiAlphabet, length: 1...12)
+            let haystack = rng.string(alphabet: asciiAlphabet, length: 0...24)
+            let escaped = WindowRule.regexEscaped(needle)
+            #expect(
+                WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: escaped, title: haystack)
+                    == WindowRule.utf8Contains(haystack, needle))
+            #expect(
+                WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: "^\(escaped)$", title: haystack)
+                    == WindowRule.utf8Equals(haystack, needle))
+        }
+
+        // Linear-time safety: backtracking-hostile shapes finish quickly with exact boolean results.
+        let atoms = ["a", "[a-z]", "."]
+        let innerQuants = ["+", "*", "{1,5}"]
+        let outerQuants = ["+", "*", "{2,8}"]
+        let hostileInput = String(repeating: "a", count: 120) + "\n"
+        let allAs = String(repeating: "a", count: 10)
+        for _ in 0..<(100 * Self.propMultiplier) {
+            let atom = rng.pick(atoms)
+            let nested = "^(\(atom)\(rng.pick(innerQuants)))\(rng.pick(outerQuants))$"
+            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: nested, title: hostileInput) == false)
+            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: nested, title: allAs) == true)
+            let alt = "^(\(atom)|\(atom)\(atom))\(rng.pick(outerQuants))$"
+            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: alt, title: hostileInput) == false)
+            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: alt, title: allAs) == true)
         }
     }
 
-    // MARK: - 10. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
+    // MARK: - 10. TOML CRLF editing, implicit parent tables, and NaN/Inf verification
+
+    @Test func tomlEditingCRLFImplicitTablesAndNaNRoundTrip() throws {
+        var rng = SplitMix64(seed: 0x4352_4C46_0001)
+        for _ in 0..<(100 * Self.propMultiplier) {
+            let newline = rng.bool() ? "\r\n" : "\n"
+            let trailingEOFNewline = rng.bool()
+            let sectionCount = rng.int(in: 2...5)
+            var sections: [String] = []
+            for idx in 0..<sectionCount {
+                sections.append("[windows.r\(idx)]\(newline)title = \"v\(idx)\"")
+            }
+            let raw = sections.joined(separator: newline + newline) + (trailingEOFNewline ? newline : "")
+            var doc = try TOMLDocument(raw)
+            var order = (0..<sectionCount).map { "r\($0)" }
+            #expect(doc.subtableNames(in: ["windows"]) == order)
+
+            for _ in 0..<5 {
+                let a = rng.int(in: 0...(sectionCount - 1))
+                let b = rng.int(in: 0...(sectionCount - 1))
+                let before = doc.text
+                doc = try doc.swappingTables(["windows", order[a]], ["windows", order[b]])
+                order.swapAt(a, b)
+                #expect(doc.subtableNames(in: ["windows"]) == order)
+                #expect(
+                    !doc.text.unicodeScalars.enumerated().contains { idx, scalar in
+                        scalar == "\r"
+                            && (idx + 1 >= doc.text.unicodeScalars.count
+                                || doc.text.unicodeScalars[
+                                    doc.text.unicodeScalars.index(doc.text.unicodeScalars.startIndex, offsetBy: idx + 1)
+                                ] != "\n")
+                    })
+                let reversed = try doc.swappingTables(["windows", order[a]], ["windows", order[b]])
+                #expect(reversed.text == before)
+            }
+
+            let victim = order.remove(at: rng.int(in: 0...(order.count - 1)))
+            let afterRemove = try doc.removingTable(["windows", victim])
+            #expect(afterRemove.subtableNames(in: ["windows"]) == order)
+        }
+
+        // Implicit parent tables created by subtable headers accept new parent keys without losing subtables.
+        let names = ["alpha", "beta", "gamma", "delta"]
+        for _ in 0..<(60 * Self.propMultiplier) {
+            let parent = rng.pick(names)
+            let child = rng.pick(names)
+            let childVal = Int64(rng.int(in: 1...999))
+            let parentVal = Double(rng.int(in: 1...100)) / 10.0
+            let doc = try TOMLDocument("[\(parent).\(child)]\nk = \(childVal)\n")
+            let edited = try doc.setting(.float(parentVal), table: [parent], key: "p")
+            #expect(edited.value(at: [parent, "p"]) == .float(parentVal))
+            #expect(edited.value(at: [parent, child, "k"]) == .integer(childVal))
+        }
+
+        // Special IEEE 754 floats round-trip through TOMLDocument.setting self-verification.
+        let nanDoc = try TOMLDocument("").setting(.float(.nan), table: ["t"], key: "v")
+        if case .float(let value) = nanDoc.value(at: ["t", "v"]) {
+            #expect(value.isNaN)
+        } else {
+            Issue.record("Expected NaN float value")
+        }
+        let infDoc = try TOMLDocument("").setting(.float(.infinity), table: ["t"], key: "v")
+        #expect(infDoc.value(at: ["t", "v"]) == .float(.infinity))
+        let negInfDoc = try TOMLDocument("").setting(.float(-.infinity), table: ["t"], key: "v")
+        #expect(negInfDoc.value(at: ["t", "v"]) == .float(-.infinity))
+    }
+
+    // MARK: - 11. EngineSupervisor randomized state-machine invariants
+
+    @MainActor @Test func engineSupervisorStateMachineInvariants() {
+        var rng = SplitMix64(seed: 0x454E_4749_0001)
+        for _ in 0..<(80 * Self.propMultiplier) {
+            let launcher = FakeLauncher()
+            var allowed = rng.bool()
+            var now = Date(timeIntervalSince1970: 100_000)
+            var liveEngine: FakeEngine?
+            var recoveries = 0
+            var exitedCount = 0
+            var expectingStop = false
+
+            let supervisor = EngineSupervisor(
+                launcher: launcher,
+                recoverWindows: { recoveries += 1 },
+                shouldStart: { allowed },
+                now: { now },
+                sleep: { _ in await Task.yield() })
+
+            for _ in 0..<40 {
+                let liveCountBefore = launcher.engines.count
+                switch rng.int(in: 0...8) {
+                case 0:
+                    supervisor.start()
+                    if allowed && liveEngine == nil { expectingStop = false }
+                case 1:
+                    expectingStop = true
+                    supervisor.stop()
+                    if let current = liveEngine, current.exitsOnInterrupt {
+                        liveEngine = nil
+                        exitedCount += 1
+                    }
+                case 2:
+                    supervisor.restartManually()
+                    if allowed { expectingStop = false }
+                    if let current = liveEngine, current.exitsOnInterrupt {
+                        liveEngine = nil
+                        exitedCount += 1
+                    }
+                case 3:
+                    allowed.toggle()
+                case 4:
+                    let jump = rng.bool() ? Double(rng.int(in: 0...400)) : -Double(rng.int(in: 1...1000))
+                    now = now.addingTimeInterval(jump)
+                case 5:
+                    if let current = liveEngine {
+                        liveEngine = nil
+                        exitedCount += 1
+                        current.crash()
+                    }
+                case 6:
+                    if let current = liveEngine {
+                        liveEngine = nil
+                        exitedCount += 1
+                        current.onExit(EngineSupervisor.permissionRevokedExitCode)
+                    }
+                case 7:
+                    if let current = liveEngine {
+                        liveEngine = nil
+                        exitedCount += 1
+                        current.onExit(0)
+                    }
+                default:
+                    launcher.failure = rng.bool() ? CocoaError(.fileNoSuchFile) : nil
+                }
+
+                if launcher.engines.count > liveCountBefore {
+                    let newest = launcher.engines.last!
+                    newest.exitsOnInterrupt = rng.bool()
+                    // OneEngine + StopStands: a new engine can only launch when no prior engine was live and allowed.
+                    #expect(liveEngine == nil)
+                    #expect(allowed)
+                    #expect(!expectingStop)
+                    liveEngine = newest
+                }
+
+                // StoppedMeansNoEngine: stopped or failed implies no live process.
+                if case .stopped = supervisor.state { #expect(liveEngine == nil) }
+                if case .failed = supervisor.state { #expect(liveEngine == nil) }
+                if case .running(let pid) = supervisor.state { #expect(liveEngine?.pid == pid) }
+                // Recovery runs on every single engine exit.
+                #expect(recoveries == exitedCount)
+                // `isStopping` can only be true while a live engine exists.
+                if supervisor.isStopping { #expect(liveEngine != nil) }
+            }
+            supervisor.stop()
+        }
+    }
+
+    // MARK: - 12. LicenseManager randomized state-machine invariants
+
+    @MainActor @Test func licenseManagerStateMachineInvariants() async {
+        var rng = SplitMix64(seed: 0x4C49_4345_0001)
+        for run in 0..<(30 * Self.propMultiplier) {
+            let clock = FakeClock(Date(timeIntervalSince1970: 1_750_000_000 + Double(run * 1000)))
+            let storage = InMemoryLicenseStorage()
+            let revokedStore = InMemoryRevokedStore()
+            let timers = FakeTimerScheduler()
+            let serverState = Mutex((outcome: 0, nextInstance: 1))
+            var revokedOnServer: Set<String> = []
+
+            let transport = ScriptedTransport { request in
+                let url = request.url?.absoluteString ?? ""
+                if url.hasSuffix("/license/activate/") {
+                    let (outcome, instID) = serverState.withLock { state -> (Int, Int) in
+                        let current = state.nextInstance
+                        if state.outcome != 2 { state.nextInstance += 1 }
+                        return (state.outcome, current)
+                    }
+                    if outcome == 2 { throw URLError(.notConnectedToInternet) }
+                    return httpResponse(for: request, status: 201, json: activationJSON(instanceId: "inst-\(instID)"))
+                }
+                let outcome = serverState.withLock { $0.outcome }
+                if url.hasSuffix("/license/deactivate/") {
+                    if outcome == 2 { throw URLError(.notConnectedToInternet) }
+                    return httpResponse(for: request, status: 200, json: #"{"message":"Deactivated"}"#)
+                }
+                switch outcome {
+                case 0:
+                    return httpResponse(for: request, status: 200, json: validationValidJSON())
+                case 1:
+                    return httpResponse(
+                        for: request, status: 404,
+                        json: #"{"valid":false,"code":"REVOKED","detail":"Revoked"}"#)
+                default:
+                    throw URLError(.notConnectedToInternet)
+                }
+            }
+
+            var manager = makeManager(
+                storage: storage, revokedStore: revokedStore, transport: transport, clock: clock, timers: timers)
+            _ = manager.startMonitoring()
+
+            for _ in 0..<25 {
+                storage.saveError = rng.int(in: 0...4) == 0 ? TestStorageError(message: "save fail") : nil
+                storage.deleteError = rng.int(in: 0...4) == 0 ? TestStorageError(message: "delete fail") : nil
+                let outcome = rng.int(in: 0...2)
+                serverState.withLock { $0.outcome = outcome }
+
+                switch rng.int(in: 0...6) {
+                case 0:
+                    await manager.activate(key: "MIR-PROP-KEY")
+                    if let inst = manager.storedLicense?.instanceId {
+                        revokedOnServer.remove(inst)
+                    }
+                case 1:
+                    let beforeInst = manager.storedLicense?.instanceId
+                    await manager.validate(silentOnNetworkError: rng.bool())
+                    if outcome == 1, let beforeInst, !manager.cleanupPending || manager.storedLicense == nil {
+                        revokedOnServer.insert(beforeInst)
+                    }
+                case 2:
+                    let beforeInst = manager.storedLicense?.instanceId
+                    await manager.deactivate()
+                    if outcome != 2, let beforeInst {
+                        revokedOnServer.insert(beforeInst)
+                    }
+                case 3:
+                    manager.retryCleanup()
+                case 4:
+                    let delta: TimeInterval = rng.pick([
+                        -3_600, 3_600, StoredLicense.refreshInterval,
+                        StoredLicense.offlineLeaseDuration - 60, StoredLicense.offlineLeaseDuration + 60,
+                    ])
+                    clock.advance(by: delta)
+                    let task = manager.checkLease()
+                    await task?.value
+                case 5:
+                    manager.stopMonitoring()
+                    manager = makeManager(
+                        storage: storage, revokedStore: revokedStore, transport: transport, clock: clock,
+                        timers: timers)
+                    let task = manager.startMonitoring()
+                    await task?.value
+                default:
+                    let task = manager.checkLease()
+                    await task?.value
+                }
+
+                // Reconcile and verify core invariants after every step.
+                _ = manager.reconcileGate()
+                #expect((manager.gateState == .blocked) == manager.isBlockingStart)
+                if manager.gateState == .blocked {
+                    #expect(timers.activeHandle == nil)
+                } else if let handle = timers.activeHandle {
+                    // Refresh retry invariant: while allowed, timer never jumps past refreshInterval.
+                    #expect(handle.interval >= 1)
+                    #expect(handle.interval <= StoredLicense.refreshInterval)
+                }
+                if let stored = manager.storedLicense, revokedOnServer.contains(stored.instanceId) {
+                    #expect(manager.gateState == .blocked)
+                }
+            }
+            manager.stopMonitoring()
+        }
+    }
+
+    // MARK: - 13. EngineLifecycleDecision and SetupChecker exhaustive gating invariants
+
+    @Test func engineLifecycleDecisionAndSetupCheckerExhaustiveGating() {
+        // Exhaustively verify all 2^6 = 64 boolean input combinations for shouldStartEngine.
+        for mask in 0..<64 {
+            let isQuitting = (mask & 1) != 0
+            let stoppedByUser = (mask & 2) != 0
+            let isLicenseBlockingStart = (mask & 4) != 0
+            let hasStartBlockers = (mask & 8) != 0
+            let accessibilityTrusted = (mask & 16) != 0
+            let hasCompetingManager = (mask & 32) != 0
+            let expected =
+                !isQuitting && !stoppedByUser && !isLicenseBlockingStart && !hasStartBlockers
+                && accessibilityTrusted && !hasCompetingManager
+            #expect(
+                EngineLifecycleDecision.shouldStartEngine(
+                    isQuitting: isQuitting,
+                    stoppedByUser: stoppedByUser,
+                    isLicenseBlockingStart: isLicenseBlockingStart,
+                    hasStartBlockers: hasStartBlockers,
+                    accessibilityTrusted: accessibilityTrusted,
+                    hasCompetingManager: hasCompetingManager) == expected)
+        }
+
+        // Verify SetupChecker.hasCompetingManager agrees with SetupChecker.evaluate(.competingManagers) on all subsets.
+        let bundlePool = [
+            "com.github.karinushka.paneru", "bobko.aerospace", "com.amethyst.Amethyst", "com.apple.Safari",
+        ]
+        let processPool = ["paneru", "AeroSpace", "yabai", "zsh"]
+        var rng = SplitMix64(seed: 0x5345_5455_0001)
+        for _ in 0..<(100 * Self.propMultiplier) {
+            let bundles = Set(bundlePool.filter { _ in rng.bool() })
+            let procs = Set(processPool.filter { _ in rng.bool() })
+            let obs = SetupObservation(
+                accessibilityTrusted: true, spansDisplays: false, stageManager: false,
+                threeFingerSwipe: 0, fourFingerSwipe: 0, threeFingerDrag: false,
+                edgeTiling: false, menuBarTiling: false, optionDragTiling: false,
+                runningBundleIdentifiers: bundles, runningProcessNames: procs, macOSMajorVersion: 27)
+            let checkBlocking = SetupChecker.evaluate(obs).first { $0.id == .competingManagers }?.isBlocking == true
+            let liveCheck = SetupChecker.hasCompetingManager(
+                runningBundleIdentifiers: bundles, runningProcessNames: procs)
+            #expect(checkBlocking == liveCheck)
+        }
+    }
+
+    // MARK: - 14. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
 
     @Test func windowRecoveryMirroredDisplaysTitleBarAndIdempotence() {
         var rng = SplitMix64(seed: 0x5245_434F_0002)
@@ -909,7 +1260,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 11. MiriDockSnapshot peek, focus, and column-reorder laws
+    // MARK: - 15. MiriDockSnapshot peek, focus, and column-reorder laws
 
     @Test func miriDockSnapshotPeekAndFocusLaws() {
         var rng = SplitMix64(seed: 0x444F_434B_0001)

@@ -52,6 +52,14 @@ enum SetupProbe {
     /// Reads Accessibility trust without prompting.
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
+    /// Checks live running applications and user processes for competing window managers.
+    static var hasCompetingManager: Bool {
+        let bundles = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        return SetupChecker.hasCompetingManager(
+            runningBundleIdentifiers: bundles,
+            runningProcessNames: processNames())
+    }
+
     /// Runs `process` and awaits its exit via `terminationHandler`, returning `true` if it finished before `timeout`.
     /// Kills and reaps the child if `timeout` elapses or the current task is cancelled.
     @concurrent

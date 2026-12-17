@@ -127,13 +127,20 @@ import Testing
         engine.stop()
     }
 
-    @Test func stopCancelsAPendingRestart() async throws {
-        let engine = supervisor(sleep: { _ in try? await Task.sleep(for: .milliseconds(20)) })
+    @Test(.timeLimit(.minutes(1))) func stopCancelsAPendingRestart() async {
+        let sleepFinished = AsyncStream<Void>.makeStream()
+        let engine = supervisor(sleep: { _ in
+            try? await Task.sleep(for: .seconds(60))
+            sleepFinished.continuation.yield()
+            sleepFinished.continuation.finish()
+        })
         engine.start()
         launcher.engines[0].crash()
+        #expect(engine.state == .restarting(crashes: 1))
         engine.stop()
         #expect(engine.state == .stopped)
-        try await Task.sleep(for: .milliseconds(60))
+        for await _ in sleepFinished.stream { break }
+        await Task.yield()
         #expect(engine.state == .stopped)
         #expect(launcher.engines.count == 1)
     }
@@ -161,16 +168,27 @@ import Testing
         #expect(engine.state == .stopped)
     }
 
-    @Test func pendingRestartSkipsLaunchWhenShouldStartBecomesFalse() async throws {
+    @Test(.timeLimit(.minutes(1))) func pendingRestartSkipsLaunchWhenShouldStartBecomesFalse() async {
         var allowed = true
+        let gate = AsyncStream<Void>.makeStream()
+        let sleepStarted = AsyncStream<Void>.makeStream()
         let engine = supervisor(
             shouldStart: { allowed },
-            sleep: { _ in try? await Task.sleep(for: .milliseconds(20)) })
+            sleep: { _ in
+                sleepStarted.continuation.yield()
+                for await _ in gate.stream { break }
+            })
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
         engine.start()
         launcher.engines[0].crash()
         #expect(engine.state == .restarting(crashes: 1))
+        for await _ in sleepStarted.stream { break }
         allowed = false
-        try await Task.sleep(for: .milliseconds(60))
+        gate.continuation.yield()
+        gate.continuation.finish()
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
         #expect(engine.state == .stopped)
         #expect(launcher.engines.count == 1)
     }
@@ -327,6 +345,39 @@ import Testing
         }
         #expect(message.hasPrefix("The engine could not start."))
     }
+
+    @Test func exposesIsStoppingDuringInFlightShutdownAndRecoversWhenRestarted() {
+        let engine = supervisor()
+        #expect(!engine.isStopping)
+        engine.start()
+        #expect(!engine.isStopping)
+        launcher.engines[0].exitsOnInterrupt = false
+        engine.stop()
+        #expect(engine.state == .running(pid: 100))
+        #expect(engine.isStopping)
+        engine.restartManually()
+        #expect(engine.isStopping)
+        launcher.engines[0].onExit(0)
+        #expect(!engine.isStopping)
+        #expect(engine.state == .running(pid: 101))
+    }
+
+    @Test func backwardWallClockJumpDropsFutureCrashTimestamps() {
+        var now = Date(timeIntervalSince1970: 10_000)
+        let engine = supervisor(now: { now })
+        engine.start()
+        launcher.engines.last?.crash()
+        #expect(engine.state == .restarting(crashes: 1))
+        engine.start()
+        launcher.engines.last?.crash()
+        #expect(engine.state == .restarting(crashes: 2))
+        engine.start()
+        // Clock jumps backward by 1 hour: earlier future-dated crashes must not remain pinned inside the 5-minute window.
+        now = Date(timeIntervalSince1970: 6_400)
+        launcher.engines.last?.crash()
+        #expect(engine.state == .restarting(crashes: 1))
+        engine.stop()
+    }
 }
 
 struct EngineEnvironmentTests {
@@ -434,6 +485,23 @@ struct RotatingLogTests {
         let launcher = try launcher(script: "exit 0\n")
         try FileManager.default.removeItem(at: launcher.paths.configuration)
         #expect(throws: CocoaError.self) { try launcher.launch { _ in } }
+    }
+
+    @Test func reportsExitPromptlyEvenWhenAGrandchildInheritsOutputPipe() async throws {
+        let pidFile = support.appending(path: "grandchild.pid")
+        let launcher = try launcher(
+            script: "sleep 30 &\necho $! > \"\(pidFile.path)\"\necho goodbye\nexit 0\n")
+        var status: Int32?
+        _ = try launcher.launch { status = $0 }
+        defer {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8),
+                let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0
+            {
+                Darwin.kill(pid, SIGKILL)
+            }
+        }
+        #expect(try await waitForExit { status } == 0)
+        #expect(launcher.log.tail(maximum: 1000).contains("goodbye"))
     }
 }
 

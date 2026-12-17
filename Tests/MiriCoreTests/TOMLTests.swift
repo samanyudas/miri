@@ -82,6 +82,7 @@ struct TOMLParsingTests {
         ("ok = 1\n\nbad = nope", 3),
         ("a.b = 1\n[a]", 2),
         ("[a.b]\n[a]\nb.c = 1", 3),
+        ("s = \"\"\"\na \\\n\rb\"\"\"", 3),
     ])
     func reportsErrorsWithLines(source: String, line: Int) {
         #expect {
@@ -236,5 +237,36 @@ struct TOMLEditingTests {
         #expect(throws: TOMLEditError.notEditable(path: "padding")) {
             try inline.removingTable(["padding"])
         }
+    }
+
+    @Test func swapsAndRemovesCRLFTableSectionsWithoutLeavingBareCarriageReturn() throws {
+        let crlf = "[windows.first]\r\ntitle = \"a\"\r\n\r\n[windows.last]\r\ntitle = \"b\""
+        let document = try TOMLDocument(crlf)
+        let swapped = try document.swappingTables(["windows", "first"], ["windows", "last"])
+        #expect(swapped.subtableNames(in: ["windows"]) == ["last", "first"])
+        #expect(swapped.value(at: ["windows", "first", "title"]) == .string("a"))
+        #expect(swapped.value(at: ["windows", "last", "title"]) == .string("b"))
+        let restored = try swapped.swappingTables(["windows", "last"], ["windows", "first"])
+        #expect(restored.text == crlf)
+
+        let withTrailingCRLF = "[a]\r\nx = 1\r\n\r\n[b]\r\ny = 2\r\n"
+        let removedFirst = try TOMLDocument(withTrailingCRLF).removingTable(["a"])
+        #expect(removedFirst.text == "[b]\r\ny = 2\r\n")
+        let removedSecond = try TOMLDocument(withTrailingCRLF).removingTable(["b"])
+        #expect(removedSecond.text == "[a]\r\nx = 1\r\n")
+    }
+
+    @Test func appendsSuperTableHeaderWhenParentExistsImplicitlyAndHandlesNaN() throws {
+        let implicitParent = try TOMLDocument("[swipe.gesture]\nfingers_count = 4\n")
+        let updated = try implicitParent.setting(.float(0.5), table: ["swipe"], key: "sensitivity")
+        #expect(updated.value(at: ["swipe", "sensitivity"]) == .float(0.5))
+        #expect(updated.value(at: ["swipe", "gesture", "fingers_count"]) == .integer(4))
+
+        let nanDoc = try TOMLDocument("").setting(.float(.nan), table: ["t"], key: "x")
+        guard case .float(let parsed) = nanDoc.value(at: ["t", "x"]) else {
+            Issue.record("Expected float NaN, got \(String(describing: nanDoc.value(at: ["t", "x"])))")
+            return
+        }
+        #expect(parsed.isNaN)
     }
 }
