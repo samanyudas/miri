@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-17 on branch `feat/dev-setup-inspection-override`, based on `main` at `2ad44955`
+Updated: 2026-12-17 on branch `docs/mark-hd1-3-he1-2-skipped`, based on `main` at `af1e27cc`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **17 Dec 2026 (Waived repetition and endurance checks in ledger):** Marked `HD-1`, `HD-2`, `HD-3`, `HE-1`, and `HE-2` as **Skipped** per Sam's decision in [docs/acceptance-ledger.md](docs/acceptance-ledger.md) (now 97 Pass, 0 Fail, 3 Pending: `AG-9`, `AG-14`, `HA-6`; 5 Skipped).
 - **17 Dec 2026 (Reversed gesture verification launch fix and unavailable setup acceptance checks):** Fixed `AppModel.launch()` calling `refreshSetup()` (`dropStaleGestureVerification()`) before `reloadConfiguration()` loaded `config.toml`, which wiped saved `gestureVerification` entries with `reverse_swipe = true` on every launch (`observeSetup()` now populates setup checks before `reloadConfiguration()`).
   Added the developer-only `-miriDevSimulateUnreadableSetup` conditional seam (`SetupInspectionOverride`, active only in `Miri Developer` via volatile `argumentDomain`) and `verify-miri relaunch --unreadable-setup` per `docs/specs/miri-v1.md`, verified `AP-7`, `AG-8`, `AG-11`, `AG-12` (real macOS `TrackpadFourFingerHorizSwipeGesture=2` conflict overriding an active saved user test), `AG-13`, and reversed-verification relaunch persistence live (`verify-miri` `20261217-070130`, `20261217-070504`), bringing [docs/acceptance-ledger.md](docs/acceptance-ledger.md) to 97 Pass, 0 Fail, and 8 Pending.
 - **17 Dec 2026 (Gate formal verification job in CI):** Added `verify` output to `scripts/ci-needs-native.py` and gated the `verify` (`Formal verification models`) job in `.github/workflows/ci.yml` on `needs.changes.outputs.verify == 'true'` so PRs only run TLC when `verification/`, `scripts/verify-*`, or shared/unknown CI files change, while `push` to `main` and `workflow_dispatch` still run all jobs.
