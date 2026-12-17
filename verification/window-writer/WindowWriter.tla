@@ -159,13 +159,9 @@ WorkerRetire ==
   /\ s.writerAlive
   /\ s.workerState = "idle"
   /\ ~s.begun
-  /\ IF Mutant = "retire_without_lock"
-     \* Negative mutant: retiring without checking pending queue under lock loses work.
-     THEN s' = [s EXCEPT !.writerAlive = FALSE,
-                         !.lostWork = @ \/ s.pendingWrite \/ (s.pendingQuestions > 0)]
-     ELSE /\ ~s.pendingWrite
-          /\ s.pendingQuestions = 0
-          /\ s' = [s EXCEPT !.writerAlive = FALSE]
+  /\ (Mutant = "retire_without_lock" \/ (~s.pendingWrite /\ s.pendingQuestions = 0))
+  /\ s' = [s EXCEPT !.writerAlive = FALSE,
+                    !.lostWork = @ \/ s.pendingWrite \/ (s.pendingQuestions > 0)]
 
 \* Main thread checks flush() -> Queue::is_finished() (window_writer.rs:461, 806-818).
 MainCheckFlush ==

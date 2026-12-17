@@ -487,6 +487,7 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     }
 
     public func retryCleanup() {
+        guard !isBusy else { return }
         operationGeneration += 1
         do {
             try saveStoredLicense(nil)
@@ -571,7 +572,9 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
         let currentTime = now()
         let deadline = current.leaseDeadline()
         let nextRefresh = current.nextRefreshDate()
-        let target = currentTime >= nextRefresh ? deadline : min(deadline, nextRefresh)
+        let maxRetry = currentTime.addingTimeInterval(StoredLicense.refreshInterval)
+        let nextAttempt = currentTime >= nextRefresh ? maxRetry : min(nextRefresh, maxRetry)
+        let target = min(deadline, nextAttempt)
         let interval = max(1, target.timeIntervalSince(currentTime))
         leaseTimer = scheduleTimer(interval) { [weak self] in
             _ = self?.checkLease()

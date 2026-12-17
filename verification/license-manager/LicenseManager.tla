@@ -20,13 +20,14 @@ Mutants == {
   "skip_pending_cache",
   "swallow_silent_save_error",
   "skip_reconcile_on_clock",
-  "keep_timer_when_blocked"
+  "keep_timer_when_blocked",
+  "skip_refresh_retry_when_due"
 }
 ASSUME Mutant \in Mutants
 
 Instances == {"inst1", "inst2"}
 OptInstances == {"none"} \cup Instances
-LeaseStates == {"valid", "expired", "backdated"}
+LeaseStates == {"fresh", "due", "expired", "backdated"}
 MaxGen == 2
 
 VARIABLE s
@@ -36,34 +37,37 @@ EffectiveBlocked(t) ==
   t.cleanupPending
   \/ (t.stored # "none" /\ t.stored = t.revoked)
   \/ t.stored = "none"
-  \/ t.lease # "valid"
+  \/ t.lease \notin {"fresh", "due"}
 
 \* reconcileGate(), LicenseManager.swift.
 ReconcileGate(t) ==
   LET blocked == EffectiveBlocked(t) IN
   [t EXCEPT !.gate = IF blocked THEN "blocked" ELSE "allowed",
-            !.timerArmed = IF blocked /\ Mutant # "keep_timer_when_blocked" THEN FALSE ELSE @,
+            !.timer = IF blocked /\ Mutant # "keep_timer_when_blocked" THEN "none" ELSE @,
             !.reconciled = TRUE]
 
 \* scheduleNextCheck(), LicenseManager.swift.
 ScheduleNextCheck(t) ==
   IF t.stored # "none" /\ ~EffectiveBlocked(t)
-  THEN [t EXCEPT !.timerArmed = TRUE]
-  ELSE [t EXCEPT !.timerArmed = IF Mutant = "keep_timer_when_blocked" THEN @ ELSE FALSE]
+  THEN [t EXCEPT !.timer = IF t.lease = "due" /\ Mutant = "skip_refresh_retry_when_due"
+                           THEN "deadline_only"
+                           ELSE "refresh"]
+  ELSE [t EXCEPT !.timer = IF Mutant = "keep_timer_when_blocked" THEN @ ELSE "none"]
 
 \* markRevokedAndClearLocal(instanceId:), LicenseManager.swift.
 MarkRevokedAndClear(t, inst, deleteOk) ==
   IF deleteOk
-  THEN [t EXCEPT !.stored = "none", !.lease = "valid", !.revoked = "none", !.cleanupPending = FALSE]
+  THEN [t EXCEPT !.stored = "none", !.lease = "fresh", !.revoked = "none", !.cleanupPending = FALSE]
   ELSE IF Mutant = "drop_revoked_store"
   THEN t
   ELSE [t EXCEPT !.revoked = inst, !.cleanupPending = TRUE]
 
-\* init(...), LicenseManager.swift: reconciles persisted revokedStore against Keychain storage.
+\* init(...), LicenseManager.swift: reconciles persisted revokedStore against Keychain storage,
+\* followed by startMonitoring() scheduling the lease timer.
 InitFromDisk(loaded, lease, savedRevoked, deleteOk, revokedGhost) ==
   LET needsCleanup == savedRevoked # "none" /\ (loaded = "none" \/ loaded = savedRevoked)
       resolvedStored == IF needsCleanup /\ deleteOk THEN "none" ELSE loaded
-      resolvedLease == IF resolvedStored = "none" THEN "valid" ELSE lease
+      resolvedLease == IF resolvedStored = "none" THEN "fresh" ELSE lease
       resolvedRevoked == IF needsCleanup /\ ~deleteOk THEN savedRevoked ELSE "none"
       resolvedCleanup == needsCleanup /\ ~deleteOk
       base == [
@@ -74,7 +78,7 @@ InitFromDisk(loaded, lease, savedRevoked, deleteOk, revokedGhost) ==
         pendingCache |-> "none",
         gate |-> "blocked",
         reconciled |-> TRUE,
-        timerArmed |-> FALSE,
+        timer |-> "none",
         opGen |-> 0,
         bgActive |-> FALSE,
         bgInst |-> "none",
@@ -86,11 +90,11 @@ InitFromDisk(loaded, lease, savedRevoked, deleteOk, revokedGhost) ==
         doubleSeatBurned |-> FALSE,
         swallowedSilentSaveErr |-> FALSE
       ]
-  IN ReconcileGate(base)
+  IN ScheduleNextCheck(ReconcileGate(base))
 
 Init ==
   \E loaded \in OptInstances, lease \in LeaseStates, savedRevoked \in OptInstances, deleteOk \in BOOLEAN :
-    /\ (loaded = "none" => lease = "valid")
+    /\ (loaded = "none" => lease = "fresh")
     /\ (savedRevoked # "none" => savedRevoked = loaded \/ loaded = "none")
     /\ LET ghost == IF savedRevoked # "none" THEN {savedRevoked} ELSE {}
        IN s = InitFromDisk(loaded, lease, savedRevoked, deleteOk, ghost)
@@ -118,7 +122,7 @@ FinishBgValidateValid ==
           ELSE IF saveOk
           THEN LET wrote == [cleared EXCEPT
                    !.stored = s.bgInst,
-                   !.lease = "valid",
+                   !.lease = "fresh",
                    !.resurrectedStale = @ \/ (s.stored # s.bgInst) \/ s.cleanupPending \/ (s.revoked = s.bgInst)]
                IN s' = ScheduleNextCheck(ReconcileGate(wrote))
           ELSE IF Mutant = "swallow_silent_save_error"
@@ -161,7 +165,7 @@ Activate ==
        IN IF saveOk
           THEN LET saved == [bumped EXCEPT
                    !.stored = target,
-                   !.lease = "valid",
+                   !.lease = "fresh",
                    !.pendingCache = "none",
                    !.revoked = "none",
                    !.cleanupPending = FALSE,
@@ -191,7 +195,7 @@ RetryCleanup ==
        IF deleteOk
        THEN LET cleared == [bumped EXCEPT
                 !.stored = "none",
-                !.lease = "valid",
+                !.lease = "fresh",
                 !.revoked = "none",
                 !.cleanupPending = FALSE,
                 !.notice = "none"]
@@ -262,5 +266,11 @@ GateMatchesEffectiveBlockWhenReconciled ==
 
 \* Once reconciled into a blocked gate, no lease refresh timer remains armed.
 BlockedGateHasNoLeaseTimer ==
-  (s.reconciled /\ s.gate = "blocked") => ~s.timerArmed
+  (s.reconciled /\ s.gate = "blocked") => s.timer = "none"
+
+\* While an allowed license is due for refresh, scheduling keeps retrying every refresh interval
+\* instead of jumping straight to the 14-day offline deadline.
+\* (Models the state-machine retry mode; exact 12h/14d timestamp arithmetic is verified in LicenseManagerTests.)
+DueLeaseSchedulesRefreshRetry ==
+  (s.reconciled /\ s.gate = "allowed" /\ s.lease = "due") => s.timer = "refresh"
 =============================================================================
