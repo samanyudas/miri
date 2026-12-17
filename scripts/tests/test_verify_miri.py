@@ -485,6 +485,34 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertFalse(vm.has_ax_frame("no window"))
         self.assertFalse(vm.has_ax_frame("-1008 -313"))
 
+    def test_relaunch_unreadable_setup_flag_passes_dev_launch_argument(self):
+        from unittest import mock
+
+        vm = self.vm
+        commands = []
+        run = {"dir": tempfile.gettempdir(), "test_app": "/tmp/Miri Developer.app", "test_pid": 123}
+
+        def fake_run(cmd, **_kwargs):
+            commands.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with mock.patch.object(
+            vm,
+            "bundle_info",
+            return_value={"bundle_id": "io.github.samanyudas.miri.dev", "logs": Path(tempfile.gettempdir())},
+        ), \
+                mock.patch.object(vm.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(vm, "wait", side_effect=[{"pid": 456, "bundle": "/tmp/Miri Developer.app"}, {"pid": 457}, True]), \
+                mock.patch.object(vm, "engine_log_since_launch", return_value=""), \
+                mock.patch.object(vm, "save_run"), \
+                mock.patch.object(vm, "log"):
+            pid = vm.launch_app("/tmp/Miri Developer.app", run, "test build", record=True, unreadable_setup=True)
+        self.assertEqual(pid, 456)
+        self.assertEqual(
+            commands[0],
+            ["open", "/tmp/Miri Developer.app", "--args", "-miriDevSimulateUnreadableSetup", "YES"],
+        )
+
     def test_all_verify_miri_functions_reference_only_defined_globals(self):
         import builtins
         import dis

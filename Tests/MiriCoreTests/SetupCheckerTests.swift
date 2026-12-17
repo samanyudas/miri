@@ -412,4 +412,49 @@ struct SetupCheckerTests {
                 isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: true,
                 lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
     }
+
+    @Test func setupInspectionOverrideOnlyActivatesInDeveloperBuildsWithExplicitArgument() {
+        let key = SetupInspectionOverride.argumentKey
+        let dev = LicenseConfiguration.developerBundleIdentifier
+        let release = "io.github.samanyudas.miri"
+
+        #expect(SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: dev, argumentDomain: [key: "YES"]))
+        #expect(SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: dev, argumentDomain: [key: "1"]))
+        #expect(SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: dev, argumentDomain: [key: true]))
+        #expect(!SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: dev, argumentDomain: [key: "NO"]))
+        #expect(!SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: dev, argumentDomain: [:]))
+        #expect(!SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: release, argumentDomain: [key: "YES"]))
+        #expect(!SetupInspectionOverride.isUnreadableEnabled(bundleIdentifier: nil, argumentDomain: [key: "YES"]))
+
+        let overridden = SetupInspectionOverride.applyingUnreadable(ready)
+        #expect(overridden.accessibilityTrusted == ready.accessibilityTrusted)
+        #expect(overridden.runningBundleIdentifiers == ready.runningBundleIdentifiers)
+        #expect(overridden.runningProcessNames == ready.runningProcessNames)
+        #expect(overridden.macOSMajorVersion == ready.macOSMajorVersion)
+        #expect(overridden.spansDisplays == nil)
+        #expect(overridden.stageManager == nil)
+        #expect(overridden.edgeTiling == nil)
+        #expect(overridden.menuBarTiling == nil)
+        #expect(overridden.optionDragTiling == nil)
+        #expect(overridden.threeFingerSwipe == nil)
+        #expect(overridden.fourFingerSwipe == nil)
+        #expect(overridden.threeFingerDrag == nil)
+
+        let checks = Dictionary(uniqueKeysWithValues: SetupChecker.evaluate(overridden).map { ($0.id, $0.status) })
+        #expect(checks[.accessibility] == .passed)
+        if case .notChecked = checks[.separateSpaces] {
+        } else {
+            Issue.record("Expected Not checked for separateSpaces")
+        }
+        if case .notChecked = checks[.stageManager] {} else { Issue.record("Expected Not checked for stageManager") }
+        if case .notChecked = checks[.macOSTiling] {} else { Issue.record("Expected Not checked for macOSTiling") }
+        if case .unableToVerify = checks[.fourFingerGesture] {
+        } else {
+            Issue.record("Expected Unable to verify for fourFingerGesture")
+        }
+        if case .unableToVerify = checks[.threeFingerGesture] {
+        } else {
+            Issue.record("Expected Unable to verify for threeFingerGesture")
+        }
+    }
 }
