@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-17 on branch `docs/mark-ag14-skipped`, based on `main` at `7d822c94`
+Updated: 2026-12-17 on branch `fix/pin-paneru-minimize-floating-focus-692`, based on `main` at `11a1926e`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **17 Dec 2026 (Minimized floating-window focus and dead closing tab fix, [#692](https://github.com/samanyudas/miri/issues/692)):** Pinned `vendor/paneru` to `3fe5418` (`miri/v0.5.3`, [engine PR #250](https://github.com/samanyudas/paneru/pull/250)): switched `window_minimized_trigger` from `On<Add<Unmanaged>>` to `On<Insert<Unmanaged>>` so minimizing an already-floating window hands off focus, guarded `commands::manage_window` against `Unmanaged::Minimized | Unmanaged::Hidden` and `window.is_minimized()` so `ToggleFloat` never re-tiles a minimized window, and skipped dead closing windows (`!window.is_alive()`) in `regroup_stray_native_tabs` so a closing off-screen sliver sibling never yanks the viewport off a focused maximized window.
+  Verified with 4 new regression tests in `vendor/paneru/tests/suite/property_invariants.rs`, 2 rounds of Opus review on [engine PR #250](https://github.com/samanyudas/paneru/pull/250), `make lint`, `make verify`, `make swift-lint`, `make strings`, `make engine-lint`, `make build`, `make swift-test` (379/379), `make engine-test` (1,992/1,992), `make package`, and `PANERU_PROP_MULTIPLIER=10` `tests::property_invariants` (33/33).
 - **17 Dec 2026 (Waived `AG-14` in ledger):** Marked `AG-14` (real macOS upgrade invalidation) as **Skipped** per Sam's decision in [docs/acceptance-ledger.md](docs/acceptance-ledger.md), bringing the ledger to 98 Pass, 0 Fail, 0 Pending, and 7 Skipped.
 - **17 Dec 2026 (Waived `HA-6` in ledger):** Marked `HA-6` (32-inch TV scrolling) as **Skipped** per Sam's decision in [docs/acceptance-ledger.md](docs/acceptance-ledger.md) (now 98 Pass, 0 Fail, 1 Pending: `AG-14`; 6 Skipped).
 - **17 Dec 2026 (`AG-9` real trackpad gesture test pass):** Sam completed the real three-finger trackpad gesture test on `Miri Developer.app` (`af1e27cc`, engine `6dfe93e`, `verify-miri` `20261217-110611`) and confirmed `On, verified by user test on 17 Dec 2026` with `fingers_count = 3` and saved `gestureVerification`; updated [docs/acceptance-ledger.md](docs/acceptance-ledger.md) to 98 Pass, 0 Fail, 2 Pending (`AG-14`, `HA-6`), and 5 Skipped.
