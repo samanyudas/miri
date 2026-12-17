@@ -9,8 +9,8 @@ This file owns only the recorded result for each check.
 - Record each result against one frozen release candidate.
   The candidate has a fixed app revision and engine pin.
 - Fill every column: app revision, engine pin, macOS version, hardware, result, and evidence.
-- Use **Pass**, **Fail**, or **Pending** as the result.
-  A skipped, unavailable, or unverified check stays **Pending**.
+- Use **Pass**, **Fail**, **Pending**, or **Skipped** as the result.
+  An unavailable or unverified check stays **Pending**; **Skipped** is used only when Sam explicitly waives a check.
 - Name the kind of evidence: automated observation, manual permission grant, or hardware check.
   Never report one kind as another.
 - Link the evidence, such as a CI run, a PR, or a file under `.audit/`.
@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 16 December 2026, Sam published [`v0.1.4`](https://github.com/samanyudas/miri/releases/tag/v0.1.4) (`c6bc8836`, build `14`, engine `0315f4b8`) as the active release candidate for acceptance runs.
-Results below cover 97 **Pass** (62 checks verified directly on `v0.1.4` - 57 automated observations plus 5 manual permission grants and hardware checks - 7 post-`v0.1.4` checks on `4dc2b4c4`/`3c40fb85` and `6dfe93e`, and 28 hardware checks carried forward from `v0.1.3`), 0 **Fail**, and 8 **Pending** checks (`AG-9`, `AG-14`, `HA-6`, `HD-1`-`HD-3`, `HE-1`, `HE-2`).
+Results below cover 97 **Pass** (62 checks verified directly on `v0.1.4` - 57 automated observations plus 5 manual permission grants and hardware checks - 7 post-`v0.1.4` checks on `4dc2b4c4`/`3c40fb85` and `6dfe93e`, and 28 hardware checks carried forward from `v0.1.3`), 0 **Fail**, 3 **Pending** checks (`AG-9`, `AG-14`, `HA-6`), and 5 **Skipped** checks (`HD-1`-`HD-3`, `HE-1`, `HE-2`, waived by Sam on 17 Dec 2026).
 Full details live in `.audit/v0.1.4-acceptance.md` (`verify-miri` runs `20261216-214306`, `20261216-221626`, `20261216-222200`) and `.audit/v0.1.3-acceptance.md` (`verify-miri` run `20261213-175127`).
 Rows stamped `469d6c02` / `a24b9738` (carried forward from `v0.1.3`) or `4dc2b4c4`/`3c40fb85` / `6dfe93e` (post-`v0.1.4` fixes) require a full re-run once the final `v1.0.0` candidate is frozen.
 
@@ -221,9 +221,9 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HD-1 | Unplug and replug the external display 50 times. | | | | | Pending | |
-| HD-2 | Close and open the lid 20 times with two external displays connected. | | | | | Pending | |
-| HD-3 | Sleep and wake 50 times, including at least one overnight sleep. | | | | | Pending | |
+| HD-1 | Unplug and replug the external display 50 times. | | | | | Skipped | Waived by Sam (17 Dec 2026). |
+| HD-2 | Close and open the lid 20 times with two external displays connected. | | | | | Skipped | Waived by Sam (17 Dec 2026). |
+| HD-3 | Sleep and wake 50 times, including at least one overnight sleep. | | | | | Skipped | Waived by Sam (17 Dec 2026). |
 | HD-4 | Rearrange displays in **System Settings > Displays** while Miri runs. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): rearranging displays while Miri ran kept windows reachable and tiled. |
 | HD-5 | Change the main display while Miri runs. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 14 Dec 2026, `.audit/v0.1.3-acceptance.md`): changing main display kept both strips intact as they were. |
 | HD-6 | Change the resolution and scaling of a connected display. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 16 Dec 2026, `.audit/v0.1.4-acceptance.md`): side-by-side display resolution/scaling changes kept windows on the unchanged display stationary and reachable with the [#656](https://github.com/samanyudas/miri/issues/656) fix ([engine PR #238](https://github.com/samanyudas/paneru/pull/238)) bundled in `0315f4b8`. |
@@ -241,5 +241,5 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 
 | ID | Check | App revision | Engine pin | macOS | Hardware | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| HE-1 | Run an 8-hour working session with two displays and no restarts. | | | | | Pending | |
-| HE-2 | Complete the 2-week daily-use period from the release scope. | | | | | Pending | |
+| HE-1 | Run an 8-hour working session with two displays and no restarts. | | | | | Skipped | Waived by Sam (17 Dec 2026). |
+| HE-2 | Complete the 2-week daily-use period from the release scope. | | | | | Skipped | Waived by Sam (17 Dec 2026). |
