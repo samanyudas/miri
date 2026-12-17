@@ -21,7 +21,7 @@ This file owns only the recorded result for each check.
 ## Release candidate
 
 On 16 December 2026, Sam published [`v0.1.4`](https://github.com/samanyudas/miri/releases/tag/v0.1.4) (`c6bc8836`, build `14`, engine `0315f4b8`) as the active release candidate for acceptance runs.
-Results below cover 98 **Pass** (62 checks verified directly on `v0.1.4` - 57 automated observations plus 5 manual permission grants and hardware checks - 8 post-`v0.1.4` checks on `4dc2b4c4`/`3c40fb85`/`af1e27cc` and `6dfe93e`, and 28 hardware checks carried forward from `v0.1.3`), 0 **Fail**, 2 **Pending** checks (`AG-14`, `HA-6`), and 5 **Skipped** checks (`HD-1`-`HD-3`, `HE-1`, `HE-2`, waived by Sam on 17 Dec 2026).
+Results below cover 98 **Pass** (62 checks verified directly on `v0.1.4` - 57 automated observations plus 5 manual permission grants and hardware checks - 8 post-`v0.1.4` checks on `4dc2b4c4`/`3c40fb85`/`af1e27cc` and `6dfe93e`, and 28 hardware checks carried forward from `v0.1.3`), 0 **Fail**, 1 **Pending** check (`AG-14`), and 6 **Skipped** checks (`HA-6`, `HD-1`-`HD-3`, `HE-1`, `HE-2`, waived by Sam on 17 Dec 2026).
 Full details live in `.audit/v0.1.4-acceptance.md` (`verify-miri` runs `20261216-214306`, `20261216-221626`, `20261216-222200`) and `.audit/v0.1.3-acceptance.md` (`verify-miri` run `20261213-175127`).
 Rows stamped `469d6c02` / `a24b9738` (carried forward from `v0.1.3`) or `4dc2b4c4`/`3c40fb85` / `6dfe93e` (post-`v0.1.4` fixes) require a full re-run once the final `v1.0.0` candidate is frozen.
 
@@ -207,7 +207,7 @@ Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
 | HA-3 | Repeat each arrangement with the laptop as the main display and then with the external display as the main display. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): repeated horizontal and vertical arrangements with laptop main and external main. |
 | HA-4 | Scroll every strip to both ends with the keyboard and the trackpad. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): scrolled both ends with keyboard and trackpad across all arrangements with no display jumps. |
 | HA-5 | Scroll one strip. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): scrolling one strip left the other display's scroll position and focus unchanged. |
-| HA-6 | Repeat scrolling on displays with different resolutions and scaling, including the 32-inch TV. | | | | | Pending | |
+| HA-6 | Repeat scrolling on displays with different resolutions and scaling, including the 32-inch TV. | | | | | Skipped | Waived by Sam (17 Dec 2026). |
 
 ### Monitor navigation
 
