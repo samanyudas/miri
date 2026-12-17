@@ -185,7 +185,9 @@ import ServiceManagement
         let stoppedOrphans = stopOrphanedEngines()
         let hadInterruptedSession = defaults.bool(forKey: Self.recoveryPendingKey)
         // The first write of the file needs the gesture settings and conflicts, so the swipe stays on across launches.
-        refreshSetup()
+        // Reconcile gestureVerification only after `reloadConfiguration()` loads `config.toml`, otherwise unloaded
+        // defaults (`reverseSwipe == false`) wipe a saved reversed gesture verification on every launch.
+        observeSetup()
         let hasCompetingManager = setupChecks.contains { $0.id == .competingManagers && $0.isBlocking }
         if WindowRecovery.shouldRecoverOnLaunch(
             stoppedOrphans: stoppedOrphans,
@@ -552,14 +554,9 @@ import ServiceManagement
         update { $0[keyPath: feature.keyPath] = on }
     }
 
-    func refreshSetup() {
-        let revoked = screenRecordingTracker.revokedFeatures(
-            screenRecordingGranted: SetupProbe.screenRecordingGranted, settings: settings)
-        if !revoked.isEmpty {
-            update { settings in
-                for feature in revoked { settings[keyPath: feature.keyPath] = false }
-            }
-        }
+    /// Reads macOS setup state into `setupChecks` and `gestureEnvironment` without reconciling `settings` or
+    /// `gestureVerification`, used during `launch()` before `reloadConfiguration()` loads `config.toml`.
+    private func observeSetup() {
         let observation = SetupProbe.observe()
         if observation.accessibilityTrusted {
             trustTracker.recordInProcessTrusted()
@@ -570,6 +567,17 @@ import ServiceManagement
         if gestureSettings != gestureEnvironment.gestureSettings {
             gestureEnvironment.gestureSettings = gestureSettings
         }
+    }
+
+    func refreshSetup() {
+        let revoked = screenRecordingTracker.revokedFeatures(
+            screenRecordingGranted: SetupProbe.screenRecordingGranted, settings: settings)
+        if !revoked.isEmpty {
+            update { settings in
+                for feature in revoked { settings[keyPath: feature.keyPath] = false }
+            }
+        }
+        observeSetup()
         dropStaleGestureVerification()
         applyGestureFingers()
     }

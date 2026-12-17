@@ -448,3 +448,38 @@ public struct AccessibilityRelaunchPolicy: Sendable {
         return !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
     }
 }
+
+/// Developer-only conditional seam for unavailable setup inspection (`docs/specs/miri-v1.md`).
+/// Active only in `Miri Developer` when launched with `-miriDevSimulateUnreadableSetup YES` in the volatile argument
+/// domain so release builds are unaffected and the override can never persist in user defaults.
+public enum SetupInspectionOverride {
+    public static let argumentKey = "miriDevSimulateUnreadableSetup"
+
+    public static func isUnreadableEnabled(bundleIdentifier: String?, argumentDomain: [String: Any]) -> Bool {
+        guard bundleIdentifier == LicenseConfiguration.developerBundleIdentifier else { return false }
+        guard let raw = argumentDomain[argumentKey] else { return false }
+        if let flag = raw as? Bool { return flag }
+        if let number = raw as? NSNumber { return number.boolValue }
+        if let text = raw as? String {
+            return ["1", "true", "yes"].contains(text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
+        return false
+    }
+
+    public static func applyingUnreadable(_ snapshot: GestureSettingsSnapshot) -> GestureSettingsSnapshot {
+        GestureSettingsSnapshot(threeFingerSwipe: nil, fourFingerSwipe: nil, threeFingerDrag: nil)
+    }
+
+    public static func applyingUnreadable(_ observation: SetupObservation) -> SetupObservation {
+        var copy = observation
+        copy.spansDisplays = nil
+        copy.stageManager = nil
+        copy.threeFingerSwipe = nil
+        copy.fourFingerSwipe = nil
+        copy.threeFingerDrag = nil
+        copy.edgeTiling = nil
+        copy.menuBarTiling = nil
+        copy.optionDragTiling = nil
+        return copy
+    }
+}

@@ -183,21 +183,28 @@ enum SetupProbe {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
 
+    private static var simulateUnreadableSetup: Bool {
+        SetupInspectionOverride.isUnreadableEnabled(
+            bundleIdentifier: Bundle.main.bundleIdentifier,
+            argumentDomain: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain))
+    }
+
     static func observeTrackpadGestures() -> GestureSettingsSnapshot {
         let trackpad = "com.apple.AppleMultitouchTrackpad"
         // Reloads the cached trackpad values, so a change made in System Settings while Miri runs is seen.
         // It writes nothing, because Miri never sets a value in that domain.
         CFPreferencesAppSynchronize(trackpad as CFString)
-        return GestureSettingsSnapshot(
+        let snapshot = GestureSettingsSnapshot(
             threeFingerSwipe: preference("TrackpadThreeFingerHorizSwipeGesture", domain: trackpad)?.intValue,
             fourFingerSwipe: preference("TrackpadFourFingerHorizSwipeGesture", domain: trackpad)?.intValue,
             threeFingerDrag: preference("TrackpadThreeFingerDrag", domain: trackpad).map(\.boolValue))
+        return simulateUnreadableSetup ? SetupInspectionOverride.applyingUnreadable(snapshot) : snapshot
     }
 
     static func observe() -> SetupObservation {
         let workspace = NSWorkspace.shared
         let gestures = observeTrackpadGestures()
-        return SetupObservation(
+        let observation = SetupObservation(
             accessibilityTrusted: AXIsProcessTrusted(),
             spansDisplays: preference("spans-displays", domain: "com.apple.spaces").map(\.boolValue)
                 ?? (domainExists("com.apple.spaces") ? false : nil),
@@ -212,6 +219,7 @@ enum SetupProbe {
             runningProcessNames: processNames(),
             macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
             macOSMinorVersion: ProcessInfo.processInfo.operatingSystemVersion.minorVersion)
+        return simulateUnreadableSetup ? SetupInspectionOverride.applyingUnreadable(observation) : observation
     }
 
     private static func preference(_ key: String, domain: String) -> NSNumber? {
