@@ -33,8 +33,9 @@ extension TOMLDocument {
             throw TOMLEditError.notEditable(path: path)
         } else {
             let header = table.map(TOMLValue.encodeKey).joined(separator: ".")
-            var suffix = text.isEmpty || text.hasSuffix("\n") ? "" : "\n"
-            if !text.isEmpty { suffix += "\n" }
+            let hasContent = text.unicodeScalars.count > contentStart
+            var suffix = !hasContent || text.hasSuffix("\n") ? "" : "\n"
+            if hasContent { suffix += "\n" }
             let edited = text + suffix + "[\(header)]\n\(TOMLValue.encodeKey(key)) = \(value.encoded)\n"
             // A parent defined inline, such as `swipe = { sensitivity = 0.5 }`, cannot gain a `[swipe.gesture]` header.
             do {
@@ -161,12 +162,16 @@ extension TOMLDocument {
         assignments.first { $0.table == table && $0.key == [key] && !$0.inTableArray }
     }
 
+    private var contentStart: Int {
+        text.unicodeScalars.first == "\u{FEFF}" ? 1 : 0
+    }
+
     /// The offset just after the last statement of a table that has its own `[header]`.
     private func insertionOffset(for table: [String]) -> Int? {
         if table.isEmpty {
             let firstHeader = headers.first?.lineEnd ?? Int.max
             let rootStatements = assignments.filter { $0.table.isEmpty && $0.lineEnd <= firstHeader }
-            return rootStatements.last?.lineEnd ?? (headers.isEmpty ? text.unicodeScalars.count : 0)
+            return rootStatements.last?.lineEnd ?? (headers.isEmpty ? text.unicodeScalars.count : contentStart)
         }
         guard let header = headers.first(where: { $0.path == table && !$0.isArray }) else { return nil }
         let statements = assignments.filter { $0.table == table && !$0.inTableArray && $0.lineEnd > header.lineEnd }
@@ -182,7 +187,7 @@ extension TOMLDocument {
 
     private func inserting(_ line: String, at offset: Int) -> String {
         var scalars = Array(text.unicodeScalars)
-        let needsNewline = offset > 0 && scalars[offset - 1] != "\n"
+        let needsNewline = offset > contentStart && scalars[offset - 1] != "\n"
         scalars.insert(contentsOf: ((needsNewline ? "\n" : "") + line).unicodeScalars, at: offset)
         return String(String.UnicodeScalarView(scalars))
     }

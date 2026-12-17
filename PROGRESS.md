@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-17 on branch `fix/dock-peek-display-order-and-window-recovery`, merged latest `origin/main`
+Updated: 2026-12-17 on branch `fix/toml-1-1-parity`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,7 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
-- **17 Dec 2026 (Dock column-swap peek, stacked display Y-axis, and window recovery fixes):** Compared column window IDs in `MiriDockSnapshot.shouldRevealPeek` so column swaps reveal contextual peek, converted `AccessibilityWindows.connectedDisplays()` to CoreGraphics Y-down coordinates so stacked identical monitors number top-to-bottom like Paneru, and updated `WindowRecovery.target` to use exact display-union area and require visible 28 pt titlebars.
+- **17 Dec 2026 (TOML 1.1 parser parity with Paneru):** Added `\xHH` escapes (and strict ASCII hex validation for `\x`, `\u`, `\U`), multiline inline tables with comments and optional trailing commas, optional seconds in local times and date-times (`HH:MM` and `YYYY-MM-DD[Tt ]HH:MM[offset]`), and leading UTF-8 BOM handling in `TOML.swift` and `TOMLEditing.swift` while preserving BOM across surgical edits, insertions, removals, and table swaps.
+  Verified 0 divergences across 354 differential cases against Paneru's compiled Rust `toml 1.1` crate, plus `make pre-push` and `make swift-test` (398/398).
+- **17 Dec 2026 (Dock column-swap peek, stacked display Y-axis, and window recovery fixes, [#712](https://github.com/samanyudas/miri/pull/712)):** Compared column window IDs in `MiriDockSnapshot.shouldRevealPeek` so column swaps reveal contextual peek, converted `AccessibilityWindows.connectedDisplays()` to CoreGraphics Y-down coordinates so stacked identical monitors number top-to-bottom like Paneru, and updated `WindowRecovery.target` to use exact display-union area and require visible 28 pt titlebars.
   Verified with new regression/property tests, `make e2e` (`recovered`), and live fixture swaps (`verify-miri` `20261217-175938`).
 - **17 Dec 2026 (WindowRule regex NFA, TOML editing, and ConfigurationStore symlink/issue fixes, [#711](https://github.com/samanyudas/miri/pull/711)):** Escaped `]` in `WindowRule.regexEscaped` (while decoding legacy unescaped `]`), replaced ICU regex evaluation in `WindowRuleRegex` with a linear-time Thompson NFA (0 mismatches across 15,369 differential pairs against Paneru's Rust `regex 1.13`), fixed bare `\r`, CRLF section swap/remove, implicit parent tables, and `NaN` verification in `TOML`/`TOMLEditing`, preserved symlinks on atomic write in `ConfigurationStore`, and kept unresolved engine-key `ConfigurationIssue` banners visible across unrelated saves.
   Verified with new regression/property tests and live in Settings (`verify-miri` `20261217-175938`: `^\[zsh]$` + `^(a+)+$` rendered in 0.46 s and symlinked `config.toml` survived UI save).
