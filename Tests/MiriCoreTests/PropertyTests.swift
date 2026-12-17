@@ -1216,4 +1216,114 @@ struct MiriCorePropertyTests {
             #expect(checkBlocking == liveCheck)
         }
     }
+
+    // MARK: - 14. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
+
+    @Test func windowRecoveryMirroredDisplaysTitleBarAndIdempotence() {
+        var rng = SplitMix64(seed: 0x5245_434F_0002)
+        for _ in 0..<(200 * Self.propMultiplier) {
+            let display = CGRect(
+                x: rng.double(in: -500...500).rounded(),
+                y: rng.double(in: 25...120).rounded(),
+                width: rng.double(in: 1000...2560).rounded(),
+                height: rng.double(in: 700...1440).rounded())
+            let mirrored = [display, display, display]
+            let window = CGRect(
+                x: display.minX + rng.double(in: -1200...2600).rounded(),
+                y: display.minY + rng.double(in: -600...1200).rounded(),
+                width: rng.double(in: 100...1600).rounded(),
+                height: rng.double(in: 100...1200).rounded())
+
+            // Duplicating an identical display (mirroring) must never change whether a window needs recovery.
+            let singleTarget = WindowRecovery.target(for: window, displays: [display])
+            let mirroredTarget = WindowRecovery.target(for: window, displays: mirrored)
+            #expect((singleTarget == nil) == (mirroredTarget == nil))
+            if let recovered = mirroredTarget {
+                #expect(recovered.minY >= display.minY)
+                #expect(WindowRecovery.target(for: recovered, displays: mirrored) == nil)
+            }
+
+            // A window whose titlebar lies strictly above the display's visible frame must always be recovered,
+            // even when more than half of its body overlaps the display.
+            let bodyHeight = rng.double(in: 300...600).rounded()
+            let offTop = CGRect(
+                x: display.minX + 100,
+                y: display.minY - WindowRecovery.titleBarHeight - rng.double(in: 1...60).rounded(),
+                width: 600,
+                height: bodyHeight)
+            let recoveredTop = WindowRecovery.target(for: offTop, displays: [display])
+            #expect(recoveredTop != nil)
+            if let recoveredTop {
+                #expect(recoveredTop.minY >= display.minY)
+                #expect(WindowRecovery.target(for: recoveredTop, displays: [display]) == nil)
+            }
+        }
+    }
+
+    // MARK: - 15. MiriDockSnapshot peek, focus, and column-reorder laws
+
+    @Test func miriDockSnapshotPeekAndFocusLaws() {
+        var rng = SplitMix64(seed: 0x444F_434B_0001)
+        for _ in 0..<(150 * Self.propMultiplier) {
+            let columnCount = rng.int(in: 2...7)
+            var nextWindowID: Int32 = 100
+            var columns: [MiriDockColumn] = []
+            var allIDs: [Int32] = []
+            for colIdx in 0..<columnCount {
+                let rowCount = rng.int(in: 1...3)
+                var windows: [MiriDockWindow] = []
+                for row in 0..<rowCount {
+                    let id = nextWindowID
+                    nextWindowID += 1
+                    allIDs.append(id)
+                    windows.append(
+                        MiriDockWindow(
+                            id: id, bundleId: "com.example.App\(colIdx)", appName: "App\(colIdx)",
+                            title: "Window \(id)", row: row, isFocused: colIdx == 0 && row == 0, isVisible: true))
+                }
+                let group = MiriDockAppGroup(
+                    id: "\(colIdx):app", bundleId: "com.example.App\(colIdx)", appName: "App\(colIdx)",
+                    windows: windows, isFocused: colIdx == 0)
+                columns.append(
+                    MiriDockColumn(
+                        columnIndex: UInt32(colIdx), appGroups: [group], isFocused: colIdx == 0, visibility: .visible))
+            }
+            let snapshot = MiriDockSnapshot(
+                displayId: 1, nativeWorkspaceId: 10, focusedWindowId: allIDs[0],
+                columns: columns, visibleColumnRange: 0...(columnCount - 1), leadingFrameX: 0)
+
+            // Reflexivity: identical snapshot never peeks.
+            #expect(!snapshot.shouldRevealPeek(from: snapshot))
+
+            // Bare focus change never reveals contextual peek.
+            let targetID = rng.pick(allIDs)
+            #expect(!snapshot.updatingFocus(windowId: targetID).shouldRevealPeek(from: snapshot))
+
+            // Swapping any two distinct columns MUST reveal contextual peek even with identical column indices.
+            let a = rng.int(in: 0...(columnCount - 1))
+            var b = rng.int(in: 0...(columnCount - 1))
+            if b == a { b = (a + 1) % columnCount }
+            var swappedCols = columns
+            let colA = columns[a]
+            let colB = columns[b]
+            swappedCols[a] = MiriDockColumn(
+                columnIndex: colA.columnIndex, appGroups: colB.appGroups, isFocused: colB.isFocused,
+                visibility: colA.visibility)
+            swappedCols[b] = MiriDockColumn(
+                columnIndex: colB.columnIndex, appGroups: colA.appGroups, isFocused: colA.isFocused,
+                visibility: colB.visibility)
+            let swapped = MiriDockSnapshot(
+                displayId: snapshot.displayId, nativeWorkspaceId: snapshot.nativeWorkspaceId,
+                focusedWindowId: snapshot.focusedWindowId, columns: swappedCols,
+                visibleColumnRange: snapshot.visibleColumnRange, leadingFrameX: snapshot.leadingFrameX)
+            #expect(swapped.shouldRevealPeek(from: snapshot))
+
+            // Display switch or workspace switch MUST reveal peek.
+            let otherDisplay = MiriDockSnapshot(
+                displayId: 2, nativeWorkspaceId: snapshot.nativeWorkspaceId,
+                focusedWindowId: snapshot.focusedWindowId, columns: columns,
+                visibleColumnRange: snapshot.visibleColumnRange, leadingFrameX: snapshot.leadingFrameX)
+            #expect(otherDisplay.shouldRevealPeek(from: snapshot))
+        }
+    }
 }

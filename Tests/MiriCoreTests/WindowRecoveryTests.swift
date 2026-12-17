@@ -45,6 +45,26 @@ struct WindowRecoveryTests {
         #expect(WindowRecovery.target(for: .zero, displays: [laptop]) == nil)
     }
 
+    @Test func doesNotDoubleCountMirroredDisplaysAndRecoversOffTopTitleBar() {
+        // 30% visible on mirrored displays must NOT be double-counted as 60% reachable.
+        let mirrored = [laptop, laptop]
+        let mostlyOffScreen = CGRect(x: 1140, y: 100, width: 1000, height: 600)
+        let recoveredMirrored = WindowRecovery.target(for: mostlyOffScreen, displays: mirrored)
+        #expect(recoveredMirrored != nil)
+        if let recoveredMirrored {
+            #expect(WindowRecovery.target(for: recoveredMirrored, displays: mirrored) == nil)
+        }
+
+        // More than 50% visible horizontally/vertically, but title bar is completely above the menu bar (y < 25).
+        let offTop = CGRect(x: 200, y: -150, width: 800, height: 600)
+        let recoveredOffTop = WindowRecovery.target(for: offTop, displays: [laptop])
+        #expect(recoveredOffTop != nil)
+        if let recoveredOffTop {
+            #expect(recoveredOffTop.minY >= laptop.minY)
+            #expect(WindowRecovery.target(for: recoveredOffTop, displays: [laptop]) == nil)
+        }
+    }
+
     @Test func recoversOnLaunchOnlyForOrphansOrInterruptedSessionsWithoutCompetingManager() {
         // Clean launch leaves deliberately offset windows alone.
         #expect(
