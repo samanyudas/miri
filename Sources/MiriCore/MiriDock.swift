@@ -36,6 +36,9 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         if visibleColumnRange != previous.visibleColumnRange { return true }
         if displayId != previous.displayId || nativeWorkspaceId != previous.nativeWorkspaceId { return true }
         if columns.map(\.columnIndex) != previous.columns.map(\.columnIndex) { return true }
+        if columns.map({ $0.allWindows.map(\.id) }) != previous.columns.map({ $0.allWindows.map(\.id) }) {
+            return true
+        }
         if let currentX = leadingFrameX, let previousX = previous.leadingFrameX, abs(currentX - previousX) > 2 {
             return true
         }

@@ -41,13 +41,15 @@ enum AccessibilityWindows {
     }
 
     static func connectedDisplays() -> [ConnectedDisplay] {
-        NSScreen.screens.map { screen in
+        let mainMaxY = NSScreen.screens.first?.frame.maxY ?? 0
+        return NSScreen.screens.map { screen in
             let id = displayID(for: screen) ?? 0
+            let frame = axFrame(for: screen.frame, mainMaxY: mainMaxY)
             return ConnectedDisplay(
                 name: screen.localizedName,
                 uuid: displayUUID(for: id),
-                minX: screen.frame.minX,
-                minY: screen.frame.minY,
+                minX: frame.minX,
+                minY: frame.minY,
                 id: id)
         }
     }

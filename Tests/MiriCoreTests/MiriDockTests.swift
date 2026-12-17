@@ -206,6 +206,23 @@ struct MiriDockTests {
             visibleColumnRange: snapshot.visibleColumnRange,
             leadingFrameX: (snapshot.leadingFrameX ?? 0) - 40)
         #expect(scrolled.shouldRevealPeek(from: snapshot) == true)
+
+        // Swapping two columns keeps column indices `[0, 1, 2, 3]` and visibleColumnRange identical,
+        // yet must reveal contextual peek because window arrangement changed.
+        var reorderedColumns = snapshot.columns
+        let col1 = reorderedColumns[1]
+        let col2 = reorderedColumns[2]
+        reorderedColumns[1] = MiriDockColumn(
+            columnIndex: col1.columnIndex, appGroups: col2.appGroups, isFocused: col2.isFocused,
+            visibility: col1.visibility)
+        reorderedColumns[2] = MiriDockColumn(
+            columnIndex: col2.columnIndex, appGroups: col1.appGroups, isFocused: col1.isFocused,
+            visibility: col2.visibility)
+        let swapped = MiriDockSnapshot(
+            displayId: snapshot.displayId, nativeWorkspaceId: snapshot.nativeWorkspaceId,
+            focusedWindowId: snapshot.focusedWindowId, columns: reorderedColumns,
+            visibleColumnRange: snapshot.visibleColumnRange, leadingFrameX: snapshot.leadingFrameX)
+        #expect(swapped.shouldRevealPeek(from: snapshot) == true)
     }
 
     @Test func pickerFormatsLongDuplicateAndMissingTitles() {
