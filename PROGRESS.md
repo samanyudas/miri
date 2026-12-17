@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-17 on branch `docs/mark-ha6-skipped`, based on `main` at `342c59a7`
+Updated: 2026-12-17 on branch `docs/mark-ag14-skipped`, based on `main` at `7d822c94`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **17 Dec 2026 (Waived `AG-14` in ledger):** Marked `AG-14` (real macOS upgrade invalidation) as **Skipped** per Sam's decision in [docs/acceptance-ledger.md](docs/acceptance-ledger.md), bringing the ledger to 98 Pass, 0 Fail, 0 Pending, and 7 Skipped.
 - **17 Dec 2026 (Waived `HA-6` in ledger):** Marked `HA-6` (32-inch TV scrolling) as **Skipped** per Sam's decision in [docs/acceptance-ledger.md](docs/acceptance-ledger.md) (now 98 Pass, 0 Fail, 1 Pending: `AG-14`; 6 Skipped).
 - **17 Dec 2026 (`AG-9` real trackpad gesture test pass):** Sam completed the real three-finger trackpad gesture test on `Miri Developer.app` (`af1e27cc`, engine `6dfe93e`, `verify-miri` `20261217-110611`) and confirmed `On, verified by user test on 17 Dec 2026` with `fingers_count = 3` and saved `gestureVerification`; updated [docs/acceptance-ledger.md](docs/acceptance-ledger.md) to 98 Pass, 0 Fail, 2 Pending (`AG-14`, `HA-6`), and 5 Skipped.
 - **17 Dec 2026 (Waived repetition and endurance checks in ledger):** Marked `HD-1`, `HD-2`, `HD-3`, `HE-1`, and `HE-2` as **Skipped** per Sam's decision in [docs/acceptance-ledger.md](docs/acceptance-ledger.md) (now 97 Pass, 0 Fail, 3 Pending: `AG-9`, `AG-14`, `HA-6`; 5 Skipped).
