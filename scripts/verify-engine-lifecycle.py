@@ -31,6 +31,7 @@ INVARIANTS = [
     "OneEngine",
     "StoppedMeansNoEngine",
     "WaitingIsShown",
+    "StoppedNeedsReason",
 ]
 PROPERTIES = ["QuitFinishes", "BlockedPollStops", "BlockedEngineStops", "BlockedPollResumes"]
 # Rules that the current code breaks. Each one is a reported finding, not a modeling error.
@@ -46,6 +47,7 @@ MUTANTS = {
     "supervisor_ignores_trust": "TrustStands",
     "no_trust_monitor": "BlockedEngineStops",
     "layout_ignores_quitting": "QuitLeavesNoEngine",
+    "license_recovery_ignores_stopping": "StoppedNeedsReason",
 }
 
 TLA2TOOLS = (

@@ -111,13 +111,39 @@ public struct ProcessEngineLauncher: EngineLauncher {
         output.fileHandleForReading.readabilityHandler = { handle in log.append(handle.availableData) }
         process.terminationHandler = { finished in
             output.fileHandleForReading.readabilityHandler = nil
-            log.append(output.fileHandleForReading.readDataToEndOfFile())
+            Self.drainAvailableOutput(from: output.fileHandleForReading, into: log)
             let status = finished.terminationStatus
             Task { @MainActor in onExit(status) }
         }
         log.append(Data("--- Miri started the engine at \(Date.now.ISO8601Format()) ---\n".utf8))
         try process.run()
         return RunningEngine(process: process)
+    }
+
+    /// Reads whatever bytes are already buffered in the pipe without waiting for EOF, so an inherited
+    /// grandchild file descriptor cannot stall `terminationHandler` after the engine itself has exited.
+    private nonisolated static func drainAvailableOutput(from handle: FileHandle, into log: RotatingLog) {
+        let fd = handle.fileDescriptor
+        guard fd >= 0 else { return }
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        var collected = Data()
+        while true {
+            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&pfd, 1, 0)
+            if ready < 0, errno == EINTR { continue }
+            guard ready > 0, (pfd.revents & Int16(POLLIN)) != 0 else { break }
+            let count = Darwin.read(fd, &buffer, buffer.count)
+            if count > 0 {
+                collected.append(buffer, count: count)
+            } else if count < 0, errno == EINTR {
+                continue
+            } else {
+                break
+            }
+        }
+        if !collected.isEmpty {
+            log.append(collected)
+        }
     }
 }
 
@@ -148,8 +174,10 @@ public enum OrphanedEngines {
         guard capacity > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(capacity) * 2)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        let currentUID = getuid()
         return pids.prefix(Int(max(count, 0))).filter { pid in
-            pid > 0 && parent(of: pid) == 1 && self.executableName(of: pid) == executableName
+            pid > 0 && isOrphanOwnedByCurrentUser(pid, uid: currentUID)
+                && self.executableName(of: pid) == executableName
         }
     }
 
@@ -173,11 +201,11 @@ public enum OrphanedEngines {
         return running
     }
 
-    private static func parent(of pid: pid_t) -> pid_t? {
+    private static func isOrphanOwnedByCurrentUser(_ pid: pid_t, uid: uid_t) -> Bool {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
-        return pid_t(info.pbi_ppid)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
+        return pid_t(info.pbi_ppid) == 1 && info.pbi_uid == uid
     }
 
     private static func executableName(of pid: pid_t) -> String? {

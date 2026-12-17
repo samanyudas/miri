@@ -3,12 +3,12 @@ import Testing
 
 @testable import MiriCore
 
-private struct TestStorageError: LocalizedError {
+struct TestStorageError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
 }
 
-private final class InMemoryLicenseStorage: LicenseStorage, @unchecked Sendable {
+final class InMemoryLicenseStorage: LicenseStorage, @unchecked Sendable {
     var stored: StoredLicense?
     var saveError: Error?
     var deleteError: Error?
@@ -34,7 +34,7 @@ private final class InMemoryLicenseStorage: LicenseStorage, @unchecked Sendable 
     }
 }
 
-private final class InMemoryRevokedStore: RevokedLicenseStore, @unchecked Sendable {
+final class InMemoryRevokedStore: RevokedLicenseStore, @unchecked Sendable {
     var revokedID: String?
 
     init(revokedID: String? = nil) {
@@ -45,7 +45,7 @@ private final class InMemoryRevokedStore: RevokedLicenseStore, @unchecked Sendab
     func saveRevokedInstanceID(_ instanceID: String?) { revokedID = instanceID }
 }
 
-private final class FakeClock: @unchecked Sendable {
+final class FakeClock: @unchecked Sendable {
     var current: Date
 
     init(_ start: Date = Date(timeIntervalSince1970: 1_750_000_000)) {
@@ -57,7 +57,7 @@ private final class FakeClock: @unchecked Sendable {
     }
 }
 
-@MainActor private final class FakeTimerHandle: LicenseTimerHandle {
+@MainActor final class FakeTimerHandle: LicenseTimerHandle {
     let interval: TimeInterval
     private let handler: @MainActor () -> Void
     private(set) var invalidated = false
@@ -78,7 +78,7 @@ private final class FakeClock: @unchecked Sendable {
     }
 }
 
-@MainActor private final class FakeTimerScheduler {
+@MainActor final class FakeTimerScheduler {
     private(set) var handles: [FakeTimerHandle] = []
 
     var activeHandle: FakeTimerHandle? { handles.last(where: { !$0.invalidated }) }
@@ -90,7 +90,7 @@ private final class FakeClock: @unchecked Sendable {
     }
 }
 
-private final class ScriptedTransport: KelviqHTTPTransport, @unchecked Sendable {
+final class ScriptedTransport: KelviqHTTPTransport, @unchecked Sendable {
     var requests: [URLRequest] = []
     private var handler: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
@@ -108,13 +108,13 @@ private final class ScriptedTransport: KelviqHTTPTransport, @unchecked Sendable 
     }
 }
 
-private func httpResponse(for request: URLRequest, status: Int, json: String) -> (Data, HTTPURLResponse) {
+func httpResponse(for request: URLRequest, status: Int, json: String) -> (Data, HTTPURLResponse) {
     let response = HTTPURLResponse(
         url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
     return (Data(json.utf8), response)
 }
 
-private func activationJSON(
+func activationJSON(
     key: String = "MIR-TEST-1111-2222",
     instanceId: String = "inst-1",
     usage: Int = 1,
@@ -138,7 +138,7 @@ private func activationJSON(
     """
 }
 
-private func validationValidJSON(
+func validationValidJSON(
     key: String = "MIR-TEST-1111-2222",
     usage: Int = 2,
     limit: Int = 3,
@@ -162,7 +162,7 @@ private func validationValidJSON(
     """
 }
 
-private func makeStoredLicense(
+func makeStoredLicense(
     key: String = "MIR-TEST-1111-2222",
     instanceId: String = "inst-1",
     hardwareUUID: String = "MAC-A",
@@ -186,7 +186,7 @@ private func makeStoredLicense(
 }
 
 @MainActor
-private func makeManager(
+func makeManager(
     configuration: LicenseConfiguration = LicenseConfiguration(
         environment: .sandbox,
         clientAPIKey: "client-key",
@@ -527,18 +527,35 @@ private func makeManager(
     #expect(transport.requests.count == 1)
     #expect(manager.gateState == .allowed)
 
-    // At 12h while offline: triggers background refresh (fails silently) and schedules exact remaining time to 14d.
+    // At 12h while offline: triggers background refresh (fails silently) and retries every 12h until the 14d deadline.
     clock.advance(by: 6 * 3_600)
     let refreshTask = manager.checkLease()
     await refreshTask?.value
     #expect(transport.requests.count == 2)
     #expect(manager.notice == nil)
     #expect(manager.gateState == .allowed)
-    let expectedRemaining = StoredLicense.offlineLeaseDuration - StoredLicense.refreshInterval
-    #expect(timers.activeHandle?.interval == expectedRemaining)
+    #expect(timers.activeHandle?.interval == StoredLicense.refreshInterval)
+
+    // At 24h while still offline: retries refresh again instead of going silent until day 14.
+    clock.advance(by: StoredLicense.refreshInterval)
+    let retryTask = manager.checkLease()
+    await retryTask?.value
+    #expect(transport.requests.count == 3)
+    #expect(manager.gateState == .allowed)
+    #expect(timers.activeHandle?.interval == StoredLicense.refreshInterval)
+
+    // 6 hours before 14d deadline: timer clamps to exact remaining time to deadline instead of overshooting.
+    let sixHours: TimeInterval = 6 * 3_600
+    let remainingToSixHoursBeforeDeadline =
+        StoredLicense.offlineLeaseDuration - 2 * StoredLicense.refreshInterval - sixHours
+    clock.advance(by: remainingToSixHoursBeforeDeadline)
+    let finalRetryTask = manager.checkLease()
+    await finalRetryTask?.value
+    #expect(transport.requests.count == 4)
+    #expect(timers.activeHandle?.interval == sixHours)
 
     // 1 second before 14d deadline: still allowed.
-    clock.advance(by: expectedRemaining - 1)
+    clock.advance(by: sixHours - 1)
     #expect(manager.isBlockingStart == false)
 
     // At exact 14d deadline: timer fires and blocks the gate with no +0.05 margin.
@@ -548,6 +565,81 @@ private func makeManager(
     #expect(manager.isBlockingStart == true)
     #expect(transitions == [.blocked])
     #expect(timers.activeHandle == nil)
+}
+
+@MainActor @Test func offlineRefreshBlipRecoversOnNextRetryWhenBackOnline() async {
+    let clock = FakeClock()
+    let stored = makeStoredLicense(lastValidatedAt: clock.current)
+    let storage = InMemoryLicenseStorage(stored: stored)
+    let timers = FakeTimerScheduler()
+    let transport = ScriptedTransport { _ in throw URLError(.notConnectedToInternet) }
+    let manager = makeManager(storage: storage, transport: transport, clock: clock, timers: timers)
+
+    let launchTask = manager.startMonitoring()
+    await launchTask?.value
+    #expect(timers.activeHandle?.interval == StoredLicense.refreshInterval)
+
+    // Offline at 12h: silent failure, next retry scheduled in 12h.
+    clock.advance(by: StoredLicense.refreshInterval)
+    let offlineTask = manager.checkLease()
+    await offlineTask?.value
+    #expect(manager.storedLicense?.lastValidatedAt == stored.lastValidatedAt)
+    #expect(timers.activeHandle?.interval == StoredLicense.refreshInterval)
+
+    // Network returns before 24h: the next timer tick refreshes the 14-day lease automatically.
+    transport.setHandler { request in
+        httpResponse(for: request, status: 200, json: validationValidJSON())
+    }
+    clock.advance(by: StoredLicense.refreshInterval)
+    let recoveryTask = manager.checkLease()
+    await recoveryTask?.value
+    #expect(manager.storedLicense?.lastValidatedAt == clock.current)
+    #expect(manager.gateState == .allowed)
+    #expect(timers.activeHandle?.interval == StoredLicense.refreshInterval)
+}
+
+@MainActor @Test func retryCleanupIsIgnoredWhileActivationIsInFlight() async {
+    let clock = FakeClock()
+    let stored = makeStoredLicense(instanceId: "inst-old", lastValidatedAt: clock.current)
+    let failingStorage = InMemoryLicenseStorage(stored: stored)
+    failingStorage.deleteError = CocoaError(.fileWriteNoPermission)
+    let revokedStore = InMemoryRevokedStore(revokedID: "inst-old")
+
+    final class Gate: @unchecked Sendable {
+        var onActivateStarted: (() -> Void)?
+        var activateContinuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
+    }
+    let gate = Gate()
+    let transport = ScriptedTransport { request in
+        try await withCheckedThrowingContinuation { continuation in
+            gate.activateContinuation = continuation
+            gate.onActivateStarted?()
+        }
+    }
+    let manager = makeManager(storage: failingStorage, revokedStore: revokedStore, transport: transport, clock: clock)
+    #expect(manager.cleanupPending == true)
+
+    var activateTask: Task<Void, Never>?
+    await withCheckedContinuation { started in
+        gate.onActivateStarted = { started.resume() }
+        activateTask = Task { await manager.activate(key: "MIR-NEW-KEY") }
+    }
+
+    // Even if storage becomes writable mid-activation, retryCleanup must not run while isBusy is true.
+    failingStorage.deleteError = nil
+    manager.retryCleanup()
+    #expect(manager.cleanupPending == true)
+    #expect(manager.isBusy == true)
+
+    let request = transport.requests[0]
+    gate.activateContinuation?.resume(
+        returning: httpResponse(
+            for: request, status: 201, json: activationJSON(key: "MIR-NEW-KEY", instanceId: "inst-new")))
+    await activateTask?.value
+
+    #expect(manager.storedLicense?.instanceId == "inst-new")
+    #expect(manager.cleanupPending == false)
+    #expect(manager.gateState == .allowed)
 }
 
 @MainActor @Test func twelveHourRefreshUpdatesLeaseWhenOnline() async {

@@ -27,6 +27,7 @@ INVARIANTS = [
     "SilentValidationSurfacesStorageError",
     "GateMatchesEffectiveBlockWhenReconciled",
     "BlockedGateHasNoLeaseTimer",
+    "DueLeaseSchedulesRefreshRetry",
 ]
 PROPERTIES: list[str] = []
 KNOWN_FINDINGS: set[str] = set()
@@ -39,6 +40,7 @@ MUTANTS = {
     "swallow_silent_save_error": "SilentValidationSurfacesStorageError",
     "skip_reconcile_on_clock": "GateMatchesEffectiveBlockWhenReconciled",
     "keep_timer_when_blocked": "BlockedGateHasNoLeaseTimer",
+    "skip_refresh_retry_when_due": "DueLeaseSchedulesRefreshRetry",
 }
 TLC_TIMEOUT = 120
 
@@ -103,7 +105,7 @@ FIELDS = [
     "pendingCache",
     "gate",
     "reconciled",
-    "timerArmed",
+    "timer",
     "opGen",
     "bgActive",
     "bgInst",

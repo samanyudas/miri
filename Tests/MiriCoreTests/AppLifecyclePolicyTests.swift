@@ -52,6 +52,16 @@ struct AppLifecyclePolicyTests {
                 isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: true,
                 hasStartBlockers: false, accessibilityTrusted: true))
         #expect(
+            !EngineLifecycleDecision.shouldStartEngine(
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
+                hasStartBlockers: false, accessibilityTrusted: true, hasCompetingManager: true))
+        #expect(
+            SetupChecker.hasCompetingManager(runningBundleIdentifiers: ["bobko.aerospace"], runningProcessNames: []))
+        #expect(SetupChecker.hasCompetingManager(runningBundleIdentifiers: [], runningProcessNames: ["yabai"]))
+        #expect(
+            !SetupChecker.hasCompetingManager(
+                runningBundleIdentifiers: ["com.apple.Safari"], runningProcessNames: ["zsh"]))
+        #expect(
             !EngineLifecycleDecision.shouldRestartOnKeyboardLayoutChange(
                 isQuitting: false, engineIsRunning: true, stoppedByUser: false,
                 isLicenseBlockingStart: false, hasStartBlockers: true))

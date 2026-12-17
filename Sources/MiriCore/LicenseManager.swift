@@ -333,6 +333,7 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     public func activate(key: String) async {
         guard !isBusy else { return }
         operationGeneration += 1
+        let generation = operationGeneration
         isBusy = true
         notice = nil
         defer { isBusy = false }
@@ -353,6 +354,7 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
                         "os": osVersion,
                     ]
                 )
+                guard generation == operationGeneration else { return }
                 saved = StoredLicense(
                     activation: response,
                     hardwareUUID: hardwareUUID,
@@ -459,12 +461,14 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     public func deactivate() async {
         guard !isBusy, let current = storedLicense else { return }
         operationGeneration += 1
+        let generation = operationGeneration
         isBusy = true
         notice = nil
         defer { isBusy = false }
         do {
             let client = try makeClient()
             _ = try await client.deactivate(licenseKey: current.licenseKey, instanceId: current.instanceId)
+            guard generation == operationGeneration else { return }
             if let cleanupError = markRevokedAndClearLocal(instanceId: current.instanceId) {
                 throw cleanupError
             }
@@ -487,6 +491,7 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     }
 
     public func retryCleanup() {
+        guard !isBusy else { return }
         operationGeneration += 1
         do {
             try saveStoredLicense(nil)
@@ -571,7 +576,9 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
         let currentTime = now()
         let deadline = current.leaseDeadline()
         let nextRefresh = current.nextRefreshDate()
-        let target = currentTime >= nextRefresh ? deadline : min(deadline, nextRefresh)
+        let maxRetry = currentTime.addingTimeInterval(StoredLicense.refreshInterval)
+        let nextAttempt = currentTime >= nextRefresh ? maxRetry : min(nextRefresh, maxRetry)
+        let target = min(deadline, nextAttempt)
         let interval = max(1, target.timeIntervalSince(currentTime))
         leaseTimer = scheduleTimer(interval) { [weak self] in
             _ = self?.checkLease()
