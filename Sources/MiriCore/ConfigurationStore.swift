@@ -122,7 +122,7 @@ public final class ConfigurationStore {
         try commit(
             next, replacing: current,
             backingUpBefore: edit == .resetToDefaults ? String(localized: "resetting shortcuts") : nil)
-        issue = nil
+        clearTransientIssue()
         syncShortcutState(from: next)
     }
 
@@ -145,7 +145,7 @@ public final class ConfigurationStore {
             throw .notEditable(String(describing: error))
         }
         try commit(next, replacing: current, backingUpBefore: nil)
-        issue = nil
+        clearTransientIssue()
     }
 
     private func read() throws(ConfigurationIssue) -> String {
@@ -179,6 +179,7 @@ public final class ConfigurationStore {
         guard let current = document else { return }
         let fingers = gestureFingers(settings)
         let next: TOMLDocument
+        let hasUnresolvedEngineKeys: Bool
         do {
             let applied = try settings.applying(
                 to: current, reduceMotion: reduceMotion, appBundleIdentifier: appBundleIdentifier,
@@ -197,6 +198,7 @@ public final class ConfigurationStore {
             } else if let path = applied.skipped.keys.filter({ !$0.hasPrefix("miri.") }).sorted().first {
                 throw TOMLEditError.notEditable(path: path)
             }
+            hasUnresolvedEngineKeys = applied.skipped.keys.contains { !$0.hasPrefix("miri.") }
             next = try DefaultBinding.adding(to: applied.document, layout: layout)
         } catch let error as TOMLEditError {
             throw .notEditable(error.description)
@@ -208,8 +210,20 @@ public final class ConfigurationStore {
         let versionPath = ["miri", "default_bindings_version"]
         let upgrades = current.value(at: versionPath) != next.value(at: versionPath)
         try commit(next, replacing: current, backingUpBefore: upgrades ? String(localized: "upgrading it") : nil)
+        if !hasUnresolvedEngineKeys {
+            issue = nil
+        } else {
+            clearTransientIssue()
+        }
         writtenGestureFingers = fingers
         syncShortcutState(from: next)
+    }
+
+    /// Clears transient save errors (such as `.unwritable`) once a later save succeeds, while keeping
+    /// `.notEditable` engine-key issues visible until the file itself resolves them.
+    private func clearTransientIssue() {
+        if case .notEditable = issue { return }
+        issue = nil
     }
 
     private func syncShortcutState(from document: TOMLDocument) {
@@ -244,14 +258,22 @@ public final class ConfigurationStore {
         return result
     }
 
+    private func resolvedWriteURL() -> URL {
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil else {
+            return url
+        }
+        return url.resolvingSymlinksInPath()
+    }
+
     private func commit(_ next: TOMLDocument, replacing current: TOMLDocument, backingUpBefore backupReason: String?)
         throws(ConfigurationIssue)
     {
         guard next.text != current.text else { return }
+        let targetURL = resolvedWriteURL()
         // Refuse to replace a file that changed since Miri read it. The file watcher reloads it instead.
         let onDisk: String
         do {
-            onDisk = try String(contentsOf: url, encoding: .utf8)
+            onDisk = try String(contentsOf: targetURL, encoding: .utf8)
         } catch {
             throw .unwritable(error.localizedDescription)
         }
@@ -260,7 +282,7 @@ public final class ConfigurationStore {
         }
         if let backupReason { try backUp(current, before: backupReason) }
         do {
-            try Data(next.text.utf8).write(to: url, options: .atomic)
+            try Data(next.text.utf8).write(to: targetURL, options: .atomic)
         } catch {
             throw .unwritable(error.localizedDescription)
         }

@@ -62,6 +62,20 @@ enum TOMLValue: Equatable, Sendable {
         let bare = !key.isEmpty && key.unicodeScalars.allSatisfy(TOMLParser.isBareKey)
         return bare ? key : quote(key)
     }
+
+    /// Value equality that treats two NaN floats as equal when self-verifying a TOML edit.
+    func matchesEdited(_ other: TOMLValue) -> Bool {
+        switch (self, other) {
+        case (.float(let lhs), .float(let rhs)):
+            (lhs.isNaN && rhs.isNaN) || lhs == rhs
+        case (.array(let lhs), .array(let rhs)):
+            lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { $0.matchesEdited($1) }
+        case (.table(let lhs), .table(let rhs)):
+            lhs.count == rhs.count && lhs.allSatisfy { key, value in rhs[key]?.matchesEdited(value) == true }
+        default:
+            self == other
+        }
+    }
 }
 
 /// A syntax or semantic error, with the one-based line where it occurred.
@@ -97,6 +111,9 @@ struct TOMLDocument: Sendable {
     let root: TOMLValue
     let assignments: [Assignment]
     let headers: [Header]
+    /// Table paths created implicitly by a subtable header (for example `swipe` from `[swipe.gesture]`)
+    /// that have no `[header]` of their own yet and may still gain one in valid TOML.
+    let implicitTables: Set<[String]>
 
     init(_ text: String) throws(TOMLError) {
         var parser = TOMLParser(text)
@@ -105,6 +122,7 @@ struct TOMLDocument: Sendable {
         root = parser.root.value
         assignments = parser.assignments
         headers = parser.headers
+        implicitTables = parser.root.implicitTablePaths()
     }
 
     func value(at path: [String]) -> TOMLValue? {
@@ -130,6 +148,20 @@ struct TOMLParser {
                     case .tableArray(let tables): .array(tables.map(\.value))
                     }
                 })
+        }
+
+        func implicitTablePaths(prefix: [String] = []) -> Set<[String]> {
+            var paths: Set<[String]> = []
+            for (key, entry) in entries {
+                if case .table(let child) = entry {
+                    let path = prefix + [key]
+                    if child.origin == .implicit {
+                        paths.insert(path)
+                    }
+                    paths.formUnion(child.implicitTablePaths(prefix: path))
+                }
+            }
+            return paths
         }
     }
 
@@ -544,7 +576,16 @@ struct TOMLParser {
         var offset = 0
         while let scalar = peek(offset), scalar == " " || scalar == "\t" { offset += 1 }
         guard peek(offset) == "\n" || (peek(offset) == "\r" && peek(offset + 1) == "\n") else { return false }
-        while let scalar = peek, scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r" { advance() }
+        while let scalar = peek {
+            if scalar == " " || scalar == "\t" || scalar == "\n" {
+                advance()
+            } else if scalar == "\r", peek(1) == "\n" {
+                index += 1
+                advance()
+            } else {
+                break
+            }
+        }
         return true
     }
 

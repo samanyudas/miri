@@ -242,13 +242,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             if let literal = WindowRule.literalFromRegex(titlePattern) {
                 return WindowRule.utf8Contains(window.title, literal)
             }
-            guard let icu = Self.safeSimpleICUPattern(fromRustRegex: titlePattern, title: window.title),
-                let regex = try? NSRegularExpression(pattern: icu, options: [.useUnixLineSeparators])
-            else {
-                return nil
-            }
-            let range = NSRange(location: 0, length: window.title.utf16.count)
-            return regex.firstMatch(in: window.title, range: range) != nil
+            return Self.safeSimpleRegexMatch(fromRustRegex: titlePattern, title: window.title)
         }
     }
 
