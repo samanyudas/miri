@@ -333,7 +333,6 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     public func activate(key: String) async {
         guard !isBusy else { return }
         operationGeneration += 1
-        let generation = operationGeneration
         isBusy = true
         notice = nil
         defer { isBusy = false }
@@ -354,7 +353,6 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
                         "os": osVersion,
                     ]
                 )
-                guard generation == operationGeneration else { return }
                 saved = StoredLicense(
                     activation: response,
                     hardwareUUID: hardwareUUID,
@@ -461,14 +459,12 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     public func deactivate() async {
         guard !isBusy, let current = storedLicense else { return }
         operationGeneration += 1
-        let generation = operationGeneration
         isBusy = true
         notice = nil
         defer { isBusy = false }
         do {
             let client = try makeClient()
             _ = try await client.deactivate(licenseKey: current.licenseKey, instanceId: current.instanceId)
-            guard generation == operationGeneration else { return }
             if let cleanupError = markRevokedAndClearLocal(instanceId: current.instanceId) {
                 throw cleanupError
             }

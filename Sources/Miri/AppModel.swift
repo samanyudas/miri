@@ -740,10 +740,6 @@ import ServiceManagement
             if !license.reconcileGate() { enforceLicenseBlock() }
             return
         }
-        if license.configuration.enforcementActive, license.gateState == .blocked {
-            _ = license.checkLease()
-            return
-        }
         if engineState.isRunning && !supervisor.isStopping { return }
         refreshSetup()
         startBlockers = setupChecks.filter(\.isBlocking)

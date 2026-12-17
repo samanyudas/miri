@@ -75,10 +75,10 @@ public enum EngineLifecycleDecision {
         isLicenseBlockingStart: Bool,
         hasStartBlockers: Bool,
         accessibilityTrusted: Bool,
-        hasCompetingManager: Bool = false
+        hasCompetingManager: @autoclosure () -> Bool = false
     ) -> Bool {
         !isQuitting && !stoppedByUser && !isLicenseBlockingStart && !hasStartBlockers && accessibilityTrusted
-            && !hasCompetingManager
+            && !hasCompetingManager()
     }
 
     public static func shouldRestartOnKeyboardLayoutChange(

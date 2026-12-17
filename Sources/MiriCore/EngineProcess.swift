@@ -108,10 +108,19 @@ public struct ProcessEngineLauncher: EngineLauncher {
         process.standardError = output
         process.standardInput = FileHandle.nullDevice
         let log = log
-        output.fileHandleForReading.readabilityHandler = { handle in log.append(handle.availableData) }
+        let readHandle = output.fileHandleForReading
+        let readFlags = fcntl(readHandle.fileDescriptor, F_GETFL)
+        if readFlags >= 0 {
+            _ = fcntl(readHandle.fileDescriptor, F_SETFL, readFlags | O_NONBLOCK)
+        }
+        readHandle.readabilityHandler = { handle in
+            if Self.drainAvailableOutput(from: handle, into: log) {
+                handle.readabilityHandler = nil
+            }
+        }
         process.terminationHandler = { finished in
-            output.fileHandleForReading.readabilityHandler = nil
-            Self.drainAvailableOutput(from: output.fileHandleForReading, into: log)
+            readHandle.readabilityHandler = nil
+            _ = Self.drainAvailableOutput(from: readHandle, into: log)
             let status = finished.terminationStatus
             Task { @MainActor in onExit(status) }
         }
@@ -120,22 +129,23 @@ public struct ProcessEngineLauncher: EngineLauncher {
         return RunningEngine(process: process)
     }
 
-    /// Reads whatever bytes are already buffered in the pipe without waiting for EOF, so an inherited
-    /// grandchild file descriptor cannot stall `terminationHandler` after the engine itself has exited.
-    private nonisolated static func drainAvailableOutput(from handle: FileHandle, into log: RotatingLog) {
+    /// Reads whatever bytes are buffered in the non-blocking pipe without waiting for EOF, so an inherited
+    /// grandchild file descriptor cannot stall `terminationHandler` even if `readabilityHandler` races with exit.
+    /// Returns `true` on EOF so `readabilityHandler` can detach.
+    private nonisolated static func drainAvailableOutput(from handle: FileHandle, into log: RotatingLog) -> Bool {
         let fd = handle.fileDescriptor
-        guard fd >= 0 else { return }
+        guard fd >= 0 else { return true }
         var buffer = [UInt8](repeating: 0, count: 4096)
         var collected = Data()
+        var reachedEOF = false
         while true {
-            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&pfd, 1, 0)
-            if ready < 0, errno == EINTR { continue }
-            guard ready > 0, (pfd.revents & Int16(POLLIN)) != 0 else { break }
             let count = Darwin.read(fd, &buffer, buffer.count)
             if count > 0 {
                 collected.append(buffer, count: count)
-            } else if count < 0, errno == EINTR {
+            } else if count == 0 {
+                reachedEOF = true
+                break
+            } else if errno == EINTR {
                 continue
             } else {
                 break
@@ -144,6 +154,7 @@ public struct ProcessEngineLauncher: EngineLauncher {
         if !collected.isEmpty {
             log.append(collected)
         }
+        return reachedEOF
     }
 }
 

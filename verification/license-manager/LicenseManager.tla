@@ -270,6 +270,7 @@ BlockedGateHasNoLeaseTimer ==
 
 \* While an allowed license is due for refresh, scheduling keeps retrying every refresh interval
 \* instead of jumping straight to the 14-day offline deadline.
+\* (Models the state-machine retry mode; exact 12h/14d timestamp arithmetic is verified in LicenseManagerTests.)
 DueLeaseSchedulesRefreshRetry ==
   (s.reconciled /\ s.gate = "allowed" /\ s.lease = "due") => s.timer = "refresh"
 =============================================================================
