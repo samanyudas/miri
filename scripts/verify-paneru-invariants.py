@@ -76,6 +76,7 @@ MODELS = {
             "RetryPreservesAppliedFrom",
             "ExternalReadClearsSizeLimited",
             "QuiescentFrameMatchesOS",
+            "SkippedRequestIsInPlace",
         ],
         "properties": [],
         "findings_on_none": set(),
@@ -86,6 +87,7 @@ MODELS = {
             ("stale_retry_from", "breaks:RetryPreservesAppliedFrom"),
             ("keep_size_limited", "breaks:ExternalReadClearsSizeLimited"),
             ("drop_retry_unanswered", "breaks:QuiescentFrameMatchesOS"),
+            ("skip_rolled_back_frame", "breaks:SkippedRequestIsInPlace"),
         ],
     },
     "capture-access": {
