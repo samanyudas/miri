@@ -162,7 +162,8 @@ public final class ConfigurationStore {
         }
         let data: Data
         do { data = try Data(contentsOf: url) } catch { throw .unreadable(error.localizedDescription) }
-        guard let text = String(data: data, encoding: .utf8) else {
+        // `String(data:encoding:)` drops a leading byte order mark, so the next save would remove it from the file.
+        guard let text = String(validating: data, as: UTF8.self) else {
             throw .unreadable(String(localized: "The file is not UTF-8 text."))
         }
         return text
@@ -271,13 +272,13 @@ public final class ConfigurationStore {
         guard next.text != current.text else { return }
         let targetURL = resolvedWriteURL()
         // Refuse to replace a file that changed since Miri read it. The file watcher reloads it instead.
-        let onDisk: String
+        let onDisk: Data
         do {
-            onDisk = try String(contentsOf: targetURL, encoding: .utf8)
+            onDisk = try Data(contentsOf: targetURL)
         } catch {
             throw .unwritable(error.localizedDescription)
         }
-        guard onDisk == current.text else {
+        guard onDisk == Data(current.text.utf8) else {
             throw .unwritable(String(localized: "The file changed while Miri was saving. Miri reloaded it. Try again."))
         }
         if let backupReason { try backUp(current, before: backupReason) }

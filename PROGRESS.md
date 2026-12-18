@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-18 on branch `fix/pin-paneru-invariants-and-tla`
+Updated: 2026-12-19 on branch `fix/toml-1-1-followup`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **19 Dec 2026 (Byte order mark lost on load, follow-up to [#713](https://github.com/samanyudas/miri/pull/713)):** `ConfigurationStore` read `config.toml` through Foundation calls that drop a leading UTF-8 byte order mark, so opening or saving the file removed it despite the `#713` editor support.
+  The store now keeps it and compares raw bytes before a save.
+  Verified with a regression test that fails without the fix, `make swift-test` (399/399), and 2 rounds of Opus review, not in the running app.
 - **18 Dec 2026 (Paneru invariant, hidden-assumption, property-test, and TLA+ hardening):** Pinned `vendor/paneru` to `bd39d8e4` (`miri/v0.5.3`, [engine PR #251](https://github.com/samanyudas/paneru/pull/251)): tracked active capture epochs in `slice_photos` and `strip_cover` so delayed `PhotoError::Refused` replies on timed-out/superseded asks still latch `Refused` without poisoning reopened epochs, reset `retries_left` on `Pass::Final` in `display.rs`, cleared orphaned `stepping` on cursor `forget` and non-step `FocusBack` supersession in `focus.rs`/`commands.rs`, recorded unanswered retries under the mailbox lock in `window_writer.rs` so `FrameWrites` rolls back its optimistic frame, sanitized `NaN`/non-finite/non-positive config numerics, presets, touch samples, `binpack_heights`, and contradictory single/stacked `MinimumHeight > MaximumHeight`, and added regression and randomized property tests.
   Strengthened `CaptureAccess.tla`, `DisplayReconcile.tla`, `FocusLifecycle.tla`, and `WindowWriter.tla` with 2 new invariants (`StaleRefusalNeverPoisonsFreshEpoch`, `QuiescentFrameMatchesOS`) and 7 new negative mutants, and verified all 7 TLA+ models (`make verify`).
 - **17 Dec 2026 (TOML 1.1 parser parity with Paneru, [#713](https://github.com/samanyudas/miri/pull/713)):** Added `\xHH` escapes (and strict ASCII hex validation for `\x`, `\u`, `\U`), multiline inline tables with comments and optional trailing commas, optional seconds in local times and date-times (`HH:MM` and `YYYY-MM-DD[Tt ]HH:MM[offset]`), and leading UTF-8 BOM handling in `TOML.swift` and `TOMLEditing.swift` while preserving BOM across surgical edits, insertions, removals, and table swaps.
