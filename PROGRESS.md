@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-19 on branch `perf/mach-engine-transport`
+Updated: 2026-12-19 on branch `perf/batch-tla-verification`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,7 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
-- **19 Dec 2026 (Direct Mach IPC in EngineClient):** Added `MessagePack` codec (`Sources/MiriCore/MessagePack.swift`) and `MachEngineTransport` (`Sources/MiriCore/MachEngineTransport.swift`) using `Synchronization.Mutex` and `DispatchSource.makeMachReceiveSource` to speak Paneru's existing `async-mach-ports` + `MessagePack` protocol directly from `Miri.app` (`AppModel` now uses `EngineClient(machService:)`), eliminating per-request `miri-engine` subprocess spawning and the background `subscribe` child process.
+- **19 Dec 2026 (Batched TLA+ verification):** Batched baseline `Mutant = "none"` invariants into a single TLC JVM per model (with automatic per-rule fallback on violation and parallel temporal properties when a model has multiple properties), tuned short-lived parallel TLC JVMs to `-XX:+UseSerialGC -Xms64m -Xmx256m -XX:TieredStopAtLevel=1`, and anchored distinct-state parsing to TLC's final completion line so intermediate progress lines cannot shadow final counts across `scripts/verify-engine-lifecycle.py`, `scripts/verify-license-manager.py`, and `scripts/verify-paneru-invariants.py`.
+  Cut `make verify` from 100 JVMs to 60 JVMs and wall time from `35.85 s` to `15.52 s` - `17.13 s` (`2.1x`-`2.3x` faster) with byte-identical summary tables and 10 new batching/fallback unit tests.
+- **19 Dec 2026 (Direct Mach IPC in EngineClient, [#718](https://github.com/samanyudas/miri/pull/718)):** Added `MessagePack` codec (`Sources/MiriCore/MessagePack.swift`) and `MachEngineTransport` (`Sources/MiriCore/MachEngineTransport.swift`) using `Synchronization.Mutex` and `DispatchSource.makeMachReceiveSource` to speak Paneru's existing `async-mach-ports` + `MessagePack` protocol directly from `Miri.app` (`AppModel` now uses `EngineClient(machService:)`), eliminating per-request `miri-engine` subprocess spawning and the background `subscribe` child process.
   Verified live against the running `miri-engine` (`equal=true` `EngineQueryState` parity, `queryState()` `11.58 ms` -> `1.88 ms` [6.2x faster], `focusWindow()` `6.122 ms` -> `0.016 ms` [382x faster], `subscribeEvents()` connect/cancel OK), plus 10 new codec, property, and real in-process Mach server tests (`make swift-test` 408/408) and `make pre-push`.
 - **19 Dec 2026 (Engine format check):** `make engine-format` now checks every crate in the engine workspace with `cargo fmt --all`.
   It checked only the root `paneru` package before, so a format error in `paneru-engine` passed `make pre-push` and `make check` and failed only in engine CI.

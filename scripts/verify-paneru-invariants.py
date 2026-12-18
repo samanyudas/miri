@@ -135,41 +135,128 @@ MODELS = {
 }
 
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
+JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
+DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
 
 
 def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) -> tuple[str, str]:
-    with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / spec.name).write_bytes(spec.read_bytes())
-        (Path(tmp) / "check.cfg").write_text(
-            f'CHECK_DEADLOCK FALSE\nSPECIFICATION Spec\nCONSTANT Mutant = "{mutant}"\n{kind} {rule}\n'
-        )
-        result = subprocess.run(
-            [
-                java,
-                "-XX:+UseParallelGC",
-                f"-Djava.io.tmpdir={tmp}",
-                "-cp",
-                jar,
-                "tlc2.TLC",
-                "-workers",
-                "1",
-                "-metadir",
-                "states",
-                "-config",
-                "check.cfg",
-                spec.name,
-            ],
-            cwd=tmp,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+    invariants = [rule] if kind == "INVARIANT" else []
+    properties = [rule] if kind == "PROPERTY" else []
+    return run_tlc_rules(java, jar, spec, invariants, properties, mutant)
+
+
+def run_tlc_rules(
+    java: str, jar: str, spec: Path, invariants: list[str], properties: list[str], mutant: str
+) -> tuple[str, str]:
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / spec.name).write_bytes(spec.read_bytes())
+            cfg_lines = ["CHECK_DEADLOCK FALSE", "SPECIFICATION Spec", f'CONSTANT Mutant = "{mutant}"']
+            cfg_lines += [f"INVARIANT {rule}" for rule in invariants]
+            cfg_lines += [f"PROPERTY {rule}" for rule in properties]
+            (Path(tmp) / "check.cfg").write_text("\n".join(cfg_lines) + "\n")
+            result = subprocess.run(
+                [
+                    java,
+                    *JVM_FLAGS,
+                    f"-Djava.io.tmpdir={tmp}",
+                    "-cp",
+                    jar,
+                    "tlc2.TLC",
+                    "-workers",
+                    "1",
+                    "-metadir",
+                    "states",
+                    "-config",
+                    "check.cfg",
+                    spec.name,
+                ],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+    except OSError as error:
+        return "error", f"Java could not start: {error}"
+    except subprocess.TimeoutExpired:
+        return "error", f"TLC ran longer than 120 seconds for {spec.name}."
     output = result.stdout + result.stderr
     if "Model checking completed. No error has been found." in output:
         return "holds", output
-    if re.search(rf"Invariant {rule} is violated|Temporal properties were violated", output):
+    if re.search(r"Invariant \w+ is violated|Temporal properties were violated", output):
         return "breaks", output
     return "error", output
+
+
+def check_all_models(java: str, jar: str, runner=run_tlc_rules, single_runner=run_tlc):
+    """Checks all models in MODELS, batching Mutant=none rules per model into one TLC JVM."""
+    single_jobs = []
+    combined_specs = []
+    for name, cfg in MODELS.items():
+        spec = cfg["spec"]
+        rules = [(r, "INVARIANT") for r in cfg["invariants"]] + [
+            (r, "PROPERTY") for r in cfg["properties"]
+        ]
+        if not cfg["findings_on_none"]:
+            combined_specs.append((name, spec, cfg["invariants"], cfg["properties"], rules, "none"))
+        else:
+            for r, kind in rules:
+                single_jobs.append((name, spec, r, kind, "none"))
+        for mutant, mode in cfg["mutants"]:
+            if mode == "all_hold":
+                combined_specs.append((name, spec, cfg["invariants"], cfg["properties"], rules, mutant))
+            elif mode.startswith("breaks:"):
+                target_rule = mode.split(":", 1)[1]
+                kind = "PROPERTY" if target_rule in cfg["properties"] else "INVARIANT"
+                single_jobs.append((name, spec, target_rule, kind, mutant))
+
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        combined_futures = [
+            (
+                name,
+                spec,
+                rules,
+                mutant,
+                pool.submit(runner, java, jar, spec, invariants, properties, mutant),
+            )
+            for name, spec, invariants, properties, rules, mutant in combined_specs
+        ]
+        single_futures = [
+            (job, pool.submit(single_runner, java, jar, job[1], job[2], job[3], job[4]))
+            for job in single_jobs
+        ]
+
+        fallback_entries = []
+        for name, spec, rules, mutant, future in combined_futures:
+            verdict, output = future.result()
+            if verdict == "holds":
+                fallback_entries.append(
+                    ("ready", [(name, spec, rule, kind, mutant, "holds", output) for rule, kind in rules])
+                )
+            elif verdict == "error":
+                first_rule, first_kind = rules[0]
+                fallback_entries.append(
+                    ("ready", [(name, spec, first_rule, first_kind, mutant, "error", output)])
+                )
+            else:
+                jobs = [(name, spec, rule, kind, mutant) for rule, kind in rules]
+                futs = [
+                    (j, pool.submit(single_runner, java, jar, j[1], j[2], j[3], j[4]))
+                    for j in jobs
+                ]
+                fallback_entries.append(("pending", futs))
+
+        for entry_kind, payload in fallback_entries:
+            if entry_kind == "ready":
+                results.extend(payload)
+            else:
+                for j, f in payload:
+                    results.append((*j, *f.result()))
+
+        for job, future in single_futures:
+            results.append((*job, *future.result()))
+    return results
 
 
 def short_trace(output: str) -> list[str]:
@@ -225,27 +312,7 @@ def main() -> int:
     args = parser.parse_args()
 
     java, jar = load_tools()
-    jobs = []
-    for name, cfg in MODELS.items():
-        spec = cfg["spec"]
-        rules = [(r, "INVARIANT") for r in cfg["invariants"]] + [
-            (r, "PROPERTY") for r in cfg["properties"]
-        ]
-        for r, kind in rules:
-            jobs.append((name, spec, r, kind, "none"))
-        for mutant, mode in cfg["mutants"]:
-            if mode == "all_hold":
-                for r, kind in rules:
-                    jobs.append((name, spec, r, kind, mutant))
-            elif mode.startswith("breaks:"):
-                target_rule = mode.split(":", 1)[1]
-                kind = "PROPERTY" if target_rule in cfg["properties"] else "INVARIANT"
-                jobs.append((name, spec, target_rule, kind, mutant))
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        results = list(
-            pool.map(lambda j: (*j, *run_tlc(java, jar, j[1], j[2], j[3], j[4])), jobs)
-        )
+    results = check_all_models(java, jar)
 
     unexpected = False
     summary_rows: list[str] = []
@@ -288,14 +355,14 @@ def main() -> int:
                 else:
                     print(f"            trace: {' -> '.join(short_trace(output))}")
             if not states_printed and verdict == "holds" and mutant == "none":
-                m = re.search(r"(\d+) distinct states found", output)
+                m = DISTINCT_STATES_RE.search(output)
                 if m:
                     distinct_states = m.group(1)
                     print(f"            state space (Mutant=none): {distinct_states} distinct states")
                     states_printed = True
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name == model_name and mutant == "fix_all" and verdict == "holds":
-                m = re.search(r"(\d+) distinct states found", output)
+                m = DISTINCT_STATES_RE.search(output)
                 if m:
                     print(f"            state space (Mutant=fix_all): {m.group(1)} distinct states verified")
                     break

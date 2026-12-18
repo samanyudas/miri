@@ -50,6 +50,61 @@ s = [ stored |-> "none",
             ],
         )
 
+    def test_check_all_rules_batches_baseline_and_keeps_extra_mutant_pair(self):
+        combined_calls = []
+        single_calls = []
+
+        def fake_runner(java, jar, invariants, properties, mutant):
+            combined_calls.append((list(invariants), list(properties), mutant))
+            return "holds", "Model checking completed. No error has been found.\n400 distinct states found"
+
+        def fake_single(java, jar, rule, mutant):
+            single_calls.append((rule, mutant))
+            return rule, "breaks", f"Invariant {rule} is violated."
+
+        results = verify.check_all_rules("java", "jar", include_mutants=True, runner=fake_runner, single_runner=fake_single)
+        self.assertEqual(len(combined_calls), 1)
+        self.assertEqual(combined_calls[0], (verify.INVARIANTS, verify.PROPERTIES, "none"))
+        self.assertEqual(len(single_calls), len(verify.MUTANTS) + 1)
+        self.assertIn(("StaleValidationNeverRevokesNewer", "drop_stale_validate_guard"), single_calls)
+        none_results = [r for r in results if r[0] == "none"]
+        self.assertEqual([r[1] for r in none_results], verify.INVARIANTS + verify.PROPERTIES)
+        self.assertTrue(all(r[2] == "holds" for r in none_results))
+
+    def test_check_all_rules_falls_back_per_rule_on_violation(self):
+        single_calls = []
+
+        def fake_runner(java, jar, invariants, properties, mutant):
+            return "breaks", "Invariant RevokedLicenseNeverAllowed is violated."
+
+        def fake_single(java, jar, rule, mutant):
+            single_calls.append((rule, mutant))
+            verdict = "breaks" if rule == "RevokedLicenseNeverAllowed" else "holds"
+            return rule, verdict, f"single output for {rule}"
+
+        results = verify.check_all_rules("java", "jar", include_mutants=False, runner=fake_runner, single_runner=fake_single)
+        self.assertEqual(len(single_calls), len(verify.INVARIANTS) + len(verify.PROPERTIES))
+        self.assertEqual(set(single_calls), {(r, "none") for r in verify.INVARIANTS + verify.PROPERTIES})
+        self.assertEqual([r[1] for r in results], verify.INVARIANTS + verify.PROPERTIES)
+        by_rule = {rule: verdict for _, rule, verdict, _ in results}
+        self.assertEqual(by_rule["RevokedLicenseNeverAllowed"], "breaks")
+        self.assertEqual(by_rule["DueLeaseSchedulesRefreshRetry"], "holds")
+
+    def test_check_all_rules_propagates_error_without_fallback(self):
+        single_calls = []
+
+        def fake_runner(java, jar, invariants, properties, mutant):
+            return "error", "Java could not start"
+
+        def fake_single(java, jar, rule, mutant):
+            single_calls.append((rule, mutant))
+            return rule, "holds", ""
+
+        results = verify.check_all_rules("java", "jar", include_mutants=False, runner=fake_runner, single_runner=fake_single)
+        self.assertEqual(single_calls, [])
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0][2], "error")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,6 +63,90 @@ s = [ writerAlive |-> FALSE,
             ],
         )
 
+    def test_check_all_models_batches_one_combined_run_per_model(self):
+        combined_calls = []
+        single_calls = []
+
+        def fake_runner(java, jar, spec, invariants, properties, mutant):
+            combined_calls.append((spec.name, list(invariants), list(properties), mutant))
+            return "holds", "Model checking completed. No error has been found.\n100 distinct states found"
+
+        def fake_single(java, jar, spec, rule, kind, mutant):
+            single_calls.append((spec.name, rule, kind, mutant))
+            return "breaks", f"Invariant {rule} is violated."
+
+        results = verify.check_all_models("java", "jar", runner=fake_runner, single_runner=fake_single)
+        self.assertEqual(len(combined_calls), len(verify.MODELS))
+        self.assertTrue(all(mutant == "none" for _, _, _, mutant in combined_calls))
+        expected_mutants = sum(len(cfg["mutants"]) for cfg in verify.MODELS.values())
+        self.assertEqual(len(single_calls), expected_mutants)
+        self.assertTrue(all(mutant != "none" for _, _, _, mutant in single_calls))
+        expected_none = sum(len(cfg["invariants"]) + len(cfg["properties"]) for cfg in verify.MODELS.values())
+        none_results = [r for r in results if r[4] == "none"]
+        self.assertEqual(len(none_results), expected_none)
+        self.assertTrue(all(r[5] == "holds" for r in none_results))
+
+    def test_check_all_models_falls_back_only_for_broken_model(self):
+        single_calls = []
+
+        def fake_runner(java, jar, spec, invariants, properties, mutant):
+            if spec.name == "WindowWriter.tla":
+                return "breaks", "Invariant NoLostWorkOnRetire is violated."
+            return "holds", "Model checking completed. No error has been found."
+
+        def fake_single(java, jar, spec, rule, kind, mutant):
+            single_calls.append((spec.name, rule, mutant))
+            if mutant == "none":
+                return ("breaks" if rule == "NoLostWorkOnRetire" else "holds"), "single output"
+            return "breaks", "mutant output"
+
+        results = verify.check_all_models("java", "jar", runner=fake_runner, single_runner=fake_single)
+        fallback_calls = [(s, r) for s, r, m in single_calls if m == "none"]
+        ww_rules = verify.MODELS["window-writer"]["invariants"] + verify.MODELS["window-writer"]["properties"]
+        self.assertEqual(len(fallback_calls), len(ww_rules))
+        self.assertEqual(set(fallback_calls), {("WindowWriter.tla", r) for r in ww_rules})
+        ww_none = {r[2]: r[5] for r in results if r[0] == "window-writer" and r[4] == "none"}
+        self.assertEqual(ww_none["NoLostWorkOnRetire"], "breaks")
+        self.assertEqual(ww_none["SkippedRequestIsInPlace"], "holds")
+
+    def test_check_all_models_preserves_mutant_for_all_hold_mode(self):
+        original_models = verify.MODELS
+        combined_calls = []
+        single_calls = []
+        fake_spec = Path("Fake.tla")
+        verify.MODELS = {
+            "fake": {
+                "spec": fake_spec,
+                "invariants": ["InvA", "InvB"],
+                "properties": [],
+                "findings_on_none": set(),
+                "mutants": [("fix_all", "all_hold")],
+            }
+        }
+        try:
+            def fake_runner(java, jar, spec, invariants, properties, mutant):
+                combined_calls.append((spec.name, mutant))
+                return ("breaks" if mutant == "fix_all" else "holds"), "out"
+
+            def fake_single(java, jar, spec, rule, kind, mutant):
+                single_calls.append((spec.name, rule, mutant))
+                return ("breaks" if rule == "InvB" else "holds"), "single"
+
+            results = verify.check_all_models("java", "jar", runner=fake_runner, single_runner=fake_single)
+        finally:
+            verify.MODELS = original_models
+
+        self.assertEqual(len(combined_calls), 2)
+        self.assertEqual(set(combined_calls), {("Fake.tla", "none"), ("Fake.tla", "fix_all")})
+        self.assertEqual(len(single_calls), 2)
+        self.assertEqual(set(single_calls), {("Fake.tla", "InvA", "fix_all"), ("Fake.tla", "InvB", "fix_all")})
+        self.assertEqual([(r[2], r[4], r[5]) for r in results], [
+            ("InvA", "none", "holds"),
+            ("InvB", "none", "holds"),
+            ("InvA", "fix_all", "holds"),
+            ("InvB", "fix_all", "breaks"),
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()
