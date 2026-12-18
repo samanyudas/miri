@@ -91,6 +91,7 @@ public final class MachEngineTransport: EngineTransport, Sendable {
         if let fixed = fixedServicePort {
             let kr = mach_port_mod_refs(selfTask, fixed, MACH_PORT_RIGHT_SEND, 1)
             guard kr == KERN_SUCCESS else {
+                // Not interface text
                 throw EngineClientError.transportFailed("Invalid Mach service port (\(kr))")
             }
             return fixed
@@ -114,6 +115,7 @@ public final class MachEngineTransport: EngineTransport, Sendable {
         var taskBootstrap = mach_port_t(MACH_PORT_NULL)
         let bpKr = task_get_special_port(selfTask, TASK_BOOTSTRAP_PORT, &taskBootstrap)
         guard bpKr == KERN_SUCCESS, taskBootstrap != mach_port_t(MACH_PORT_NULL) else {
+            // Not interface text
             throw EngineClientError.transportFailed("Failed to read task bootstrap port (\(bpKr))")
         }
         defer { mach_port_deallocate(selfTask, taskBootstrap) }
@@ -123,6 +125,7 @@ public final class MachEngineTransport: EngineTransport, Sendable {
             miriBootstrapLookUp(taskBootstrap, cName, &lookedUp)
         }
         guard kr == KERN_SUCCESS, lookedUp != mach_port_t(MACH_PORT_NULL) else {
+            // Not interface text
             throw EngineClientError.transportFailed("Engine Mach service '\(serviceName)' unavailable (\(kr))")
         }
 
@@ -130,6 +133,7 @@ public final class MachEngineTransport: EngineTransport, Sendable {
         let refKr = mach_port_mod_refs(selfTask, lookedUp, MACH_PORT_RIGHT_SEND, 1)
         guard refKr == KERN_SUCCESS else {
             mach_port_deallocate(selfTask, lookedUp)
+            // Not interface text
             throw EngineClientError.transportFailed("Failed to retain Mach service port (\(refKr))")
         }
 
@@ -186,6 +190,7 @@ public final class MachEngineTransport: EngineTransport, Sendable {
                 attempt += 1
                 continue
             }
+            // Not interface text
             throw EngineClientError.transportFailed("Mach send failed (\(rc))")
         }
     }
@@ -293,6 +298,7 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
     var recvBuffer = [UInt64](repeating: 0, count: machRecvBufferBytes / MemoryLayout<UInt64>.size)
     return recvBuffer.withUnsafeMutableBytes { buf in
         guard let base = buf.baseAddress else {
+            // Not interface text
             return .failed(.transportFailed("Failed to allocate Mach receive buffer"))
         }
         let headerPtr = base.assumingMemoryBound(to: mach_msg_header_t.self)
@@ -308,6 +314,7 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
             return .wouldBlock
         }
         guard rc == KERN_SUCCESS else {
+            // Not interface text
             return .failed(.transportFailed("Mach receive failed (\(rc))"))
         }
 
@@ -319,12 +326,14 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
             if header.msgh_remote_port != mach_port_t(MACH_PORT_NULL) {
                 mach_port_deallocate(mach_task_self_, header.msgh_remote_port)
             }
+            // Not interface text
             return .failed(.decodingFailed("Expected complex Mach message"))
         }
 
         let body = buf.load(fromByteOffset: machHeaderSize, as: mach_msg_body_t.self)
         guard body.msgh_descriptor_count == 1 else {
             mach_msg_destroy(headerPtr)
+            // Not interface text
             return .failed(.decodingFailed("Unexpected Mach descriptor count \(body.msgh_descriptor_count)"))
         }
 
@@ -336,6 +345,7 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
         }
         guard ool.type == mach_msg_descriptor_type_t(MACH_MSG_OOL_DESCRIPTOR) else {
             mach_msg_destroy(headerPtr)
+            // Not interface text
             return .failed(.decodingFailed("Expected OOL payload descriptor"))
         }
 
@@ -425,6 +435,7 @@ private final class MachRequestRunner: Sendable {
         var replyPort = mach_port_name_t(MACH_PORT_NULL)
         let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &replyPort)
         guard allocRc == KERN_SUCCESS else {
+            // Not interface text
             finish(with: .failure(EngineClientError.transportFailed("Failed to allocate Mach reply port (\(allocRc))")))
             return
         }
@@ -472,6 +483,7 @@ private final class MachRequestRunner: Sendable {
         case .wouldBlock:
             return
         case .peerGone:
+            // Not interface text
             finish(with: .failure(EngineClientError.transportFailed("Engine exited before answering Mach request")))
         case .failed(let error):
             finish(with: .failure(error))

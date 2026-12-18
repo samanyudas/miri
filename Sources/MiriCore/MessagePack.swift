@@ -379,6 +379,12 @@ public enum MessagePack {
 
 /// Wire encoding and decoding for Paneru's `Request`, `Response`, and `StateEvent` MessagePack messages.
 enum PaneruWire {
+    private static let queryTag = "Query"  // Not interface text
+    private static let commandTag = "Command"  // Not interface text
+    private static let subscribeTag = "Subscribe"  // Not interface text
+    private static let stateTag = "State"  // Not interface text
+    private static let errorTag = "Error"  // Not interface text
+
     struct EncodedRequest: Equatable, Sendable {
         let payload: Data
         let expectsReply: Bool
@@ -387,7 +393,7 @@ enum PaneruWire {
     static func encodeRequest(arguments: [String]) throws -> EncodedRequest {
         if arguments == ["query", "state", "--json"] {
             return EncodedRequest(
-                payload: MessagePack.encode(.map([.init(.string("Query"), .string("state"))])),
+                payload: MessagePack.encode(.map([.init(.string(queryTag), .string("state"))])),
                 expectsReply: true)
         }
         if arguments.count == 5, arguments[0] == "send-cmd", arguments[1] == "window", arguments[3] == "id" {
@@ -398,44 +404,50 @@ enum PaneruWire {
             case "float":
                 operationKey = "float_id"
             default:
+                // Not interface text
                 throw EngineClientError.transportFailed(
                     "Unsupported Mach request arguments: \(arguments.joined(separator: " "))")
             }
             let rawId = arguments[4]
             guard let id = Int32(rawId), id > 0 else {
+                // Not interface text
                 throw EngineClientError.transportFailed("Invalid window id: \(rawId)")
             }
             let payload = MessagePack.encode(
                 .map([
                     .init(
-                        .string("Command"),
+                        .string(commandTag),
                         .map([.init(.string("window"), .map([.init(.string(operationKey), .int(Int64(id)))]))])
                     )
                 ]))
             return EncodedRequest(payload: payload, expectsReply: false)
         }
+        // Not interface text
         throw EngineClientError.transportFailed(
             "Unsupported Mach request arguments: \(arguments.joined(separator: " "))")
     }
 
-    static let subscribePayload: Data = MessagePack.encode(.string("Subscribe"))
+    static let subscribePayload: Data = MessagePack.encode(.string(subscribeTag))
 
     static func decodeQueryStateJSON(_ payload: Data) throws -> Data {
         let root: MessagePackValue
         do {
             root = try MessagePack.decode(payload)
         } catch {
+            // Not interface text
             throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
         }
-        if case .string(let message) = root["Error"] {
+        if case .string(let message) = root[errorTag] {
             throw EngineClientError.transportFailed(message)
         }
-        guard let query = root["Query"], let state = query["State"] else {
+        guard let query = root[queryTag], let state = query[stateTag] else {
+            // Not interface text
             throw EngineClientError.decodingFailed("Unexpected Mach response payload")
         }
         do {
             return try MessagePack.jsonData(from: state)
         } catch {
+            // Not interface text
             throw EngineClientError.decodingFailed("Failed to convert state payload: \(error)")
         }
     }
@@ -447,6 +459,7 @@ enum PaneruWire {
         do {
             root = try MessagePack.decode(payload)
         } catch {
+            // Not interface text
             throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
         }
         let flattened: MessagePackValue
@@ -455,6 +468,7 @@ enum PaneruWire {
             flattened = .map([.init(.string("event"), .string(tag))])
         case .map(let entries) where entries.count == 1:
             guard case .string(let tag) = entries[0].key else {
+                // Not interface text
                 throw EngineClientError.decodingFailed("Non-string StateEvent tag")
             }
             if case .map(let fields) = entries[0].value {
@@ -463,11 +477,13 @@ enum PaneruWire {
                 flattened = .map([.init(.string("event"), .string(tag)), .init(.string("value"), entries[0].value)])
             }
         default:
+            // Not interface text
             throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
         }
         do {
             return try MessagePack.jsonData(from: flattened)
         } catch {
+            // Not interface text
             throw EngineClientError.decodingFailed("Failed to convert StateEvent payload: \(error)")
         }
     }
