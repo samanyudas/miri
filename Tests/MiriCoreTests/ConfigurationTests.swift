@@ -896,6 +896,20 @@ final class GestureConfigurationTests {
         #expect(targetDocument.value(at: ["options", "preset_column_widths"]) == .array([.float(0.33), .float(0.66)]))
     }
 
+    @Test func keepsTheByteOrderMarkOnDiskWhenLoadingAndSaving() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let bom = Data([0xEF, 0xBB, 0xBF])
+        try (bom + Data("# mine\n[options]\n".utf8)).write(to: url)
+
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(try Data(contentsOf: url).starts(with: bom + Data("# mine\n".utf8)))
+
+        try store.update(reduceMotion: false) { $0.widthPresets = [0.33, 0.66] }
+        #expect(try Data(contentsOf: url).starts(with: bom + Data("# mine\n".utf8)))
+    }
+
     @Test func successfulRuleSaveClearsTransientUnwritableIssueFromLoad() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try "[options]\nfocus_follows_mouse = true\n".write(to: url, atomically: true, encoding: .utf8)
