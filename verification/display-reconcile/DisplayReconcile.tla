@@ -25,7 +25,8 @@ Mutants == {
   "drop_absent_home_on_final",
   "transfer_on_first_pass",
   "rules_on_first_pass",
-  "apply_incomplete_immediately"
+  "apply_incomplete_immediately",
+  "no_reset_retries_on_final"
 }
 ASSUME Mutant \in Mutants
 
@@ -47,6 +48,7 @@ Init ==
       pending |-> FALSE,
       verifyAgain |-> FALSE,
       retriesLeft |-> 0,
+      incompleteRetriesThisPass |-> 0,
       burstsLeft |-> 2,
       \* DisplayHomes state for D2's remembered layout and burst-start display set.
       presentAtFreeze |-> {},
@@ -88,6 +90,7 @@ DisplayEventArrives ==
           !.pending = TRUE,
           !.verifyAgain = TRUE,
           !.retriesLeft = MaxRetries,
+          !.incompleteRetriesThisPass = 0,
           !.burstsLeft = @ - 1,
           !.presentAtFreeze = newPresentAtFreeze,
           !.homeD2 = newHomeD2,
@@ -102,16 +105,24 @@ TiledFrameEchoArrives ==
      s' = [s EXCEPT !.frameProcessedWhileSettling = @ \/ (processed /\ IsSettling(s))]
 
 \* Settle/retry timer fires, but macOS returns an empty or incomplete display list.
-\* `reconcile_displays` retries while `retries_left > 0` before applying.
+\* `reconcile_displays` retries `MaxRetries` times per pass before applying, and resets
+\* `retries_left` when scheduling `Pass::Final`.
 TimerFiresIncomplete ==
   /\ s.pending
   /\ IF s.retriesLeft > 0 /\ Mutant # "apply_incomplete_immediately"
-     THEN s' = [s EXCEPT !.retriesLeft = @ - 1]
-     ELSE s' = [s EXCEPT
-            !.pending = s.verifyAgain,
-            !.verifyAgain = FALSE,
-            !.appliedIncompleteEarly = @ \/ (s.retriesLeft > 0)
-          ]
+     THEN s' = [s EXCEPT !.retriesLeft = @ - 1, !.incompleteRetriesThisPass = @ + 1]
+     ELSE LET nextPending == s.verifyAgain
+              nextRetries ==
+                IF nextPending /\ Mutant # "no_reset_retries_on_final"
+                THEN MaxRetries
+                ELSE s.retriesLeft
+          IN s' = [s EXCEPT
+               !.pending = nextPending,
+               !.verifyAgain = FALSE,
+               !.retriesLeft = nextRetries,
+               !.incompleteRetriesThisPass = 0,
+               !.appliedIncompleteEarly = @ \/ (s.incompleteRetriesThisPass < MaxRetries)
+             ]
 
 \* Settle/verify timer fires with a complete OS display scan: applies `Pass::First` or `Pass::Final`.
 TimerFiresComplete ==
@@ -147,9 +158,15 @@ TimerFiresComplete ==
          ranRulesOnFirst ==
            didRunRules /\ pass = "first"
          nextPresentAtFreeze == IF pass = "final" THEN {} ELSE s.presentAtFreeze
+         nextRetries ==
+           IF pass = "first" /\ Mutant # "no_reset_retries_on_final"
+           THEN MaxRetries
+           ELSE s.retriesLeft
      IN s' = [s EXCEPT
           !.pending = (pass = "first"),
           !.verifyAgain = FALSE,
+          !.retriesLeft = nextRetries,
+          !.incompleteRetriesThisPass = 0,
           !.presentAtFreeze = nextPresentAtFreeze,
           !.homeD2 = nextHomeD2,
           !.absentHomeDropped = @ \/ droppedAbsent,

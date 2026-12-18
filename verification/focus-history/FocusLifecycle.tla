@@ -11,7 +11,14 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANT Mutant  \* "none" models the fixed code; negative mutants revert individual fixes.
 
-Mutants == {"none", "stale_stepping", "per_entity_hide", "no_floating_survivor"}
+Mutants == {
+  "none",
+  "stale_stepping",
+  "per_entity_hide",
+  "no_floating_survivor",
+  "forget_keeps_intermediate_stepping",
+  "non_step_keeps_stepping"
+}
 ASSUME Mutant \in Mutants
 
 Windows == {"w1", "w2", "w3"}
@@ -36,6 +43,8 @@ Init ==
       batchSuppressed |-> {},
       \* Same-frame WindowFocused(d) waiting for UpdateSet::Focus after PreUpdate FocusBack
       pendingBatchFocus |-> "none",
+      \* Active FocusBack step awaiting confirmation or supersession
+      pendingStepTarget |-> "none",
       \* Sequential per-entity hide queue under `per_entity_hide`
       hideQueue |-> <<>>,
       \* Ghost variables recording invariant violations
@@ -77,16 +86,71 @@ Forget(t, w) ==
       keptPrefix == IF t.cursor = 0 THEN <<>> ELSE FilterForget(SubSeq(t.visits, 1, t.cursor), w, <<>>)
       newCursor == IF kept = <<>> THEN 0
                    ELSE IF Len(keptPrefix) > 0 THEN Len(keptPrefix) ELSE 1
-  IN [t EXCEPT !.visits = kept, !.cursor = newCursor, !.stepping = @ \ {w}, !.batchSuppressed = @ \ {w}]
+      forgettingCursor == Len(t.visits) > 0 /\ t.cursor > 0 /\ t.visits[t.cursor] = w
+      newStepping ==
+        IF forgettingCursor /\ Mutant # "forget_keeps_intermediate_stepping"
+        THEN {}
+        ELSE t.stepping \ {w}
+  IN [t EXCEPT !.visits = kept, !.cursor = newCursor, !.stepping = newStepping, !.batchSuppressed = @ \ {w}]
 
 \* 1. User clicks a visible window w in a later frame (normal WindowFocused + VisitHistory::visit).
 UserClick(w) ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
+  /\ s.pendingStepTarget = "none"
   /\ w \in Visible(s)
   /\ w # s.focused
   /\ LET t == [s EXCEPT !.focused = w] IN
      s' = Visit(t, w)
+
+\* 1b. User taps FocusBack (possibly multiple times before the OS confirms).
+\*     `stepping` accumulates each window stepped away from until the final
+\*     target confirms, is forgotten, fails verification, or is superseded.
+StepBack ==
+  /\ s.hideQueue = <<>>
+  /\ s.pendingBatchFocus = "none"
+  /\ s.cursor > 1
+  /\ LET leaving == s.visits[s.cursor]
+         target == s.visits[s.cursor - 1]
+     IN s' = [s EXCEPT
+          !.cursor = @ - 1,
+          !.stepping = @ \cup {leaving},
+          !.pendingStepTarget = target
+        ]
+
+\* 1c. The OS confirms the FocusBack target: Visit(target) sees visits[cursor] = target and clears stepping.
+StepBackConfirm ==
+  /\ s.pendingStepTarget # "none"
+  /\ s.pendingStepTarget \in Visible(s)
+  /\ LET target == s.pendingStepTarget
+         t == [s EXCEPT !.focused = target, !.pendingStepTarget = "none"]
+     IN s' = Visit(t, target)
+
+\* 1d. A non-step command (FocusId(focused)) or VerifyFocus rejection supersedes an in-flight FocusBack.
+\*     Fixed code clears `stepping`; `non_step_keeps_stepping` leaves stale entries behind.
+StepBackSuperseded ==
+  /\ s.pendingStepTarget # "none"
+  /\ s' = [s EXCEPT
+       !.pendingStepTarget = "none",
+       !.stepping = IF Mutant = "non_step_keeps_stepping" THEN @ ELSE {}
+     ]
+
+\* 1e. The active FocusBack target closes while the step is in flight.
+CloseStepTarget ==
+  /\ s.hideQueue = <<>>
+  /\ s.pendingBatchFocus = "none"
+  /\ s.pendingStepTarget # "none"
+  /\ s.pendingStepTarget \in s.alive
+  /\ LET w == s.pendingStepTarget
+         afterRemove == Forget([s EXCEPT !.alive = @ \ {w}, !.pendingStepTarget = "none"], w)
+         tiled == VisibleTiled(afterRemove)
+         floats == VisibleFloating(afterRemove)
+         nextFocused ==
+           IF s.focused # w THEN s.focused
+           ELSE IF tiled # {} THEN CHOOSE x \in tiled : TRUE
+           ELSE IF floats # {} /\ Mutant # "no_floating_survivor" THEN CHOOSE x \in floats : TRUE
+           ELSE "none"
+     IN s' = [afterRemove EXCEPT !.focused = nextFocused]
 
 \* 2a. Same-frame batch in PreUpdate: WindowFocused(d) + Operation::FocusBack
 \*     (commands.rs:390-444, focus.rs:162-179).
@@ -96,6 +160,7 @@ UserClick(w) ==
 SameFrameFocusAndBack(d) ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
+  /\ s.pendingStepTarget = "none"
   /\ s.focused # "none"
   /\ d \in Visible(s)
   /\ d # s.focused
@@ -136,6 +201,7 @@ DropPendingBatchFocus ==
 AppHideStart ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
+  /\ s.pendingStepTarget = "none"
   /\ "w1" \in VisibleTiled(s)
   /\ "w2" \in VisibleTiled(s)
   /\ IF Mutant = "per_entity_hide"
@@ -171,6 +237,7 @@ AppHideStep ==
 CloseFocused ==
   /\ s.hideQueue = <<>>
   /\ s.pendingBatchFocus = "none"
+  /\ s.pendingStepTarget = "none"
   /\ s.focused \in VisibleTiled(s)
   /\ LET w == s.focused
          afterRemove == Forget([s EXCEPT !.alive = @ \ {w}], w)
@@ -187,6 +254,10 @@ CloseFocused ==
 
 Next ==
   \/ (\E w \in Windows : UserClick(w))
+  \/ StepBack
+  \/ StepBackConfirm
+  \/ StepBackSuperseded
+  \/ CloseStepTarget
   \/ (\E d \in Windows : SameFrameFocusAndBack(d))
   \/ DeliverPendingBatchFocus
   \/ DropPendingBatchFocus

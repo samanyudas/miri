@@ -38,11 +38,11 @@ The script's exit status:
 
 | Model | Spec | Distinct states | Rules | Mutants |
 | --- | --- | --- | --- | --- |
-| `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 1,865 | 6 invariants | 3 |
+| `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
 | `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
-| `window-writer` | `verification/window-writer/WindowWriter.tla` | 3,888 | 5 invariants | 5 |
-| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 90 | 4 invariants | 3 |
-| `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 6 |
+| `window-writer` | `verification/window-writer/WindowWriter.tla` | 23,868 | 6 invariants | 6 |
+| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 968 | 5 invariants | 6 |
+| `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -57,7 +57,7 @@ Models implicit focus, `VisitHistory`, `ApplicationHidden`, and floating-survivo
 | `HiddenAppNeverReactivated` | Hiding a multi-window app never raises or focuses another window of that same hiding app. |
 | `CloseFocusesVisibleSurvivor` | Closing the last tiled window while a floating window is visible focuses a visible survivor. |
 
-Mutants: `stale_stepping` (`SteppingNeverSwallowsClick`), `per_entity_hide` (`HiddenAppNeverReactivated`), `no_floating_survivor` (`CloseFocusesVisibleSurvivor`).
+Mutants: `stale_stepping` (`SteppingNeverSwallowsClick`), `per_entity_hide` (`HiddenAppNeverReactivated`), `no_floating_survivor` (`CloseFocusesVisibleSurvivor`), `forget_keeps_intermediate_stepping` (`SteppingNeverSwallowsClick`), `non_step_keeps_stepping` (`SteppingNeverSwallowsClick`).
 
 ### `drag-tiling` (`DragDropTiling.tla`)
 
@@ -84,8 +84,9 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 | `FlushImpliesQuiescent` | `flush()` returning true implies the writer thread is idle (not executing a question). |
 | `RetryPreservesAppliedFrom` | Merging a wholly unapplied unanswered write into a newer queued write preserves the applied `from` frame. |
 | `ExternalReadClearsSizeLimited` | An external frame read clears stale `size_limited` before a later position-only reposition. |
+| `QuiescentFrameMatchesOS` | When no write is queued or in flight, `FrameWrites::frame()` matches the actual OS frame (rolling back optimistic state after a double-unanswered retry). |
 
-Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`).
+Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`).
 
 ### `capture-access` (`CaptureAccess.tla`)
 
@@ -97,8 +98,9 @@ Models Screen Recording refusal latching and preflight flapping across `slice_ph
 | `NoCoverCaptureAfterRefusal` | Once macOS refuses a strip-cover capture, no further cover capture starts until the config changes. |
 | `RefusalClearsSliceQueue` | Any slice refusal latches `Refused` and clears queued and in-flight slice captures. |
 | `RefusedStandsAcrossPreflightFlap` | Transient `CGPreflightScreenCaptureAccess()` flips (`false` -> `true`) never reopen a refused latch. |
+| `StaleRefusalNeverPoisonsFreshEpoch` | A delayed `PhotoError::Refused` reply from an earlier ended epoch never poisons a freshly reopened capture epoch. |
 
-Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`).
+Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`), `drop_delayed_slice_refusal` (`NoSliceCaptureAfterRefusal`), `drop_delayed_cover_refusal` (`NoCoverCaptureAfterRefusal`), `stale_refusal_poisons_epoch` (`StaleRefusalNeverPoisonsFreshEpoch`).
 
 ### `display-reconcile` (`DisplayReconcile.tla`)
 
@@ -114,7 +116,7 @@ Models `DisplayReconcileState` (`is_settling()` deferral, retries, two-pass sett
 | `IncompleteScanNeverAppliesBeforeRetriesExhausted` | Incomplete OS display scans retry while `retries_left > 0` before applying. |
 | `ReconcileEventuallyQuiescent` | Every finite display reconfiguration burst eventually settles back to idle. |
 
-Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`).
+Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `no_reset_retries_on_final` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`).
 
 ## Read the result
 
@@ -144,7 +146,7 @@ When you change Paneru focus history, drag/tiling, or async window-writer state 
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `76a6f2c577e95ee80e92826f0e3beb4315672905` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `bd39d8e4d1e60facb712fb00b405bbe110e1b4da` (`vendor/paneru`).
 
 ### Modeled code
 
