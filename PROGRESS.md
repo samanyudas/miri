@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-19 on branch `fix/toml-1-1-followup`
+Updated: 2026-12-19 on branch `chore/pin-paneru-partial-writes`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,10 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **19 Dec 2026 (Partly applied window writes):** Pinned `vendor/paneru` to `e99c766e` ([engine PR #252](https://github.com/samanyudas/paneru/pull/252)), which fixes a regression from [engine PR #251](https://github.com/samanyudas/paneru/pull/251).
+  When an app applied the move of a frame write but left its resize unanswered twice, a later request for the old frame was skipped and the window stayed in the wrong place.
+  `WindowWriter.tla` now models partly applied writes, with the new rule `SkippedRequestIsInPlace` and the mutant `skip_rolled_back_frame` for the old behavior.
+  Engine fix verified by a regression test that fails on `bd39d8e4`, 2 rounds of Opus review, and 1 Gemini 4 Neon review, not against a real app that times out.
 - **19 Dec 2026 (Byte order mark lost on load, follow-up to [#713](https://github.com/samanyudas/miri/pull/713)):** `ConfigurationStore` read `config.toml` through Foundation calls that drop a leading UTF-8 byte order mark, so opening or saving the file removed it despite the `#713` editor support.
   The store now keeps it and compares raw bytes before a save.
   Verified with a regression test that fails without the fix, `make swift-test` (399/399), and 2 rounds of Opus review, not in the running app.
@@ -65,6 +69,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **19 Dec 2026 (`chore/pin-paneru-partial-writes`, engine pin `e99c766e`):** Verified every `make check` stage (`make lint`, `make swift-lint`, `make strings`, `make engine-lint`, `make build`, `make swift-test` 399/399, `make engine-test` 2,011/2,011, `make e2e` with `observed-granted` and `recovered`, `make package`) and `make verify`.
+  No live window check of the partial-write fix itself.
 - **18 Dec 2026 (`fix/pin-paneru-invariants-and-tla`, engine pin `bd39d8e4`):** Verified `make pre-push` (130/130 harness tests, `check-docs: 0`, `check-compat: 0`, `check-swift-invariants: 0`), `make verify` (all 7 TLA+ models + mutants, including 5 Paneru models + 29 mutants), `make swift-lint`, `make swift-test` (398/398), `make engine-lint`, `make engine-test` (2,009/2,009), `PANERU_PROP_MULTIPLIER=10` property-test stress runs, `make build` (`Miri Developer.app` bundling `bd39d8e4`), `make package` (26M DMG), `make e2e` (`observed-granted`, `recovered`), and live disposable-fixture focus/`FocusBack`/resize check (`verify-miri` `20261219-002907`).
 - **16 Dec 2026 (`v0.1.4` release `c6bc8836`, build `14`, engine `0315f4b8`):** CI Release [run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784) passed Developer ID signing, Apple notarization, stapling, `spctl`, and `#642` release-bundle selftests; `Publish Release` [run 49862250580](https://github.com/samanyudas/miri/actions/runs/49862250580) succeeded; local automated verification passed 57 automated checks and Sam's 5 manual/hardware checks (`AP-1`-`AP-3`, `AG-3`, `HD-6`).
   Earlier verification entries (`#677`-[#690](https://github.com/samanyudas/miri/pull/690)) live in `git log`.

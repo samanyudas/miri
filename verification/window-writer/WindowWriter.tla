@@ -5,19 +5,18 @@
 (*                                                                          *)
 (* Models the main ECS thread pushing writes/questions/external reads and   *)
 (* flushing, concurrently with the per-app writer thread taking batches,    *)
-(* handling wholly unapplied unanswered writes, running questions,          *)
-(* finishing, and retiring.                                                 *)
+(* handling unanswered writes, running questions, finishing, and retiring.  *)
 (*                                                                          *)
-(* Note: partial application (where AX position succeeds and AX size times  *)
-(* out in `window_writer.rs:207` / `windows.rs:410`) is outside this        *)
-(* single-frame abstraction; `RetryPreservesAppliedFrom` covers wholly      *)
-(* unapplied writes.                                                        *)
+(* An app can apply the move of a write and leave its size unanswered. The  *)
+(* OS frame is then "partial": neither the frame before the write nor the   *)
+(* one it asked for. Which part was applied is outside this single-frame    *)
+(* abstraction.                                                             *)
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", or "drop_retry_unanswered"
+CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", "drop_retry_unanswered", or "skip_rolled_back_frame"
 
-Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", "drop_retry_unanswered"}
+Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", "drop_retry_unanswered", "skip_rolled_back_frame"}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -27,7 +26,7 @@ vars == <<s>>
 
 Init ==
   s = [
-    \* Actual frame applied on the OS window
+    \* Actual frame applied on the OS window, or "partial"
     osFrame |-> "F0",
     \* FrameWrites optimistic state on main thread (window_writer.rs:829-837)
     fwFrame |-> "F0",
@@ -59,19 +58,35 @@ Init ==
     beginFinishViolation |-> FALSE,
     flushWhileBusy |-> FALSE,
     staleRetryFrom |-> FALSE,
-    staleSizeLimitedUse |-> FALSE
+    staleSizeLimitedUse |-> FALSE,
+    skippedUnapplied |-> FALSE
   ]
 
 EffectiveFrame(t) == IF t.hasUnanswered THEN t.unansweredFrom ELSE t.fwFrame
 
-\* Main thread pushes a frame write (place/reposition) (window_writer.rs:873-960).
-\* Reconciles/merges any unanswered retry under the mailbox lock before short-circuiting.
+\* Whether FrameWrites skips a request for `toFrame` as already in place.
+\* No request is, while an unanswered write stands: the app may have applied any part of it.
+\* Mutant "skip_rolled_back_frame" trusts the frame before that write instead.
+AlreadyInPlace(toFrame) ==
+  IF Mutant = "skip_rolled_back_frame"
+  THEN toFrame = EffectiveFrame(s)
+  ELSE toFrame = s.fwFrame /\ ~s.hasUnanswered
+
+\* Main thread skips a request (FrameWrites::place/reposition/resize).
+SkipWrite(toFrame) ==
+  /\ AlreadyInPlace(toFrame)
+  /\ ~s.pendingWrite
+  /\ ~s.inFlight
+  /\ s' = [s EXCEPT !.skippedUnapplied = @ \/ (s.osFrame # toFrame)]
+
+\* Main thread pushes a frame write (FrameWrites::place/reposition/resize).
+\* Takes on any unanswered write's `from` and parts under the mailbox lock.
 PushWrite(toFrame, withSize) ==
   LET baseFrame == EffectiveFrame(s)
       mergedSize == withSize \/ (s.hasUnanswered /\ s.unansweredSize)
       staleUse == (~mergedSize /\ s.fwSizeLimited /\ s.fwSizeLimitedStale)
   IN
-  /\ toFrame # baseFrame
+  /\ ~AlreadyInPlace(toFrame)
   /\ ~s.pendingWrite  \* Keep single-slot pending queue finite
   /\ s' = [s EXCEPT
        !.writerAlive = TRUE,
@@ -143,7 +158,7 @@ WorkerWriteUnanswered ==
           s' = [s EXCEPT
             !.pendingSize = @ \/ s.inFlightSize,
             !.pendingFrom = mergedFrom,
-            !.staleRetryFrom = @ \/ (mergedFrom # s.osFrame),
+            !.staleRetryFrom = @ \/ (s.osFrame # "partial" /\ mergedFrom # s.osFrame),
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
      ELSE \* No newer write queued: retries once and succeeds.
@@ -152,17 +167,21 @@ WorkerWriteUnanswered ==
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
 
-\* Wholly unapplied unanswered write where the retry ALSO goes unanswered with no newer write queued.
-\* Fixed code records `unanswered` under the mailbox lock so FrameWrites rolls back its optimistic frame
-\* and a racing push preserves `from`/parts; `drop_retry_unanswered` leaves `fwFrame` stuck at `inFlightTo`.
-WorkerWriteRetryUnanswered ==
+\* Unanswered write where the retry ALSO goes unanswered with no newer write queued. The app applied none
+\* of it, or (`partly`) its move but not its size.
+\* Fixed code records `unanswered` under the mailbox lock so the next push takes on its `from` and parts;
+\* `drop_retry_unanswered` leaves `fwFrame` stuck at `inFlightTo`.
+WorkerWriteRetryUnanswered(partly) ==
   /\ s.workerState = "writing"
   /\ ~s.pendingWrite
+  /\ partly => s.inFlightSize
   /\ IF Mutant = "drop_retry_unanswered"
      THEN s' = [s EXCEPT
+            !.osFrame = IF partly THEN "partial" ELSE @,
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
      ELSE s' = [s EXCEPT
+            !.osFrame = IF partly THEN "partial" ELSE @,
             !.hasUnanswered = TRUE,
             !.unansweredFrom = s.inFlightFrom,
             !.unansweredSize = s.inFlightSize,
@@ -200,12 +219,13 @@ MainCheckFlush ==
 
 Next ==
   \/ (\E f \in Frames, sz \in BOOLEAN : PushWrite(f, sz))
+  \/ (\E f \in Frames : SkipWrite(f))
   \/ PushQuestion
   \/ (\E f \in Frames : ExternalFrameRead(f))
   \/ WorkerTakeBatch
   \/ (\E lim \in BOOLEAN : WorkerWriteSucceed(lim))
   \/ WorkerWriteUnanswered
-  \/ WorkerWriteRetryUnanswered
+  \/ (\E partly \in BOOLEAN : WorkerWriteRetryUnanswered(partly))
   \/ WorkerRunQuestions
   \/ WorkerFinish
   \/ WorkerRetire
@@ -233,7 +253,12 @@ RetryPreservesAppliedFrom == ~s.staleRetryFrom
 ExternalReadClearsSizeLimited == ~s.staleSizeLimitedUse
 
 \* When no write is queued or in flight, FrameWrites::frame() matches the actual OS frame
-\* (even after a double-unanswered retry, preventing silent short-circuiting of the next write).
+\* (even after a double-unanswered retry), unless the app applied only part of an unanswered write.
 QuiescentFrameMatchesOS ==
-  (~s.pendingWrite /\ ~s.inFlight) => (EffectiveFrame(s) = s.osFrame)
+  (~s.pendingWrite /\ ~s.inFlight) =>
+    \/ EffectiveFrame(s) = s.osFrame
+    \/ (s.osFrame = "partial" /\ s.hasUnanswered)
+
+\* A request skipped as already in place, with no write queued or in flight, is for the frame the window has.
+SkippedRequestIsInPlace == ~s.skippedUnapplied
 =============================================================================

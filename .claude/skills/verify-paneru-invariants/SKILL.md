@@ -40,7 +40,7 @@ The script's exit status:
 | --- | --- | --- | --- | --- |
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
 | `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
-| `window-writer` | `verification/window-writer/WindowWriter.tla` | 23,868 | 6 invariants | 6 |
+| `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 968 | 5 invariants | 6 |
 | `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
 
@@ -84,9 +84,10 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 | `FlushImpliesQuiescent` | `flush()` returning true implies the writer thread is idle (not executing a question). |
 | `RetryPreservesAppliedFrom` | Merging a wholly unapplied unanswered write into a newer queued write preserves the applied `from` frame. |
 | `ExternalReadClearsSizeLimited` | An external frame read clears stale `size_limited` before a later position-only reposition. |
-| `QuiescentFrameMatchesOS` | When no write is queued or in flight, `FrameWrites::frame()` matches the actual OS frame (rolling back optimistic state after a double-unanswered retry). |
+| `QuiescentFrameMatchesOS` | When no write is queued or in flight, `FrameWrites::frame()` matches the actual OS frame (rolling back optimistic state after a double-unanswered retry), unless the app applied only part of an unanswered write. |
+| `SkippedRequestIsInPlace` | A frame request skipped as already in place, with no write queued or in flight, is for the frame the window has. |
 
-Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`).
+Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`).
 
 ### `capture-access` (`CaptureAccess.tla`)
 
@@ -146,7 +147,7 @@ When you change Paneru focus history, drag/tiling, or async window-writer state 
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `bd39d8e4d1e60facb712fb00b405bbe110e1b4da` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `e99c766efc45b01546c0e976c1548fd2102b8138` (`vendor/paneru`).
 
 ### Modeled code
 
@@ -160,6 +161,6 @@ Source revision last reviewed (`sync-commit`): `bd39d8e4d1e60facb712fb00b405bbe1
 
 - `FocusLifecycle.tla` bounds the world to 3 windows across 2 apps and `MaxVisits = 4`.
 - `DragDropTiling.tla` abstracts wall-clock timers into `MaxClock = 4` ticks with `DropWindow = 2`, and uses 2 windows with `w2` starting maximized.
-- `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction that does not model partial application where AX position succeeds and AX size times out (`window_writer.rs` / `windows.rs`).
+- `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.
