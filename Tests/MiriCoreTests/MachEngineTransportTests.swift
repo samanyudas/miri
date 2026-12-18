@@ -1,0 +1,501 @@
+import Darwin
+import Foundation
+import Testing
+
+@testable import MiriCore
+
+/// Minimal in-process kernel Mach server speaking Paneru's `async-mach-ports` framing so tests exercise
+/// real `mach_msg` OOL send/receive, send-once replies, and subscriber port notifications in isolation.
+private final class LocalMachServer: @unchecked Sendable {
+    let receivePort: mach_port_name_t
+    let sendPort: mach_port_t
+
+    init() throws {
+        let selfTask = mach_task_self_
+        var recv = mach_port_name_t(MACH_PORT_NULL)
+        let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &recv)
+        guard allocRc == KERN_SUCCESS else {
+            throw EngineClientError.transportFailed("mach_port_allocate failed (\(allocRc))")
+        }
+        let insertRc = mach_port_insert_right(
+            selfTask, recv, recv, mach_msg_type_name_t(MACH_MSG_TYPE_MAKE_SEND))
+        guard insertRc == KERN_SUCCESS else {
+            mach_port_mod_refs(selfTask, recv, MACH_PORT_RIGHT_RECEIVE, -1)
+            throw EngineClientError.transportFailed("mach_port_insert_right failed (\(insertRc))")
+        }
+        self.receivePort = recv
+        self.sendPort = recv
+    }
+
+    deinit {
+        let selfTask = mach_task_self_
+        mach_port_deallocate(selfTask, sendPort)
+        mach_port_mod_refs(selfTask, receivePort, MACH_PORT_RIGHT_RECEIVE, -1)
+    }
+
+    struct Received {
+        let payload: Data
+        let replyPort: mach_port_t?
+        let carriedPort: mach_port_t?
+    }
+
+    func receive(timeoutMs: mach_msg_timeout_t = 2_000) -> Received? {
+        var buffer = [UInt64](repeating: 0, count: 32)
+        return buffer.withUnsafeMutableBytes { buf in
+            guard let base = buf.baseAddress else { return nil }
+            let hdrPtr = base.assumingMemoryBound(to: mach_msg_header_t.self)
+            let rc = mach_msg(
+                hdrPtr,
+                MACH_RCV_MSG | MACH_RCV_TIMEOUT,
+                0,
+                mach_msg_size_t(buf.count),
+                receivePort,
+                timeoutMs,
+                mach_port_name_t(MACH_PORT_NULL))
+            guard rc == KERN_SUCCESS else { return nil }
+
+            let header = buf.load(fromByteOffset: 0, as: mach_msg_header_t.self)
+            let remoteBits = header.msgh_bits & UInt32(MACH_MSGH_BITS_REMOTE_MASK)
+            let replyPort: mach_port_t? =
+                (remoteBits == UInt32(MACH_MSG_TYPE_MOVE_SEND_ONCE)
+                    && header.msgh_remote_port != mach_port_t(MACH_PORT_NULL))
+                ? header.msgh_remote_port : nil
+
+            let body = buf.load(fromByteOffset: 24, as: mach_msg_body_t.self)
+            var ool = mach_msg_ool_descriptor_t()
+            withUnsafeMutableBytes(of: &ool) { dst in
+                dst.baseAddress?.copyMemory(from: base.advanced(by: 28), byteCount: 16)
+            }
+            let payload: Data
+            if let addr = ool.address, ool.size > 0 {
+                payload = Data(bytes: addr, count: Int(ool.size))
+                mach_vm_deallocate(
+                    mach_task_self_, mach_vm_address_t(UInt(bitPattern: addr)), mach_vm_size_t(ool.size))
+            } else {
+                payload = Data()
+            }
+
+            var carriedPort: mach_port_t?
+            if body.msgh_descriptor_count == 2 {
+                var portDesc = mach_msg_port_descriptor_t()
+                withUnsafeMutableBytes(of: &portDesc) { dst in
+                    dst.baseAddress?.copyMemory(from: base.advanced(by: 44), byteCount: 12)
+                }
+                if portDesc.name != mach_port_t(MACH_PORT_NULL) {
+                    carriedPort = portDesc.name
+                }
+            }
+            return Received(payload: payload, replyPort: replyPort, carriedPort: carriedPort)
+        }
+    }
+
+    static func sendReply(to sendOncePort: mach_port_t, payload: Data) -> kern_return_t {
+        sendOol(to: sendOncePort, disposition: MACH_MSG_TYPE_MOVE_SEND_ONCE, payload: payload)
+    }
+
+    static func sendEvent(to subscriberPort: mach_port_t, payload: Data) -> kern_return_t {
+        sendOol(to: subscriberPort, disposition: MACH_MSG_TYPE_COPY_SEND, payload: payload)
+    }
+
+    private static func sendOol(to dest: mach_port_t, disposition: Int32, payload: Data) -> kern_return_t {
+        let totalSize = 44
+        var sendBuf = [UInt8](repeating: 0, count: totalSize)
+        return payload.withUnsafeBytes { rawPayload in
+            sendBuf.withUnsafeMutableBytes { buf in
+                guard let base = buf.baseAddress else { return KERN_FAILURE }
+                var hdr = mach_msg_header_t()
+                hdr.msgh_bits = UInt32(MACH_MSGH_BITS_COMPLEX) | UInt32(disposition)
+                hdr.msgh_size = mach_msg_size_t(totalSize)
+                hdr.msgh_remote_port = dest
+                hdr.msgh_local_port = mach_port_t(MACH_PORT_NULL)
+                hdr.msgh_voucher_port = mach_port_t(MACH_PORT_NULL)
+                hdr.msgh_id = 0
+                buf.storeBytes(of: hdr, toByteOffset: 0, as: mach_msg_header_t.self)
+                buf.storeBytes(
+                    of: mach_msg_body_t(msgh_descriptor_count: 1), toByteOffset: 24, as: mach_msg_body_t.self)
+
+                var ool = mach_msg_ool_descriptor_t()
+                ool.address = UnsafeMutableRawPointer(mutating: rawPayload.baseAddress)
+                ool.deallocate = 0
+                ool.copy = mach_msg_copy_options_t(MACH_MSG_VIRTUAL_COPY)
+                ool.pad1 = 0
+                ool.type = mach_msg_descriptor_type_t(MACH_MSG_OOL_DESCRIPTOR)
+                ool.size = mach_msg_size_t(rawPayload.count)
+                withUnsafeBytes(of: ool) { src in
+                    if let srcPtr = src.baseAddress {
+                        base.advanced(by: 28).copyMemory(from: srcPtr, byteCount: 16)
+                    }
+                }
+                return mach_msg(
+                    base.assumingMemoryBound(to: mach_msg_header_t.self),
+                    MACH_SEND_MSG | MACH_SEND_TIMEOUT,
+                    mach_msg_size_t(totalSize), 0, mach_port_name_t(MACH_PORT_NULL), 1_000,
+                    mach_port_name_t(MACH_PORT_NULL))
+            }
+        }
+    }
+}
+
+struct MessagePackCodecTests {
+    @Test func roundTripsScalarContainerAndBoundaryValues() throws {
+        let values: [MessagePackValue] = [
+            .nil,
+            .bool(false),
+            .bool(true),
+            .uint(0),
+            .uint(127),
+            .uint(128),
+            .uint(UInt64(UInt8.max)),
+            .uint(UInt64(UInt16.max)),
+            .uint(UInt64(UInt32.max)),
+            .uint(UInt64.max),
+            .int(-1),
+            .int(-32),
+            .int(-33),
+            .int(Int64(Int8.min)),
+            .int(Int64(Int16.min)),
+            .int(Int64(Int32.min)),
+            .int(Int64.min),
+            .double(3.25),
+            .string(""),
+            .string("hello \"quoted\" \\ \n\t\u{0001} 🚀"),
+            .string(String(repeating: "a", count: 300)),
+            .string(String(repeating: "b", count: 70_000)),
+            .binary(Data([0x00, 0xFF, 0x42])),
+            .array([.uint(1), .int(-2), .string("three"), .nil]),
+            .map([.init(.string("a"), .bool(true)), .init(.string("b"), .array([]))]),
+        ]
+        for value in values {
+            let encoded = MessagePack.encode(value)
+            let decoded = try MessagePack.decode(encoded)
+            #expect(decoded == value)
+        }
+    }
+
+    @Test func rejectsMalformedTruncatedTrailingAndDeeplyNestedPayloads() {
+        #expect(throws: MessagePackError.unexpectedEOF) {
+            _ = try MessagePack.decode(Data())
+        }
+        #expect(throws: MessagePackError.trailingBytes(1)) {
+            _ = try MessagePack.decode(Data([0x01, 0x02]))
+        }
+        #expect(throws: MessagePackError.unsupportedFormat(0xC1)) {
+            _ = try MessagePack.decode(Data([0xC1]))
+        }
+        #expect(throws: MessagePackError.invalidUTF8) {
+            _ = try MessagePack.decode(Data([0xA2, 0xFF, 0xFE]))
+        }
+        // 70 nested 1-element arrays must hit the 64-level recursion guard instead of overflowing the stack.
+        let deep = Data(repeating: 0x91, count: 70) + Data([0x00])
+        #expect(throws: MessagePackError.nestingTooDeep) {
+            _ = try MessagePack.decode(deep)
+        }
+    }
+
+    @Test func randomizedMessagePackPayloadsNeverCrashAndRoundTripToJSON() throws {
+        var state: UInt64 = 0x4D50_4143_4B01
+        func nextU64() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        func genValue(depth: Int) -> MessagePackValue {
+            let kind = depth >= 3 ? nextU64() % 5 : nextU64() % 7
+            switch kind {
+            case 0: return .nil
+            case 1: return .bool((nextU64() & 1) == 1)
+            case 2: return .uint(nextU64() % 1_000_000)
+            case 3: return .int(-Int64(nextU64() % 1_000_000) - 1)
+            case 4:
+                let samples = ["", "abc", "x\"y\\z", "\n\t\r\u{0007}", "日本語", "🎉"]
+                return .string(samples[Int(nextU64() % UInt64(samples.count))])
+            case 5:
+                let count = Int(nextU64() % 4)
+                return .array((0..<count).map { _ in genValue(depth: depth + 1) })
+            default:
+                let count = Int(nextU64() % 4)
+                return .map((0..<count).map { i in .init(.string("k\(i)"), genValue(depth: depth + 1)) })
+            }
+        }
+        for _ in 0..<200 {
+            let value = genValue(depth: 0)
+            let encoded = MessagePack.encode(value)
+            let decoded = try MessagePack.decode(encoded)
+            #expect(decoded == value)
+            let json = try MessagePack.jsonData(from: decoded)
+            _ = try JSONSerialization.jsonObject(with: json, options: [.fragmentsAllowed])
+        }
+        // Random raw bytes must never crash decode.
+        for _ in 0..<300 {
+            let len = Int(nextU64() % 48)
+            let raw = Data((0..<len).map { _ in UInt8(truncatingIfNeeded: nextU64()) })
+            _ = try? MessagePack.decode(raw)
+        }
+    }
+
+    @Test func paneruWireEncodesRequestsAndDecodesEventsMatchingSerdeFormat() throws {
+        let query = try PaneruWire.encodeRequest(arguments: ["query", "state", "--json"])
+        #expect(query.expectsReply)
+        #expect(try MessagePack.decode(query.payload) == .map([.init(.string("Query"), .string("state"))]))
+
+        let focus = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "focus", "id", "42"])
+        #expect(!focus.expectsReply)
+        #expect(
+            try MessagePack.decode(focus.payload)
+                == .map([
+                    .init(
+                        .string("Command"),
+                        .map([.init(.string("window"), .map([.init(.string("focus_id"), .uint(42))]))]))
+                ]))
+
+        let floatCmd = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "float", "id", "99"])
+        #expect(!floatCmd.expectsReply)
+        #expect(
+            try MessagePack.decode(floatCmd.payload)
+                == .map([
+                    .init(
+                        .string("Command"),
+                        .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
+                ]))
+
+        for badId in ["0", "-5", "not-a-number"] {
+            #expect(throws: EngineClientError.transportFailed("Invalid window id: \(badId)")) {
+                _ = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "focus", "id", badId])
+            }
+            #expect(throws: EngineClientError.transportFailed("Invalid window id: \(badId)")) {
+                _ = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "float", "id", badId])
+            }
+        }
+
+        let eventBytes = MessagePack.encode(
+            .map([
+                .init(
+                    .string("window_focused"),
+                    .map([
+                        .init(.string("window_id"), .int(12)),
+                        .init(.string("bundle_id"), .string("com.apple.Terminal")),
+                        .init(.string("title"), .string("zsh")),
+                        .init(.string("virtual_workspace_number"), .uint(1)),
+                    ])
+                )
+            ]))
+        let eventJSON = try PaneruWire.decodeSubscribeEventJSON(eventBytes)
+        #expect(MiriDockEngineEvent.parse(line: eventJSON) == .windowFocused(windowId: 12))
+    }
+}
+
+struct MachEngineTransportTests {
+    @Test(.timeLimit(.minutes(1))) func queriesLargeStateOverRealMachPorts() async throws {
+        let server = try LocalMachServer()
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort)
+        let client = EngineClient(transport: transport, requestTimeout: .seconds(5))
+        let largeTitle = String(repeating: "A", count: 110_000)
+
+        let responder = Task.detached {
+            guard let req = server.receive(), let replyPort = req.replyPort else {
+                Issue.record("Expected Mach query request with reply port")
+                return
+            }
+            let decoded = try? MessagePack.decode(req.payload)
+            #expect(decoded == .map([.init(.string("Query"), .string("state"))]))
+
+            let statePayload = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("Query"),
+                        .map([
+                            .init(
+                                .string("State"),
+                                .map([
+                                    .init(.string("version"), .uint(1)),
+                                    .init(.string("timestamp"), .uint(12345)),
+                                    .init(
+                                        .string("active"),
+                                        .map([
+                                            .init(.string("display_id"), .uint(1)),
+                                            .init(.string("native_workspace_id"), .uint(9)),
+                                            .init(.string("virtual_workspace_number"), .uint(1)),
+                                            .init(.string("focused_window_id"), .int(55)),
+                                        ])
+                                    ),
+                                    .init(
+                                        .string("virtual_workspaces"),
+                                        .array([
+                                            .map([
+                                                .init(.string("number"), .uint(1)),
+                                                .init(.string("native_workspace_id"), .uint(9)),
+                                                .init(.string("active"), .bool(true)),
+                                                .init(.string("shown"), .bool(true)),
+                                                .init(
+                                                    .string("windows"),
+                                                    .array([
+                                                        .map([
+                                                            .init(.string("window_id"), .int(55)),
+                                                            .init(.string("bundle_id"), .string("org.test")),
+                                                            .init(.string("app_name"), .string("App")),
+                                                            .init(.string("title"), .string(largeTitle)),
+                                                            .init(.string("focused"), .bool(true)),
+                                                            .init(.string("floating"), .bool(false)),
+                                                            .init(.string("visible"), .bool(true)),
+                                                            .init(.string("column"), .uint(0)),
+                                                            .init(.string("row"), .uint(0)),
+                                                        ])
+                                                    ])
+                                                ),
+                                            ])
+                                        ])
+                                    ),
+                                ])
+                            )
+                        ])
+                    )
+                ]))
+            let rc = LocalMachServer.sendReply(to: replyPort, payload: statePayload)
+            #expect(rc == KERN_SUCCESS)
+        }
+
+        let state = try await client.queryState()
+        await responder.value
+        #expect(state.active.focusedWindowId == 55)
+        #expect(state.virtualWorkspaces.first?.windows.first?.title.count == 110_000)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func sendsFocusAndFloatCommandsFireAndForget() async throws {
+        let server = try LocalMachServer()
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort)
+        let client = EngineClient(transport: transport, requestTimeout: .seconds(2))
+
+        try await client.focusWindow(id: 42)
+        try await client.floatWindow(id: 99)
+
+        let first = try #require(server.receive())
+        #expect(first.replyPort == nil)
+        #expect(
+            try MessagePack.decode(first.payload)
+                == .map([
+                    .init(
+                        .string("Command"),
+                        .map([.init(.string("window"), .map([.init(.string("focus_id"), .uint(42))]))]))
+                ]))
+
+        let second = try #require(server.receive())
+        #expect(second.replyPort == nil)
+        #expect(
+            try MessagePack.decode(second.payload)
+                == .map([
+                    .init(
+                        .string("Command"),
+                        .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
+                ]))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func reportsTimeoutPeerGoneAndCancellationCleanly() async throws {
+        let server = try LocalMachServer()
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort)
+
+        // 1) Hung server triggers timeout without blocking.
+        let timeoutClient = EngineClient(transport: transport, requestTimeout: .milliseconds(120))
+        await #expect(throws: EngineClientError.timedOut) {
+            _ = try await timeoutClient.queryState()
+        }
+        // Drain timed-out message and release its send-once right.
+        if let drained = server.receive(timeoutMs: 500), let reply = drained.replyPort {
+            mach_port_deallocate(mach_task_self_, reply)
+        }
+
+        // 2) Server dropping reply send-once right immediately surfaces transportFailed via MACH_NOTIFY_SEND_ONCE.
+        let dropClient = EngineClient(transport: transport, requestTimeout: .seconds(5))
+        let dropper = Task.detached {
+            if let req = server.receive(timeoutMs: 2_000), let reply = req.replyPort {
+                mach_port_deallocate(mach_task_self_, reply)
+            }
+        }
+        do {
+            _ = try await dropClient.queryState()
+            Issue.record("Expected transportFailed when peer drops send-once reply right")
+        } catch let error as EngineClientError {
+            guard case .transportFailed = error else {
+                Issue.record("Expected transportFailed, got \(error)")
+                return
+            }
+        }
+        await dropper.value
+
+        // 3) Cancelling an in-flight query resumes immediately with CancellationError.
+        let cancelClient = EngineClient(transport: transport, requestTimeout: .seconds(10))
+        let queryTask = Task { try await cancelClient.queryState() }
+        let received = try #require(server.receive(timeoutMs: 2_000))
+        queryTask.cancel()
+        await #expect(throws: CancellationError.self) {
+            _ = try await queryTask.value
+        }
+        if let reply = received.replyPort {
+            mach_port_deallocate(mach_task_self_, reply)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func streamsSubscribeEventsAndEndsOnNoSendersNotification() async throws {
+        let server = try LocalMachServer()
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort)
+        let stream = transport.openEventStream(["subscribe", "--json"])
+
+        let producer = Task.detached {
+            guard let req = server.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
+                Issue.record("Expected Subscribe request carrying subscriber send right")
+                return
+            }
+            #expect((try? MessagePack.decode(req.payload)) == .string("Subscribe"))
+
+            let ev1 = MessagePack.encode(
+                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(101))]))]))
+            let bad = Data([0xC1])
+            let ev2 = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("on_screen_changed"),
+                        .map([
+                            .init(.string("windows"), .array([.map([.init(.string("window_id"), .int(101))])])),
+                            .init(.string("active"), .map([.init(.string("focused_window_id"), .int(101))])),
+                        ])
+                    )
+                ]))
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: ev1) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: bad) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: ev2) == KERN_SUCCESS)
+            // Dropping the only send right triggers MACH_NOTIFY_NO_SENDERS and closes the stream cleanly.
+            mach_port_deallocate(mach_task_self_, subscriberPort)
+        }
+
+        var decoded: [MiriDockEngineEvent] = []
+        for await line in stream {
+            if let event = MiriDockEngineEvent.parse(line: line) {
+                decoded.append(event)
+            }
+        }
+        await producer.value
+        #expect(
+            decoded == [
+                .windowFocused(windowId: 101),
+                .onScreenChanged(visibleWindowIds: [101], focusedWindowId: 101),
+            ])
+    }
+
+    @Test func reportsUnavailableBootstrapServiceCleanly() async {
+        let client = EngineClient(
+            machService: "io.github.samanyudas.miri.nonexistent.\(UUID().uuidString)",
+            requestTimeout: .milliseconds(250))
+        do {
+            _ = try await client.queryState()
+            Issue.record("Expected transportFailed for nonexistent Mach service")
+        } catch let error as EngineClientError {
+            guard case .transportFailed = error else {
+                Issue.record("Expected transportFailed, got \(error)")
+                return
+            }
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
+}

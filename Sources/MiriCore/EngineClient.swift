@@ -6,6 +6,7 @@ public enum EngineClientError: Error, Equatable, Sendable {
     case nonZeroExit(Int32)
     case timedOut
     case decodingFailed(String)
+    case transportFailed(String)
 }
 
 /// IPC seam between `EngineClient` and the bundled engine helper process.
@@ -27,6 +28,21 @@ public struct EngineClient: Sendable {
     private let subscribeMaxBackoff: Duration
     private let subscribeHealthyDuration: Duration
     private let sleep: @Sendable (Duration) async -> Void
+
+    public init(
+        machService: String,
+        requestTimeout: Duration = defaultRequestTimeout,
+        subscribeInitialBackoff: Duration = defaultSubscribeInitialBackoff,
+        subscribeMaxBackoff: Duration = defaultSubscribeMaxBackoff,
+        subscribeHealthyDuration: Duration = defaultSubscribeHealthyDuration
+    ) {
+        self.init(
+            transport: MachEngineTransport(serviceName: machService),
+            requestTimeout: requestTimeout,
+            subscribeInitialBackoff: subscribeInitialBackoff,
+            subscribeMaxBackoff: subscribeMaxBackoff,
+            subscribeHealthyDuration: subscribeHealthyDuration)
+    }
 
     public init(
         paths: EnginePaths,

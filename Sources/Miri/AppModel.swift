@@ -89,7 +89,7 @@ import ServiceManagement
         paths = EnginePaths(
             executable: Self.engineExecutableURL(in: bundle), support: support,
             serviceName: identifier + ".engine")
-        engineClient = EngineClient(paths: paths)
+        engineClient = EngineClient(machService: paths.serviceName)
         log = RotatingLog(url: paths.logs.appending(path: "engine.log"))
         updater = AppUpdater(bundle: bundle, startUpdater: startUpdater)
         let layout = KeyLayout.current
