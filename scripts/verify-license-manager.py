@@ -55,18 +55,31 @@ def load_tools() -> tuple[str, str]:
     return module.tools()
 
 
+JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
+DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
+
+
 def run_tlc(java: str, jar: str, rule: str, mutant: str) -> tuple[str, str, str]:
-    kind = "PROPERTY" if rule in PROPERTIES else "INVARIANT"
+    invariants = [rule] if rule in INVARIANTS else []
+    properties = [rule] if rule in PROPERTIES else []
+    verdict, output = run_tlc_rules(java, jar, invariants, properties, mutant)
+    return rule, verdict, output
+
+
+def run_tlc_rules(
+    java: str, jar: str, invariants: list[str], properties: list[str], mutant: str
+) -> tuple[str, str]:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / SPEC.name).write_bytes(SPEC.read_bytes())
-            (Path(tmp) / "check.cfg").write_text(
-                f'CHECK_DEADLOCK FALSE\nSPECIFICATION Spec\nCONSTANT Mutant = "{mutant}"\n{kind} {rule}\n'
-            )
+            cfg_lines = ["CHECK_DEADLOCK FALSE", "SPECIFICATION Spec", f'CONSTANT Mutant = "{mutant}"']
+            cfg_lines += [f"INVARIANT {rule}" for rule in invariants]
+            cfg_lines += [f"PROPERTY {rule}" for rule in properties]
+            (Path(tmp) / "check.cfg").write_text("\n".join(cfg_lines) + "\n")
             result = subprocess.run(
                 [
                     java,
-                    "-XX:+UseParallelGC",
+                    *JVM_FLAGS,
                     f"-Djava.io.tmpdir={tmp}",
                     "-cp",
                     jar,
@@ -85,15 +98,54 @@ def run_tlc(java: str, jar: str, rule: str, mutant: str) -> tuple[str, str, str]
                 timeout=TLC_TIMEOUT,
             )
     except OSError as error:
-        return rule, "error", f"Java could not start: {error}"
+        return "error", f"Java could not start: {error}"
     except subprocess.TimeoutExpired:
-        return rule, "error", f"TLC ran longer than {TLC_TIMEOUT} seconds."
+        return "error", f"TLC ran longer than {TLC_TIMEOUT} seconds."
     output = result.stdout + result.stderr
     if "Model checking completed. No error has been found." in output:
-        return rule, "holds", output
-    if re.search(rf"Invariant {rule} is violated|Temporal properties were violated", output):
-        return rule, "breaks", output
-    return rule, "error", output
+        return "holds", output
+    if re.search(r"Invariant \w+ is violated|Temporal properties were violated", output):
+        return "breaks", output
+    return "error", output
+
+
+def check_all_rules(
+    java: str,
+    jar: str,
+    include_mutants: bool,
+    runner=run_tlc_rules,
+    single_runner=run_tlc,
+) -> list[tuple[str, str, str, str]]:
+    """Checks all baseline rules (batched in one JVM when no findings are expected) plus mutants."""
+    all_rules = INVARIANTS + PROPERTIES
+    mutant_jobs = []
+    if include_mutants:
+        mutant_jobs = [(rule, mutant) for mutant, rule in MUTANTS.items()]
+        mutant_jobs.append(("StaleValidationNeverRevokesNewer", "drop_stale_validate_guard"))
+    batch_none = not KNOWN_FINDINGS
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        if batch_none:
+            combined_future = pool.submit(runner, java, jar, INVARIANTS, PROPERTIES, "none")
+            mutant_futures = [
+                (mutant, rule, pool.submit(single_runner, java, jar, rule, mutant))
+                for rule, mutant in mutant_jobs
+            ]
+            verdict, output = combined_future.result()
+            if verdict == "holds":
+                none_results = [("none", rule, "holds", output) for rule in all_rules]
+            elif verdict == "error":
+                none_results = [("none", all_rules[0], "error", output)]
+            else:
+                none_results = [
+                    ("none", *res)
+                    for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), all_rules)
+                ]
+            mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
+            return none_results + mutant_results
+
+        jobs = [(rule, "none") for rule in all_rules] + mutant_jobs
+        return list(pool.map(lambda job: (job[1], *single_runner(java, jar, *job)), jobs))
 
 
 STATE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
@@ -152,12 +204,7 @@ def main() -> int:
     args = parser.parse_args()
 
     java, jar = load_tools()
-    jobs = [(rule, "none") for rule in INVARIANTS + PROPERTIES]
-    if args.mutants:
-        jobs += [(rule, mutant) for mutant, rule in MUTANTS.items()]
-        jobs.append(("StaleValidationNeverRevokesNewer", "drop_stale_validate_guard"))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        results = list(pool.map(lambda job: (job[1], *run_tlc(java, jar, *job)), jobs))
+    results = check_all_rules(java, jar, include_mutants=args.mutants)
 
     unexpected = False
     for mutant, rule, verdict, output in results:
@@ -177,7 +224,7 @@ def main() -> int:
                 print(f"          {line}")
     distinct_states = "?"
     for mutant, rule, verdict, output in results:
-        found = re.search(r"(\d+) distinct states found", output)
+        found = DISTINCT_STATES_RE.search(output)
         if mutant == "none" and verdict == "holds" and found:
             distinct_states = found.group(1)
             print(f"State space: {distinct_states} distinct states, every one checked for {rule}.")
