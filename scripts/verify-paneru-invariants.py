@@ -45,6 +45,8 @@ MODELS = {
             ("stale_stepping", "breaks:SteppingNeverSwallowsClick"),
             ("per_entity_hide", "breaks:HiddenAppNeverReactivated"),
             ("no_floating_survivor", "breaks:CloseFocusesVisibleSurvivor"),
+            ("forget_keeps_intermediate_stepping", "breaks:SteppingNeverSwallowsClick"),
+            ("non_step_keeps_stepping", "breaks:SteppingNeverSwallowsClick"),
         ],
     },
     "drag-tiling": {
@@ -73,6 +75,7 @@ MODELS = {
             "FlushImpliesQuiescent",
             "RetryPreservesAppliedFrom",
             "ExternalReadClearsSizeLimited",
+            "QuiescentFrameMatchesOS",
         ],
         "properties": [],
         "findings_on_none": set(),
@@ -82,6 +85,7 @@ MODELS = {
             ("flush_ignores_questions", "breaks:FlushImpliesQuiescent"),
             ("stale_retry_from", "breaks:RetryPreservesAppliedFrom"),
             ("keep_size_limited", "breaks:ExternalReadClearsSizeLimited"),
+            ("drop_retry_unanswered", "breaks:QuiescentFrameMatchesOS"),
         ],
     },
     "capture-access": {
@@ -91,6 +95,7 @@ MODELS = {
             "NoCoverCaptureAfterRefusal",
             "RefusalClearsSliceQueue",
             "RefusedStandsAcrossPreflightFlap",
+            "StaleRefusalNeverPoisonsFreshEpoch",
         ],
         "properties": [],
         "findings_on_none": set(),
@@ -98,6 +103,9 @@ MODELS = {
             ("renewal_ignores_refusal", "breaks:NoSliceCaptureAfterRefusal"),
             ("slice_preflight_flap", "breaks:RefusedStandsAcrossPreflightFlap"),
             ("cover_preflight_flap", "breaks:NoCoverCaptureAfterRefusal"),
+            ("drop_delayed_slice_refusal", "breaks:NoSliceCaptureAfterRefusal"),
+            ("drop_delayed_cover_refusal", "breaks:NoCoverCaptureAfterRefusal"),
+            ("stale_refusal_poisons_epoch", "breaks:StaleRefusalNeverPoisonsFreshEpoch"),
         ],
     },
     "display-reconcile": {
@@ -119,6 +127,7 @@ MODELS = {
             ("transfer_on_first_pass", "breaks:TransferOnlyOnFinalPass"),
             ("rules_on_first_pass", "breaks:RulesOnlyOnFinalPass"),
             ("apply_incomplete_immediately", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
+            ("no_reset_retries_on_final", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
         ],
     },
 }

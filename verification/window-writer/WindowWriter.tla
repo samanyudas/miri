@@ -15,9 +15,9 @@
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", or "double_begin"
+CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", or "drop_retry_unanswered"
 
-Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin"}
+Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", "drop_retry_unanswered"}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -33,6 +33,10 @@ Init ==
     fwFrame |-> "F0",
     fwSizeLimited |-> FALSE,
     fwSizeLimitedStale |-> FALSE,
+    \* Recorded unanswered retry fallback on Shared (window_writer.rs: `unanswered`)
+    hasUnanswered |-> FALSE,
+    unansweredFrom |-> "F0",
+    unansweredSize |-> FALSE,
     \* Mailbox queue (protected by Mutex<Queue>)
     writerAlive |-> FALSE,
     pendingWrite |-> FALSE,
@@ -58,19 +62,26 @@ Init ==
     staleSizeLimitedUse |-> FALSE
   ]
 
+EffectiveFrame(t) == IF t.hasUnanswered THEN t.unansweredFrom ELSE t.fwFrame
+
 \* Main thread pushes a frame write (place/reposition) (window_writer.rs:873-960).
+\* Reconciles/merges any unanswered retry under the mailbox lock before short-circuiting.
 PushWrite(toFrame, withSize) ==
-  /\ toFrame # s.fwFrame
+  LET baseFrame == EffectiveFrame(s)
+      mergedSize == withSize \/ (s.hasUnanswered /\ s.unansweredSize)
+      staleUse == (~mergedSize /\ s.fwSizeLimited /\ s.fwSizeLimitedStale)
+  IN
+  /\ toFrame # baseFrame
   /\ ~s.pendingWrite  \* Keep single-slot pending queue finite
-  /\ LET staleUse == (~withSize /\ s.fwSizeLimited /\ s.fwSizeLimitedStale) IN
-     s' = [s EXCEPT
+  /\ s' = [s EXCEPT
        !.writerAlive = TRUE,
        !.pendingWrite = TRUE,
-       !.pendingFrom = s.fwFrame,
+       !.pendingFrom = baseFrame,
        !.pendingTo = toFrame,
-       !.pendingSize = withSize,
+       !.pendingSize = mergedSize,
        !.fwFrame = toFrame,
-       !.fwSizeLimitedStale = IF withSize THEN FALSE ELSE @,
+       !.hasUnanswered = FALSE,
+       !.fwSizeLimitedStale = IF mergedSize THEN FALSE ELSE @,
        !.staleSizeLimitedUse = @ \/ staleUse]
 
 \* Main thread queues an async AX question (window_writer.rs:750-762).
@@ -81,12 +92,13 @@ PushQuestion ==
 \* Main thread reads an external frame change (update_frame / poll_frame / track, window_writer.rs).
 \* Clears `fwSizeLimited` (Mutant "keep_size_limited" leaves it populated).
 ExternalFrameRead(newFrame) ==
-  /\ newFrame # s.fwFrame
+  /\ newFrame # EffectiveFrame(s)
   /\ ~s.pendingWrite
   /\ ~s.inFlight
   /\ s' = [s EXCEPT
        !.osFrame = newFrame,
        !.fwFrame = newFrame,
+       !.hasUnanswered = FALSE,
        !.fwSizeLimited = IF Mutant = "keep_size_limited" THEN @ ELSE FALSE,
        !.fwSizeLimitedStale = IF Mutant = "keep_size_limited" THEN s.fwSizeLimited ELSE FALSE]
 
@@ -140,6 +152,23 @@ WorkerWriteUnanswered ==
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
 
+\* Wholly unapplied unanswered write where the retry ALSO goes unanswered with no newer write queued.
+\* Fixed code records `unanswered` under the mailbox lock so FrameWrites rolls back its optimistic frame
+\* and a racing push preserves `from`/parts; `drop_retry_unanswered` leaves `fwFrame` stuck at `inFlightTo`.
+WorkerWriteRetryUnanswered ==
+  /\ s.workerState = "writing"
+  /\ ~s.pendingWrite
+  /\ IF Mutant = "drop_retry_unanswered"
+     THEN s' = [s EXCEPT
+            !.inFlight = FALSE,
+            !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
+     ELSE s' = [s EXCEPT
+            !.hasUnanswered = TRUE,
+            !.unansweredFrom = s.inFlightFrom,
+            !.unansweredSize = s.inFlightSize,
+            !.inFlight = FALSE,
+            !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
+
 \* Writer executes drained questions after mailbox.land() (window_writer.rs:628-630).
 WorkerRunQuestions ==
   /\ s.workerState = "questions"
@@ -176,6 +205,7 @@ Next ==
   \/ WorkerTakeBatch
   \/ (\E lim \in BOOLEAN : WorkerWriteSucceed(lim))
   \/ WorkerWriteUnanswered
+  \/ WorkerWriteRetryUnanswered
   \/ WorkerRunQuestions
   \/ WorkerFinish
   \/ WorkerRetire
@@ -201,4 +231,9 @@ RetryPreservesAppliedFrom == ~s.staleRetryFrom
 
 \* An external frame read clears stale `size_limited` before a later position-only reposition.
 ExternalReadClearsSizeLimited == ~s.staleSizeLimitedUse
+
+\* When no write is queued or in flight, FrameWrites::frame() matches the actual OS frame
+\* (even after a double-unanswered retry, preventing silent short-circuiting of the next write).
+QuiescentFrameMatchesOS ==
+  (~s.pendingWrite /\ ~s.inFlight) => (EffectiveFrame(s) = s.osFrame)
 =============================================================================
