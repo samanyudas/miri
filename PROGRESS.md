@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-19 on branch `chore/pin-paneru-partial-writes`
+Updated: 2026-12-19 on branch `fix/engine-format-workspace`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **19 Dec 2026 (Engine format check):** `make engine-format` now checks every crate in the engine workspace with `cargo fmt --all`.
+  It checked only the root `paneru` package before, so a format error in `paneru-engine` passed `make pre-push` and `make check` and failed only in engine CI.
 - **19 Dec 2026 (Partly applied window writes):** Pinned `vendor/paneru` to `e99c766e` ([engine PR #252](https://github.com/samanyudas/paneru/pull/252)), which fixes a regression from [engine PR #251](https://github.com/samanyudas/paneru/pull/251).
   When an app applied the move of a frame write but left its resize unanswered twice, a later request for the old frame was skipped and the window stayed in the wrong place.
   `WindowWriter.tla` now models partly applied writes, with the new rule `SkippedRequestIsInPlace` and the mutant `skip_rolled_back_frame` for the old behavior.

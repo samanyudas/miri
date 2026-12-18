@@ -61,7 +61,7 @@ strings-update:
 	scripts/sync-strings.sh
 
 engine-format:
-	env -u CARGO_BUILD_TARGET cargo fmt --manifest-path vendor/paneru/Cargo.toml --check
+	env -u CARGO_BUILD_TARGET cargo fmt --all --manifest-path vendor/paneru/Cargo.toml --check
 
 engine-lint: engine-format
 	env -u CARGO_BUILD_TARGET cargo clippy $(ENGINE) --workspace --lib --bins -- -D warnings
