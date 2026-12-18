@@ -1,0 +1,624 @@
+import Darwin
+import Dispatch
+import Foundation
+import Synchronization
+
+@_silgen_name("bootstrap_look_up")
+private func miriBootstrapLookUp(
+    _ bp: mach_port_t,
+    _ serviceName: UnsafePointer<CChar>,
+    _ sp: UnsafeMutablePointer<mach_port_t>
+) -> kern_return_t
+
+private let machEngineRequestQueue = DispatchQueue(
+    label: "io.github.samanyudas.miri.mach-request", qos: .userInitiated, attributes: .concurrent)
+
+/// Direct Mach-port client for `miri-engine` speaking Paneru's `async-mach-ports` + `MessagePack` protocol.
+/// Avoids spawning a helper subprocess on every query, window command, and event subscription.
+public final class MachEngineTransport: EngineTransport, Sendable {
+    private let serviceName: String
+    private let fixedServicePort: mach_port_t?
+    private let cachedPort = Mutex<mach_port_t>(mach_port_t(MACH_PORT_NULL))
+
+    public init(serviceName: String) {
+        self.serviceName = serviceName
+        self.fixedServicePort = nil
+    }
+
+    /// Internal seam for unit tests driving a real in-process Mach receive port without touching launchd's bootstrap namespace.
+    init(fixedServicePort: mach_port_t) {
+        self.serviceName = ""
+        self.fixedServicePort = fixedServicePort
+    }
+
+    deinit {
+        let port = cachedPort.withLock { current -> mach_port_t in
+            let old = current
+            current = mach_port_t(MACH_PORT_NULL)
+            return old
+        }
+        if port != mach_port_t(MACH_PORT_NULL) {
+            mach_port_deallocate(mach_task_self_, port)
+        }
+    }
+
+    public func request(_ arguments: [String], timeout: Duration) async throws -> Data {
+        let encoded = try PaneruWire.encodeRequest(arguments: arguments)
+        let timeoutMs = machTimeoutMilliseconds(from: timeout)
+
+        if !encoded.expectsReply {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
+                machEngineRequestQueue.async {
+                    do {
+                        try self.sendWithRetry(
+                            payload: encoded.payload, replyPort: nil, carryPort: nil, timeoutMs: timeoutMs)
+                        continuation.resume(returning: Data())
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+        }
+
+        let runner = MachRequestRunner(
+            transport: self, payload: encoded.payload, timeout: timeout, timeoutMs: timeoutMs)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                runner.start(continuation: continuation)
+            }
+        } onCancel: {
+            runner.cancel()
+        }
+    }
+
+    public func openEventStream(_ arguments: [String]) -> AsyncStream<Data> {
+        guard arguments == ["subscribe", "--json"] else {
+            return AsyncStream { $0.finish() }
+        }
+        return AsyncStream { continuation in
+            let session = MachSubscriptionSession(transport: self, continuation: continuation)
+            continuation.onTermination = { _ in
+                session.stop()
+            }
+            session.start()
+        }
+    }
+
+    /// Borrows a retained send right to the engine's Mach service port; caller MUST `mach_port_deallocate` it.
+    private func borrowServicePort(forceRefresh: Bool) throws -> mach_port_t {
+        let selfTask = mach_task_self_
+        if let fixed = fixedServicePort {
+            let kr = mach_port_mod_refs(selfTask, fixed, MACH_PORT_RIGHT_SEND, 1)
+            guard kr == KERN_SUCCESS else {
+                throw EngineClientError.transportFailed("Invalid Mach service port (\(kr))")
+            }
+            return fixed
+        }
+
+        if !forceRefresh {
+            let existing: mach_port_t? = cachedPort.withLock { current in
+                guard current != mach_port_t(MACH_PORT_NULL) else { return nil }
+                if mach_port_mod_refs(selfTask, current, MACH_PORT_RIGHT_SEND, 1) == KERN_SUCCESS {
+                    return current
+                }
+                mach_port_deallocate(selfTask, current)
+                current = mach_port_t(MACH_PORT_NULL)
+                return nil
+            }
+            if let existing {
+                return existing
+            }
+        }
+
+        var taskBootstrap = mach_port_t(MACH_PORT_NULL)
+        let bpKr = task_get_special_port(selfTask, TASK_BOOTSTRAP_PORT, &taskBootstrap)
+        guard bpKr == KERN_SUCCESS, taskBootstrap != mach_port_t(MACH_PORT_NULL) else {
+            throw EngineClientError.transportFailed("Failed to read task bootstrap port (\(bpKr))")
+        }
+        defer { mach_port_deallocate(selfTask, taskBootstrap) }
+
+        var lookedUp = mach_port_t(MACH_PORT_NULL)
+        let kr = serviceName.withCString { cName in
+            miriBootstrapLookUp(taskBootstrap, cName, &lookedUp)
+        }
+        guard kr == KERN_SUCCESS, lookedUp != mach_port_t(MACH_PORT_NULL) else {
+            throw EngineClientError.transportFailed("Engine Mach service '\(serviceName)' unavailable (\(kr))")
+        }
+
+        // Retain one ref for the caller before installing `lookedUp` in the cache.
+        let refKr = mach_port_mod_refs(selfTask, lookedUp, MACH_PORT_RIGHT_SEND, 1)
+        guard refKr == KERN_SUCCESS else {
+            mach_port_deallocate(selfTask, lookedUp)
+            throw EngineClientError.transportFailed("Failed to retain Mach service port (\(refKr))")
+        }
+
+        let evicted = cachedPort.withLock { current -> mach_port_t in
+            let old = current
+            current = lookedUp
+            return old
+        }
+        if evicted != mach_port_t(MACH_PORT_NULL) {
+            mach_port_deallocate(selfTask, evicted)
+        }
+        return lookedUp
+    }
+
+    private func invalidateCachedPort(_ stale: mach_port_t) {
+        guard fixedServicePort == nil else { return }
+        let evicted = cachedPort.withLock { current -> mach_port_t in
+            guard current == stale else { return mach_port_t(MACH_PORT_NULL) }
+            current = mach_port_t(MACH_PORT_NULL)
+            return stale
+        }
+        if evicted != mach_port_t(MACH_PORT_NULL) {
+            mach_port_deallocate(mach_task_self_, evicted)
+        }
+    }
+
+    /// Sends one `async-mach-ports` complex OOL message, transparently re-looking up the bootstrap name once
+    /// if a cached send right became stale after an engine restart.
+    fileprivate func sendWithRetry(
+        payload: Data,
+        replyPort: mach_port_name_t?,
+        carryPort: mach_port_name_t?,
+        timeoutMs: mach_msg_timeout_t
+    ) throws {
+        var attempt = 0
+        while true {
+            let servicePort = try borrowServicePort(forceRefresh: attempt > 0)
+            defer { mach_port_deallocate(mach_task_self_, servicePort) }
+
+            let rc = machSendOolMessage(
+                destination: servicePort,
+                payload: payload,
+                replyPort: replyPort,
+                carryPort: carryPort,
+                timeoutMs: timeoutMs)
+            if rc == KERN_SUCCESS {
+                return
+            }
+            if rc == MACH_SEND_TIMED_OUT {
+                throw EngineClientError.timedOut
+            }
+            if rc == MACH_SEND_INVALID_DEST, fixedServicePort == nil, attempt == 0 {
+                invalidateCachedPort(servicePort)
+                attempt += 1
+                continue
+            }
+            throw EngineClientError.transportFailed("Mach send failed (\(rc))")
+        }
+    }
+}
+
+// MARK: - Low-level Mach wire framing matching `async-mach-ports` (`msg.rs`)
+
+private let machHeaderSize = MemoryLayout<mach_msg_header_t>.size  // 24
+private let machBodySize = MemoryLayout<mach_msg_body_t>.size  // 4
+private let machOolSize = MemoryLayout<mach_msg_ool_descriptor_t>.size  // 16
+private let machPortDescSize = MemoryLayout<mach_msg_port_descriptor_t>.size  // 12
+private let machOolMsgSize = machHeaderSize + machBodySize + machOolSize  // 44
+private let machOolPortMsgSize = machOolMsgSize + machPortDescSize  // 56
+private let machRecvBufferBytes = 256
+
+private enum MachReceiveResult {
+    case message(Data)
+    case wouldBlock
+    case peerGone
+    case failed(EngineClientError)
+}
+
+private func machTimeoutMilliseconds(from duration: Duration) -> mach_msg_timeout_t {
+    let (seconds, attoseconds) = duration.components
+    let millis = seconds * 1_000 + attoseconds / 1_000_000_000_000_000
+    let clamped = max(1, min(millis, Int64(UInt32.max)))
+    return mach_msg_timeout_t(clamped)
+}
+
+private func machDispatchInterval(from duration: Duration) -> DispatchTimeInterval {
+    let (seconds, attoseconds) = duration.components
+    let nanos = seconds * 1_000_000_000 + attoseconds / 1_000_000_000
+    return .nanoseconds(Int(max(1, min(nanos, Int64(Int.max)))))
+}
+
+private func machSendOolMessage(
+    destination: mach_port_t,
+    payload: Data,
+    replyPort: mach_port_name_t?,
+    carryPort: mach_port_name_t?,
+    timeoutMs: mach_msg_timeout_t
+) -> mach_msg_return_t {
+    let totalSize = carryPort != nil ? machOolPortMsgSize : machOolMsgSize
+    var sendBuffer = [UInt8](repeating: 0, count: totalSize)
+    var localBits: UInt32 = 0
+    if replyPort != nil {
+        localBits = UInt32(MACH_MSG_TYPE_MAKE_SEND_ONCE) << 8
+    }
+
+    return payload.withUnsafeBytes { rawPayload in
+        sendBuffer.withUnsafeMutableBytes { buf in
+            guard let base = buf.baseAddress else { return KERN_FAILURE }
+            var header = mach_msg_header_t()
+            header.msgh_bits = UInt32(MACH_MSGH_BITS_COMPLEX) | UInt32(MACH_MSG_TYPE_COPY_SEND) | localBits
+            header.msgh_size = mach_msg_size_t(totalSize)
+            header.msgh_remote_port = destination
+            header.msgh_local_port = replyPort ?? mach_port_t(MACH_PORT_NULL)
+            header.msgh_voucher_port = mach_port_t(MACH_PORT_NULL)
+            header.msgh_id = 0
+            buf.storeBytes(of: header, toByteOffset: 0, as: mach_msg_header_t.self)
+
+            let body = mach_msg_body_t(msgh_descriptor_count: carryPort != nil ? 2 : 1)
+            buf.storeBytes(of: body, toByteOffset: machHeaderSize, as: mach_msg_body_t.self)
+
+            var ool = mach_msg_ool_descriptor_t()
+            ool.address = UnsafeMutableRawPointer(mutating: rawPayload.baseAddress)
+            ool.deallocate = 0
+            ool.copy = mach_msg_copy_options_t(MACH_MSG_VIRTUAL_COPY)
+            ool.pad1 = 0
+            ool.type = mach_msg_descriptor_type_t(MACH_MSG_OOL_DESCRIPTOR)
+            ool.size = mach_msg_size_t(rawPayload.count)
+            withUnsafeBytes(of: ool) { oolBytes in
+                if let src = oolBytes.baseAddress {
+                    base.advanced(by: machHeaderSize + machBodySize).copyMemory(from: src, byteCount: machOolSize)
+                }
+            }
+
+            if let carryPort {
+                var portDesc = mach_msg_port_descriptor_t()
+                portDesc.name = carryPort
+                portDesc.pad1 = 0
+                portDesc.pad2 = 0
+                portDesc.disposition = mach_msg_type_name_t(MACH_MSG_TYPE_MAKE_SEND)
+                portDesc.type = mach_msg_descriptor_type_t(MACH_MSG_PORT_DESCRIPTOR)
+                withUnsafeBytes(of: portDesc) { portBytes in
+                    if let src = portBytes.baseAddress {
+                        base.advanced(by: machOolMsgSize).copyMemory(from: src, byteCount: machPortDescSize)
+                    }
+                }
+            }
+
+            return mach_msg(
+                base.assumingMemoryBound(to: mach_msg_header_t.self),
+                MACH_SEND_MSG | MACH_SEND_TIMEOUT,
+                mach_msg_size_t(totalSize),
+                0,
+                mach_port_name_t(MACH_PORT_NULL),
+                timeoutMs,
+                mach_port_name_t(MACH_PORT_NULL))
+        }
+    }
+}
+
+private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiveResult {
+    var recvBuffer = [UInt64](repeating: 0, count: machRecvBufferBytes / MemoryLayout<UInt64>.size)
+    return recvBuffer.withUnsafeMutableBytes { buf in
+        guard let base = buf.baseAddress else {
+            return .failed(.transportFailed("Failed to allocate Mach receive buffer"))
+        }
+        let headerPtr = base.assumingMemoryBound(to: mach_msg_header_t.self)
+        let rc = mach_msg(
+            headerPtr,
+            MACH_RCV_MSG | MACH_RCV_TIMEOUT,
+            0,
+            mach_msg_size_t(buf.count),
+            port,
+            0,
+            mach_port_name_t(MACH_PORT_NULL))
+        if rc == MACH_RCV_TIMED_OUT {
+            return .wouldBlock
+        }
+        guard rc == KERN_SUCCESS else {
+            return .failed(.transportFailed("Mach receive failed (\(rc))"))
+        }
+
+        let header = buf.load(fromByteOffset: 0, as: mach_msg_header_t.self)
+        if header.msgh_id == MACH_NOTIFY_SEND_ONCE || header.msgh_id == MACH_NOTIFY_NO_SENDERS {
+            return .peerGone
+        }
+        guard (header.msgh_bits & UInt32(MACH_MSGH_BITS_COMPLEX)) != 0 else {
+            if header.msgh_remote_port != mach_port_t(MACH_PORT_NULL) {
+                mach_port_deallocate(mach_task_self_, header.msgh_remote_port)
+            }
+            return .failed(.decodingFailed("Expected complex Mach message"))
+        }
+
+        let body = buf.load(fromByteOffset: machHeaderSize, as: mach_msg_body_t.self)
+        guard body.msgh_descriptor_count == 1 else {
+            mach_msg_destroy(headerPtr)
+            return .failed(.decodingFailed("Unexpected Mach descriptor count \(body.msgh_descriptor_count)"))
+        }
+
+        var ool = mach_msg_ool_descriptor_t()
+        withUnsafeMutableBytes(of: &ool) { oolBytes in
+            if let dst = oolBytes.baseAddress {
+                dst.copyMemory(from: base.advanced(by: machHeaderSize + machBodySize), byteCount: machOolSize)
+            }
+        }
+        guard ool.type == mach_msg_descriptor_type_t(MACH_MSG_OOL_DESCRIPTOR) else {
+            mach_msg_destroy(headerPtr)
+            return .failed(.decodingFailed("Expected OOL payload descriptor"))
+        }
+
+        if header.msgh_remote_port != mach_port_t(MACH_PORT_NULL) {
+            mach_port_deallocate(mach_task_self_, header.msgh_remote_port)
+        }
+
+        let data: Data
+        if let address = ool.address, ool.size > 0 {
+            data = Data(bytes: address, count: Int(ool.size))
+            mach_vm_deallocate(
+                mach_task_self_,
+                mach_vm_address_t(UInt(bitPattern: address)),
+                mach_vm_size_t(ool.size))
+        } else {
+            data = Data()
+        }
+        return .message(data)
+    }
+}
+
+// MARK: - Non-blocking request/reply runner
+
+private final class MachRequestRunner: Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<Data, any Error>?
+        var source: (any DispatchSourceMachReceive)?
+        var timer: (any DispatchSourceTimer)?
+        var cancelled = false
+        var finished = false
+    }
+
+    private let transport: MachEngineTransport
+    private let payload: Data
+    private let timeout: Duration
+    private let timeoutMs: mach_msg_timeout_t
+    private let state = Mutex(State())
+
+    init(transport: MachEngineTransport, payload: Data, timeout: Duration, timeoutMs: mach_msg_timeout_t) {
+        self.transport = transport
+        self.payload = payload
+        self.timeout = timeout
+        self.timeoutMs = timeoutMs
+    }
+
+    func start(continuation: CheckedContinuation<Data, any Error>) {
+        let alreadyCancelled = state.withLock { current -> Bool in
+            if current.cancelled {
+                current.finished = true
+                return true
+            }
+            current.continuation = continuation
+            return false
+        }
+        if alreadyCancelled {
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+
+        machEngineRequestQueue.async {
+            self.sendAndAwaitReply()
+        }
+    }
+
+    func cancel() {
+        let continuation = state.withLock { current -> CheckedContinuation<Data, any Error>? in
+            current.cancelled = true
+            guard !current.finished else { return nil }
+            current.finished = true
+            let cont = current.continuation
+            current.continuation = nil
+            current.timer?.cancel()
+            current.timer = nil
+            current.source?.cancel()
+            current.source = nil
+            return cont
+        }
+        continuation?.resume(throwing: CancellationError())
+    }
+
+    private func sendAndAwaitReply() {
+        if state.withLock({ $0.finished || $0.cancelled }) {
+            return
+        }
+
+        let selfTask = mach_task_self_
+        var replyPort = mach_port_name_t(MACH_PORT_NULL)
+        let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &replyPort)
+        guard allocRc == KERN_SUCCESS else {
+            finish(with: .failure(EngineClientError.transportFailed("Failed to allocate Mach reply port (\(allocRc))")))
+            return
+        }
+
+        do {
+            try transport.sendWithRetry(
+                payload: payload, replyPort: replyPort, carryPort: nil, timeoutMs: timeoutMs)
+        } catch {
+            mach_port_mod_refs(selfTask, replyPort, MACH_PORT_RIGHT_RECEIVE, -1)
+            finish(with: .failure(error))
+            return
+        }
+
+        let source = DispatchSource.makeMachReceiveSource(port: replyPort, queue: machEngineRequestQueue)
+        source.setEventHandler { [weak self] in
+            self?.handleReceive(port: replyPort)
+        }
+        source.setCancelHandler {
+            mach_port_mod_refs(selfTask, replyPort, MACH_PORT_RIGHT_RECEIVE, -1)
+        }
+
+        let timer = DispatchSource.makeTimerSource(queue: machEngineRequestQueue)
+        timer.schedule(deadline: .now() + machDispatchInterval(from: timeout))
+        timer.setEventHandler { [weak self] in
+            self?.finish(with: .failure(EngineClientError.timedOut))
+        }
+
+        state.withLock { current in
+            if current.finished || current.cancelled {
+                timer.cancel()
+                timer.resume()
+                source.cancel()
+                source.resume()
+                return
+            }
+            current.source = source
+            current.timer = timer
+            source.resume()
+            timer.resume()
+        }
+    }
+
+    private func handleReceive(port: mach_port_name_t) {
+        switch machTryReceiveOolMessage(from: port) {
+        case .wouldBlock:
+            return
+        case .peerGone:
+            finish(with: .failure(EngineClientError.transportFailed("Engine exited before answering Mach request")))
+        case .failed(let error):
+            finish(with: .failure(error))
+        case .message(let payload):
+            do {
+                let json = try PaneruWire.decodeQueryStateJSON(payload)
+                finish(with: .success(json))
+            } catch {
+                finish(with: .failure(error))
+            }
+        }
+    }
+
+    private func finish(with result: Result<Data, any Error>) {
+        let continuation = state.withLock { current -> CheckedContinuation<Data, any Error>? in
+            guard !current.finished else { return nil }
+            current.finished = true
+            let cont = current.continuation
+            current.continuation = nil
+            current.timer?.cancel()
+            current.timer = nil
+            current.source?.cancel()
+            current.source = nil
+            return cont
+        }
+        continuation?.resume(with: result)
+    }
+}
+
+// MARK: - Persistent Mach event subscription session (zero subprocesses)
+
+private final class MachSubscriptionSession: Sendable {
+    private struct State {
+        var source: (any DispatchSourceMachReceive)?
+        var stopped = false
+    }
+
+    private let transport: MachEngineTransport
+    private let continuation: AsyncStream<Data>.Continuation
+    private let queue = DispatchQueue(label: "io.github.samanyudas.miri.mach-subscribe", qos: .userInitiated)
+    private let state = Mutex(State())
+
+    init(transport: MachEngineTransport, continuation: AsyncStream<Data>.Continuation) {
+        self.transport = transport
+        self.continuation = continuation
+    }
+
+    func start() {
+        queue.async {
+            self.connectOnQueue()
+        }
+    }
+
+    func stop() {
+        state.withLock { current in
+            guard !current.stopped else { return }
+            current.stopped = true
+            current.source?.cancel()
+            current.source = nil
+        }
+        continuation.finish()
+    }
+
+    private func connectOnQueue() {
+        if state.withLock({ $0.stopped }) {
+            continuation.finish()
+            return
+        }
+
+        let selfTask = mach_task_self_
+        var subPort = mach_port_name_t(MACH_PORT_NULL)
+        let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &subPort)
+        guard allocRc == KERN_SUCCESS else {
+            continuation.finish()
+            return
+        }
+
+        do {
+            try transport.sendWithRetry(
+                payload: PaneruWire.subscribePayload,
+                replyPort: nil,
+                carryPort: subPort,
+                timeoutMs: 1_000)
+        } catch {
+            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
+            continuation.finish()
+            return
+        }
+
+        // Arm NO_SENDERS after the send so the kernel watches the send right we just handed to the engine.
+        var previous = mach_port_t(MACH_PORT_NULL)
+        let notifyRc = mach_port_request_notification(
+            selfTask,
+            subPort,
+            MACH_NOTIFY_NO_SENDERS,
+            1,
+            subPort,
+            mach_msg_type_name_t(MACH_MSG_TYPE_MAKE_SEND_ONCE),
+            &previous)
+        if previous != mach_port_t(MACH_PORT_NULL) {
+            mach_port_deallocate(selfTask, previous)
+        }
+        guard notifyRc == KERN_SUCCESS else {
+            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
+            continuation.finish()
+            return
+        }
+
+        let source = DispatchSource.makeMachReceiveSource(port: subPort, queue: queue)
+        source.setEventHandler { [weak self] in
+            self?.drainEvents(port: subPort)
+        }
+        source.setCancelHandler {
+            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
+        }
+
+        let stopped = state.withLock { current -> Bool in
+            if current.stopped {
+                source.cancel()
+                source.resume()
+                return true
+            }
+            current.source = source
+            source.resume()
+            return false
+        }
+        if stopped {
+            continuation.finish()
+        }
+    }
+
+    private func drainEvents(port: mach_port_name_t) {
+        while !state.withLock({ $0.stopped }) {
+            switch machTryReceiveOolMessage(from: port) {
+            case .wouldBlock:
+                return
+            case .peerGone:
+                stop()
+                return
+            case .failed:
+                // Skip individual malformed packets while keeping the subscription live.
+                continue
+            case .message(let payload):
+                if let json = try? PaneruWire.decodeSubscribeEventJSON(payload) {
+                    continuation.yield(json)
+                }
+            }
+        }
+    }
+}
