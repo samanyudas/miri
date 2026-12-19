@@ -237,12 +237,15 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn('decodes "focused"', doc_problems)
             self.assertIn('decodes "visible"', doc_problems)
 
-            # Block comments inside `#[serde(flatten /* ... */)]` must still be recognized as flattened.
-            commented_flatten_rs = state_rs.replace(
+            # Char literal `'"'` in a preceding doc attribute, block comments inside `#[serde(flatten)]`,
+            # and bit-shift array lengths like `[u8; 1 << 1]` on a preceding field must all parse cleanly.
+            complex_flatten_rs = state_rs.replace(
                 "#[serde(flatten)]",
-                "#[serde(flatten /* keep flags at the top level */)]",
+                "#[serde(skip)]\n    scratch: [u8; 1 << 1],\n"
+                "    #[doc = concat!('\"')]\n"
+                "    #[serde(flatten /* keep flags at the top level */)]",
             )
-            (engine / "crates/paneru-types/src/types/state.rs").write_text(commented_flatten_rs, encoding="utf-8")
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(complex_flatten_rs, encoding="utf-8")
             self.assertEqual(compat.query_state_schema_problems(engine_root=engine, repo_root=root), [])
 
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):

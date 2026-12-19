@@ -122,8 +122,39 @@ def _is_raw_string_start(text: str, pos: int) -> bool:
     return cur < n and text[cur] == '"'
 
 
+def _scan_rust_char_end(text: str, start: int) -> int:
+    """If `start` begins a Rust char/byte literal like `'"'` or `'\\''`, return index past closing `'`, else `start`."""
+    n = len(text)
+    pos = start
+    if (
+        pos < n
+        and text[pos] == "b"
+        and pos + 1 < n
+        and text[pos + 1] == "'"
+        and (pos == 0 or not (text[pos - 1].isalnum() or text[pos - 1] == "_"))
+    ):
+        pos += 1
+    if pos >= n or text[pos] != "'":
+        return start
+    cur = pos + 1
+    if cur >= n:
+        return start
+    if text[cur] == "\\":
+        cur += 2
+        if cur - 1 < n and text[cur - 1] == "x":
+            cur += 2
+        elif cur - 1 < n and text[cur - 1] == "u" and cur < n and text[cur] == "{":
+            close = text.find("}", cur + 1)
+            if close == -1:
+                return start
+            cur = close + 1
+    else:
+        cur += 1
+    return cur + 1 if cur < n and text[cur] == "'" else start
+
+
 def _strip_rust_comments(text: str) -> str:
-    """Strip Rust `//` line comments and nested `/* ... */` block comments outside string literals."""
+    """Strip Rust `//` line comments and nested `/* ... */` block comments outside string/char literals."""
     out: list[str] = []
     pos = 0
     n = len(text)
@@ -133,6 +164,11 @@ def _strip_rust_comments(text: str) -> str:
             end = _scan_rust_string_end(text, pos)
             out.append(text[pos:end])
             pos = end
+            continue
+        char_end = _scan_rust_char_end(text, pos)
+        if char_end > pos:
+            out.append(text[pos:char_end])
+            pos = char_end
             continue
         if ch == "/" and pos + 1 < n and text[pos + 1] == "/":
             nl = text.find("\n", pos + 2)
@@ -163,7 +199,7 @@ def _strip_rust_comments(text: str) -> str:
 
 
 def _split_top_level_args(body: str) -> list[str]:
-    """Split comma-separated Rust attribute arguments at parenthesis depth 0, respecting strings."""
+    """Split comma-separated Rust attribute arguments at delimiter depth 0, respecting strings and chars."""
     items: list[str] = []
     pos = 0
     n = len(body)
@@ -173,6 +209,10 @@ def _split_top_level_args(body: str) -> list[str]:
         ch = body[pos]
         if ch == '"' or _is_raw_string_start(body, pos):
             pos = _scan_rust_string_end(body, pos)
+            continue
+        char_end = _scan_rust_char_end(body, pos)
+        if char_end > pos:
+            pos = char_end
             continue
         if ch in "([{":
             depth += 1
@@ -198,31 +238,6 @@ def _serde_attr_has_flatten(attr: str) -> bool:
     if not m_serde:
         return False
     return any(arg == "flatten" for arg in _split_top_level_args(m_serde.group(1)))
-
-
-def _scan_rust_char_end(text: str, start: int) -> int:
-    """If `start` begins a Rust char/byte literal like `']'` or `'\\''`, return index past closing `'`, else `start`."""
-    n = len(text)
-    pos = start
-    if pos < n and text[pos] == "b" and pos + 1 < n and text[pos + 1] == "'":
-        pos += 1
-    if pos >= n or text[pos] != "'":
-        return start
-    cur = pos + 1
-    if cur >= n:
-        return start
-    if text[cur] == "\\":
-        cur += 2
-        if cur - 1 < n and text[cur - 1] == "x":
-            cur += 2
-        elif cur - 1 < n and text[cur - 1] == "u" and cur < n and text[cur] == "{":
-            close = text.find("}", cur + 1)
-            if close == -1:
-                return start
-            cur = close + 1
-    else:
-        cur += 1
-    return cur + 1 if cur < n and text[cur] == "'" else start
 
 
 def _scan_balanced_bracket_end(text: str, start: int) -> int:
@@ -271,8 +286,12 @@ def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = fr
             pos = end
             continue
         # Scan one field declaration up to the next top-level comma.
+        # Keep `()[]{}` delimiter nesting separate from generic `<>` depth so expressions
+        # inside array lengths or const-generic braces (e.g. `[u8; 1 << 1]`) never pollute `<>`.
         field_start = pos
-        depth = 0
+        group_stack: list[str] = []
+        angle_depth = 0
+        closing_for = {"(": ")", "[": "]", "{": "}"}
         while pos < n:
             ch = body[pos]
             if ch == '"' or _is_raw_string_start(body, pos):
@@ -282,12 +301,27 @@ def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = fr
             if char_end > pos:
                 pos = char_end
                 continue
-            if ch in "([{<":
-                depth += 1
-            elif ch in ")]}>":
-                depth = max(0, depth - 1)
-            elif ch == "," and depth == 0:
-                break
+            if ch in closing_for:
+                group_stack.append(closing_for[ch])
+            elif ch in ")]}" and group_stack and group_stack[-1] == ch:
+                group_stack.pop()
+            elif not group_stack:
+                if ch == "-" and pos + 1 < n and body[pos + 1] == ">":
+                    pos += 2
+                    continue
+                if ch == "<":
+                    if pos + 1 < n and body[pos + 1] in ("<", "="):
+                        pos += 2
+                        continue
+                    angle_depth += 1
+                elif ch == ">":
+                    if pos + 1 < n and body[pos + 1] == "=":
+                        pos += 2
+                        continue
+                    if angle_depth > 0:
+                        angle_depth -= 1
+                elif ch == "," and angle_depth == 0:
+                    break
             pos += 1
         decl = body[field_start:pos].strip()
         if pos < n and body[pos] == ",":
