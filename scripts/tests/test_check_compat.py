@@ -227,6 +227,24 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn('decodes "focused"', nested_problems)
             self.assertIn('decodes "visible"', nested_problems)
 
+            # Quoted doc attributes mentioning `#[serde(flatten)]` must NOT mask a nested rename.
+            doc_masked_rs = state_rs.replace(
+                "#[serde(flatten)]",
+                '#[doc = concat!(\n        "Formerly #[serde(flatten)]"\n    )]\n    #[serde(rename = "flags")]',
+            )
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(doc_masked_rs, encoding="utf-8")
+            doc_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
+            self.assertIn('decodes "focused"', doc_problems)
+            self.assertIn('decodes "visible"', doc_problems)
+
+            # Block comments inside `#[serde(flatten /* ... */)]` must still be recognized as flattened.
+            commented_flatten_rs = state_rs.replace(
+                "#[serde(flatten)]",
+                "#[serde(flatten /* keep flags at the top level */)]",
+            )
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(commented_flatten_rs, encoding="utf-8")
+            self.assertEqual(compat.query_state_schema_problems(engine_root=engine, repo_root=root), [])
+
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):
         schema_rs = (compat.ENGINE / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")
         cases = [

@@ -76,84 +76,175 @@ def camel_to_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
 
 
-def _strip_rust_line_comment(line: str) -> str:
-    in_str = False
-    escaped = False
-    for idx, ch in enumerate(line):
-        if in_str:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_str = False
+def _scan_rust_string_end(text: str, start: int) -> int:
+    """Given `start` at the beginning of a Rust string or raw string literal, return the index just past it."""
+    n = len(text)
+    if text[start] == '"':
+        pos = start + 1
+        while pos < n:
+            if text[pos] == "\\":
+                pos += 2
+                continue
+            if text[pos] == '"':
+                return pos + 1
+            pos += 1
+        return n
+    # Raw string literal: r"...", r#"..."#, br#"..."#, cr#"..."#
+    pos = start
+    if pos < n and text[pos] in ("b", "c"):
+        pos += 1
+    if pos < n and text[pos] == "r":
+        pos += 1
+        hashes = 0
+        while pos < n and text[pos] == "#":
+            hashes += 1
+            pos += 1
+        if pos < n and text[pos] == '"':
+            pos += 1
+            closing = '"' + ("#" * hashes)
+            end = text.find(closing, pos)
+            return n if end == -1 else end + len(closing)
+    return start + 1
+
+
+def _is_raw_string_start(text: str, pos: int) -> bool:
+    n = len(text)
+    if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] == "_"):
+        return False
+    cur = pos
+    if cur < n and text[cur] in ("b", "c") and cur + 1 < n and text[cur + 1] == "r":
+        cur += 1
+    if cur >= n or text[cur] != "r":
+        return False
+    cur += 1
+    while cur < n and text[cur] == "#":
+        cur += 1
+    return cur < n and text[cur] == '"'
+
+
+def _strip_rust_comments(text: str) -> str:
+    """Strip Rust `//` line comments and nested `/* ... */` block comments outside string literals."""
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch == '"' or _is_raw_string_start(text, pos):
+            end = _scan_rust_string_end(text, pos)
+            out.append(text[pos:end])
+            pos = end
             continue
-        if ch == '"':
-            in_str = True
-        elif ch == "/" and idx + 1 < len(line) and line[idx + 1] == "/":
-            return line[:idx]
-    return line
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "/":
+            nl = text.find("\n", pos + 2)
+            if nl == -1:
+                break
+            out.append("\n")
+            pos = nl + 1
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "*":
+            depth = 1
+            pos += 2
+            while pos < n and depth > 0:
+                if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "*":
+                    depth += 1
+                    pos += 2
+                elif text[pos] == "*" and pos + 1 < n and text[pos + 1] == "/":
+                    depth -= 1
+                    pos += 2
+                else:
+                    if text[pos] == "\n":
+                        out.append("\n")
+                    pos += 1
+            out.append(" ")
+            continue
+        out.append(ch)
+        pos += 1
+    return "".join(out)
+
+
+def _split_top_level_args(body: str) -> list[str]:
+    """Split comma-separated Rust attribute arguments at parenthesis depth 0, respecting strings."""
+    items: list[str] = []
+    pos = 0
+    n = len(body)
+    depth = 0
+    start = 0
+    while pos < n:
+        ch = body[pos]
+        if ch == '"' or _is_raw_string_start(body, pos):
+            pos = _scan_rust_string_end(body, pos)
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            items.append(body[start:pos].strip())
+            start = pos + 1
+        pos += 1
+    tail = body[start:].strip()
+    if tail:
+        items.append(tail)
+    return items
 
 
 def _serde_attr_has_flatten(attr: str) -> bool:
-    """Return True only when a Rust attribute contains a standalone `flatten` item inside `serde(...)`."""
-    idx = 0
-    while True:
-        match = re.search(r"\bserde\s*\(", attr[idx:])
-        if not match:
-            return False
-        start = idx + match.end()
-        depth = 1
-        in_str = False
-        escaped = False
-        item_start = start
-        pos = start
-        while pos < len(attr) and depth > 0:
-            ch = attr[pos]
-            if in_str:
-                if escaped:
-                    escaped = False
-                elif ch == "\\":
-                    escaped = True
-                elif ch == '"':
-                    in_str = False
-            elif ch == '"':
-                in_str = True
-            elif ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    if attr[item_start:pos].strip() == "flatten":
-                        return True
-                    break
-            elif ch == "," and depth == 1:
-                if attr[item_start:pos].strip() == "flatten":
-                    return True
-                item_start = pos + 1
-            pos += 1
-        idx = pos + 1
+    """Return True only when a comment-stripped `#[...]` attribute is `#[serde(... flatten ...)]`."""
+    stripped = attr.strip()
+    if not (stripped.startswith("#[") and stripped.endswith("]")):
+        return False
+    inner = stripped[2:-1].strip()
+    m_serde = re.match(r"^(?:::\s*)?serde\s*\((.*)\)\s*$", inner, re.S)
+    if not m_serde:
+        return False
+    return any(arg == "flatten" for arg in _split_top_level_args(m_serde.group(1)))
 
 
-def _bracket_delta(text: str) -> int:
-    delta = 0
-    in_str = False
-    escaped = False
-    for ch in text:
-        if in_str:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_str = False
-        elif ch == '"':
-            in_str = True
-        elif ch == "[":
-            delta += 1
+def _scan_rust_char_end(text: str, start: int) -> int:
+    """If `start` begins a Rust char/byte literal like `']'` or `'\\''`, return index past closing `'`, else `start`."""
+    n = len(text)
+    pos = start
+    if pos < n and text[pos] == "b" and pos + 1 < n and text[pos + 1] == "'":
+        pos += 1
+    if pos >= n or text[pos] != "'":
+        return start
+    cur = pos + 1
+    if cur >= n:
+        return start
+    if text[cur] == "\\":
+        cur += 2
+        if cur - 1 < n and text[cur - 1] == "x":
+            cur += 2
+        elif cur - 1 < n and text[cur - 1] == "u" and cur < n and text[cur] == "{":
+            close = text.find("}", cur + 1)
+            if close == -1:
+                return start
+            cur = close + 1
+    else:
+        cur += 1
+    return cur + 1 if cur < n and text[cur] == "'" else start
+
+
+def _scan_balanced_bracket_end(text: str, start: int) -> int:
+    """Given `start` at `[`, return index just past the matching `]`, respecting strings and chars."""
+    pos = start + 1
+    n = len(text)
+    depth = 1
+    while pos < n and depth > 0:
+        ch = text[pos]
+        if ch == '"' or _is_raw_string_start(text, pos):
+            pos = _scan_rust_string_end(text, pos)
+            continue
+        char_end = _scan_rust_char_end(text, pos)
+        if char_end > pos:
+            pos = char_end
+            continue
+        if ch == "[":
+            depth += 1
         elif ch == "]":
-            delta -= 1
-    return delta
+            depth -= 1
+        pos += 1
+    return pos
 
 
 def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = frozenset()) -> set[str]:
@@ -164,32 +255,44 @@ def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = fr
     if not match:
         return set()
     fields: set[str] = set()
+    body = _strip_rust_comments(match.group(1))
+    pos = 0
+    n = len(body)
     flatten_next = False
-    attr_buf: list[str] = []
-    attr_depth = 0
-    for raw_line in match.group(1).splitlines():
-        stripped = _strip_rust_line_comment(raw_line).strip()
-        if not stripped:
+    while pos < n:
+        while pos < n and body[pos].isspace():
+            pos += 1
+        if pos >= n:
+            break
+        if body.startswith("#[", pos):
+            end = _scan_balanced_bracket_end(body, pos + 1)
+            if _serde_attr_has_flatten(body[pos:end]):
+                flatten_next = True
+            pos = end
             continue
-        if attr_depth > 0:
-            attr_buf.append(stripped)
-            attr_depth += _bracket_delta(stripped)
-            if attr_depth <= 0:
-                if _serde_attr_has_flatten(" ".join(attr_buf)):
-                    flatten_next = True
-                attr_buf = []
-                attr_depth = 0
-            continue
-        if stripped.startswith("#["):
-            attr_depth = _bracket_delta(stripped)
-            if attr_depth <= 0:
-                if _serde_attr_has_flatten(stripped):
-                    flatten_next = True
-                attr_depth = 0
-            else:
-                attr_buf = [stripped]
-            continue
-        field = re.match(r"^pub\s+(\w+)\s*:\s*([A-Za-z_][A-Za-z0-9_:]*)", stripped)
+        # Scan one field declaration up to the next top-level comma.
+        field_start = pos
+        depth = 0
+        while pos < n:
+            ch = body[pos]
+            if ch == '"' or _is_raw_string_start(body, pos):
+                pos = _scan_rust_string_end(body, pos)
+                continue
+            char_end = _scan_rust_char_end(body, pos)
+            if char_end > pos:
+                pos = char_end
+                continue
+            if ch in "([{<":
+                depth += 1
+            elif ch in ")]}>":
+                depth = max(0, depth - 1)
+            elif ch == "," and depth == 0:
+                break
+            pos += 1
+        decl = body[field_start:pos].strip()
+        if pos < n and body[pos] == ",":
+            pos += 1
+        field = re.match(r"^pub\s+(\w+)\s*:\s*([A-Za-z_][A-Za-z0-9_:]*)", decl)
         if field:
             if flatten_next:
                 target_type = field.group(2).rsplit("::", 1)[-1]
