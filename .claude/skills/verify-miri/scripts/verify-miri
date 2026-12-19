@@ -5,8 +5,8 @@ A run swaps the running Miri Developer for a test build, drives it, and puts eve
 
   verify-miri doctor                         read-only health check, safe at any time
   verify-miri begin --owner "<thread>"       take the live-test lock, back up the window session, launch the test build
-  verify-miri <drive commands>               fixture, empty-display, key, snapshot, focused, ax, settings, relaunch, standin,
-                                             watch, query, send-cmd
+  verify-miri <drive commands>               fixture, empty-display, key, pointer, snapshot, focused, ax, settings,
+                                             relaunch, standin, bench-scroll, watch, query, send-cmd
   verify-miri end --owner "<thread>"         quit the test build, restore the session, relaunch the previous build, release the lock
   verify-miri end --keep-test-build ...      stop the fixtures, keep the test build running for Sam, release the lock
 
@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -187,11 +189,20 @@ def test_pid(run: dict) -> int:
 
 # ---------- tools ----------
 
+TOOLS_SPEC = (
+    ("axdo", "axdo.swift", ["swiftc", "-O"]),
+    ("key", "key.swift", ["swiftc", "-O"]),
+    ("fixturecap", "fixturecap.swift", ["swiftc", "-O"]),
+    ("pointer", "pointer.swift", ["swiftc", "-O"]),
+    ("procrusage", "procrusage.c", ["cc", "-O"]),
+    ("standin", "standin.c", ["cc", "-O"]),
+)
+
+
 def build_tools(quiet: bool = False) -> None:
     TOOLS.mkdir(parents=True, exist_ok=True)
     sources = SKILL / "scripts/tools"
-    for name, source, compiler in (("axdo", "axdo.swift", ["swiftc", "-O"]), ("key", "key.swift", ["swiftc", "-O"]),
-                                   ("fixturecap", "fixturecap.swift", ["swiftc", "-O"]), ("standin", "standin.c", ["cc", "-O"])):
+    for name, source, compiler in TOOLS_SPEC:
         digest = hashlib.sha256((sources / source).read_bytes()).hexdigest()
         stamp = TOOLS / f"{name}.sha256"
         if (TOOLS / name).exists() and stamp.exists() and stamp.read_text() == digest:
@@ -254,9 +265,18 @@ def query(kind: str = "state", app_pid: int | None = None) -> dict:
     return json.loads(result.stdout)
 
 
+def item_window_ids(item: dict) -> list[int]:
+    """Return every tracked window ID for a fixture entry (supports multi-window `--windows N` fixtures)."""
+    if item.get("window_ids"):
+        return [int(wid) for wid in item["window_ids"] if wid is not None]
+    if item.get("window_id") is not None:
+        return [int(item["window_id"])]
+    return []
+
+
 def fixture_windows(run: dict, state: dict) -> list[dict]:
     """The engine's records for the fixture windows of this run, without other windows or their titles."""
-    ids = {f["window_id"] for f in run.get("fixtures", []) if f.get("window_id")}
+    ids = {wid for f in run.get("fixtures", []) for wid in item_window_ids(f)}
     rows = []
     for workspace in state.get("virtual_workspaces", []):
         for window in workspace.get("windows", []):
@@ -271,7 +291,7 @@ def focus_record(run: dict) -> dict:
     """Who has focus, as the engine and as macOS see it. Names only fixture windows, never other titles."""
     state = query("state", run.get("test_pid"))
     active = state.get("active", {})
-    fixtures = {f["window_id"]: f for f in run.get("fixtures", []) if f.get("window_id")}
+    fixtures = {wid: f for f in run.get("fixtures", []) for wid in item_window_ids(f)}
     pids = {f["pid"]: f for f in run.get("fixtures", [])}
     focused_id = active.get("focused_window_id")
     front = int(tool("axdo", "frontmost").strip() or -1)
@@ -684,13 +704,24 @@ def cmd_end(args) -> int:
     problems = []
     folder = Path(run["dir"])
     recording = [run["recording"]] if run.get("recording") else []
-    for item in run.get("fixtures", []) + run.get("standins", []) + recording:
+    for item in run.get("fixtures", []) + run.get("standins", []):
         pid = item["pid"]
-        if alive(pid) and (item["path"] in command_of(pid) or str(TOOLS / "fixturecap") in command_of(pid)):
+        if alive(pid) and item["path"] in command_of(pid):
             os.kill(pid, signal.SIGTERM)
             if not wait(lambda: not alive(pid), 3):
                 os.kill(pid, signal.SIGKILL)
             log(run, f"stopped {item['name']} pid {pid}")
+    support = dock_guard_support_dir(run)
+    if recording or any((support / n).exists() for n in (DOCK_ALLOWLIST_FILE, DOCK_ACK_FILE, DOCK_TAINT_FILE)):
+        with dock_guard_lock(run):
+            for item in recording:
+                pid = item["pid"]
+                if alive(pid) and (item["path"] in command_of(pid) or str(TOOLS / "fixturecap") in command_of(pid)):
+                    os.kill(pid, signal.SIGTERM)
+                    if not wait(lambda: not alive(pid), 3):
+                        os.kill(pid, signal.SIGKILL)
+                    log(run, f"stopped {item['name']} pid {pid}")
+            remove_dock_render_guard(run, notify=False)
     hidden = [app for app in run.get("hidden_apps", []) if alive(app["pid"]) and not app.get("hidden_before")]
     if hidden:
         tool("axdo", "unhide", *(str(app["pid"]) for app in hidden), check=False)
@@ -824,7 +855,39 @@ def fixture_bundle(binary: Path, folder: Path, name: str) -> Path:
     return bundle
 
 
+def fixture_launch_options(args, ready: Path, name: str) -> list[str]:
+    """Build AXFixture command-line arguments from parsed `verify-miri fixture` args."""
+    quiet = bool(getattr(args, "background", False) or getattr(args, "hidden", False))
+    options = ["--ready-file", str(ready), "--label", name] + ([] if quiet else ["--activate"])
+    options += [] if getattr(args, "fixed", False) else ["--resizable"]
+    if getattr(args, "min_height", None):
+        options += ["--min-height", str(args.min_height)]
+    if getattr(args, "max_width", None):
+        options += ["--max-width", str(args.max_width)]
+    if getattr(args, "width", None):
+        options += ["--width", str(args.width)]
+    if getattr(args, "display", None):
+        options += ["--display", str(args.display)]
+    if getattr(args, "resize_delay_ms", None):
+        options += ["--resize-delay-ms", str(args.resize_delay_ms)]
+    if getattr(args, "partial_apply", False):
+        options += ["--partial-apply"]
+    windows_per_app = getattr(args, "windows", 1) or 1
+    if windows_per_app > 1:
+        options += ["--windows", str(windows_per_app)]
+    return options
+
+
+def fixture_window_ids(pid: int) -> list[int]:
+    rows = [int(line.split()[0]) for line in tool("axdo", str(pid), "windows").splitlines()
+            if f"title={FIXTURE_TITLE}" in line]
+    return rows
+
+
 def cmd_fixture(args) -> int:
+    windows_per_app = getattr(args, "windows", 1) or 1
+    if windows_per_app < 1:
+        raise Failure("--windows must be at least 1.")
     run = load_run()
     test_pid(run)
     binary = REPO / ".build/debug/AXFixture"
@@ -835,42 +898,44 @@ def cmd_fixture(args) -> int:
         name = f"fixture-{len(run['fixtures']) + 1}"
         ready = folder / f"{name}.pid"
         bundle = fixture_bundle(binary, folder, name)
-        quiet = args.background or args.hidden
-        options = ["--ready-file", str(ready), "--label", name] + ([] if quiet else ["--activate"])
-        options += [] if args.fixed else ["--resizable"]
-        if args.min_height:
-            options += ["--min-height", str(args.min_height)]
-        if args.width:
-            options += ["--width", str(args.width)]
-        if args.display:
-            options += ["--display", str(args.display)]
+        options = fixture_launch_options(args, ready, name)
         launch = ["-j"] if args.hidden else ["-g"] if args.background else []
         subprocess.run(["open", "-n", *launch, str(bundle), "--args", *options], check=True)
         if not wait(ready.exists, 10, 0.05):
             raise Failure(f"{name} did not start")
         pid = int(ready.read_text())
-        item = {"name": name, "pid": pid, "path": str(bundle), "window_id": None}
+        item = {
+            "name": name,
+            "pid": pid,
+            "path": str(bundle),
+            "window_id": None,
+            "window_ids": [],
+            "window_count": windows_per_app,
+        }
         run["fixtures"].append(item)
-        save_run(run)
-
         save_run(run)
         if args.hidden:
             log(run, f"opened {name} hidden: pid {pid}. Its window has no number until `show`, as it is off screen")
         else:
-            item["window_id"] = wait(lambda: fixture_window_id(pid), 5)
+            wids = wait(lambda: (found := fixture_window_ids(pid)) and len(found) >= windows_per_app and found, 5)
+            wids = wids if isinstance(wids, list) else fixture_window_ids(pid)
+            item["window_ids"] = wids
+            item["window_id"] = wids[0] if wids else None
             save_run(run)
-            seen = wait(lambda: any(w["window_id"] == item["window_id"]
-                                    for w in fixture_windows(run, query("state", run["test_pid"]))), 5, 0.2)
-            log(run, f"opened {name}: pid {pid}, window {item['window_id']}, "
+            seen = wait(lambda: bool(wids) and all(
+                any(w["window_id"] == wid for w in fixture_windows(run, query("state", run["test_pid"])))
+                for wid in wids
+            ), 5, 0.2)
+            wid_text = ", ".join(str(w) for w in wids) if len(wids) > 1 else str(item["window_id"])
+            log(run, f"opened {name}: pid {pid}, window{'s' if len(wids) > 1 else ''} {wid_text}, "
                      f"{'the engine manages it' if seen else 'NOT in the engine state after 5 s'}")
         time.sleep(args.settle)
     return 0
 
 
 def fixture_window_id(pid: int) -> int | None:
-    rows = [line.split()[0] for line in tool("axdo", str(pid), "windows").splitlines()
-            if f"title={FIXTURE_TITLE}" in line]
-    return int(rows[0]) if rows else None
+    rows = fixture_window_ids(pid)
+    return rows[0] if rows else None
 
 
 def tiled(run: dict, item: dict) -> bool:
@@ -879,7 +944,7 @@ def tiled(run: dict, item: dict) -> bool:
 
 
 def cmd_show(args) -> int:
-    """Show a hidden fixture app, as a click on its Dock icon does, and time how long its window takes to tile."""
+    """Show a hidden fixture app, as a click on its Dock icon does, and time how long its windows take to tile."""
     run = load_run()
     test_pid(run)
     item = next((f for f in run.get("fixtures", []) if f["name"] == args.name), None)
@@ -889,22 +954,33 @@ def cmd_show(args) -> int:
     tool("axdo", "unhide", str(item["pid"]))
 
     on_screen = None
+    expected_count = max(1, int(item.get("window_count") or 1))
 
     def tiled_after():
         nonlocal on_screen
-        if on_screen is None and (number := fixture_window_id(item["pid"])):
-            item["window_id"] = number
-            on_screen = time.monotonic() - start
-        return item["window_id"] and tiled(run, item) and time.monotonic() - start
+        found = fixture_window_ids(item["pid"])
+        if found:
+            if on_screen is None:
+                on_screen = time.monotonic() - start
+            item["window_ids"] = found
+            item["window_id"] = found[0]
+        if len(found) < expected_count:
+            return False
+        rows = fixture_windows(run, query("state", run["test_pid"]))
+        all_tiled = all(any(w["window_id"] == wid and not w["floating"] for w in rows) for wid in found)
+        return all_tiled and time.monotonic() - start
 
     took = wait(tiled_after, args.timeout, 0.05)
     save_run(run)
     seen = "never on screen" if on_screen is None else f"on screen {on_screen:.2f} s after the show"
+    wids = item_window_ids(item)
+    wid_desc = ", ".join(str(w) for w in wids) if len(wids) > 1 else str(item.get("window_id"))
     if took and took <= args.timeout:
-        log(run, f"showed {args.name}: its window {item['window_id']} was {seen}, and tiled {took:.2f} s after the show")
+        log(run, f"showed {args.name}: its window{'s' if len(wids) > 1 else ''} {wid_desc} was {seen}, "
+                 f"and tiled {took:.2f} s after the show")
         return 0
-    log(run, f"showed {args.name}: its window {item['window_id']} was {seen}, and did NOT tile within "
-             f"{args.timeout:g} s of the show")
+    log(run, f"showed {args.name}: its window{'s' if len(wids) > 1 else ''} {wid_desc} was {seen}, "
+             f"and did NOT tile within {args.timeout:g} s of the show")
     return 1
 
 
@@ -969,17 +1045,229 @@ def cmd_snapshot(args) -> int:
     return 0
 
 
-# ---------- PR media ----------
-# PR evidence shows only windows this run owns: the fixtures, and with --settings the test build's Settings window.
+# ---------- PR media & owned windows ----------
+# PR evidence shows only windows this run owns: the fixtures, with --settings the test build's Settings windows
+# (layers 0 and 3), and with --dock the test build's dock HUD and Stack Picker panels (layers 1001 and 1002).
 # fixturecap draws nothing else, so Sam's apps, wallpaper, menu bar, and cursor never reach a picture.
 # Every file it writes is listed with its hash in <run>/media/manifest.json, and `upload` accepts only listed files.
 
 GITHUB_VIDEO_LIMIT = 10 * 1024 * 1024
 ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9a-f-]+")
+SETTINGS_WINDOW_LAYERS = frozenset({0, 3})
+DOCK_WINDOW_LAYERS = frozenset({1001, 1002})
+OWNED_MIRI_WINDOW_LAYERS = SETTINGS_WINDOW_LAYERS | DOCK_WINDOW_LAYERS
+CLICK_THROUGH_DOCK_TITLES = frozenset({"Miri Dock Tooltip", "Miri Dock Magnetic Overlay"})
+DOCK_ALLOWLIST_FILE = "verify-dock-allowlist.txt"
+DOCK_ACK_FILE = "verify-dock-ack.txt"
+DOCK_TAINT_FILE = "verify-dock-tainted.txt"
+DOCK_GUARD_LOCK_FILE = ".verify-dock-guard.lock"
+AXDO_WINDOW_LINE = re.compile(
+    r"^(?P<id>\d+)\s+layer=(?P<layer>-?\d+)\s+frame=\[(?P<x>-?\d+),\s*(?P<y>-?\d+),\s*(?P<w>-?\d+),\s*(?P<h>-?\d+)\]\s+title=(?P<title>.*)$"
+)
 
 
-def capture_targets(run: dict, args) -> tuple[str, list[str]]:
-    state = query("state", run["test_pid"])
+def parse_axdo_windows(listing: str) -> list[dict]:
+    """Parse `axdo <pid> windows` output into window dicts with integer ID, layer, frame, and title."""
+    rows: list[dict] = []
+    for line in listing.splitlines():
+        match = AXDO_WINDOW_LINE.match(line.strip())
+        if not match:
+            continue
+        rows.append({
+            "window_id": int(match.group("id")),
+            "layer": int(match.group("layer")),
+            "frame": {
+                "x": int(match.group("x")),
+                "y": int(match.group("y")),
+                "width": int(match.group("w")),
+                "height": int(match.group("h")),
+            },
+            "title": match.group("title"),
+        })
+    return rows
+
+
+def parse_axdo_rect(output: str) -> dict | None:
+    """Parse one `x y w h` frame line from `axdo <pid> element-frame`."""
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) != 4:
+            continue
+        try:
+            x, y, w, h = (int(p) for p in parts)
+        except ValueError:
+            continue
+        if w > 0 and h > 0:
+            return {"x": x, "y": y, "width": w, "height": h}
+    return None
+
+
+def workspace_display_id(workspace: dict) -> int | None:
+    """Infer the display ID of a workspace from its windows."""
+    counts = Counter(w["display_id"] for w in workspace.get("windows", []) if w.get("display_id") is not None)
+    return counts.most_common(1)[0][0] if counts else None
+
+
+def assert_fixture_only_strip(
+    run: dict,
+    state: dict,
+    display_id: int,
+    *,
+    disposable_ids: list[int] | None = None,
+    exclude_bundle: str = BUNDLE_ID,
+) -> None:
+    """Ensure the active strip on `display_id` holds only owned fixtures / disposable windows so Dock panels cannot leak real app titles."""
+    owned_wids = {wid for f in run.get("fixtures", []) for wid in item_window_ids(f)} | set(disposable_ids or [])
+    workspaces = state.get("virtual_workspaces", [])
+    active = state.get("active") or {}
+    candidates = [
+        ws for ws in workspaces
+        if ws.get("shown") and (
+            workspace_display_id(ws) == display_id
+            or (ws.get("active") and active.get("display_id") == display_id)
+        )
+    ]
+    if not candidates:
+        active_ws = next((ws for ws in workspaces if ws.get("active")), None)
+        if active_ws is not None:
+            candidates = [active_ws]
+    foreign: list[str] = []
+    for ws in candidates:
+        for win in ws.get("windows", []):
+            wid = win.get("window_id")
+            if wid in owned_wids or win.get("bundle_id") == exclude_bundle:
+                continue
+            if win.get("floating") and win.get("display_id") not in (None, display_id):
+                continue
+            app = win.get("app_name") or win.get("bundle_id") or "unknown"
+            foreign.append(f"{app} (window {wid})")
+    if foreign:
+        sample = ", ".join(foreign[:3])
+        raise Failure(
+            f"Refusing --dock media: active strip on display {display_id} contains non-fixture window(s) ({sample}). "
+            "Run `verify-miri empty-display` first so Dock tooltips and Stack Picker cannot render real window titles."
+        )
+
+
+def allowed_dock_display_pids(run: dict, _state: dict, _disposable_ids: list[int] | None = None) -> list[int]:
+    """Return owned app PIDs (test Miri + run fixtures) permitted on the display during `--dock` capture/record."""
+    pids: set[int] = set()
+    if run.get("test_pid"):
+        pids.add(int(run["test_pid"]))
+    for f in run.get("fixtures", []):
+        if f.get("pid"):
+            pids.add(int(f["pid"]))
+    return sorted(pids)
+
+
+def allowed_dock_window_ids(run: dict, disposable_ids: list[int] | None = None) -> list[int]:
+    """Return every owned fixture + validated disposable window ID permitted on the display and engine strip during `--dock`."""
+    wids = {wid for f in run.get("fixtures", []) for wid in item_window_ids(f)}
+    for wid in (disposable_ids or []):
+        wids.add(int(wid))
+    return sorted(wids)
+
+
+def dock_guard_support_dir(run: dict) -> Path:
+    if run.get("test_app"):
+        return Path(bundle_info(run["test_app"])["support"])
+    return SUPPORT
+
+
+class DockGuardLock:
+    """Serialize Dock render-guard ownership and cleanup across concurrent `verify-miri` commands."""
+
+    def __init__(self, run: dict) -> None:
+        self._support = dock_guard_support_dir(run)
+        self._file = None
+
+    def __enter__(self) -> None:
+        self._support.mkdir(parents=True, exist_ok=True)
+        lock_path = self._support / DOCK_GUARD_LOCK_FILE
+        self._file = open(lock_path, "a+")
+        fcntl.flock(self._file.fileno(), fcntl.LOCK_EX)
+
+    def __exit__(self, *_exc) -> None:
+        if self._file is not None:
+            try:
+                fcntl.flock(self._file.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._file.close()
+                self._file = None
+
+
+def dock_guard_lock(run: dict) -> DockGuardLock:
+    return DockGuardLock(run)
+
+
+def active_dock_recording(run: dict) -> dict | None:
+    """Re-read the latest run record (while holding `dock_guard_lock`) and return any live `--dock` recording."""
+    latest = load_run(required=False) or run
+    rec = latest.get("recording")
+    if rec and rec.get("dock") and alive(rec["pid"]):
+        return rec
+    return None
+
+
+def install_dock_render_guard(run: dict, allowed_wids: list[int]) -> tuple[Path, str]:
+    """Atomically write the developer-build Dock capture allowlist and return `(support_dir, token)`."""
+    support = dock_guard_support_dir(run)
+    support.mkdir(parents=True, exist_ok=True)
+    for name in (DOCK_ACK_FILE, DOCK_TAINT_FILE):
+        (support / name).unlink(missing_ok=True)
+    token = f"{os.getpid()}-{time.time_ns()}"
+    tmp = support / f".{DOCK_ALLOWLIST_FILE}.{os.getpid()}.tmp"
+    lines = [f"token={token}", *(str(wid) for wid in sorted(set(allowed_wids)))]
+    tmp.write_text("\n".join(lines) + "\n")
+    os.replace(tmp, support / DOCK_ALLOWLIST_FILE)
+    return support, token
+
+
+def remove_dock_render_guard(run: dict, *, notify: bool = True) -> None:
+    """Remove Dock capture allowlist/ack/taint files and tell Miri Dock to resume normal snapshots."""
+    support = dock_guard_support_dir(run)
+    had_files = False
+    for name in (DOCK_ALLOWLIST_FILE, DOCK_ACK_FILE, DOCK_TAINT_FILE):
+        path = support / name
+        if path.exists():
+            had_files = True
+            path.unlink(missing_ok=True)
+    if notify and had_files and (TOOLS / "fixturecap").exists():
+        tool("fixturecap", "sync-dock-guard", check=False)
+
+
+def dock_guard_fixturecap_args(
+    run: dict,
+    state: dict,
+    disposable_ids: list[int] | None = None,
+    *,
+    dock_guard_dir: Path | None = None,
+    dock_guard_token: str | None = None,
+) -> list[str]:
+    """Build display, engine-strip, and Dock render-guard flags for `fixturecap`."""
+    extra: list[str] = []
+    allowed_pids = allowed_dock_display_pids(run, state, disposable_ids)
+    if allowed_pids:
+        extra += ["--allowed-display-pids", ",".join(str(p) for p in allowed_pids)]
+    allowed_wids = allowed_dock_window_ids(run, disposable_ids)
+    extra += ["--allowed-display-windows", ",".join(str(w) for w in allowed_wids)]
+    if run.get("test_app"):
+        info = bundle_info(run["test_app"])
+        engine_bin = f"{info['bundle']}/Contents/Helpers/miri-engine"
+        extra += [
+            "--engine-bin", engine_bin,
+            "--mach-service", info["mach_service"],
+            "--exclude-bundle", info["bundle_id"],
+        ]
+    if dock_guard_dir is not None and dock_guard_token:
+        extra += ["--dock-guard-dir", str(dock_guard_dir), "--dock-guard-token", dock_guard_token]
+    return extra
+
+
+def static_capture_targets(run: dict, args, *, state: dict | None = None) -> tuple[str, list[str], dict]:
+    """Resolve display ID and static window IDs (fixtures, --disposable-window, --settings), never mixing dynamic dock layers."""
+    if state is None:
+        state = query("state", run["test_pid"])
     rows = [w for w in fixture_windows(run, state) if w.get("visible")]
     windows = [str(w["window_id"]) for w in rows]
     display_ids = [w["display_id"] for w in rows if w.get("display_id") is not None]
@@ -1007,17 +1295,68 @@ def capture_targets(run: dict, args) -> tuple[str, list[str]]:
                 windows.append(str(wid))
             if row.get("display_id") is not None:
                 display_ids.append(row["display_id"])
-    if args.settings:
+    include_settings = bool(getattr(args, "settings", False))
+    if include_settings:
         listing = tool("axdo", str(run["test_pid"]), "windows")
-        windows += [
-            line.split()[0] for line in listing.splitlines() if " layer=0 " in line or " layer=3 " in line
-        ]
+        for win in parse_axdo_windows(listing):
+            if win["layer"] in SETTINGS_WINDOW_LAYERS:
+                wid_str = str(win["window_id"])
+                if wid_str not in windows:
+                    windows.append(wid_str)
+    active_display = (state.get("active") or {}).get("display_id")
+    display = args.display or (display_ids[0] if display_ids else (active_display if active_display is not None else 1))
+    return str(display), windows, state
+
+
+def capture_targets(run: dict, args) -> tuple[str, list[str]]:
+    display, windows, state = static_capture_targets(run, args)
+    include_dock = bool(getattr(args, "dock", False))
+    if include_dock:
+        exclude = bundle_info(run["test_app"])["bundle_id"] if run.get("test_app") else BUNDLE_ID
+        assert_fixture_only_strip(
+            run,
+            state,
+            int(display),
+            disposable_ids=getattr(args, "disposable_window", None) or [],
+            exclude_bundle=exclude,
+        )
+        listing = tool("axdo", str(run["test_pid"]), "windows")
+        for win in parse_axdo_windows(listing):
+            if win["layer"] in DOCK_WINDOW_LAYERS:
+                wid_str = str(win["window_id"])
+                if wid_str not in windows:
+                    windows.append(wid_str)
     if not windows:
         raise Failure(
-            "No visible fixture window to capture. Open one with `fixture`, or pass --settings or --disposable-window."
+            "No visible fixture window to capture. Open one with `fixture`, or pass --settings, --dock, or --disposable-window."
         )
-    display = args.display or (display_ids[0] if display_ids else 1)
-    return str(display), windows
+    return display, windows
+
+
+def record_fixturecap_args(
+    run: dict,
+    args,
+    movie: Path,
+    display: str,
+    static_windows: list[str],
+    *,
+    allowed_pids: list[int] | None = None,
+    allowed_windows: list[int] | None = None,
+    guard_extra: list[str] | None = None,
+) -> list[str]:
+    """Build `fixturecap record` arguments with static IDs kept separate from dynamic owned dock layers."""
+    cmd = [str(TOOLS / "fixturecap"), "record", str(movie), str(args.max_seconds), display]
+    if getattr(args, "dock", False):
+        layers = ",".join(str(layer) for layer in sorted(DOCK_WINDOW_LAYERS))
+        cmd += ["--pid-layers", f"{run['test_pid']}:{layers}"]
+        if guard_extra is not None:
+            cmd += guard_extra
+        else:
+            if allowed_pids:
+                cmd += ["--allowed-display-pids", ",".join(str(p) for p in allowed_pids)]
+            if allowed_windows is not None:
+                cmd += ["--allowed-display-windows", ",".join(str(w) for w in allowed_windows)]
+    return [*cmd, *static_windows]
 
 
 def media_folder(run: dict) -> Path:
@@ -1044,8 +1383,30 @@ def cmd_capture(args) -> int:
         log(run, f"capture {image.name}: menu-bar {' '.join(coords)}")
         print(image)
         return 0
-    display, windows = capture_targets(run, args)
-    tool("fixturecap", "still", str(image), display, *windows)
+    include_dock = bool(getattr(args, "dock", False))
+    if include_dock:
+        with dock_guard_lock(run):
+            active_rec = active_dock_recording(run)
+            if active_rec:
+                raise Failure(
+                    f"A --dock recording already owns the Dock capture guard ({active_rec['path']}). "
+                    "Run `record stop` before `capture --dock`."
+                )
+            run = load_run(required=False) or run
+            display, windows = capture_targets(run, args)
+            disposable_ids = getattr(args, "disposable_window", None) or []
+            state = query("state", run["test_pid"])
+            guard_dir, guard_token = install_dock_render_guard(run, allowed_dock_window_ids(run, disposable_ids))
+            extra = dock_guard_fixturecap_args(
+                run, state, disposable_ids, dock_guard_dir=guard_dir, dock_guard_token=guard_token
+            )
+            try:
+                tool("fixturecap", "still", str(image), display, *extra, *windows)
+            finally:
+                remove_dock_render_guard(run)
+    else:
+        display, windows = capture_targets(run, args)
+        tool("fixturecap", "still", str(image), display, *windows)
     add_to_manifest(folder, image, windows)
     log(run, f"capture {image.name}: display {display}, windows {' '.join(windows)}")
     print(image)
@@ -1056,41 +1417,113 @@ def cmd_record(args) -> int:
     run = load_run()
     folder = media_folder(run)
     if args.action == "start":
-        if run.get("recording") and alive(run["recording"]["pid"]):
-            raise Failure(f"A recording already runs: {run['recording']['path']}. Run `record stop` first.")
         build_tools(quiet=True)
         movie = folder / f"{args.label}.mov"
         output = movie.with_suffix(".log")
-        if args.menu_bar:
-            coords = tool("axdo", str(run["test_pid"]), "menu-bar").split()
-            cmd = [str(TOOLS / "fixturecap"), "menu-bar-record", str(movie), str(args.max_seconds), *coords]
-            windows = ["menu-bar"]
-            summary = f"menu-bar {' '.join(coords)}"
-        else:
-            display, windows = capture_targets(run, args)
-            cmd = [str(TOOLS / "fixturecap"), "record", str(movie), str(args.max_seconds), display, *windows]
-            summary = f"display {display}, windows {' '.join(windows)}"
-        # The recorder outlives this command, so it writes to a file rather than to a pipe that closes when V exits.
-        with open(output, "w") as file:
-            process = subprocess.Popen(cmd, stdout=file, stderr=subprocess.STDOUT, start_new_session=True)
-        if not wait(lambda: "recording " in output.read_text() or process.poll() is not None, 10):
-            process.kill()
-        if "recording " not in output.read_text():
-            raise Failure(f"fixturecap did not start: {output.read_text().strip()}")
-        run["recording"] = {"pid": process.pid, "path": str(movie), "label": args.label, "windows": windows,
-                            "name": "recording", "menu_bar": bool(args.menu_bar)}
-        save_run(run)
+        dock_display: int | None = None
+        disposable_ids = getattr(args, "disposable_window", None) or []
+        include_dock = bool(getattr(args, "dock", False)) and not bool(args.menu_bar)
+        guard_ctx = dock_guard_lock(run) if include_dock else contextlib.nullcontext()
+        with guard_ctx:
+            latest = load_run(required=False) or run
+            if latest.get("recording") and alive(latest["recording"]["pid"]):
+                raise Failure(f"A recording already runs: {latest['recording']['path']}. Run `record stop` first.")
+            run = latest
+            if args.menu_bar:
+                coords = tool("axdo", str(run["test_pid"]), "menu-bar").split()
+                cmd = [str(TOOLS / "fixturecap"), "menu-bar-record", str(movie), str(args.max_seconds), *coords]
+                windows = ["menu-bar"]
+                summary = f"menu-bar {' '.join(coords)}"
+            else:
+                display, static_windows, state = static_capture_targets(run, args)
+                guard_extra: list[str] | None = None
+                if include_dock:
+                    exclude = bundle_info(run["test_app"])["bundle_id"] if run.get("test_app") else BUNDLE_ID
+                    assert_fixture_only_strip(
+                        run, state, int(display), disposable_ids=disposable_ids, exclude_bundle=exclude
+                    )
+                    dock_display = int(display)
+                    guard_dir, guard_token = install_dock_render_guard(
+                        run, allowed_dock_window_ids(run, disposable_ids)
+                    )
+                    guard_extra = dock_guard_fixturecap_args(
+                        run, state, disposable_ids, dock_guard_dir=guard_dir, dock_guard_token=guard_token
+                    )
+                    windows = [*static_windows, "dock-layers:1001,1002"]
+                else:
+                    if not static_windows:
+                        raise Failure(
+                            "No visible fixture window to record. Open one with `fixture`, or pass --settings, --dock, or --disposable-window."
+                        )
+                    windows = static_windows
+                cmd = record_fixturecap_args(run, args, movie, display, static_windows, guard_extra=guard_extra)
+                dock_note = " (tracking dock layers 1001,1002)" if include_dock else ""
+                summary = f"display {display}, windows {' '.join(static_windows) or '(dock-only)'}{dock_note}"
+            # The recorder outlives this command, so it writes to a file rather than to a pipe that closes when V exits.
+            with open(output, "w") as file:
+                process = subprocess.Popen(cmd, stdout=file, stderr=subprocess.STDOUT, start_new_session=True)
+            if not wait(lambda: "recording " in output.read_text() or process.poll() is not None, 10):
+                process.kill()
+            if "recording " not in output.read_text():
+                if process.poll() is None:
+                    process.kill()
+                    try:
+                        process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        pass
+                if include_dock and process.poll() is not None:
+                    remove_dock_render_guard(run)
+                raise Failure(f"fixturecap did not start: {output.read_text().strip()}")
+            run["recording"] = {
+                "pid": process.pid,
+                "path": str(movie),
+                "log_path": str(output),
+                "label": args.label,
+                "windows": windows,
+                "name": "recording",
+                "menu_bar": bool(args.menu_bar),
+                "dock": include_dock,
+                "dock_display": dock_display,
+                "disposable_windows": list(disposable_ids),
+            }
+            save_run(run)
         log(run, f"record start {movie.name}: {summary}, at most {args.max_seconds} s")
         print(f"recording {movie}; run `record stop` after the action")
         return 0
     recording = run.get("recording")
     if not recording:
         raise Failure("No recording runs. Start one with `record start <label>`.")
-    if alive(recording["pid"]):
-        os.kill(recording["pid"], signal.SIGINT)
-        if not wait(lambda: not alive(recording["pid"]), 15):
-            raise Failure(f"fixturecap {recording['pid']} did not stop.")
+    stop_ctx = dock_guard_lock(run) if recording.get("dock") else contextlib.nullcontext()
+    with stop_ctx:
+        if alive(recording["pid"]):
+            os.kill(recording["pid"], signal.SIGINT)
+            if not wait(lambda: not alive(recording["pid"]), 15):
+                # Keep the Dock render guard intact while the recorder process is still alive.
+                raise Failure(f"fixturecap {recording['pid']} did not stop.")
+        if recording.get("dock"):
+            remove_dock_render_guard(run)
     movie = Path(recording["path"])
+    log_path = Path(recording.get("log_path") or movie.with_suffix(".log"))
+    if not movie.exists():
+        run["recording"] = None
+        save_run(run)
+        detail = log_path.read_text(errors="replace").strip() if log_path.exists() else "no output file produced"
+        raise Failure(f"Recording was aborted before completion: {detail}")
+    if recording.get("dock") and recording.get("dock_display") is not None:
+        try:
+            exclude = bundle_info(run["test_app"])["bundle_id"] if run.get("test_app") else BUNDLE_ID
+            assert_fixture_only_strip(
+                run,
+                query("state", run["test_pid"]),
+                int(recording["dock_display"]),
+                disposable_ids=recording.get("disposable_windows") or [],
+                exclude_bundle=exclude,
+            )
+        except Failure:
+            movie.unlink(missing_ok=True)
+            run["recording"] = None
+            save_run(run)
+            raise
     video = movie.with_suffix(".mp4")
     # H.264 in MP4 plays inline on GitHub. 1600 points wide keeps a short clip under GitHub's 10 MB video limit.
     vf = "fps=60,scale='min(1600,iw)':-2" if recording.get("menu_bar") else "scale='min(1600,iw)':-2"
@@ -1196,6 +1629,639 @@ def cmd_upload(args) -> int:
         markdown = link if path.suffix == ".mp4" else f'<img width="{args.width}" alt="{path.stem}" src="{link}" />'
         print(f"{path.name}\t{markdown}")
     return 0
+
+
+# ---------- scoped pointer driver ----------
+
+def rect_contains_point(frame: dict, x: float, y: float) -> bool:
+    """Return True when CoreGraphics point (x, y) lies inside [x, x+width) x [y, y+height)."""
+    w = frame.get("width", 0)
+    h = frame.get("height", 0)
+    if w <= 0 or h <= 0:
+        return False
+    fx, fy = frame["x"], frame["y"]
+    return fx <= x < fx + w and fy <= y < fy + h
+
+
+def owned_pointer_windows(run: dict, state: dict, miri_windows: list[dict]) -> list[dict]:
+    """Windows `verify-miri pointer` is allowed to target: visible fixtures and interactive Miri windows (never click-through panels)."""
+    fixtures_by_wid = {
+        wid: (f["name"], int(f["pid"]))
+        for f in run.get("fixtures", [])
+        if f.get("pid")
+        for wid in item_window_ids(f)
+    }
+    owned: list[dict] = []
+    for row in fixture_windows(run, state):
+        frame = row.get("frame") or {}
+        if row.get("visible") and frame.get("width", 0) > 0 and frame.get("height", 0) > 0:
+            name, owner_pid = fixtures_by_wid.get(row["window_id"], (f"fixture-{row['window_id']}", 0))
+            if owner_pid <= 0:
+                continue
+            owned.append({
+                "kind": "fixture",
+                "name": name,
+                "window_id": row["window_id"],
+                "owner_pid": owner_pid,
+                "layer": 0,
+                "frame": frame,
+            })
+    miri_pid = int(run.get("test_pid") or 0)
+    for win in miri_windows:
+        frame = win.get("frame") or {}
+        layer = win.get("layer")
+        title = (win.get("title") or "").strip()
+        if layer not in OWNED_MIRI_WINDOW_LAYERS:
+            continue
+        if title in CLICK_THROUGH_DOCK_TITLES:
+            continue
+        if frame.get("width", 0) <= 0 or frame.get("height", 0) <= 0:
+            continue
+        if layer == 1001:
+            if title != "Miri Dock":
+                continue
+            kind = "dock"
+        elif layer == 1002:
+            if title != "Miri Dock Stack Picker":
+                continue
+            kind = "dock-aux"
+        else:
+            kind = "settings"
+        owned.append({
+            "kind": kind,
+            "name": title or kind,
+            "window_id": win["window_id"],
+            "owner_pid": miri_pid,
+            "layer": layer,
+            "frame": frame,
+        })
+    return owned
+
+
+def parse_rel(spec: str | None) -> tuple[float, float]:
+    """Parse `--rel rx,ry` coordinates (default 0.5,0.5 center)."""
+    if not spec:
+        return 0.5, 0.5
+    parts = [part.strip() for part in spec.split(",")]
+    if len(parts) != 2:
+        raise Failure(f"Invalid --rel {spec!r}; expected rx,ry (for example 0.5,0.5).")
+    try:
+        return float(parts[0]), float(parts[1])
+    except ValueError as error:
+        raise Failure(f"Invalid --rel {spec!r}: {error}")
+
+
+def dock_element_identifier(target: str) -> tuple[str, str] | None:
+    """Map `dock-slot:<index>[.<stack>]` or `picker-row:<index>` to `(panel_ax_id, element_ax_id)`."""
+    if target.startswith("dock-slot:"):
+        raw = target.split(":", 1)[1]
+        if not re.fullmatch(r"\d+(?:\.\d+)?", raw):
+            raise Failure(f"Invalid dock-slot target {target!r}; expected dock-slot:<index> or dock-slot:<col>.<stack>.")
+        return "miri.dock.panel", f"miri.dock.slot.{raw}"
+    if target.startswith("picker-row:"):
+        raw = target.split(":", 1)[1]
+        if not re.fullmatch(r"\d+", raw):
+            raise Failure(f"Invalid picker-row target {target!r}; expected picker-row:<non-negative integer>.")
+        return "miri.dock.picker", f"miri.dock.picker.row.{raw}"
+    return None
+
+
+def select_owned_target_window(target: str, owned: list[dict]) -> dict:
+    """Select the single owned window corresponding to a named pointer target."""
+    if target == "dock" or target.startswith("dock-slot:"):
+        docks = [w for w in owned if w["kind"] == "dock"]
+        if not docks:
+            raise Failure("No visible Miri dock HUD panel (layer=1001) to point at.")
+        return next((w for w in docks if w.get("name") == "Miri Dock"),
+                    min(docks, key=lambda w: w["frame"]["width"] * w["frame"]["height"]))
+    if target in ("picker", "dock-picker") or target.startswith("picker-row:"):
+        aux = [w for w in owned if w["kind"] == "dock-aux"]
+        if not aux:
+            raise Failure("No visible Miri Stack Picker panel (layer=1002) to point at.")
+        return next((w for w in aux if w.get("name") == "Miri Dock Stack Picker"),
+                    max(aux, key=lambda w: w["frame"]["width"] * w["frame"]["height"]))
+    if target == "settings":
+        settings = [w for w in owned if w["kind"] == "settings"]
+        if not settings:
+            raise Failure("No visible Miri Settings window (layer 0 or 3) to point at.")
+        return next((w for w in settings if "Settings" in w.get("title", "") or "Settings" in w.get("name", "")),
+                    settings[0])
+    fixture = next((w for w in owned if w["kind"] == "fixture" and w["name"] == target), None)
+    if fixture is None:
+        known = sorted(w["name"] for w in owned if w["kind"] == "fixture")
+        raise Failure(
+            f"Unknown pointer target {target!r}. Use a visible fixture ({', '.join(known) or 'none'}), "
+            "dock, dock-slot:<index>, picker, picker-row:<index>, settings, or xy:<x>,<y>."
+        )
+    return fixture
+
+
+def resolve_pointer_target(
+    target: str,
+    owned: list[dict],
+    *,
+    rel: str | None = None,
+    offset_x: float = 0.0,
+    offset_y: float = 0.0,
+    element_rect: dict | None = None,
+) -> tuple[float, float, dict]:
+    """Resolve a pointer target spec into (x, y, owned_window) and enforce the strict owned-window bounds invariant."""
+    if target.startswith("xy:"):
+        coords = [part.strip() for part in target[3:].split(",")]
+        if len(coords) != 2:
+            raise Failure(f"Invalid coordinate target {target!r}; expected xy:<x>,<y>.")
+        try:
+            x, y = float(coords[0]) + offset_x, float(coords[1]) + offset_y
+        except ValueError as error:
+            raise Failure(f"Invalid coordinate target {target!r}: {error}")
+        candidates = [w for w in owned if rect_contains_point(w["frame"], x, y)]
+        if not candidates:
+            raise Failure(
+                f"Refusing pointer target {target}: ({x:g}, {y:g}) is outside every owned fixture and Miri window."
+            )
+        winner = max(candidates, key=lambda w: w.get("layer", 0))
+        return x, y, winner
+
+    win = select_owned_target_window(target, owned)
+    frame = win["frame"]
+    if dock_element_identifier(target) is not None:
+        if element_rect is None:
+            raise Failure(
+                f"Could not resolve Accessibility control for {target!r} inside {win['name']}; refusing to guess coordinates."
+            )
+        base_x = element_rect["x"] + element_rect["width"] / 2.0
+        base_y = element_rect["y"] + element_rect["height"] / 2.0
+    else:
+        rx, ry = parse_rel(rel)
+        base_x = frame["x"] + frame["width"] * rx
+        base_y = frame["y"] + frame["height"] * ry
+
+    x, y = base_x + offset_x, base_y + offset_y
+    if not rect_contains_point(frame, x, y):
+        raise Failure(
+            f"Refusing pointer target {target}: computed point ({x:g}, {y:g}) is outside owned window "
+            f"{win['window_id']} ({win['name']} {frame})."
+        )
+    return x, y, win
+
+
+def cmd_pointer(args) -> int:
+    run = load_run()
+    pid = test_pid(run)
+    state = query("state", pid)
+    miri_windows = parse_axdo_windows(tool("axdo", str(pid), "windows"))
+    owned = owned_pointer_windows(run, state, miri_windows)
+    element_rect: dict | None = None
+    ax_ids = dock_element_identifier(args.target)
+    if ax_ids is not None:
+        panel_id, elem_id = ax_ids
+        select_owned_target_window(args.target, owned)
+        raw_rect = tool("axdo", str(pid), "element-frame", panel_id, elem_id, check=False)
+        element_rect = parse_axdo_rect(raw_rect)
+    x, y, win = resolve_pointer_target(
+        args.target,
+        owned,
+        rel=args.rel,
+        offset_x=args.offset_x,
+        offset_y=args.offset_y,
+        element_rect=element_rect,
+    )
+    owner_pid = int(win.get("owner_pid") or 0)
+    if owner_pid <= 0:
+        raise Failure(f"Cannot confirm owner PID for pointer target {args.target!r} (window {win['window_id']}).")
+    dwell_ms = args.dwell_ms if args.dwell_ms is not None else (400 if args.action == "hover" else 0)
+    pointer_args = [
+        args.action,
+        f"{x:.1f}",
+        f"{y:.1f}",
+        "--window",
+        str(win["window_id"]),
+        "--owner-pid",
+        str(owner_pid),
+    ]
+    if args.action in ("hover", "click") and dwell_ms > 0:
+        pointer_args += ["--dwell-ms", str(dwell_ms)]
+    if args.action == "click" and args.clicks != 1:
+        pointer_args += ["--clicks", str(args.clicks)]
+    output = tool("pointer", *pointer_args).strip()
+    log(run, f"pointer {args.action} {args.target} (window {win['window_id']}, pid {owner_pid}): {output}")
+    return 0
+
+
+# ---------- scroll CPU benchmark ----------
+
+def parse_ps_cpu_map(ps_output: str) -> dict[int, float]:
+    """Parse `ps -o pid=,%cpu= -p <pids>` output into {pid: cpu_pct}."""
+    values: dict[int, float] = {}
+    for line in ps_output.splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            continue
+        try:
+            values[int(parts[0])] = float(parts[1])
+        except ValueError:
+            continue
+    return values
+
+
+def sample_bench_rusage(app_pid: int, engine_pid: int) -> dict:
+    """Capture a synchronized Darwin rusage + ps %cpu sample for Miri and miri-engine."""
+    raw = json.loads(tool("procrusage", str(app_pid), str(engine_pid)))
+    ps_out = subprocess.run(
+        ["ps", "-o", "pid=,%cpu=", "-p", f"{app_pid},{engine_pid}"],
+        capture_output=True, text=True,
+    ).stdout
+    ps_cpu = parse_ps_cpu_map(ps_out)
+    pids = raw.get("pids", {})
+    app_entry = dict(pids.get(str(app_pid), {"pid": app_pid, "alive": False}))
+    engine_entry = dict(pids.get(str(engine_pid), {"pid": engine_pid, "alive": False}))
+    app_entry["ps_cpu_pct"] = ps_cpu.get(app_pid)
+    engine_entry["ps_cpu_pct"] = ps_cpu.get(engine_pid)
+    return {
+        "time": now(),
+        "wall_ns": raw["wall_ns"],
+        "miri": app_entry,
+        "miri_engine": engine_entry,
+    }
+
+
+def summarize_bench_scroll(samples: list[dict], *, cycles: int, key_events: int) -> tuple[dict, list[str]]:
+    """Aggregate Darwin rusage samples from `bench-scroll` into per-process CPU/instruction metrics."""
+    failures: list[str] = []
+    if len(samples) < 2:
+        return {}, ["bench-scroll collected fewer than 2 rusage samples"]
+
+    first, last = samples[0], samples[-1]
+    wall_ns = max(1, int(last["wall_ns"]) - int(first["wall_ns"]))
+    elapsed_seconds = wall_ns / 1e9
+    denom_cycles = max(1, cycles)
+    denom_keys = max(1, key_events)
+    processes_summary: dict[str, dict] = {}
+
+    for role in ("miri", "miri_engine"):
+        role_samples = [s.get(role) or {} for s in samples]
+        pids = {entry.get("pid") for entry in role_samples}
+        if not all(entry.get("alive") for entry in role_samples):
+            failures.append(f"{role} exited during bench-scroll")
+            continue
+        if len(pids) != 1:
+            failures.append(f"{role} restarted during bench-scroll (pids: {sorted(p or 0 for p in pids)})")
+            continue
+
+        start, end = role_samples[0], role_samples[-1]
+        user_ns = max(0, int(end["user_ns"]) - int(start["user_ns"]))
+        system_ns = max(0, int(end["system_ns"]) - int(start["system_ns"]))
+        cpu_ns = max(0, int(end["cpu_ns"]) - int(start["cpu_ns"]))
+        instructions = max(0, int(end["instructions"]) - int(start["instructions"]))
+        cpu_cycles = max(0, int(end["cycles"]) - int(start["cycles"]))
+        wakeups = max(0, int(end["wakeups"]) - int(start["wakeups"]))
+
+        cycle_cpu_pcts: list[float] = []
+        for prev_sample, cur_sample in zip(samples, samples[1:]):
+            dt = max(1, int(cur_sample["wall_ns"]) - int(prev_sample["wall_ns"]))
+            dcpu = max(0, int(cur_sample[role]["cpu_ns"]) - int(prev_sample[role]["cpu_ns"]))
+            cycle_cpu_pcts.append(100.0 * dcpu / dt)
+
+        ps_values = [float(entry["ps_cpu_pct"]) for entry in role_samples[1:] if entry.get("ps_cpu_pct") is not None]
+        processes_summary[role] = {
+            "pid": end["pid"],
+            "user_ms": round(user_ns / 1e6, 2),
+            "system_ms": round(system_ns / 1e6, 2),
+            "total_cpu_ms": round(cpu_ns / 1e6, 2),
+            "avg_cpu_pct": round(100.0 * cpu_ns / wall_ns, 2),
+            "peak_cycle_cpu_pct": round(max(cycle_cpu_pcts) if cycle_cpu_pcts else 0.0, 2),
+            "avg_ps_cpu_pct": round(sum(ps_values) / len(ps_values), 2) if ps_values else None,
+            "peak_ps_cpu_pct": round(max(ps_values), 2) if ps_values else None,
+            "instructions": instructions,
+            "instructions_per_cycle": round(instructions / denom_cycles, 1),
+            "instructions_per_key": round(instructions / denom_keys, 1),
+            "cpu_cycles": cpu_cycles,
+            "ipc": round(instructions / cpu_cycles, 3) if cpu_cycles > 0 else None,
+            "wakeups": wakeups,
+            "wakeups_per_cycle": round(wakeups / denom_cycles, 2),
+            "phys_footprint_start_mb": round(int(start.get("phys_footprint_bytes", 0)) / (1024 * 1024), 2),
+            "phys_footprint_end_mb": round(int(end.get("phys_footprint_bytes", 0)) / (1024 * 1024), 2),
+        }
+
+    miri_m = processes_summary.get("miri") or {}
+    eng_m = processes_summary.get("miri_engine") or {}
+    combined_cpu_ms = round(miri_m.get("total_cpu_ms", 0.0) + eng_m.get("total_cpu_ms", 0.0), 2)
+    combined_cpu_pct = round(miri_m.get("avg_cpu_pct", 0.0) + eng_m.get("avg_cpu_pct", 0.0), 2)
+    combined_instructions = int(miri_m.get("instructions", 0)) + int(eng_m.get("instructions", 0))
+    combined_wakeups = int(miri_m.get("wakeups", 0)) + int(eng_m.get("wakeups", 0))
+    summary = {
+        "elapsed_seconds": round(elapsed_seconds, 2),
+        "cycles": cycles,
+        "key_events": key_events,
+        "miri": miri_m,
+        "miri_engine": eng_m,
+        "combined": {
+            "total_cpu_ms": combined_cpu_ms,
+            "avg_cpu_pct": combined_cpu_pct,
+            "instructions": combined_instructions,
+            "instructions_per_cycle": round(combined_instructions / denom_cycles, 1),
+            "instructions_per_key": round(combined_instructions / denom_keys, 1),
+            "wakeups": combined_wakeups,
+        },
+    }
+    return summary, failures
+
+
+def format_bench_scroll_summary(report: dict) -> str:
+    """Format a bench-scroll JSON report as a compact multi-line terminal summary."""
+    summary = report.get("summary") or {}
+    elapsed = summary.get("elapsed_seconds", 0.0)
+    cycles = report.get("cycles", 0)
+    keys = report.get("key_events", 0)
+    lines = [f"bench-scroll ({report.get('verdict', 'unknown')}): {cycles} cycles ({keys} keys) in {elapsed:.2f}s"]
+    for label, key in (("miri", "miri"), ("miri-engine", "miri_engine")):
+        data = summary.get(key) or {}
+        if not data:
+            lines.append(f"  {label:<11}: unavailable")
+            continue
+        instr_m = data.get("instructions", 0) / 1e6
+        per_cycle_m = data.get("instructions_per_cycle", 0) / 1e6
+        lines.append(
+            f"  {label:<11} (pid {data.get('pid')}): avg {data.get('avg_cpu_pct', 0):.2f}% CPU "
+            f"(peak {data.get('peak_cycle_cpu_pct', 0):.2f}%), {data.get('total_cpu_ms', 0):.1f} ms CPU, "
+            f"{instr_m:.1f}M instr ({per_cycle_m:.2f}M/cycle), {data.get('wakeups', 0)} wakeups, "
+            f"{data.get('phys_footprint_end_mb', 0):.1f} MB"
+        )
+    combined = summary.get("combined") or {}
+    if combined:
+        lines.append(
+            f"  {'combined':<11}: avg {combined.get('avg_cpu_pct', 0):.2f}% CPU, "
+            f"{combined.get('total_cpu_ms', 0):.1f} ms CPU, "
+            f"{combined.get('instructions', 0) / 1e6:.1f}M instr "
+            f"({combined.get('instructions_per_cycle', 0) / 1e6:.2f}M/cycle), "
+            f"{combined.get('wakeups', 0)} wakeups"
+        )
+    return "\n".join(lines)
+
+
+def read_binding_chord(config_path: Path, key: str, default: str) -> str:
+    """Read the first configured chord for `[bindings].<key>` in `config.toml`, or `default` when absent."""
+    if not config_path.exists():
+        return default
+    in_bindings = False
+    for raw_line in config_path.read_text(errors="replace").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("["):
+            in_bindings = line == "[bindings]"
+            continue
+        if not in_bindings:
+            continue
+        match = re.match(rf'^{re.escape(key)}\s*=\s*(.+)$', line)
+        if not match:
+            continue
+        rhs = match.group(1).strip()
+        strings = re.findall(r'"([^"]+)"', rhs)
+        if strings:
+            return strings[0]
+    return default
+
+
+def resolve_bench_strip_path(state: dict, target_wids: set[int]) -> list[int]:
+    """Verify every benchmark fixture sits on one strip in consecutive tiled columns with no foreign windows between them."""
+    if len(target_wids) < 2:
+        raise Failure(f"bench-scroll needs at least 2 tiled fixtures, found {len(target_wids)}.")
+    matches: list[tuple[dict, list[dict]]] = []
+    for ws in state.get("virtual_workspaces", []):
+        tiled = [w for w in ws.get("windows", []) if not w.get("floating")]
+        found = [w for w in tiled if w.get("window_id") in target_wids]
+        if found:
+            matches.append((ws, tiled))
+    if len(matches) != 1:
+        raise Failure(
+            f"bench-scroll fixtures span {len(matches)} strips; place all benchmark fixtures on one strip."
+        )
+    _ws, tiled = matches[0]
+    # Group tiled windows by column order (engine lists tiled windows left-to-right).
+    columns: list[list[dict]] = []
+    seen_cols: dict[int, int] = {}
+    for win in tiled:
+        col_key = win.get("column")
+        if col_key is not None and col_key in seen_cols:
+            columns[seen_cols[col_key]].append(win)
+        else:
+            if col_key is not None:
+                seen_cols[col_key] = len(columns)
+            columns.append([win])
+    fixture_col_indices: list[int] = []
+    path: list[int] = []
+    for idx, col in enumerate(columns):
+        col_targets = [w for w in col if w.get("window_id") in target_wids]
+        if not col_targets:
+            continue
+        if len(col_targets) != len(col):
+            raise Failure("bench-scroll fixture shares a stacked column with a non-fixture window.")
+        if len(col_targets) > 1:
+            raise Failure("bench-scroll fixtures must occupy separate columns, not one stack.")
+        fixture_col_indices.append(idx)
+        path.append(int(col_targets[0]["window_id"]))
+    if set(path) != target_wids:
+        raise Failure(
+            f"Only {len(path)} of {len(target_wids)} bench-scroll fixtures are tiled on the strip."
+        )
+    if fixture_col_indices != list(range(fixture_col_indices[0], fixture_col_indices[0] + len(fixture_col_indices))):
+        raise Failure(
+            "bench-scroll fixtures are separated by non-fixture windows on the strip; "
+            "run `verify-miri empty-display` or place fixtures adjacently so scroll focus never visits real windows."
+        )
+    return path
+
+
+def bench_focus_and_origin(state: dict, path: list[int]) -> tuple[int | None, tuple[int, ...]]:
+    """Return `(focused_window_id, tuple of rounded fixture frame x positions)` for verifying focus and scroll movement."""
+    focused = (state.get("active") or {}).get("focused_window_id")
+    by_id: dict[int, int] = {}
+    for ws in state.get("virtual_workspaces", []):
+        for win in ws.get("windows", []):
+            wid = win.get("window_id")
+            if wid in path:
+                frame = win.get("frame") or {}
+                by_id[int(wid)] = int(round(float(frame.get("x", 0))))
+    return focused, tuple(by_id.get(wid, 0) for wid in path)
+
+
+def cmd_bench_scroll(args) -> int:
+    """Drive tiled fixtures through repeated focus-scroll cycles and sample Miri + miri-engine CPU/rusage metrics."""
+    if args.cycles < 1:
+        raise Failure("--cycles must be at least 1.")
+    if args.fixtures < 2:
+        raise Failure("--fixtures must be at least 2.")
+    if args.step_delay < 0:
+        raise Failure("--step-delay must be non-negative.")
+
+    run = load_run()
+    pid = test_pid(run)
+    engine = engine_of(pid)
+    if engine is None:
+        raise Failure("Miri runs without an engine. Management may be stopped.")
+    engine_pid = engine["pid"]
+    info = bundle_info(run["test_app"])
+    west_chord = read_binding_chord(info["config"], "window_focus_west", "ctrl+alt-leftarrow")
+    east_chord = read_binding_chord(info["config"], "window_focus_east", "ctrl+alt-rightarrow")
+    left_code, left_flags = parse_chord(west_chord)
+    right_code, right_flags = parse_chord(east_chord)
+
+    spawned: list[dict] = []
+    samples: list[dict] = []
+    key_events = 0
+    executed_cycles = 0
+    observed_transitions = 0
+    observed_scrolls = 0
+    bench_failures: list[str] = []
+    log(run, f"bench-scroll start: cycles={args.cycles} fixtures={args.fixtures} step_delay={args.step_delay:g}s "
+             f"west={west_chord} east={east_chord} app_pid={pid} engine_pid={engine_pid}")
+    try:
+        if args.reuse_fixtures:
+            state = query("state", pid)
+            target_wids = {int(w["window_id"]) for w in fixture_windows(run, state) if not w.get("floating")}
+        else:
+            for index in range(1, args.fixtures + 1):
+                spawned.append(spawn_soak_fixture(run, f"bench-{index}"))
+                time.sleep(0.25)
+            time.sleep(0.4)
+            state = query("state", pid)
+            target_wids = {int(item["window_id"]) for item in spawned if item.get("window_id")}
+
+        path = resolve_bench_strip_path(state, target_wids)
+        hops = len(path) - 1
+        leftmost, rightmost = path[0], path[-1]
+
+        def wait_focus(expected_wid: int, timeout: float = 1.5) -> tuple[bool, tuple[int, ...]]:
+            latest_xs: tuple[int, ...] = ()
+
+            def reached() -> bool:
+                nonlocal latest_xs
+                cur_focus, cur_xs = bench_focus_and_origin(query("state", pid), path)
+                latest_xs = cur_xs
+                return cur_focus == expected_wid
+
+            ok = bool(wait(reached, timeout, 0.05))
+            return ok, latest_xs
+
+        # Position on the leftmost fixture and verify one full warmup sweep hits every expected fixture in order.
+        cur_focus, _ = bench_focus_and_origin(state, path)
+        if cur_focus not in target_wids:
+            send_engine_cmd(run, "window", "focus", "id", str(leftmost))
+            time.sleep(0.2)
+        for _ in range(hops):
+            cur_focus, _ = bench_focus_and_origin(query("state", pid), path)
+            if cur_focus == leftmost:
+                break
+            tool("key", str(left_code), format(left_flags, "x"), check=False)
+            time.sleep(max(0.08, min(0.15, args.step_delay)))
+        ok_start, prev_xs = wait_focus(leftmost)
+        if not ok_start:
+            raise Failure(
+                f"bench-scroll could not focus leftmost fixture {leftmost} using {west_chord!r}; "
+                "check configured focus shortcuts."
+            )
+        # Warmup hop verification: prove east/west chords actually traverse every fixture along `path`.
+        for expected in path[1:]:
+            tool("key", str(right_code), format(right_flags, "x"), check=False)
+            ok_hop, cur_xs = wait_focus(expected)
+            if not ok_hop:
+                raise Failure(
+                    f"bench-scroll warmup east chord ({east_chord!r}) did not reach fixture {expected} "
+                    f"along strip path {path}; shortcuts may be remapped or blocked."
+                )
+            if cur_xs != prev_xs:
+                observed_scrolls += 1
+            prev_xs = cur_xs
+        for expected in reversed(path[:-1]):
+            tool("key", str(left_code), format(left_flags, "x"), check=False)
+            ok_hop, cur_xs = wait_focus(expected)
+            if not ok_hop:
+                raise Failure(
+                    f"bench-scroll warmup west chord ({west_chord!r}) did not reach fixture {expected} "
+                    f"along strip path {path}; shortcuts may be remapped or blocked."
+                )
+            if cur_xs != prev_xs:
+                observed_scrolls += 1
+            prev_xs = cur_xs
+
+        baseline = sample_bench_rusage(pid, engine_pid)
+        baseline["cycle"] = 0
+        samples.append(baseline)
+
+        for cycle in range(1, args.cycles + 1):
+            current_engine = engine_of(pid)
+            if not alive(pid) or current_engine is None or current_engine["pid"] != engine_pid:
+                samples.append(sample_bench_rusage(pid, current_engine["pid"] if current_engine else engine_pid))
+                break
+            cycle_ok = True
+            sweep_steps = [
+                *((right_code, right_flags, expected, "east") for expected in path[1:]),
+                *((left_code, left_flags, expected, "west") for expected in reversed(path[:-1])),
+            ]
+            for code, flags, expected, direction in sweep_steps:
+                hop_started = time.monotonic()
+                tool("key", str(code), format(flags, "x"), check=False)
+                key_events += 1
+                ok_hop, cur_xs = wait_focus(expected)
+                if not ok_hop:
+                    bench_failures.append(
+                        f"cycle {cycle}: {direction} hop did not reach fixture {expected} along strip path {path}"
+                    )
+                    cycle_ok = False
+                    break
+                observed_transitions += 1
+                if cur_xs != prev_xs:
+                    observed_scrolls += 1
+                prev_xs = cur_xs
+                remaining = args.step_delay - (time.monotonic() - hop_started)
+                if remaining > 0:
+                    time.sleep(remaining)
+            if not cycle_ok:
+                break
+
+            executed_cycles = cycle
+            metric = sample_bench_rusage(pid, engine_pid)
+            metric["cycle"] = cycle
+            samples.append(metric)
+    finally:
+        for item in list(spawned):
+            stop_soak_fixture(run, item)
+
+    summary, failures = summarize_bench_scroll(samples, cycles=executed_cycles, key_events=key_events)
+    failures = [*bench_failures, *failures]
+    if executed_cycles < args.cycles and not any("cycle " in f or "exited" in f or "restarted" in f for f in failures):
+        failures.append(f"completed only {executed_cycles} of {args.cycles} requested cycles")
+    if observed_transitions == 0:
+        failures.append("bench-scroll observed zero verified focus transitions")
+    rev_file = Path(run["test_app"]) / "Contents/Resources/engine-revision.txt"
+    report = {
+        "run_id": run["id"],
+        "test_app": run["test_app"],
+        "engine_revision": rev_file.read_text(encoding="utf-8").strip() if rev_file.exists() else "unknown",
+        "cycles": executed_cycles,
+        "cycles_requested": args.cycles,
+        "fixtures": len(target_wids) if args.reuse_fixtures else args.fixtures,
+        "step_delay": args.step_delay,
+        "west_chord": west_chord,
+        "east_chord": east_chord,
+        "key_events": key_events,
+        "observed_transitions": observed_transitions,
+        "observed_scrolls": observed_scrolls,
+        "verdict": "pass" if not failures else "fail",
+        "failures": failures,
+        "summary": summary,
+        "samples": samples,
+    }
+    out = Path(run["dir"]) / "bench-scroll.json"
+    out.write_text(json.dumps(report, indent=2) + "\n")
+    formatted = format_bench_scroll_summary(report)
+    for line in formatted.splitlines():
+        log(run, line)
+    log(run, f"wrote {out}")
+    for reason in failures:
+        log(run, f"BENCH FAIL: {reason}")
+    return 1 if failures else 0
 
 
 def cmd_ax(args) -> int:
@@ -1314,7 +2380,7 @@ def cmd_empty_display(args) -> int:
     display = args.display or int(tool("axdo", "builtin-display").strip() or 0)
     if not display:
         raise Failure("No built-in display is active. Pass --display with a display ID from `verify-miri query state`.")
-    fixtures = {f["window_id"] for f in run.get("fixtures", [])}
+    fixtures = {wid for f in run.get("fixtures", []) for wid in item_window_ids(f)}
 
     def others() -> list[dict]:
         return [w for w in display_windows(query("state", test_pid(run)), display) if w["window_id"] not in fixtures]
@@ -1860,16 +2926,23 @@ def cmd_query(args) -> int:
     return 0
 
 
-def cmd_send(args) -> int:
-    run = load_run()
-    # After an `end` that found moved windows, the run sends to the restored build, so the agent can put them back.
-    restored = run.get("restored_pid")
+def send_engine_cmd(run: dict, *cmd_args: str, use_restored: bool = False) -> subprocess.CompletedProcess[str]:
+    """Send one engine command directly through `miri-engine send-cmd` on the active run's Mach service."""
+    restored = run.get("restored_pid") if use_restored else None
     pid = restored if restored and alive(restored) and APP_PATTERN.match(command_of(restored)) else test_pid(run)
     engine = engine_of(pid)
+    if engine is None:
+        raise Failure("Miri runs without an engine. Management may be stopped.")
     binary = f"{engine['bundle']}/Contents/Helpers/miri-engine"
     service = bundle_info(engine["bundle"])["mach_service"]
     env = {**os.environ, "PANERU_MACH_SERVICE": service}
-    result = subprocess.run([binary, "send-cmd", *args.rest], capture_output=True, text=True, env=env, timeout=10)
+    return subprocess.run([binary, "send-cmd", *cmd_args], capture_output=True, text=True, env=env, timeout=10)
+
+
+def cmd_send(args) -> int:
+    run = load_run()
+    # After an `end` that found moved windows, the run sends to the restored build, so the agent can put them back.
+    result = send_engine_cmd(run, *args.rest, use_restored=True)
     log(run, f"send-cmd {' '.join(args.rest)} -> exit {result.returncode} {result.stdout.strip()} {result.stderr.strip()}")
     return result.returncode
 
@@ -1906,8 +2979,15 @@ def main() -> int:
     p.add_argument("--settle", type=float, default=1.0, help="seconds to wait after each window")
     p.add_argument("--fixed", action="store_true", help="a window that cannot resize, which the engine floats")
     p.add_argument("--min-height", type=int, help="points below which the window refuses to shrink, as an app minimum")
+    p.add_argument("--max-width", type=int, help="points above which the window refuses to grow, as an app maximum")
     p.add_argument("--width", type=int, help="points wide the window opens, as an app that remembers its size")
     p.add_argument("--display", type=int, help="the display ID whose top left the window opens at")
+    p.add_argument("--resize-delay-ms", type=int,
+                   help="delay applying AX resize requests asynchronously by N ms without blocking AppKit")
+    p.add_argument("--partial-apply", action="store_true",
+                   help="apply move changes while keeping the original window size (reproduces paneru#252)")
+    p.add_argument("--windows", type=int, default=1,
+                   help="number of windows to open inside each fixture app bundle (default 1; use 2 for same-app stacks)")
     p.add_argument("--background", action="store_true",
                    help="opens without taking focus, as an app that an updater relaunches does")
     p.add_argument("--hidden", action="store_true",
@@ -1921,6 +3001,16 @@ def main() -> int:
     p = sub.add_parser("key", help='press a chord in Miri\'s format, such as "ctrl+alt-leftarrow"')
     p.add_argument("chord")
     p.set_defaults(func=cmd_key)
+    p = sub.add_parser("pointer", help="move, hover, or click inside this run's fixtures or Miri's own windows only")
+    p.add_argument("action", choices=["move", "hover", "click"])
+    p.add_argument("target", help="fixture-<N>, dock, dock-slot:<index>, picker, picker-row:<index>, settings, or xy:<x>,<y>")
+    p.add_argument("--dwell-ms", type=int, default=None,
+                   help="milliseconds to dwell (default 400 for hover, 0 for click/move)")
+    p.add_argument("--clicks", type=int, default=1, help="click count for `click` (1 to 3, default 1)")
+    p.add_argument("--rel", help="relative coordinates rx,ry inside the target window (default 0.5,0.5)")
+    p.add_argument("--offset-x", type=float, default=0.0, help="horizontal offset in points from the resolved point")
+    p.add_argument("--offset-y", type=float, default=0.0, help="vertical offset in points from the resolved point")
+    p.set_defaults(func=cmd_pointer)
     p = sub.add_parser("focused", help="print engine focus and macOS frontmost app, as fixture names")
     p.add_argument("--wait-for", help="fixture name that must hold focus in both views; exit 1 if it does not")
     p.add_argument("--timeout", type=float, default=3)
@@ -1939,6 +3029,8 @@ def main() -> int:
             p.add_argument("label")
         p.add_argument("--display", type=int, help="CoreGraphics display ID; the first fixture's display by default")
         p.add_argument("--settings", action="store_true", help="also show the test build's Settings window")
+        p.add_argument("--dock", action="store_true",
+                       help="also show the test build's Miri dock HUD and Stack Picker panels (layers 1001 and 1002)")
         p.add_argument("--menu-bar", action="store_true",
                        help="capture only the test build's own menu bar status item via ScreenCaptureKit")
         p.add_argument("--disposable-window", action="append", type=int, default=[], metavar="WINDOW_ID",
@@ -1997,6 +3089,13 @@ def main() -> int:
     p.add_argument("--max-fd-growth", type=int, default=16, help="maximum allowed settled open FD growth (default 16)")
     p.add_argument("--max-tccd-per-sec", type=float, default=12.0, help="maximum allowed average tccd requests/sec")
     p.set_defaults(func=cmd_rc_sweep)
+    p = sub.add_parser("bench-scroll", help="benchmark Miri and miri-engine CPU and instruction counts across repeated focus-scroll cycles")
+    p.add_argument("--cycles", type=int, default=20, help="number of back-and-forth focus-scroll cycles (default 20)")
+    p.add_argument("--fixtures", type=int, default=3, help="number of temporary tiled fixtures to spawn (default 3)")
+    p.add_argument("--step-delay", type=float, default=0.15, help="seconds between key chords in each cycle (default 0.15)")
+    p.add_argument("--reuse-fixtures", action="store_true",
+                   help="drive already-open tiled fixtures in this run instead of spawning temporary bench fixtures")
+    p.set_defaults(func=cmd_bench_scroll)
     p = sub.add_parser("watch", help="log every Miri app and engine start and exit for N seconds")
     p.add_argument("seconds", type=float)
     p.set_defaults(func=cmd_watch)

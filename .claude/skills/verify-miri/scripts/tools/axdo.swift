@@ -1,13 +1,17 @@
 // Reads and presses Accessibility elements of one app, and lists its on-screen windows.
 // Usage:
-//   axdo <pid> dump                  every element of every window: role, then title | description | value | help
+//   axdo <pid> dump                  every element of every window: role, then title | description | value | help | id
 //   axdo <pid> status                the Settings status text in each window (General or Gestures)
-//   axdo <pid> press <title>...      presses each button, tab, radio button, or switch with that title, description, help
-//                                    text, or identifier, in order. When several match, it presses the first.
+//   axdo <pid> press <title>...      presses each button, tab, radio button, popup button, or switch with that
+//                                    identifier, title, description, or help text, in order. Matches AXIdentifier
+//                                    first (including SegmentedChoice `<prefix>:<id0>,<id1>,...` options), then labels.
 //   axdo <pid> set-value <target> <text>
 //                                    focuses a text or search field matching placeholder, description, title, help text,
 //                                    or identifier (or "*" / "first" for the first field) and sets its AXValue.
 //   axdo <pid> windows               the CoreGraphics window number, layer, bounds, and title of each window
+//   axdo <pid> element-frame <panel-id> <element-id>
+//                                    prints `x y w h` of the element with AXIdentifier `<element-id>` inside the
+//                                    window whose AXIdentifier is `<panel-id>` (used for dock slots and picker rows)
 //   axdo <pid> frame [x y w h]       prints the frame of the window that holds the Settings pages, or sets it first
 //   axdo <pid> cutoff                each text in view that is cut off: a one-line text or button whose whole title is
 //                                    wider than its frame, or a text or control that runs past its window's edge.
@@ -40,6 +44,26 @@ func frame(_ element: AXUIElement) -> CGRect? {
     guard let value = attribute(element, "AXFrame"), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
     var rect = CGRect.zero
     return AXValueGetValue(value as! AXValue, .cgRect, &rect) ? rect : nil
+}
+
+/// Resolves per-option identifiers encoded on a segmented control's `AXIdentifier` as `<prefix>:<id0>,<id1>,...`.
+func segmentedOptionIdentifiers(_ element: AXUIElement) -> [(AXUIElement, String)] {
+    guard let raw = text(element, "AXIdentifier"), let colon = raw.firstIndex(of: ":") else { return [] }
+    let prefix = String(raw[..<colon])
+    let optionIDs = raw[raw.index(after: colon)...].split(separator: ",").map(String.init)
+    guard !prefix.isEmpty, !optionIDs.isEmpty else { return [] }
+    var buttons: [AXUIElement] = []
+    walk(element) { child, _ in
+        if text(child, kAXRoleAttribute) == kAXRadioButtonRole as String {
+            buttons.append(child)
+        }
+    }
+    guard buttons.count == optionIDs.count else { return [] }
+    return zip(buttons, optionIDs).map { ($0, "\(prefix).\($1)") }
+}
+
+func syntheticIdentifier(for element: AXUIElement, in mappings: [(AXUIElement, String)]) -> String? {
+    mappings.first(where: { CFEqual($0.0, element) })?.1
 }
 
 /// The font of a text's first character, as the app reports it to Accessibility.
@@ -93,7 +117,7 @@ func negativeTracking(_ element: AXUIElement, _ drawn: String, font: NSFont, box
 
 func usage() -> Never {
     FileHandle.standardError.write(Data(
-        "usage: axdo <pid> dump|status|press <title>...|set-value <target> <text>|windows|cutoff, or axdo frontmost|builtin-display|hide <bundle id>|unhide <pid>...\n".utf8))
+        "usage: axdo <pid> dump|status|press <title>...|set-value <target> <text>|windows|element-frame <panel-id> <element-id>|cutoff, or axdo frontmost|builtin-display|hide <bundle id>|unhide <pid>...\n".utf8))
     exit(2)
 }
 
@@ -138,6 +162,7 @@ AXUIElementSetMessagingTimeout(app, 2)
 let windows = (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
 let pressableRoles: Set<String> = [
     kAXButtonRole as String, kAXRadioButtonRole as String, kAXCheckBoxRole as String, "AXTab",
+    kAXPopUpButtonRole as String,
 ]
 let editableTextRoles: Set<String> = [
     kAXTextFieldRole as String, "AXSearchField", kAXTextAreaRole as String, kAXComboBoxRole as String,
@@ -145,13 +170,22 @@ let editableTextRoles: Set<String> = [
 
 switch arguments[2] {
 case "dump":
+    var syntheticIDs: [(AXUIElement, String)] = []
+    for window in windows {
+        walk(window) { element, _ in
+            syntheticIDs.append(contentsOf: segmentedOptionIdentifiers(element))
+        }
+    }
     for window in windows {
         walk(window) { element, depth in
             let role = text(element, kAXRoleAttribute) ?? "?"
+            let rawID = text(element, "AXIdentifier")
+            let resolvedID = (rawID?.isEmpty == false ? rawID : nil) ?? syntheticIdentifier(for: element, in: syntheticIDs)
             let parts = [text(element, kAXTitleAttribute), text(element, kAXDescriptionAttribute),
                          attribute(element, kAXValueAttribute).map { "\($0)" },
                          text(element, kAXPlaceholderValueAttribute).map { "placeholder: \($0)" },
-                         text(element, kAXHelpAttribute).map { "help: \($0)" }]
+                         text(element, kAXHelpAttribute).map { "help: \($0)" },
+                         resolvedID.map { "id: \($0)" }]
             let label = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " | ")
             print(String(repeating: "  ", count: depth) + role + " " + label)
         }
@@ -181,19 +215,28 @@ case "press":
     guard arguments.count >= 4 else { usage() }
     for title in arguments.dropFirst(3) {
         // Walk again before each press: the previous press can show another tab, sheet, or alert.
-        var found: [String: AXUIElement] = [:]
+        var byIdentifier: [String: AXUIElement] = [:]
+        var byLabel: [String: AXUIElement] = [:]
         for window in (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
             walk(window) { element, _ in
+                for (button, optionID) in segmentedOptionIdentifiers(element) {
+                    if byIdentifier[optionID] == nil { byIdentifier[optionID] = button }
+                }
                 guard pressableRoles.contains(text(element, kAXRoleAttribute) ?? "") else { return }
+                // A Settings page or Layout control has a language-independent AXIdentifier such as miri.page.layout
+                // or miri.layout.dock.placement.left. Match identifiers before localized labels.
+                if let key = text(element, "AXIdentifier"), !key.isEmpty, byIdentifier[key] == nil {
+                    byIdentifier[key] = element
+                }
                 // A row's buttons can share a title. Their help text, such as "Add a shortcut for Focus column right", tells them apart.
-                // A Settings page also has an identifier such as miri.page.general, which is the same in every language.
-                for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute, "AXIdentifier"] {
-                    if let key = text(element, name), !key.isEmpty, found[key] == nil { found[key] = element }
+                for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
+                    if let key = text(element, name), !key.isEmpty, byLabel[key] == nil { byLabel[key] = element }
                 }
             }
         }
-        guard let element = found[title] else {
-            print("no element titled \(title); have \(found.keys.sorted())")
+        guard let element = byIdentifier[title] ?? byLabel[title] else {
+            let keys = Set(byIdentifier.keys).union(byLabel.keys).sorted()
+            print("no element titled \(title); have \(keys)")
             exit(1)
         }
         let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
@@ -251,6 +294,37 @@ case "windows":
         let title = info[kCGWindowName as String] as? String ?? ""
         print("\(number) layer=\(layer) frame=\(frame) title=\(title)")
     }
+case "element-frame":
+    guard arguments.count == 5 else { usage() }
+    let panelID = arguments[3]
+    let elementID = arguments[4]
+    var candidates: [AXUIElement] = windows
+    for child in (attribute(app, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+        if text(child, kAXRoleAttribute) == kAXWindowRole as String,
+            !candidates.contains(where: { CFEqual($0, child) })
+        {
+            candidates.append(child)
+        }
+    }
+    guard let panel = candidates.first(where: { text($0, "AXIdentifier") == panelID }) else {
+        FileHandle.standardError.write(Data("axdo: no window with AXIdentifier \(panelID)\n".utf8))
+        exit(1)
+    }
+    var matchedBox: CGRect?
+    walk(panel) { element, _ in
+        guard matchedBox == nil else { return }
+        if text(element, "AXIdentifier") == elementID,
+            let box = frame(element), box.width > 0, box.height > 0
+        {
+            matchedBox = box
+        }
+    }
+    guard let box = matchedBox else {
+        FileHandle.standardError.write(
+            Data("axdo: no element with AXIdentifier \(elementID) inside \(panelID)\n".utf8))
+        exit(1)
+    }
+    print("\(Int(box.minX.rounded())) \(Int(box.minY.rounded())) \(Int(box.width.rounded())) \(Int(box.height.rounded()))")
 case "frame":
     // The Settings window is the one with the sidebar page miri.page.general. Its title changes with the language.
     func isSettings(_ window: AXUIElement) -> Bool {

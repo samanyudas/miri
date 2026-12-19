@@ -18,8 +18,8 @@ struct LayoutSettings: View {
         ) {
             ConfigurationIssueNotice(model: model)
             SettingsSection(String(localized: "Gaps")) {
-                gapRow(String(localized: "Between windows"), \.innerGap)
-                gapRow(String(localized: "At screen edges"), \.outerGap)
+                gapRow(String(localized: "Between windows"), \.innerGap, accessibilityID: "miri.layout.inner_gap")
+                gapRow(String(localized: "At screen edges"), \.outerGap, accessibilityID: "miri.layout.outer_gap")
             }
             SettingsSection(String(localized: "Column widths and motion")) {
                 SettingsRow(
@@ -33,6 +33,7 @@ struct LayoutSettings: View {
                         .fieldBox(focused: editingPresets)
                         .frame(width: 200)
                         .focused($editingPresets)
+                        .accessibilityIdentifier("miri.layout.width_presets")
                         .onSubmit(applyPresets)
                         // Leaving the field applies it too, so an edit is never lost by clicking elsewhere.
                         .onChange(of: editingPresets) { if !editingPresets { applyPresets() } }
@@ -61,9 +62,11 @@ struct LayoutSettings: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .accessibilityIdentifier("miri.layout.new_window_width")
                 }
                 SettingsRow(title: String(localized: "Animate window movement"), detail: motionDetail) {
                     RowSwitch(label: String(localized: "Animate window movement"), isOn: model.setting(\.animations))
+                        .accessibilityIdentifier("miri.layout.animations")
                 }
                 if model.settings.animations && !reduceMotion {
                     SettingsRow(
@@ -76,7 +79,9 @@ struct LayoutSettings: View {
                     ) {
                         RowSwitch(
                             label: String(localized: "Slide pictures of windows"),
-                            isOn: screenRecordingBinding(.slideWindowPictures))
+                            isOn: screenRecordingBinding(.slideWindowPictures)
+                        )
+                        .accessibilityIdentifier("miri.layout.slide_window_pictures")
                     }
                     if model.needsScreenRecordingPermission(.slideWindowPictures) {
                         ScreenRecordingNoticeRow(model: model)
@@ -94,9 +99,10 @@ struct LayoutSettings: View {
                     SegmentedChoice(
                         label: String(localized: "When focusing a column"),
                         selection: model.setting(\.autoCenter),
+                        accessibilityID: "miri.layout.auto_center",
                         options: [
-                            (String(localized: "Reveal on screen"), false),
-                            (String(localized: "Always center"), true),
+                            (String(localized: "Reveal on screen"), false, "reveal"),
+                            (String(localized: "Always center"), true, "always_center"),
                         ])
                 }
                 SettingsRow(
@@ -106,9 +112,10 @@ struct LayoutSettings: View {
                     SegmentedChoice(
                         label: String(localized: "When a window closes, focus"),
                         selection: model.setting(\.focusOnClose),
+                        accessibilityID: "miri.layout.focus_on_close",
                         options: [
-                            (String(localized: "Left"), .left),
-                            (String(localized: "Right"), .right),
+                            (String(localized: "Left"), .left, FocusOnClose.left.rawValue),
+                            (String(localized: "Right"), .right, FocusOnClose.right.rawValue),
                         ])
                 }
                 SettingsRow(
@@ -118,7 +125,9 @@ struct LayoutSettings: View {
                 ) {
                     RowSwitch(
                         label: String(localized: "Focused window border"),
-                        isOn: model.setting(\.focusBorder))
+                        isOn: model.setting(\.focusBorder)
+                    )
+                    .accessibilityIdentifier("miri.layout.focus_border")
                 }
                 if model.settings.focusBorder {
                     SettingsRow(title: String(localized: "Border color")) {
@@ -129,7 +138,8 @@ struct LayoutSettings: View {
                         detail: String(localized: "Thickness of the border in points."),
                         value: model.setting(\.focusBorderWidth),
                         in: MiriSettings.focusBorderWidthRange,
-                        formattedValue: String(localized: "\(formattedFocusBorderWidth) pt"))
+                        formattedValue: String(localized: "\(formattedFocusBorderWidth) pt"),
+                        accessibilityID: "miri.layout.focus_border.width")
                 }
                 SettingsRow(
                     title: String(localized: "Dim unfocused windows"),
@@ -138,7 +148,9 @@ struct LayoutSettings: View {
                 ) {
                     RowSwitch(
                         label: String(localized: "Dim unfocused windows"),
-                        isOn: model.setting(\.dimInactiveWindows))
+                        isOn: model.setting(\.dimInactiveWindows)
+                    )
+                    .accessibilityIdentifier("miri.layout.dim_inactive")
                 }
                 if model.settings.dimInactiveWindows {
                     NumericStepperRow(
@@ -147,7 +159,8 @@ struct LayoutSettings: View {
                         value: model.setting(\.dimInactivePercent),
                         in: MiriSettings.dimInactivePercentRange,
                         step: 5,
-                        formattedValue: String(localized: "\(model.settings.dimInactivePercent)%"))
+                        formattedValue: String(localized: "\(model.settings.dimInactivePercent)%"),
+                        accessibilityID: "miri.layout.dim_inactive.amount")
                     SettingsRow(
                         title: String(localized: "Dim floating and Picture-in-Picture windows"),
                         detail: String(
@@ -157,7 +170,9 @@ struct LayoutSettings: View {
                     ) {
                         RowSwitch(
                             label: String(localized: "Dim floating and Picture-in-Picture windows"),
-                            isOn: model.setting(\.dimFloatingWindows))
+                            isOn: model.setting(\.dimFloatingWindows)
+                        )
+                        .accessibilityIdentifier("miri.layout.dim_floating")
                     }
                 }
             }
@@ -181,6 +196,7 @@ struct LayoutSettings: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .accessibilityIdentifier("miri.layout.stack_limit")
                 }
                 SettingsRow(
                     title: String(localized: "Maximized stacked window opens"),
@@ -189,9 +205,10 @@ struct LayoutSettings: View {
                     SegmentedChoice(
                         label: String(localized: "Maximized stacked window opens"),
                         selection: model.setting(\.maximizedWindowSide),
+                        accessibilityID: "miri.layout.maximized_window_side",
                         options: [
-                            (String(localized: "Left of its stack"), .left),
-                            (String(localized: "Right of its stack"), .right),
+                            (String(localized: "Left of its stack"), .left, MaximizedWindowSide.left.rawValue),
+                            (String(localized: "Right of its stack"), .right, MaximizedWindowSide.right.rawValue),
                         ])
                 }
             }
@@ -204,6 +221,7 @@ struct LayoutSettings: View {
                     )
                 ) {
                     RowSwitch(label: String(localized: "Show Miri dock"), isOn: model.setting(\.miriDock))
+                        .accessibilityIdentifier("miri.layout.dock.show")
                 }
                 if model.settings.miriDock {
                     SettingsRow(
@@ -213,11 +231,12 @@ struct LayoutSettings: View {
                         SegmentedChoice(
                             label: String(localized: "Dock placement"),
                             selection: model.setting(\.miriDockPlacement),
+                            accessibilityID: "miri.layout.dock.placement",
                             options: [
-                                (String(localized: "Top left"), .topLeft),
-                                (String(localized: "Left"), .left),
-                                (String(localized: "Right"), .right),
-                                (String(localized: "Bottom"), .bottom),
+                                (String(localized: "Top left"), .topLeft, MiriDockPlacement.topLeft.rawValue),
+                                (String(localized: "Left"), .left, MiriDockPlacement.left.rawValue),
+                                (String(localized: "Right"), .right, MiriDockPlacement.right.rawValue),
+                                (String(localized: "Bottom"), .bottom, MiriDockPlacement.bottom.rawValue),
                             ])
                     }
                     SettingsRow(
@@ -230,9 +249,13 @@ struct LayoutSettings: View {
                         SegmentedChoice(
                             label: String(localized: "Dock visibility"),
                             selection: model.setting(\.miriDockVisibility),
+                            accessibilityID: "miri.layout.dock.visibility",
                             options: [
-                                (String(localized: "Contextual peek"), .contextualPeek),
-                                (String(localized: "Always visible"), .always),
+                                (
+                                    String(localized: "Contextual peek"), .contextualPeek,
+                                    MiriDockVisibility.contextualPeek.rawValue
+                                ),
+                                (String(localized: "Always visible"), .always, MiriDockVisibility.always.rawValue),
                             ])
                     }
                     if model.settings.miriDockVisibility == .contextualPeek {
@@ -242,7 +265,8 @@ struct LayoutSettings: View {
                             value: model.setting(\.miriDockHideDelayMs),
                             in: MiriSettings.dockHideDelayMsRange,
                             step: 100,
-                            formattedValue: formattedDockHideDelay)
+                            formattedValue: formattedDockHideDelay,
+                            accessibilityID: "miri.layout.dock.hide_delay")
                     }
                     SettingsRow(
                         title: String(localized: "Dim dock when inactive"),
@@ -251,7 +275,9 @@ struct LayoutSettings: View {
                     ) {
                         RowSwitch(
                             label: String(localized: "Dim dock when inactive"),
-                            isOn: model.setting(\.miriDockDimInactive))
+                            isOn: model.setting(\.miriDockDimInactive)
+                        )
+                        .accessibilityIdentifier("miri.layout.dock.dim_inactive")
                     }
                 }
             }
@@ -264,6 +290,7 @@ struct LayoutSettings: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .accessibilityIdentifier("miri.layout.display_layout_policy")
                 }
                 if model.settings.displayLayoutPolicy == .restore {
                     SettingsRow(
@@ -275,7 +302,9 @@ struct LayoutSettings: View {
                     ) {
                         RowSwitch(
                             label: String(localized: "Reuse layout on a new display"),
-                            isOn: model.setting(\.portableDisplayTransfer))
+                            isOn: model.setting(\.portableDisplayTransfer)
+                        )
+                        .accessibilityIdentifier("miri.layout.portable_display_transfer")
                     }
                 }
             }
@@ -290,7 +319,9 @@ struct LayoutSettings: View {
                 ) {
                     RowSwitch(
                         label: String(localized: "Show window contents on edges next to another display"),
-                        isOn: screenRecordingBinding(.sharedEdgeSlices))
+                        isOn: screenRecordingBinding(.sharedEdgeSlices)
+                    )
+                    .accessibilityIdentifier("miri.layout.shared_edge_slices")
                 }
                 if model.needsScreenRecordingPermission(.sharedEdgeSlices) {
                     ScreenRecordingNoticeRow(model: model)
@@ -385,12 +416,15 @@ struct LayoutSettings: View {
         Double(NSScreen.screens.first?.visibleFrame.height ?? 0)
     }
 
-    private func gapRow(_ title: String, _ key: WritableKeyPath<MiriSettings, Int>) -> some View {
+    private func gapRow(
+        _ title: String, _ key: WritableKeyPath<MiriSettings, Int>, accessibilityID: String
+    ) -> some View {
         NumericStepperRow(
             title: title,
             value: model.setting(key),
             in: MiriSettings.gapRange,
-            formattedValue: String(localized: "\(model.settings[keyPath: key]) pt"))
+            formattedValue: String(localized: "\(model.settings[keyPath: key]) pt"),
+            accessibilityID: accessibilityID)
     }
 
     private func showPresets() {
@@ -439,6 +473,17 @@ private struct FocusBorderColorControl: View {
         case gray = "#8E8E93"
         // Not interface text: hex color code.
         case white = "#FFFFFF"
+
+        var identifier: String {
+            switch self {
+            case .blue: "blue"
+            case .green: "green"
+            case .orange: "orange"
+            case .red: "red"
+            case .gray: "gray"
+            case .white: "white"
+            }
+        }
 
         var title: String {
             switch self {
@@ -491,6 +536,7 @@ private struct FocusBorderColorControl: View {
                     .buttonStyle(.plain)
                     .help(swatch.title)
                     .accessibilityLabel(swatch.title)
+                    .accessibilityIdentifier("miri.layout.focus_border.color.\(swatch.identifier)")
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
@@ -504,6 +550,7 @@ private struct FocusBorderColorControl: View {
                 supportsOpacity: false
             )
             .labelsHidden()
+            .accessibilityIdentifier("miri.layout.focus_border.color.custom")
         }
         .fixedSize()
         .onChange(of: pickerColor) { _, newColor in

@@ -711,4 +711,66 @@ struct MiriDockTests {
         #expect(after.hasSameVisualState(as: before))
         #expect(!after.updatingFocus(windowId: 301).hasSameVisualState(as: before))
     }
+
+    @Test("Capture guard filters non-allowlisted windows and is disabled on release builds")
+    func captureGuardFiltersForeignWindowsAndGatesOnDeveloperBuild() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "miri-dock-guard-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        #expect(
+            MiriDockCaptureGuard.load(supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID) == nil)
+
+        let allowlistURL = dir.appending(path: MiriDockCaptureGuard.allowlistFileName)
+        try Data("token=abc-123\n201\n202\n".utf8).write(to: allowlistURL)
+
+        // Release builds ignore the developer-only capture guard completely.
+        #expect(MiriDockCaptureGuard.load(supportDirectory: dir, bundleIdentifier: AppIdentity.releaseBundleID) == nil)
+        #expect(MiriDockCaptureGuard.load(supportDirectory: dir, bundleIdentifier: nil) == nil)
+
+        let loaded = try #require(
+            MiriDockCaptureGuard.load(supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID))
+        #expect(loaded == MiriDockCaptureGuard(token: "abc-123", allowedWindowIds: [201, 202]))
+
+        // Corrupt allowlist entries fail closed with an empty allowed window set.
+        try Data("token=abc-123\nnot-a-number\n".utf8).write(to: allowlistURL)
+        let corrupt = try #require(
+            MiriDockCaptureGuard.load(supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID))
+        #expect(corrupt.allowedWindowIds.isEmpty)
+
+        // Ack and taint helpers are developer-build-only, and taint preserves the first violation.
+        MiriDockCaptureGuard.writeAck(
+            token: "abc-123", supportDirectory: dir, bundleIdentifier: AppIdentity.releaseBundleID)
+        #expect(!FileManager.default.fileExists(atPath: dir.appending(path: MiriDockCaptureGuard.ackFileName).path))
+        MiriDockCaptureGuard.writeAck(
+            token: "abc-123", supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID)
+        let ack = try String(contentsOf: dir.appending(path: MiriDockCaptureGuard.ackFileName), encoding: .utf8)
+        #expect(ack.trimmingCharacters(in: .whitespacesAndNewlines) == "abc-123")
+
+        MiriDockCaptureGuard.recordTaint(
+            "first foreign window", supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID)
+        MiriDockCaptureGuard.recordTaint(
+            "second foreign window", supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID)
+        let taint = try String(contentsOf: dir.appending(path: MiriDockCaptureGuard.taintFileName), encoding: .utf8)
+        #expect(taint.trimmingCharacters(in: .whitespacesAndNewlines) == "first foreign window")
+
+        // Projection with allowedWindowIds excludes both on-screen and off-screen foreign tiled windows.
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let foreign = MiriDockSnapshot.foreignWindowDescriptions(
+            in: state, excludingBundle: AppIdentity.developerBundleID, allowedWindowIds: [201, 202])
+        #expect(foreign.count == 4)
+        #expect(foreign.contains("Terminal (window 101)"))
+        #expect(foreign.contains("Notes (window 401)"))
+
+        let projected = MiriDockSnapshot.project(
+            state: state, excludingBundle: AppIdentity.developerBundleID, allowedWindowIds: [201, 202])
+        #expect(projected.columns.flatMap(\.allWindows).map(\.id) == [201, 202])
+
+        // Post-hoc filtering strips non-allowlisted windows from an existing snapshot.
+        let unfiltered = MiriDockSnapshot.project(state: state, excludingBundle: AppIdentity.developerBundleID)
+        let (filtered, excluded) = unfiltered.filtering(allowedWindowIds: [201, 202])
+        #expect(filtered.columns.flatMap(\.allWindows).map(\.id) == [201, 202])
+        #expect(excluded.count == 4)
+        #expect(filtered.focusedWindowId == 202)
+    }
 }

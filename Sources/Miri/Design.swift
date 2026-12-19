@@ -581,13 +581,54 @@ extension KeyCap {
 /// A segmented control in the design's colors, which do not follow the system accent color.
 /// It is one keyboard stop, the arrow keys move the choice, and VoiceOver reads it as a native segmented control.
 struct SegmentedChoice<Value: Hashable>: View {
+    struct Option {
+        let title: String
+        let value: Value
+        let id: String?
+    }
+
     let label: String
     @Binding var selection: Value
-    let options: [(title: String, value: Value)]
+    let options: [Option]
+    let accessibilityID: String?
     @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var focused: Bool
     /// Whether the focus came from the keyboard. A window that opens with the focus here shows no ring.
     @State private var showsFocusRing = false
+
+    init(label: String, selection: Binding<Value>, options: [(title: String, value: Value)]) {
+        self.label = label
+        self._selection = selection
+        self.options = options.map { Option(title: $0.title, value: $0.value, id: nil) }
+        self.accessibilityID = nil
+    }
+
+    init(
+        label: String,
+        selection: Binding<Value>,
+        accessibilityID: String,
+        options: [(title: String, value: Value, id: String)]
+    ) {
+        self.label = label
+        self._selection = selection
+        self.options = options.map { Option(title: $0.title, value: $0.value, id: $0.id) }
+        self.accessibilityID = accessibilityID
+    }
+
+    private func optionIdentifier(at index: Int) -> String? {
+        guard let prefix = accessibilityID, let optionID = options[index].id else { return nil }
+        return "\(prefix).\(optionID)"
+    }
+
+    /// Encodes option IDs on the `AXRadioGroup` identifier as `<prefix>:<id0>,<id1>,...` so `axdo` can still resolve
+    /// per-segment identifiers reliably across all languages even when AppKit's `NSSegmentedControl` drops per-segment
+    /// `AXIdentifier` values on child `AXRadioButton` elements.
+    private var groupAccessibilityIdentifier: String? {
+        guard let prefix = accessibilityID else { return nil }
+        let optionIDs = options.compactMap(\.id)
+        guard optionIDs.count == options.count, !optionIDs.isEmpty else { return prefix }
+        return "\(prefix):\(optionIDs.joined(separator: ","))"
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -644,10 +685,13 @@ struct SegmentedChoice<Value: Hashable>: View {
         .accessibilityRepresentation {
             Picker(label, selection: $selection) {
                 ForEach(options.indices, id: \.self) { index in
-                    Text(options[index].title).tag(options[index].value)
+                    Text(options[index].title)
+                        .tag(options[index].value)
+                        .optionalAccessibilityIdentifier(optionIdentifier(at: index))
                 }
             }
             .pickerStyle(.segmented)
+            .optionalAccessibilityIdentifier(groupAccessibilityIdentifier)
         }
     }
 
@@ -712,6 +756,14 @@ extension View {
             .overlay(
                 RoundedRectangle(cornerRadius: 7)
                     .strokeBorder(focused ? Palette.accent : Palette.fieldRing, lineWidth: focused ? 2 : 1))
+    }
+
+    @ViewBuilder func optionalAccessibilityIdentifier(_ identifier: String?) -> some View {
+        if let identifier {
+            accessibilityIdentifier(identifier)
+        } else {
+            self
+        }
     }
 }
 
@@ -779,6 +831,7 @@ struct NumericStepperRow<Value: Strideable>: View {
     let range: ClosedRange<Value>
     let step: Value.Stride
     let formattedValue: String
+    let accessibilityID: String?
 
     init(
         title: String,
@@ -786,7 +839,8 @@ struct NumericStepperRow<Value: Strideable>: View {
         value: Binding<Value>,
         in range: ClosedRange<Value>,
         step: Value.Stride = 1,
-        formattedValue: String
+        formattedValue: String,
+        accessibilityID: String? = nil
     ) {
         self.title = title
         self.detail = detail
@@ -794,6 +848,7 @@ struct NumericStepperRow<Value: Strideable>: View {
         self.range = range
         self.step = step
         self.formattedValue = formattedValue
+        self.accessibilityID = accessibilityID
     }
 
     var body: some View {
@@ -805,6 +860,7 @@ struct NumericStepperRow<Value: Strideable>: View {
                     .foregroundStyle(Palette.primaryText)
             }
             .accessibilityLabel(title)
+            .optionalAccessibilityIdentifier(accessibilityID)
         }
     }
 }

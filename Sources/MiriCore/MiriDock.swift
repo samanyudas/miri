@@ -112,20 +112,85 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
     }
 
-    /// Projects decoded engine state into the active monitor's dock columns.
-    /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
-    /// partly visible columns clipped by the display edge from fully visible columns.
-    public static func project(
-        state: EngineQueryState, excludingBundle bundleId: String?, displayBounds: CGRect? = nil
-    ) -> MiriDockSnapshot {
-        let workspace =
-            state.virtualWorkspaces.first(where: \.active)
+    /// Returns a copy containing only windows in `allowedWindowIds`, plus descriptions of any excluded windows.
+    public func filtering(allowedWindowIds: Set<Int32>) -> (snapshot: MiriDockSnapshot, excludedWindows: [String]) {
+        var excluded: [String] = []
+        var filteredColumns: [MiriDockColumn] = []
+        for column in columns {
+            var keptGroups: [MiriDockAppGroup] = []
+            for group in column.appGroups {
+                var keptWindows: [MiriDockWindow] = []
+                for window in group.windows {
+                    if allowedWindowIds.contains(window.id) {
+                        keptWindows.append(window)
+                    } else {
+                        let label = window.appName.isEmpty ? window.bundleId : window.appName
+                        // Not interface text
+                        excluded.append("\(label.isEmpty ? "unknown" : label) (window \(window.id))")
+                    }
+                }
+                if !keptWindows.isEmpty {
+                    keptGroups.append(
+                        MiriDockAppGroup(
+                            id: group.id, bundleId: group.bundleId, appName: group.appName, windows: keptWindows,
+                            isFocused: keptWindows.contains(where: \.isFocused)))
+                }
+            }
+            if !keptGroups.isEmpty {
+                filteredColumns.append(
+                    MiriDockColumn(
+                        columnIndex: column.columnIndex, appGroups: keptGroups,
+                        isFocused: keptGroups.contains(where: \.isFocused), visibility: column.visibility))
+            }
+        }
+        let visibleIndices = filteredColumns.indices.filter { !filteredColumns[$0].visibility.isOffScreen }
+        let nextVisibleRange: ClosedRange<Int>? =
+            if let first = visibleIndices.first, let last = visibleIndices.last {
+                first...last
+            } else {
+                nil
+            }
+        let nextFocused = focusedWindowId.flatMap { allowedWindowIds.contains($0) ? $0 : nil }
+        let snapshot = MiriDockSnapshot(
+            displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: nextFocused,
+            columns: filteredColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
+        return (snapshot, excluded)
+    }
+
+    /// Selects the active or shown workspace that `project` renders into the dock.
+    private static func projectedWorkspace(in state: EngineQueryState) -> EngineQueryState.Workspace? {
+        state.virtualWorkspaces.first(where: \.active)
             ?? state.virtualWorkspaces.first(where: {
                 state.active.nativeWorkspaceId != nil
                     && $0.nativeWorkspaceId == state.active.nativeWorkspaceId
                     && $0.shown
             })
-        guard let workspace else {
+    }
+
+    /// Descriptions of any non-allowlisted tiled windows on the projected dock strip.
+    public static func foreignWindowDescriptions(
+        in state: EngineQueryState, excludingBundle bundleId: String?, allowedWindowIds: Set<Int32>
+    ) -> [String] {
+        guard let workspace = projectedWorkspace(in: state) else { return [] }
+        return workspace.windows.compactMap { window in
+            guard window.column != nil && !window.floating && window.bundleId != bundleId else { return nil }
+            guard !allowedWindowIds.contains(window.windowId) else { return nil }
+            let label = window.appName.isEmpty ? window.bundleId : window.appName
+            // Not interface text
+            return "\(label.isEmpty ? "unknown" : label) (window \(window.windowId))"
+        }
+    }
+
+    /// Projects decoded engine state into the active monitor's dock columns.
+    /// `displayBounds`, when provided in the engine's global coordinate space (top-left origin), distinguishes
+    /// partly visible columns clipped by the display edge from fully visible columns.
+    /// When `allowedWindowIds` is provided (developer-build verification capture guard), only those window IDs
+    /// may enter the rendered dock snapshot.
+    public static func project(
+        state: EngineQueryState, excludingBundle bundleId: String?, displayBounds: CGRect? = nil,
+        allowedWindowIds: Set<Int32>? = nil
+    ) -> MiriDockSnapshot {
+        guard let workspace = projectedWorkspace(in: state) else {
             return MiriDockSnapshot(
                 displayId: state.active.displayId, nativeWorkspaceId: state.active.nativeWorkspaceId,
                 focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil)
@@ -133,6 +198,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
 
         let tiled = workspace.windows.filter { window in
             window.column != nil && !window.floating && window.bundleId != bundleId
+                && (allowedWindowIds?.contains(window.windowId) ?? true)
         }
         guard !tiled.isEmpty else {
             return MiriDockSnapshot(
@@ -637,5 +703,62 @@ public struct MiriDockScrollStepper: Equatable, Sendable {
         lastStepTime = now
         // Natural trackpad scroll: swiping left or up (delta < 0) advances forward (+1).
         return MiriDockScrollStep(axis: horizontal ? .horizontal : .vertical, step: delta < 0 ? 1 : -1)
+    }
+}
+
+/// Developer-build-only Dock privacy guard used by `verify-miri` during `--dock` capture and recording.
+/// When `verify-dock-allowlist.txt` exists in Miri Developer's support directory, only allowlisted window IDs
+/// may enter `MiriDockSnapshot`, tooltips, or the Stack Picker; any non-allowlisted window on the active strip
+/// writes `verify-dock-tainted.txt` so the capture or recording is discarded.
+public struct MiriDockCaptureGuard: Equatable, Sendable {
+    public static let allowlistFileName = "verify-dock-allowlist.txt"  // Not interface text
+    public static let ackFileName = "verify-dock-ack.txt"  // Not interface text
+    public static let taintFileName = "verify-dock-tainted.txt"  // Not interface text
+    public static let syncNotificationName = "io.github.samanyudas.miri.dev.verifyDockGuardSync"  // Not interface text
+
+    public let token: String
+    public let allowedWindowIds: Set<Int32>
+
+    public init(token: String, allowedWindowIds: Set<Int32>) {
+        self.token = token
+        self.allowedWindowIds = allowedWindowIds
+    }
+
+    public static func load(supportDirectory: URL, bundleIdentifier: String?) -> MiriDockCaptureGuard? {
+        guard bundleIdentifier == AppIdentity.developerBundleID else { return nil }
+        let url = supportDirectory.appending(path: allowlistFileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else {
+            return MiriDockCaptureGuard(token: "", allowedWindowIds: [])
+        }
+        var token = ""
+        var ids = Set<Int32>()
+        let tokenPrefix = "token="  // Not interface text
+        for line in raw.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { continue }
+            if trimmed.hasPrefix(tokenPrefix) {
+                token = String(trimmed.dropFirst(tokenPrefix.count))
+            } else if let wid = Int32(trimmed) {
+                ids.insert(wid)
+            } else {
+                // Fail closed on corrupt allowlist entries.
+                return MiriDockCaptureGuard(token: token, allowedWindowIds: [])
+            }
+        }
+        return MiriDockCaptureGuard(token: token, allowedWindowIds: ids)
+    }
+
+    public static func writeAck(token: String, supportDirectory: URL, bundleIdentifier: String?) {
+        guard bundleIdentifier == AppIdentity.developerBundleID, !token.isEmpty else { return }
+        let url = supportDirectory.appending(path: ackFileName)
+        try? Data((token + "\n").utf8).write(to: url, options: .atomic)
+    }
+
+    public static func recordTaint(_ reason: String, supportDirectory: URL, bundleIdentifier: String?) {
+        guard bundleIdentifier == AppIdentity.developerBundleID else { return }
+        let url = supportDirectory.appending(path: taintFileName)
+        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        try? Data((reason + "\n").utf8).write(to: url, options: .atomic)
     }
 }

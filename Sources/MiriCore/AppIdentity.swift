@@ -3,7 +3,7 @@ import Foundation
 /// App-wide bundle, engine, and support identity shared across MiriCore and Miri.
 public enum AppIdentity {
     public static let releaseBundleID = "io.github.samanyudas.miri"
-    static let developerBundleID = "io.github.samanyudas.miri.dev"
+    public static let developerBundleID = "io.github.samanyudas.miri.dev"
     public static let engineExecutableName = "miri-engine"
     public static let supportEmail = "support@miriwm.app"  // Not interface text
     public static let windowAutosavePrefix = "Miri."  // Not interface text

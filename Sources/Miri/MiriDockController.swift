@@ -5,6 +5,7 @@ import MiriCore
 struct MiriDockHost {
     let engineClient: EngineClient
     let log: RotatingLog
+    let supportDirectory: URL
     let isEngineRunning: () -> Bool
     let settings: () -> MiriSettings
     let reduceMotion: () -> Bool
@@ -47,6 +48,8 @@ final class MiriDockController {
     private var pickerHoverTask: Task<Void, Never>?
     private var pickerDismissTask: Task<Void, Never>?
     private var tooltipWarm = false
+    var tooltipWindowIds: [Int32] = []
+    private var captureGuardObserver: NSObjectProtocol?
     private var globalMonitors: [Any] = []
     private var iconCache: [String: NSImage] = [:]
     private var dragStartScreenPoint: CGPoint?
@@ -80,10 +83,80 @@ final class MiriDockController {
 
     init(host: MiriDockHost) {
         self.host = host
+        if Bundle.main.bundleIdentifier == AppIdentity.developerBundleID {
+            captureGuardObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name(MiriDockCaptureGuard.syncNotificationName),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.handleCaptureGuardSync()
+                }
+            }
+        }
     }
 
     isolated deinit {
+        if let captureGuardObserver {
+            DistributedNotificationCenter.default().removeObserver(captureGuardObserver)
+        }
         teardown()
+    }
+
+    func activeCaptureGuard() -> MiriDockCaptureGuard? {
+        MiriDockCaptureGuard.load(
+            supportDirectory: host.supportDirectory,
+            bundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    func recordCaptureTaint(_ reason: String) {
+        MiriDockCaptureGuard.recordTaint(
+            reason,
+            supportDirectory: host.supportDirectory,
+            bundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    private func handleCaptureGuardSync() {
+        let bundleId = Bundle.main.bundleIdentifier
+        guard let guardConfig = activeCaptureGuard() else {
+            if isEnabledAndRunning {
+                scheduleRefresh()
+            }
+            return
+        }
+        let (filtered, excluded) = latestSnapshot.filtering(allowedWindowIds: guardConfig.allowedWindowIds)
+        if !excluded.isEmpty {
+            hideTooltip()
+            closePicker(animated: false)
+            applySnapshot(filtered)
+            if filtered.columns.isEmpty {
+                updatePanelPresentation(show: false)
+            }
+            // Not interface text
+            recordCaptureTaint(
+                "non-fixture window(s) were in Dock state: \(excluded.prefix(3).joined(separator: ", "))")
+        }
+        if let openGroup = state.openPickerGroup,
+            openGroup.windows.contains(where: { !guardConfig.allowedWindowIds.contains($0.id) })
+        {
+            closePicker(animated: false)
+            // Not interface text
+            recordCaptureTaint("non-fixture window(s) were open in Stack Picker")
+        }
+        if tooltipPanel?.isVisible == true,
+            tooltipWindowIds.isEmpty || tooltipWindowIds.contains(where: { !guardConfig.allowedWindowIds.contains($0) })
+        {
+            hideTooltip()
+            // Not interface text
+            recordCaptureTaint("non-fixture tooltip was visible during --dock capture")
+        }
+        MiriDockCaptureGuard.writeAck(
+            token: guardConfig.token,
+            supportDirectory: host.supportDirectory,
+            bundleIdentifier: bundleId)
+        if isEnabledAndRunning {
+            scheduleRefresh()
+        }
     }
 
     func makeActions() -> MiriDockActions {
@@ -353,8 +426,9 @@ final class MiriDockController {
             hideTooltip()
             return
         }
+        let windowIds = group?.windows.map(\.id) ?? []
         if tooltipWarm {
-            showTooltip(label, anchorRect: anchor, animateEntrance: false)
+            showTooltip(label, windowIds: windowIds, anchorRect: anchor, animateEntrance: false)
         } else {
             tooltipWarmupTask = Task { [weak self] in
                 // Timer: require deliberate hover dwell before showing the slot tooltip.
@@ -362,7 +436,7 @@ final class MiriDockController {
                 guard !Task.isCancelled, let self, !self.state.isDraggingDock, self.state.openPickerGroup == nil
                 else { return }
                 self.tooltipWarm = true
-                self.showTooltip(label, anchorRect: anchor, animateEntrance: true)
+                self.showTooltip(label, windowIds: windowIds, anchorRect: anchor, animateEntrance: true)
             }
         }
     }
@@ -610,9 +684,22 @@ final class MiriDockController {
             if throttle {
                 self.lastThrottledRefreshCompletedAt = .now
             }
+            let captureGuard = self.activeCaptureGuard()
+            if let captureGuard {
+                let foreign = MiriDockSnapshot.foreignWindowDescriptions(
+                    in: queryState, excludingBundle: bundleId, allowedWindowIds: captureGuard.allowedWindowIds)
+                if !foreign.isEmpty {
+                    self.hideTooltip()
+                    self.closePicker(animated: false)
+                    // Not interface text
+                    self.recordCaptureTaint(
+                        "non-fixture window(s) reached Dock refresh: \(foreign.prefix(3).joined(separator: ", "))")
+                }
+            }
             let finalSnapshot = MiriDockSnapshot.project(
                 state: queryState, excludingBundle: bundleId,
-                displayBounds: self.cgDisplayBounds(for: queryState.active.displayId))
+                displayBounds: self.cgDisplayBounds(for: queryState.active.displayId),
+                allowedWindowIds: captureGuard?.allowedWindowIds)
             self.hasLoadedSnapshot = true
             self.initialRetryTask?.cancel()
             self.initialRetryTask = nil

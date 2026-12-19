@@ -8,7 +8,7 @@ public struct EnginePaths: Sendable {
 
     public let executable: URL
     public let configuration: URL
-    let support: URL
+    public let support: URL
     public let logs: URL
     /// The Mach service name. It differs from standalone Paneru's, so the two never talk to each other.
     public let serviceName: String
