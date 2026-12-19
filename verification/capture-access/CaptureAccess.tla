@@ -18,6 +18,9 @@ Mutants == {
   "cover_preflight_flap",
   "drop_delayed_slice_refusal",
   "drop_delayed_cover_refusal",
+  "drop_slice_refusal_when_off",
+  "drop_cover_refusal_when_off",
+  "keep_reload_flag_on_refusal",
   "stale_refusal_poisons_epoch"
 }
 ASSUME Mutant \in Mutants
@@ -32,15 +35,18 @@ Init ==
       preflight |-> preflight,
       \* slice_photos::SliceAccess: "off", "on", "refused"
       sliceAccess |-> IF configOn /\ preflight THEN "on" ELSE "off",
+      sliceConfigReloaded |-> FALSE,
       sliceRefusedPreflight |-> FALSE,
       queued |-> 0,
       inFlight |-> "none",       \* "none", "showing", "renewal"
-      \* Orphaned asks (superseded or timed out past timeout) from the current
-      \* active epoch vs an earlier ended epoch (`on_since_generation` / `allowed_since_generation`).
+      \* Orphaned asks (superseded, timed out, or still in flight across a
+      \* transient preflight Off flip) from the current config epoch vs an
+      \* earlier config epoch (`config_epoch_generation`).
       sliceOrphanCurrent |-> FALSE,
       sliceOrphanStale |-> FALSE,
       \* strip_cover::Access: "off", "allowed", "refused"
       coverAccess |-> IF configOn /\ preflight THEN "allowed" ELSE "off",
+      coverConfigReloaded |-> FALSE,
       coverInFlight |-> FALSE,
       coverOrphanCurrent |-> FALSE,
       coverOrphanStale |-> FALSE,
@@ -56,29 +62,30 @@ Init ==
 PreflightFlips ==
   s' = [s EXCEPT !.preflight = ~@]
 
-\* User reloads or toggles config (`config.is_changed()`), clearing prior refusal latches.
-\* Leaving `on`/`allowed` retires in-flight/current-epoch asks to stale; staying `on`/`allowed`
-\* keeps the current epoch continuous.
+\* User reloads or toggles config (`reset_slice_config_epoch` / `reset_cover_config_epoch`).
+\* Runs in UpdateSet::Events before `renew_kept_on_swipe`, `keep_cover_photos`,
+\* and PostUpdate access checks: advances `config_epoch_generation` unconditionally,
+\* sets pending reload flags for `update_access`/`check_access`, and turns access
+\* `off` immediately when disabled while leaving enabled access intact until the
+\* next access check consumes the reload flag.
 ConfigReload(enabled) ==
-  LET nextSlice == IF enabled /\ s.preflight THEN "on" ELSE "off"
-      nextCover == IF enabled /\ s.preflight THEN "allowed" ELSE "off"
-      sliceStayedOn == s.sliceAccess = "on" /\ nextSlice = "on"
-      coverStayedAllowed == s.coverAccess = "allowed" /\ nextCover = "allowed"
-  IN s' = [s EXCEPT
-       !.configOn = enabled,
-       !.sliceAccess = nextSlice,
-       !.sliceRefusedPreflight = FALSE,
-       !.queued = IF nextSlice = "on" THEN @ ELSE 0,
-       !.inFlight = IF nextSlice = "on" THEN @ ELSE "none",
-       !.sliceOrphanCurrent = IF sliceStayedOn THEN @ ELSE FALSE,
-       !.sliceOrphanStale = IF sliceStayedOn THEN @ ELSE (@ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none")),
-       !.coverAccess = nextCover,
-       !.coverInFlight = IF nextCover = "allowed" THEN @ ELSE FALSE,
-       !.coverOrphanCurrent = IF coverStayedAllowed THEN @ ELSE FALSE,
-       !.coverOrphanStale = IF coverStayedAllowed THEN @ ELSE (@ \/ s.coverOrphanCurrent \/ s.coverInFlight),
-       !.sliceRefused = FALSE,
-       !.coverRefused = FALSE
-     ]
+  s' = [s EXCEPT
+    !.configOn = enabled,
+    !.sliceAccess = IF enabled THEN @ ELSE "off",
+    !.sliceConfigReloaded = TRUE,
+    !.sliceRefusedPreflight = FALSE,
+    !.queued = IF enabled /\ s.sliceAccess = "on" THEN @ ELSE 0,
+    !.inFlight = "none",
+    !.sliceOrphanCurrent = FALSE,
+    !.sliceOrphanStale = @ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none"),
+    !.coverAccess = IF enabled THEN @ ELSE "off",
+    !.coverConfigReloaded = TRUE,
+    !.coverInFlight = FALSE,
+    !.coverOrphanCurrent = FALSE,
+    !.coverOrphanStale = @ \/ s.coverOrphanCurrent \/ s.coverInFlight,
+    !.sliceRefused = FALSE,
+    !.coverRefused = FALSE
+  ]
 
 \* slice_photos::refresh_slices: queues showing slices and renewals when On.
 SliceRefreshQueues ==
@@ -123,11 +130,13 @@ SliceReplyOk ==
 \* slice_photos::receive_photos / receive_renewal: macOS returns PhotoError::Refused.
 SliceReplyRefused ==
   /\ s.inFlight # "none"
-  /\ IF Mutant = "renewal_ignores_refusal" /\ s.inFlight = "renewal"
+  /\ LET nextReloaded == IF Mutant = "keep_reload_flag_on_refusal" THEN s.sliceConfigReloaded ELSE FALSE IN
+     IF Mutant = "renewal_ignores_refusal" /\ s.inFlight = "renewal"
      THEN s' = [s EXCEPT !.inFlight = "none", !.sliceRefused = TRUE]
      ELSE IF Mutant = "slice_preflight_flap"
      THEN s' = [s EXCEPT
             !.sliceAccess = "refused",
+            !.sliceConfigReloaded = nextReloaded,
             !.sliceRefusedPreflight = s.preflight,
             !.queued = 0,
             !.inFlight = "none",
@@ -137,6 +146,7 @@ SliceReplyRefused ==
           ]
      ELSE s' = [s EXCEPT
             !.sliceAccess = "refused",
+            !.sliceConfigReloaded = nextReloaded,
             !.queued = 0,
             !.inFlight = "none",
             !.sliceOrphanCurrent = FALSE,
@@ -144,15 +154,20 @@ SliceReplyRefused ==
             !.sliceRefused = TRUE
           ]
 
-\* Delayed PhotoError::Refused arrives for a superseded/timed-out slice ask from
-\* the current On epoch (slice_photos.rs: `is_current_epoch`).
+\* Delayed PhotoError::Refused arrives for a superseded, timed-out, or
+\* preflight-interrupted slice ask from the current config epoch
+\* (`slice_photos.rs: is_current_epoch`). Latches even while sliceAccess = "off".
 SliceOrphanRefused ==
-  /\ s.sliceAccess = "on"
+  /\ s.configOn
+  /\ s.sliceAccess \in {"on", "off"}
   /\ s.sliceOrphanCurrent
-  /\ IF Mutant = "drop_delayed_slice_refusal"
+  /\ LET nextReloaded == IF Mutant = "keep_reload_flag_on_refusal" THEN s.sliceConfigReloaded ELSE FALSE IN
+     IF Mutant = "drop_delayed_slice_refusal"
+        \/ (Mutant = "drop_slice_refusal_when_off" /\ s.sliceAccess = "off")
      THEN s' = [s EXCEPT !.sliceOrphanCurrent = FALSE, !.sliceRefused = TRUE]
      ELSE s' = [s EXCEPT
             !.sliceAccess = "refused",
+            !.sliceConfigReloaded = nextReloaded,
             !.queued = 0,
             !.inFlight = "none",
             !.sliceOrphanCurrent = FALSE,
@@ -160,9 +175,10 @@ SliceOrphanRefused ==
             !.sliceRefused = TRUE
           ]
 
-\* Delayed PhotoError::Refused arrives for a slice ask from an earlier ended epoch.
+\* Delayed PhotoError::Refused arrives for a slice ask from a prior config epoch.
 SliceStaleOrphanRefused ==
-  /\ s.sliceAccess = "on"
+  /\ s.configOn
+  /\ s.sliceAccess \in {"on", "off"}
   /\ s.sliceOrphanStale
   /\ LET nextAccess == IF Mutant = "stale_refusal_poisons_epoch" THEN "refused" ELSE s.sliceAccess IN
      s' = [s EXCEPT
@@ -173,28 +189,30 @@ SliceStaleOrphanRefused ==
        !.staleRefusalPoisoned = @ \/ (nextAccess = "refused")
      ]
 
-\* slice_photos::update_access on periodic REFRESH timer (config unchanged).
+\* slice_photos::update_access on pending reload or periodic REFRESH timer.
+\* Consumes `sliceConfigReloaded`; transient preflight Off flips clear queued
+\* work but keep in-flight asks in the current config epoch (`sliceOrphanCurrent`).
 SliceUpdateAccess ==
   IF ~s.configOn
   THEN s' = [s EXCEPT
          !.sliceAccess = "off",
+         !.sliceConfigReloaded = FALSE,
          !.queued = 0,
          !.inFlight = "none",
          !.sliceOrphanCurrent = FALSE,
          !.sliceOrphanStale = @ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none")
        ]
-  ELSE IF s.sliceAccess = "refused"
+  ELSE IF s.sliceAccess = "refused" /\ ~s.sliceConfigReloaded
   THEN IF Mutant = "slice_preflight_flap" /\ s.preflight # s.sliceRefusedPreflight
        THEN s' = [s EXCEPT !.sliceAccess = IF s.preflight THEN "on" ELSE "off"]
        ELSE UNCHANGED s
   ELSE LET next == IF s.preflight THEN "on" ELSE "off"
-           stayedOn == s.sliceAccess = "on" /\ next = "on"
        IN s' = [s EXCEPT
             !.sliceAccess = next,
+            !.sliceConfigReloaded = FALSE,
             !.queued = IF next = "on" THEN @ ELSE 0,
             !.inFlight = IF next = "on" THEN @ ELSE "none",
-            !.sliceOrphanCurrent = IF stayedOn THEN @ ELSE FALSE,
-            !.sliceOrphanStale = IF stayedOn THEN @ ELSE (@ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none"))
+            !.sliceOrphanCurrent = IF next = "on" THEN @ ELSE (@ \/ (s.inFlight # "none"))
           ]
 
 \* strip_cover::refresh_cover_photos: starts a cover capture when Allowed.
@@ -217,12 +235,14 @@ CoverReplyOk ==
   /\ s.coverInFlight
   /\ s' = [s EXCEPT !.coverInFlight = FALSE]
 
-\* strip_cover::apply_cover_reply: macOS returns PhotoError::Refused.
+\* strip_cover::keep_cover_photos: macOS returns PhotoError::Refused.
 CoverReplyRefused ==
   /\ s.coverInFlight
-  /\ IF Mutant = "cover_preflight_flap"
+  /\ LET nextReloaded == IF Mutant = "keep_reload_flag_on_refusal" THEN s.coverConfigReloaded ELSE FALSE IN
+     IF Mutant = "cover_preflight_flap"
      THEN s' = [s EXCEPT
             !.coverAccess = IF s.preflight THEN "refused" ELSE "off",
+            !.coverConfigReloaded = nextReloaded,
             !.coverInFlight = FALSE,
             !.coverOrphanCurrent = FALSE,
             !.coverOrphanStale = @ \/ s.coverOrphanCurrent,
@@ -230,30 +250,37 @@ CoverReplyRefused ==
           ]
      ELSE s' = [s EXCEPT
             !.coverAccess = "refused",
+            !.coverConfigReloaded = nextReloaded,
             !.coverInFlight = FALSE,
             !.coverOrphanCurrent = FALSE,
             !.coverOrphanStale = @ \/ s.coverOrphanCurrent,
             !.coverRefused = TRUE
           ]
 
-\* Delayed PhotoError::Refused arrives for a timed-out/retitled/aborted cover ask from
-\* the current Allowed epoch (strip_cover.rs: `is_current_epoch`).
+\* Delayed PhotoError::Refused arrives for a timed-out, retitled, aborted, or
+\* preflight-interrupted cover ask from the current config epoch
+\* (`strip_cover.rs: is_current_epoch`). Latches even while coverAccess = "off".
 CoverOrphanRefused ==
-  /\ s.coverAccess = "allowed"
+  /\ s.configOn
+  /\ s.coverAccess \in {"allowed", "off"}
   /\ s.coverOrphanCurrent
-  /\ IF Mutant = "drop_delayed_cover_refusal"
+  /\ LET nextReloaded == IF Mutant = "keep_reload_flag_on_refusal" THEN s.coverConfigReloaded ELSE FALSE IN
+     IF Mutant = "drop_delayed_cover_refusal"
+        \/ (Mutant = "drop_cover_refusal_when_off" /\ s.coverAccess = "off")
      THEN s' = [s EXCEPT !.coverOrphanCurrent = FALSE, !.coverRefused = TRUE]
      ELSE s' = [s EXCEPT
             !.coverAccess = "refused",
+            !.coverConfigReloaded = nextReloaded,
             !.coverInFlight = FALSE,
             !.coverOrphanCurrent = FALSE,
             !.coverOrphanStale = @ \/ s.coverInFlight,
             !.coverRefused = TRUE
           ]
 
-\* Delayed PhotoError::Refused arrives for a cover ask from an earlier ended epoch.
+\* Delayed PhotoError::Refused arrives for a cover ask from a prior config epoch.
 CoverStaleOrphanRefused ==
-  /\ s.coverAccess = "allowed"
+  /\ s.configOn
+  /\ s.coverAccess \in {"allowed", "off"}
   /\ s.coverOrphanStale
   /\ LET nextAccess == IF Mutant = "stale_refusal_poisons_epoch" THEN "refused" ELSE s.coverAccess IN
      s' = [s EXCEPT
@@ -263,26 +290,28 @@ CoverStaleOrphanRefused ==
        !.staleRefusalPoisoned = @ \/ (nextAccess = "refused")
      ]
 
-\* strip_cover::check_access on periodic ACCESS_CHECK timer (config unchanged).
+\* strip_cover::check_access on pending reload or periodic ACCESS_CHECK timer.
+\* Consumes `coverConfigReloaded`; transient preflight Off flips keep in-flight
+\* asks in the current config epoch (`coverOrphanCurrent`).
 CoverCheckAccess ==
   IF ~s.configOn
   THEN s' = [s EXCEPT
          !.coverAccess = "off",
+         !.coverConfigReloaded = FALSE,
          !.coverInFlight = FALSE,
          !.coverOrphanCurrent = FALSE,
          !.coverOrphanStale = @ \/ s.coverOrphanCurrent \/ s.coverInFlight
        ]
-  ELSE IF s.coverAccess = "refused"
+  ELSE IF s.coverAccess = "refused" /\ ~s.coverConfigReloaded
   THEN IF Mutant = "cover_preflight_flap" /\ ~s.preflight
        THEN s' = [s EXCEPT !.coverAccess = "off", !.coverInFlight = FALSE]
        ELSE UNCHANGED s
   ELSE LET next == IF s.preflight THEN "allowed" ELSE "off"
-           stayedAllowed == s.coverAccess = "allowed" /\ next = "allowed"
        IN s' = [s EXCEPT
             !.coverAccess = next,
+            !.coverConfigReloaded = FALSE,
             !.coverInFlight = IF next = "allowed" THEN @ ELSE FALSE,
-            !.coverOrphanCurrent = IF stayedAllowed THEN @ ELSE FALSE,
-            !.coverOrphanStale = IF stayedAllowed THEN @ ELSE (@ \/ s.coverOrphanCurrent \/ s.coverInFlight)
+            !.coverOrphanCurrent = IF next = "allowed" THEN @ ELSE (@ \/ s.coverInFlight)
           ]
 
 Next ==

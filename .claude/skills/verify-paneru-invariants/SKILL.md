@@ -41,7 +41,7 @@ The script's exit status:
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
 | `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
-| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 968 | 5 invariants | 6 |
+| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 4,296 | 5 invariants | 9 |
 | `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
@@ -101,7 +101,7 @@ Models Screen Recording refusal latching and preflight flapping across `slice_ph
 | `RefusedStandsAcrossPreflightFlap` | Transient `CGPreflightScreenCaptureAccess()` flips (`false` -> `true`) never reopen a refused latch. |
 | `StaleRefusalNeverPoisonsFreshEpoch` | A delayed `PhotoError::Refused` reply from an earlier ended epoch never poisons a freshly reopened capture epoch. |
 
-Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`), `drop_delayed_slice_refusal` (`NoSliceCaptureAfterRefusal`), `drop_delayed_cover_refusal` (`NoCoverCaptureAfterRefusal`), `stale_refusal_poisons_epoch` (`StaleRefusalNeverPoisonsFreshEpoch`).
+Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`), `drop_delayed_slice_refusal` (`NoSliceCaptureAfterRefusal`), `drop_delayed_cover_refusal` (`NoCoverCaptureAfterRefusal`), `drop_slice_refusal_when_off` (`NoSliceCaptureAfterRefusal`), `drop_cover_refusal_when_off` (`NoCoverCaptureAfterRefusal`), `keep_reload_flag_on_refusal` (`NoCoverCaptureAfterRefusal`), `stale_refusal_poisons_epoch` (`StaleRefusalNeverPoisonsFreshEpoch`).
 
 ### `display-reconcile` (`DisplayReconcile.tla`)
 
@@ -147,14 +147,14 @@ When you change Paneru focus history, drag/tiling, or async window-writer state 
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `e99c766efc45b01546c0e976c1548fd2102b8138` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `4c51227849e1aa43a4d88981d4a5486e788021af` (`vendor/paneru`).
 
 ### Modeled code
 
 - `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
 - `drag-tiling`: `vendor/paneru/crates/paneru-engine/src/ecs/drag.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/drag/tiling.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
 - `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
-- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `apply_cover_reply`).
+- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `keep_cover_photos`).
 - `display-reconcile`: `vendor/paneru/crates/paneru-engine/src/ecs/display.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
 
 ## What the check does not cover
