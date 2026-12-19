@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-19 on branch `feat/wave2-swipe-settle-kani-engine-pin`
+Updated: 2026-12-19 on branch `docs/close-395-release-selftests`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -30,8 +30,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
    - Record acceptance check S-1 on the frozen release candidate (Sam's hand check of both swipe targets passed on 13 November 2026, `#212`).
    - Run the stack overflow (S-5) and stack limit (S-7) hardware checks, and record them against the frozen release candidate.
    - Verify every Strip gestures checklist item and the settling behavior on a real trackpad.
-2. Finish the remaining v1 release-readiness items in [#82](https://github.com/samanyudas/miri/issues/82) and [#395](https://github.com/samanyudas/miri/issues/395).
-   The public release path (Developer ID signing, Apple notarization, Cloudflare R2 DMG/appcast hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap`) is built and live-verified on pre-launch `v0.1.1`-`v0.1.4` (`KELVIQ_ENV=sandbox`), including `#642` release-bundle selftests in CI ([run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784), [#395](https://github.com/samanyudas/miri/issues/395)).
+2. Finish the remaining v1 release-readiness items in [#82](https://github.com/samanyudas/miri/issues/82).
+   The public release path (Developer ID signing, Apple notarization, Cloudflare R2 DMG/appcast hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap`) is built and live-verified on pre-launch `v0.1.1`-`v0.1.4` (`KELVIQ_ENV=sandbox`), including `#642` release-bundle selftests in CI ([run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784), [#395](https://github.com/samanyudas/miri/issues/395) closed).
    Before `v1.0.0`, confirm [#698](https://github.com/samanyudas/miri/issues/698) (fixed in [#699](https://github.com/samanyudas/miri/pull/699)) on a signed release (`v0.1.5`+), switch `KELVIQ_ENV` to `production` with production Kelviq credentials, wire `miriwm.app` download links, and freeze the `v1.0.0` release candidate ([#82](https://github.com/samanyudas/miri/issues/82)).
 3. Freeze one release candidate, then run the complete app and multi-monitor acceptance checklists on that bundle with Accessibility granted.
 4. Define the engine memory-stability rule, complete the endurance period, and have Sam decide Q6 at the final check before publishing v1.
