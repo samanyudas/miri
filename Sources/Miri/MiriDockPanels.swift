@@ -44,6 +44,9 @@ extension MiriDockController {
         let panel = InteractiveHUDPanel(
             contentRect: NSRect(x: 0, y: 0, width: 220, height: 56),
             level: Self.dockWindowLevel)
+        // Not interface text
+        panel.title = "Miri Dock"
+        panel.setAccessibilityIdentifier("miri.dock.panel")
         panel.dragThreshold = MiriDockGeometry.dragThreshold
         panel.onDragBegan = { [weak self] pt in self?.handleChromeDragBegan(screenPoint: pt) }
         panel.onDragChanged = { [weak self] pt in self?.handleChromeDragChanged(screenPoint: pt) }
@@ -189,7 +192,16 @@ extension MiriDockController {
         }
     }
 
-    func showTooltip(_ text: String, anchorRect: CGRect, animateEntrance: Bool = false) {
+    func showTooltip(_ text: String, windowIds: [Int32] = [], anchorRect: CGRect, animateEntrance: Bool = false) {
+        if let captureGuard = activeCaptureGuard(),
+            windowIds.isEmpty || windowIds.contains(where: { !captureGuard.allowedWindowIds.contains($0) })
+        {
+            hideTooltip()
+            // Not interface text
+            recordCaptureTaint("non-fixture window tooltip blocked during --dock capture")
+            return
+        }
+        tooltipWindowIds = windowIds
         let panel =
             tooltipPanel
             ?? {
@@ -197,6 +209,9 @@ extension MiriDockController {
                     contentRect: NSRect(x: 0, y: 0, width: 180, height: 28),
                     level: Self.dockAuxiliaryWindowLevel,
                     ignoresMouseEvents: true)
+                // Not interface text
+                created.title = "Miri Dock Tooltip"
+                created.setAccessibilityIdentifier("miri.dock.tooltip")
                 tooltipPanel = created
                 return created
             }()
@@ -215,10 +230,19 @@ extension MiriDockController {
     }
 
     func hideTooltip() {
+        tooltipWindowIds = []
         tooltipPanel?.orderOut(nil)
     }
 
     func showPicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
+        if let captureGuard = activeCaptureGuard(),
+            group.windows.isEmpty || group.windows.contains(where: { !captureGuard.allowedWindowIds.contains($0.id) })
+        {
+            closePicker(animated: false)
+            // Not interface text
+            recordCaptureTaint("non-fixture Stack Picker blocked during --dock capture")
+            return
+        }
         hideTooltip()
         pickerRowHitFrames.removeAll()
         pickerScrollClipFrame = nil
@@ -229,6 +253,9 @@ extension MiriDockController {
                 let created = InteractiveHUDPanel(
                     contentRect: NSRect(x: 0, y: 0, width: 260, height: 140),
                     level: Self.dockAuxiliaryWindowLevel)
+                // Not interface text
+                created.title = "Miri Dock Stack Picker"
+                created.setAccessibilityIdentifier("miri.dock.picker")
                 wireNonKeyClickHandlers(
                     on: created,
                     onMouseDown: { [weak self] pt, height in
@@ -275,6 +302,9 @@ extension MiriDockController {
                     contentRect: frame,
                     level: Self.dockWindowLevel,
                     ignoresMouseEvents: true)
+                // Not interface text
+                created.title = "Miri Dock Magnetic Overlay"
+                created.setAccessibilityIdentifier("miri.dock.overlay")
                 overlayPanel = created
                 return created
             }()

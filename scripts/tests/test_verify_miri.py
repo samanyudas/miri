@@ -230,20 +230,23 @@ class VerifyMiriTest(unittest.TestCase):
     def test_end_shows_the_apps_that_empty_display_hid(self):
         vm = self.vm
         calls, logs = [], []
-        saved = {n: getattr(vm, n) for n in ("alive", "tool", "log", "load_own_run", "keep_test_build")}
-        vm.alive = lambda pid: pid != 8
-        vm.tool = lambda *a, **k: calls.append(a) or ""
-        vm.log = lambda run, line: logs.append(line)
-        run = {"owner": "t", "dir": "/nonexistent", "test_pid": None, "fixtures": [], "standins": [],
-               "hidden_apps": [{"pid": 7, "name": "Notes"}, {"pid": 8, "name": "Quit"},
-                               {"pid": 9, "name": "Sam hid it", "hidden_before": True}]}
-        vm.load_own_run = lambda owner: run
-        vm.keep_test_build = lambda run, pid: 0
-        try:
-            self.assertEqual(vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})()), 0)
-        finally:
-            for n, v in saved.items():
-                setattr(vm, n, v)
+        saved = {n: getattr(vm, n) for n in ("alive", "tool", "log", "load_own_run", "keep_test_build", "SUPPORT", "CURRENT")}
+        with tempfile.TemporaryDirectory() as tmp:
+            vm.SUPPORT = Path(tmp) / "Miri Developer"
+            vm.CURRENT = Path(tmp) / "current.json"
+            vm.alive = lambda pid: pid != 8
+            vm.tool = lambda *a, **k: calls.append(a) or ""
+            vm.log = lambda run, line: logs.append(line)
+            run = {"id": "r1", "owner": "t", "dir": "/nonexistent", "test_pid": None, "fixtures": [], "standins": [],
+                   "hidden_apps": [{"pid": 7, "name": "Notes"}, {"pid": 8, "name": "Quit"},
+                                   {"pid": 9, "name": "Sam hid it", "hidden_before": True}]}
+            vm.load_own_run = lambda owner: run
+            vm.keep_test_build = lambda run, pid: 0
+            try:
+                self.assertEqual(vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})()), 0)
+            finally:
+                for n, v in saved.items():
+                    setattr(vm, n, v)
         self.assertEqual(calls, [("axdo", "unhide", "7")])
         self.assertTrue(any("Notes" in line for line in logs), logs)
 
@@ -536,6 +539,529 @@ class VerifyMiriTest(unittest.TestCase):
                 for const in code.co_consts:
                     if hasattr(const, "co_code"):
                         queue.append(const)
+
+    def test_tools_spec_matches_every_helper_source_file(self):
+        tools_dir = ROOT / ".claude/skills/verify-miri/scripts/tools"
+        on_disk = {p.name for p in tools_dir.iterdir() if p.suffix in {".swift", ".c"}}
+        declared = {source for _, source, _ in self.vm.TOOLS_SPEC}
+        self.assertEqual(declared, on_disk)
+        self.assertIn("pointer.swift", declared)
+        self.assertIn("procrusage.c", declared)
+
+    def test_capture_targets_includes_dock_layers_only_when_requested(self):
+        vm = self.vm
+        saved_query, saved_tool = vm.query, vm.tool
+        listing = (
+            "501 layer=3 frame=[100, 100, 880, 640] title=Miri Settings\n"
+            "502 layer=25 frame=[0, 0, 24, 24] title=\n"
+            "601 layer=1001 frame=[600, 840, 220, 56] title=Miri Dock\n"
+            "602 layer=1002 frame=[580, 690, 284, 140] title=Miri Dock Stack Picker\n"
+        )
+        fixture_only_state = {
+            "active": {"display_id": 3},
+            "virtual_workspaces": [{"active": True, "shown": True, "windows": [
+                {"window_id": 100, "visible": True, "display_id": 3, "bundle_id": "io.github.samanyudas.miri.verify.fixture-1",
+                 "frame": {"x": 0, "y": 25, "width": 800, "height": 600}},
+            ]}],
+        }
+        mixed_state = {
+            "active": {"display_id": 3},
+            "virtual_workspaces": [{"active": True, "shown": True, "windows": [
+                {"window_id": 100, "visible": True, "display_id": 3, "bundle_id": "io.github.samanyudas.miri.verify.fixture-1",
+                 "frame": {"x": 0, "y": 25, "width": 800, "height": 600}},
+                {"window_id": 999, "visible": True, "display_id": 3, "bundle_id": "com.apple.Safari", "app_name": "Safari",
+                 "frame": {"x": 810, "y": 25, "width": 800, "height": 600}},
+            ]}],
+        }
+        empty_strip_state = {"active": {"display_id": 3}, "virtual_workspaces": [{"active": True, "shown": True, "windows": []}]}
+        with tempfile.TemporaryDirectory() as home:
+            run_with_fixture = {"dir": home, "test_pid": 99, "fixtures": [{"name": "fixture-1", "pid": 200, "window_id": 100}]}
+            run_no_fixture = {"dir": home, "test_pid": 99, "fixtures": []}
+            vm.tool = lambda name, *a: listing
+            try:
+                args_dock_only = type("Args", (), {"display": None, "settings": False, "dock": True, "disposable_window": []})()
+
+                # --dock alone on an empty strip captures dock HUD + Stack Picker, excluding Settings & menu bar.
+                vm.query = lambda kind, pid=None: empty_strip_state
+                self.assertEqual(vm.capture_targets(run_no_fixture, args_dock_only), ("3", ["601", "602"]))
+
+                # --dock with fixture-only strip includes fixture + layers 1001/1002, never Settings or layer=25.
+                vm.query = lambda kind, pid=None: fixture_only_state
+                self.assertEqual(vm.capture_targets(run_with_fixture, args_dock_only), ("3", ["100", "601", "602"]))
+
+                # --dock refuses a strip containing any non-fixture window (prevents real app title leaks in tooltip/picker).
+                vm.query = lambda kind, pid=None: mixed_state
+                with self.assertRaisesRegex(vm.Failure, "non-fixture window"):
+                    vm.capture_targets(run_with_fixture, args_dock_only)
+
+                # --dock + --settings on fixture-only strip includes fixture + Settings + layers 1001/1002.
+                vm.query = lambda kind, pid=None: fixture_only_state
+                args_both = type("Args", (), {"display": None, "settings": True, "dock": True, "disposable_window": []})()
+                self.assertEqual(vm.capture_targets(run_with_fixture, args_both), ("3", ["100", "501", "601", "602"]))
+
+                # static_capture_targets keeps dock layers out of static IDs even when --dock is set (allows blank dynamic start).
+                vm.query = lambda kind, pid=None: empty_strip_state
+                display, static_wids, _ = vm.static_capture_targets(run_no_fixture, args_dock_only)
+                self.assertEqual((display, static_wids), ("3", []))
+
+                # record_fixturecap_args passes --pid-layers, --allowed-display-pids, and --allowed-display-windows without mixing dock IDs into static args.
+                rec_args = type("Args", (), {"max_seconds": 30, "dock": True})()
+                cmd = vm.record_fixturecap_args(
+                    run_with_fixture, rec_args, Path(home, "clip.mov"), "3", ["100", "501"],
+                    allowed_pids=[99, 200], allowed_windows=[100, 250],
+                )
+                self.assertIn("--pid-layers", cmd)
+                self.assertEqual(cmd[cmd.index("--pid-layers") + 1], "99:1001,1002")
+                self.assertIn("--allowed-display-pids", cmd)
+                self.assertEqual(cmd[cmd.index("--allowed-display-pids") + 1], "99,200")
+                self.assertIn("--allowed-display-windows", cmd)
+                self.assertEqual(cmd[cmd.index("--allowed-display-windows") + 1], "100,250")
+                self.assertIn("100", cmd)
+                self.assertIn("501", cmd)
+                self.assertNotIn("601", cmd)
+                self.assertNotIn("602", cmd)
+
+                # dock_guard_fixturecap_args includes validated --disposable-window IDs even without engine PID fields.
+                guard = vm.dock_guard_fixturecap_args(
+                    {**run_with_fixture, "test_app": "/tmp/Miri Developer.app"}, fixture_only_state, [250]
+                )
+                self.assertEqual(guard[guard.index("--allowed-display-windows") + 1], "100,250")
+                self.assertIn("--engine-bin", guard)
+                self.assertIn("--mach-service", guard)
+            finally:
+                vm.query, vm.tool = saved_query, saved_tool
+
+    def test_pointer_owned_windows_and_target_resolution(self):
+        vm = self.vm
+        run = {
+            "test_pid": 99,
+            "fixtures": [
+                {"name": "fixture-1", "pid": 201, "window_id": 100},
+                {"name": "fixture-2", "pid": 202, "window_id": 101},
+            ],
+        }
+        state = {
+            "active": {"display_id": 1, "native_workspace_id": 6},
+            "virtual_workspaces": [{"active": True, "native_workspace_id": 6, "shown": True, "windows": [
+                {"window_id": 100, "visible": True, "floating": False, "column": 0, "bundle_id": "fx.1",
+                 "frame": {"x": 20, "y": 40, "width": 600, "height": 500}},
+                {"window_id": 101, "visible": False, "floating": False, "column": 1, "bundle_id": "fx.2",
+                 "frame": {"x": 640, "y": 40, "width": 600, "height": 500}},
+                {"window_id": 999, "visible": True, "floating": False, "column": 2, "bundle_id": "com.other.app",
+                 "frame": {"x": 1260, "y": 40, "width": 600, "height": 500}},
+            ]}],
+        }
+        miri_windows = vm.parse_axdo_windows(
+            "501 layer=3 frame=[100, 100, 880, 640] title=Miri Settings\n"
+            "502 layer=25 frame=[900, 0, 24, 24] title=\n"
+            "601 layer=1001 frame=[600, 840, 240, 64] title=Miri Dock\n"
+            "602 layer=1002 frame=[580, 690, 284, 140] title=Miri Dock Stack Picker\n"
+            "603 layer=1002 frame=[600, 810, 180, 28] title=Miri Dock Tooltip\n"
+            "604 layer=1001 frame=[0, 25, 1440, 875] title=Miri Dock Magnetic Overlay\n"
+            "605 layer=1001 frame=[600, 840, 100, 40] title=\n"
+            "606 layer=1002 frame=[600, 700, 100, 40] title=\n"
+        )
+        owned = vm.owned_pointer_windows(run, state, miri_windows)
+        # Menu bar (layer=25), click-through/untitled dock layers, hidden fixture-2, and non-owned window 999 are excluded.
+        self.assertEqual([w["window_id"] for w in owned], [100, 501, 601, 602])
+        self.assertEqual({w["window_id"]: w["owner_pid"] for w in owned}, {100: 201, 501: 99, 601: 99, 602: 99})
+
+        # Named fixture center.
+        x, y, win = vm.resolve_pointer_target("fixture-1", owned)
+        self.assertEqual((x, y, win["window_id"]), (320.0, 290.0, 100))
+
+        # Dock slot and picker row use panel-scoped AX identifiers (no geometry guessing).
+        self.assertEqual(vm.dock_element_identifier("dock-slot:1"), ("miri.dock.panel", "miri.dock.slot.1"))
+        self.assertEqual(vm.dock_element_identifier("dock-slot:0.1"), ("miri.dock.panel", "miri.dock.slot.0.1"))
+        self.assertEqual(vm.dock_element_identifier("picker-row:2"), ("miri.dock.picker", "miri.dock.picker.row.2"))
+        slot_rect = {"x": 690, "y": 850, "width": 40, "height": 38}
+        x, y, win = vm.resolve_pointer_target("dock-slot:1", owned, element_rect=slot_rect)
+        self.assertEqual((x, y, win["window_id"]), (710.0, 869.0, 601))
+        row_rect = {"x": 592, "y": 730, "width": 240, "height": 30}
+        px, py, pwin = vm.resolve_pointer_target("picker-row:0", owned, element_rect=row_rect)
+        self.assertEqual((px, py, pwin["window_id"]), (712.0, 745.0, 602))
+
+        # In-bounds explicit coordinate prefers highest layer when overlapping Settings and fixture.
+        x, y, win = vm.resolve_pointer_target("xy:150,150", owned)
+        self.assertEqual((x, y, win["window_id"]), (150.0, 150.0, 501))
+
+        # Picker target resolves inside its owned window.
+        px, py, pwin = vm.resolve_pointer_target("picker", owned)
+        self.assertEqual(pwin["window_id"], 602)
+        self.assertTrue(vm.rect_contains_point(pwin["frame"], px, py))
+
+    def test_pointer_rejects_out_of_scope_coordinates_and_targets(self):
+        vm = self.vm
+        owned = [
+            {"kind": "fixture", "name": "fixture-1", "window_id": 100, "owner_pid": 201, "layer": 0,
+             "frame": {"x": 20, "y": 40, "width": 400, "height": 300}},
+            {"kind": "dock", "name": "Miri Dock", "window_id": 601, "owner_pid": 99, "layer": 1001,
+             "frame": {"x": 600, "y": 840, "width": 200, "height": 60}},
+        ]
+        # Coordinate outside every owned window (including where another app or menu bar sits).
+        with self.assertRaisesRegex(vm.Failure, "outside every owned"):
+            vm.resolve_pointer_target("xy:910,10", owned)
+        # Relative coordinate escaping the target window.
+        with self.assertRaisesRegex(vm.Failure, "outside owned window"):
+            vm.resolve_pointer_target("fixture-1", owned, rel="1.2,0.5")
+        # Offset escaping the target window.
+        with self.assertRaisesRegex(vm.Failure, "outside owned window"):
+            vm.resolve_pointer_target("dock", owned, offset_x=500.0)
+        # Unresolved AX slot refuses instead of guessing geometry.
+        with self.assertRaisesRegex(vm.Failure, "refusing to guess"):
+            vm.resolve_pointer_target("dock-slot:0", owned, element_rect=None)
+        # Invalid dock-slot index syntax.
+        with self.assertRaisesRegex(vm.Failure, "Invalid dock-slot"):
+            vm.resolve_pointer_target("dock-slot:-1", owned)
+        # Missing Stack Picker panel.
+        with self.assertRaisesRegex(vm.Failure, "No visible Miri Stack Picker"):
+            vm.resolve_pointer_target("picker", owned)
+        # Unknown fixture name.
+        with self.assertRaisesRegex(vm.Failure, "Unknown pointer target"):
+            vm.resolve_pointer_target("Safari", owned)
+
+    def test_bench_scroll_strip_path_and_binding_reader(self):
+        vm = self.vm
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp, "config.toml")
+            cfg.write_text('[bindings]\nwindow_focus_west = ["alt-h", "ctrl+alt-leftarrow"]\nwindow_focus_east = "alt-l"\n')
+            self.assertEqual(vm.read_binding_chord(cfg, "window_focus_west", "ctrl+alt-leftarrow"), "alt-h")
+            self.assertEqual(vm.read_binding_chord(cfg, "window_focus_east", "ctrl+alt-rightarrow"), "alt-l")
+            self.assertEqual(vm.read_binding_chord(cfg, "missing_key", "ctrl+alt-leftarrow"), "ctrl+alt-leftarrow")
+
+        consecutive = {"virtual_workspaces": [{"windows": [
+            {"window_id": 10, "floating": False, "column": 0},
+            {"window_id": 20, "floating": False, "column": 1},
+            {"window_id": 30, "floating": False, "column": 2},
+        ]}]}
+        self.assertEqual(vm.resolve_bench_strip_path(consecutive, {10, 20, 30}), [10, 20, 30])
+
+        interleaved = {"virtual_workspaces": [{"windows": [
+            {"window_id": 10, "floating": False, "column": 0},
+            {"window_id": 999, "floating": False, "column": 1},
+            {"window_id": 20, "floating": False, "column": 2},
+        ]}]}
+        with self.assertRaisesRegex(vm.Failure, "separated by non-fixture"):
+            vm.resolve_bench_strip_path(interleaved, {10, 20})
+
+    def test_bench_scroll_summarizer_and_formatter(self):
+        vm = self.vm
+        self.assertEqual(vm.parse_ps_cpu_map(" 101  12.4\n 102   3.5 \n"), {101: 12.4, 102: 3.5})
+        samples = [
+            {
+                "wall_ns": 1_000_000_000,
+                "miri": {"pid": 101, "alive": True, "user_ns": 100_000_000, "system_ns": 50_000_000,
+                         "cpu_ns": 150_000_000, "instructions": 1_000_000_000, "cycles": 500_000_000,
+                         "wakeups": 10, "phys_footprint_bytes": 60 * 1024 * 1024, "ps_cpu_pct": 1.0},
+                "miri_engine": {"pid": 102, "alive": True, "user_ns": 80_000_000, "system_ns": 20_000_000,
+                                "cpu_ns": 100_000_000, "instructions": 500_000_000, "cycles": 250_000_000,
+                                "wakeups": 5, "phys_footprint_bytes": 40 * 1024 * 1024, "ps_cpu_pct": 0.5},
+            },
+            {
+                "wall_ns": 2_000_000_000,
+                "miri": {"pid": 101, "alive": True, "user_ns": 160_000_000, "system_ns": 90_000_000,
+                         "cpu_ns": 250_000_000, "instructions": 1_400_000_000, "cycles": 700_000_000,
+                         "wakeups": 30, "phys_footprint_bytes": 62 * 1024 * 1024, "ps_cpu_pct": 9.5},
+                "miri_engine": {"pid": 102, "alive": True, "user_ns": 110_000_000, "system_ns": 40_000_000,
+                                "cpu_ns": 150_000_000, "instructions": 700_000_000, "cycles": 350_000_000,
+                                "wakeups": 15, "phys_footprint_bytes": 41 * 1024 * 1024, "ps_cpu_pct": 5.0},
+            },
+            {
+                "wall_ns": 3_000_000_000,
+                "miri": {"pid": 101, "alive": True, "user_ns": 200_000_000, "system_ns": 100_000_000,
+                         "cpu_ns": 300_000_000, "instructions": 1_800_000_000, "cycles": 900_000_000,
+                         "wakeups": 50, "phys_footprint_bytes": 64 * 1024 * 1024, "ps_cpu_pct": 5.5},
+                "miri_engine": {"pid": 102, "alive": True, "user_ns": 140_000_000, "system_ns": 60_000_000,
+                                "cpu_ns": 200_000_000, "instructions": 900_000_000, "cycles": 450_000_000,
+                                "wakeups": 25, "phys_footprint_bytes": 42 * 1024 * 1024, "ps_cpu_pct": 4.0},
+            },
+        ]
+        summary, failures = vm.summarize_bench_scroll(samples, cycles=2, key_events=8)
+        self.assertEqual(failures, [])
+        self.assertEqual(summary["elapsed_seconds"], 2.0)
+        self.assertEqual(summary["miri"]["total_cpu_ms"], 150.0)
+        self.assertEqual(summary["miri"]["avg_cpu_pct"], 7.5)
+        self.assertEqual(summary["miri"]["peak_cycle_cpu_pct"], 10.0)
+        self.assertEqual(summary["miri"]["instructions"], 800_000_000)
+        self.assertEqual(summary["miri"]["instructions_per_cycle"], 400_000_000.0)
+        self.assertEqual(summary["miri"]["ipc"], 2.0)
+        self.assertEqual(summary["miri_engine"]["avg_cpu_pct"], 5.0)
+        self.assertEqual(summary["combined"]["avg_cpu_pct"], 12.5)
+        self.assertEqual(summary["combined"]["instructions"], 1_200_000_000)
+
+        formatted = vm.format_bench_scroll_summary({"verdict": "pass", "cycles": 2, "key_events": 8, "summary": summary})
+        self.assertIn("bench-scroll (pass): 2 cycles (8 keys) in 2.00s", formatted)
+        self.assertIn("miri        (pid 101): avg 7.50% CPU", formatted)
+        self.assertIn("miri-engine (pid 102): avg 5.00% CPU", formatted)
+
+        # Detect engine exit / restart.
+        crashed = [samples[0], {**samples[1], "miri_engine": {"pid": 102, "alive": False}}]
+        _, crash_failures = vm.summarize_bench_scroll(crashed, cycles=1, key_events=4)
+        self.assertTrue(any("miri_engine exited" in f for f in crash_failures), crash_failures)
+
+    def test_fixture_launch_options_forwards_slow_and_partial_apply_flags(self):
+        vm = self.vm
+        args = type("Args", (), {
+            "background": False,
+            "hidden": False,
+            "fixed": False,
+            "min_height": 400,
+            "max_width": 640,
+            "width": 500,
+            "display": 3,
+            "resize_delay_ms": 250,
+            "partial_apply": True,
+            "windows": 2,
+        })()
+        opts = vm.fixture_launch_options(args, Path("/tmp/f1.pid"), "fixture-1")
+        self.assertEqual(
+            opts,
+            [
+                "--ready-file", "/tmp/f1.pid",
+                "--label", "fixture-1",
+                "--activate",
+                "--resizable",
+                "--min-height", "400",
+                "--max-width", "640",
+                "--width", "500",
+                "--display", "3",
+                "--resize-delay-ms", "250",
+                "--partial-apply",
+                "--windows", "2",
+            ],
+        )
+
+    def test_dock_render_guard_install_and_cleanup(self):
+        vm = self.vm
+        with tempfile.TemporaryDirectory() as tmp:
+            support = Path(tmp) / "Miri Developer"
+            saved_support = vm.SUPPORT
+            saved_tools = vm.TOOLS
+            calls = []
+            saved_tool = vm.tool
+            vm.SUPPORT = support
+            vm.TOOLS = Path(tmp)
+            (Path(tmp) / "fixturecap").write_text("")
+            vm.tool = lambda *a, **k: calls.append(a) or ""
+            try:
+                run = {"test_pid": 99, "fixtures": [{"name": "fixture-1", "pid": 101, "window_ids": [10, 20]}]}
+                guard_dir, token = vm.install_dock_render_guard(run, [20, 10, 10])
+                self.assertEqual(guard_dir, support)
+                allowlist = (support / vm.DOCK_ALLOWLIST_FILE).read_text().splitlines()
+                self.assertEqual(allowlist, [f"token={token}", "10", "20"])
+                extra = vm.dock_guard_fixturecap_args(
+                    run, {"virtual_workspaces": []}, dock_guard_dir=guard_dir, dock_guard_token=token
+                )
+                self.assertIn("--dock-guard-dir", extra)
+                self.assertIn(str(guard_dir), extra)
+                self.assertIn("--dock-guard-token", extra)
+                self.assertIn(token, extra)
+                (support / vm.DOCK_ACK_FILE).write_text(token + "\n")
+                (support / vm.DOCK_TAINT_FILE).write_text("foreign\n")
+                vm.remove_dock_render_guard(run)
+                self.assertFalse((support / vm.DOCK_ALLOWLIST_FILE).exists())
+                self.assertFalse((support / vm.DOCK_ACK_FILE).exists())
+                self.assertFalse((support / vm.DOCK_TAINT_FILE).exists())
+                self.assertEqual(calls, [("fixturecap", "sync-dock-guard")])
+            finally:
+                vm.SUPPORT = saved_support
+                vm.TOOLS = saved_tools
+                vm.tool = saved_tool
+
+    def test_cmd_show_waits_for_all_expected_windows_of_multi_window_fixture(self):
+        vm = self.vm
+        saved = {n: getattr(vm, n) for n in (
+            "load_run", "test_pid", "tool", "fixture_window_ids", "query", "save_run", "log"
+        )}
+        run = {
+            "test_pid": 99,
+            "fixtures": [{
+                "name": "fixture-1",
+                "pid": 101,
+                "window_id": None,
+                "window_ids": [],
+                "window_count": 2,
+            }],
+        }
+        # First poll returns only the first window; second poll returns both windows.
+        wid_polls = iter([[501], [501, 502]])
+        state_polls = iter([
+            {"virtual_workspaces": [{"number": 1, "windows": [
+                {"window_id": 501, "floating": False, "visible": True, "display_id": 1},
+                {"window_id": 502, "floating": False, "visible": True, "display_id": 1},
+            ]}]},
+        ])
+        vm.load_run = lambda: run
+        vm.test_pid = lambda r: 99
+        vm.tool = lambda *a, **k: ""
+        vm.fixture_window_ids = lambda pid: next(wid_polls, [501, 502])
+        vm.query = lambda kind, pid=None: next(state_polls)
+        vm.save_run = lambda r: None
+        vm.log = lambda r, msg: None
+        try:
+            rc = vm.cmd_show(type("Args", (), {"name": "fixture-1", "timeout": 1.0})())
+            self.assertEqual(rc, 0)
+            self.assertEqual(run["fixtures"][0]["window_ids"], [501, 502])
+            self.assertEqual(run["fixtures"][0]["window_id"], 501)
+        finally:
+            for n, v in saved.items():
+                setattr(vm, n, v)
+
+    def test_cmd_show_repeated_show_requires_live_on_screen_windows(self):
+        vm = self.vm
+        saved = {n: getattr(vm, n) for n in (
+            "load_run", "test_pid", "tool", "fixture_window_ids", "query", "save_run", "log"
+        )}
+        run = {
+            "test_pid": 99,
+            "fixtures": [{
+                "name": "fixture-1",
+                "pid": 101,
+                "window_id": 501,
+                "window_ids": [501, 502],
+                "window_count": 2,
+            }],
+        }
+        vm.load_run = lambda: run
+        vm.test_pid = lambda r: 99
+        vm.tool = lambda *a, **k: ""
+        vm.fixture_window_ids = lambda pid: []
+        vm.query = lambda kind, pid=None: {
+            "virtual_workspaces": [{"number": 1, "windows": [
+                {"window_id": 501, "floating": False, "visible": True, "display_id": 1},
+                {"window_id": 502, "floating": False, "visible": True, "display_id": 1},
+            ]}]
+        }
+        vm.save_run = lambda r: None
+        vm.log = lambda r, msg: None
+        try:
+            rc = vm.cmd_show(type("Args", (), {"name": "fixture-1", "timeout": 0.1})())
+            self.assertEqual(rc, 1)
+        finally:
+            for n, v in saved.items():
+                setattr(vm, n, v)
+
+    def test_capture_dock_refuses_while_dock_recording_is_active(self):
+        vm = self.vm
+        with tempfile.TemporaryDirectory() as tmp:
+            support = Path(tmp) / "Miri Developer"
+            support.mkdir()
+            allowlist = support / vm.DOCK_ALLOWLIST_FILE
+            allowlist.write_text("token=active-rec\n10\n")
+            saved = {n: getattr(vm, n) for n in (
+                "load_run", "capture_targets", "alive", "SUPPORT"
+            )}
+            vm.SUPPORT = support
+            # Simulate a race: initial load_run sees no recording, but re-reading inside dock_guard_lock sees it.
+            snapshots = iter([
+                {"id": "r1", "dir": tmp, "test_pid": 99, "fixtures": [], "recording": None},
+                {
+                    "id": "r1",
+                    "dir": tmp,
+                    "test_pid": 99,
+                    "fixtures": [],
+                    "recording": {"pid": 777, "path": "/tmp/rec.mov", "dock": True},
+                },
+            ])
+            vm.load_run = lambda required=True: next(snapshots)
+            vm.capture_targets = lambda run, args: ("1", ["10"])
+            vm.alive = lambda pid: pid == 777
+            try:
+                args = type("Args", (), {
+                    "label": "shot",
+                    "menu_bar": False,
+                    "dock": True,
+                    "settings": False,
+                    "display": None,
+                    "disposable_window": [],
+                })()
+                with self.assertRaisesRegex(vm.Failure, "already owns the Dock capture guard"):
+                    vm.cmd_capture(args)
+                self.assertEqual(allowlist.read_text(), "token=active-rec\n10\n")
+            finally:
+                for n, v in saved.items():
+                    setattr(vm, n, v)
+
+    def test_end_rereads_recording_under_lock_marks_ending_and_refuses_new_capture(self):
+        vm = self.vm
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run"
+            run_dir.mkdir()
+            support = Path(tmp) / "Miri Developer"
+            support.mkdir()
+            allowlist = support / vm.DOCK_ALLOWLIST_FILE
+            allowlist.write_text("token=late-rec\n10\n")
+            current = Path(tmp) / "current.json"
+            stale_run = {
+                "id": "r1",
+                "owner": "t",
+                "dir": str(run_dir),
+                "test_pid": None,
+                "fixtures": [],
+                "standins": [],
+                "hidden_apps": [],
+                "recording": None,
+            }
+            live_run = {
+                **stale_run,
+                "recording": {"name": "recording", "pid": 888, "path": str(run_dir / "r.mov"), "dock": True},
+            }
+            current.write_text(json.dumps(live_run))
+            killed = []
+            saved = {n: getattr(vm, n) for n in (
+                "CURRENT", "SUPPORT", "load_own_run", "load_run", "alive", "command_of", "keep_test_build", "log"
+            )}
+            saved_kill = os.kill
+            vm.CURRENT = current
+            vm.SUPPORT = support
+            vm.load_own_run = lambda owner: stale_run
+            vm.alive = lambda pid: pid == 888 and not killed
+            vm.command_of = lambda pid: str(run_dir / "r.mov")
+            vm.keep_test_build = lambda r, pid: 0
+            vm.log = lambda r, msg: None
+            os.kill = lambda pid, sig: killed.append((pid, sig))
+            try:
+                rc = vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})())
+                self.assertEqual(rc, 0)
+                self.assertEqual(killed, [(888, vm.signal.SIGTERM)])
+                self.assertFalse(allowlist.exists())
+                saved_state = json.loads(current.read_text())
+                self.assertTrue(saved_state.get("ending"))
+                self.assertIsNone(saved_state.get("recording"))
+                args = type("Args", (), {
+                    "label": "shot",
+                    "menu_bar": False,
+                    "dock": True,
+                    "settings": False,
+                    "display": None,
+                    "disposable_window": [],
+                })()
+                with self.assertRaisesRegex(vm.Failure, "Run is ending"):
+                    vm.cmd_capture(args)
+                # Removing current.json (as end --keep-test-build does) also refuses under the lock without recreating it.
+                current.unlink()
+                vm.load_run = lambda required=True: stale_run if required else None
+                with self.assertRaisesRegex(vm.Failure, "Run already ended"):
+                    vm.cmd_capture(args)
+                self.assertFalse(current.exists())
+                # Replacing current.json with a newer run ID also refuses a stale caller.
+                vm.load_run = lambda required=True: stale_run if required else {**stale_run, "id": "r2"}
+                with self.assertRaisesRegex(vm.Failure, "Active run changed"):
+                    vm.cmd_capture(args)
+                # A stale cmd_end seeing a replacement run or deleted current.json refuses without removing shared guard files.
+                allowlist.write_text("token=r2-rec\n10\n")
+                vm.load_run = lambda required=True: {**stale_run, "id": "r2", "owner": "other"}
+                with self.assertRaisesRegex(vm.Failure, "Active run changed"):
+                    vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})())
+                self.assertEqual(allowlist.read_text(), "token=r2-rec\n10\n")
+                vm.load_run = lambda required=True: None
+                with self.assertRaisesRegex(vm.Failure, "Run already ended"):
+                    vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})())
+                self.assertEqual(allowlist.read_text(), "token=r2-rec\n10\n")
+            finally:
+                os.kill = saved_kill
+                for n, v in saved.items():
+                    setattr(vm, n, v)
 
 
 if __name__ == "__main__":

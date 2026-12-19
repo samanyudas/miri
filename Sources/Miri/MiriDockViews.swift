@@ -290,7 +290,7 @@ struct MiriDockView: View {
                 ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
                     let inLens = visibleRange?.contains(index) ?? false
                     DockColumnSlotView(
-                        column: column, inViewportLens: inLens, state: state, actions: actions
+                        columnIndex: index, column: column, inViewportLens: inLens, state: state, actions: actions
                     )
                     .id(column.id)
                     .onGeometryChange(for: CGRect.self) { proxy in
@@ -325,6 +325,7 @@ struct MiriDockView: View {
 }
 
 private struct DockColumnSlotView: View {
+    let columnIndex: Int
     let column: MiriDockColumn
     let inViewportLens: Bool
     let state: MiriDockState
@@ -494,7 +495,10 @@ private struct DockColumnSlotView: View {
         .accessibilityLabel(
             group.count > 1
                 ? String(localized: "\(group.appName), \(group.count) windows")
-                : group.appName)
+                : group.appName
+        )
+        .accessibilityIdentifier(
+            stackIndex == 0 ? "miri.dock.slot.\(columnIndex)" : "miri.dock.slot.\(columnIndex).\(stackIndex)")
     }
 
     private func tooltipSummary(for group: MiriDockAppGroup) -> String {
@@ -631,7 +635,7 @@ struct MiriDockStackPickerView: View {
 
     private func pickerRows(_ items: [MiriDockPickerItem]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(items) { item in
+            ForEach(Array(items.enumerated()), id: \.element.id) { rowIndex, item in
                 let isHovered = hoveredWindowId == item.id
                 Button {
                     actions.focusWindow(item.id)
@@ -675,7 +679,9 @@ struct MiriDockStackPickerView: View {
                 }
                 .help(item.fullTitle)
                 .accessibilityLabel(
-                    item.secondaryLabel.map { "\(item.fullTitle), \($0)" } ?? item.fullTitle)
+                    item.secondaryLabel.map { "\(item.fullTitle), \($0)" } ?? item.fullTitle
+                )
+                .accessibilityIdentifier("miri.dock.picker.row.\(rowIndex)")
             }
         }
     }

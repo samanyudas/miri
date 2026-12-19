@@ -238,6 +238,7 @@ enum SettingsTab: String, CaseIterable {
             host: MiriDockHost(
                 engineClient: engineClient,
                 log: log,
+                supportDirectory: paths.support,
                 isEngineRunning: { [weak self] in self?.engineState.isRunning ?? false },
                 settings: { [weak self] in self?.settings ?? MiriSettings() },
                 reduceMotion: { [weak self] in self?.reduceMotion ?? false },
