@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check that declared platform, toolchain, and engine versions agree with each other."""
 import hashlib
+import importlib.util
 import re
 import subprocess
 import sys
@@ -21,6 +22,46 @@ MIRRORED_PARSER = {
     "crates/paneru-types/src/types/argv.rs": "8cc7829bab43e7023aa111f0a408d9bf7c57e2139ecbd61353a0e524d50eb8ac",
     "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
 }
+# Sources/MiriCore/MachEngineTransport.swift mirrors Paneru's MessagePack + async-mach-ports wire contract directly.
+# Hashing the Rust wire-type files catches every serde rename, rename_all, tag, raw string, or Codec change
+# without maintaining a partial Rust parser in Python.
+MIRRORED_WIRE = {
+    "crates/paneru-types/src/types/wire.rs": "1e7daf563dcecee32d7620d20e0c87f582660ac19a0c5e2cd1d92cab82175f90",
+    "crates/paneru-types/src/types/state.rs": "463a0a49128edbe2e9b7d76e31d317fd36663e8e69de0c3c0e4e471c04b8c7ac",
+    "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
+}
+EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
+# Core Swift state-machine files modeled by TLA+ specs in verification/.
+# Changing one requires reviewing the spec, running its make target, and updating the SHA-256 digest here.
+MODELED_SWIFT_STATE_FILES = {
+    "Sources/MiriCore/Engine.swift": (
+        "verification/engine-lifecycle/EngineLifecycle.tla",
+        "make verify-engine-lifecycle",
+        "6906be1fcc3da9ac002149d05b0d9329cac233882175951dac33e62697c3e915",
+    ),
+    "Sources/MiriCore/AppLifecyclePolicy.swift": (
+        "verification/engine-lifecycle/EngineLifecycle.tla",
+        "make verify-engine-lifecycle",
+        "56478c632581cee8cbb7ee9e783379d681de3bcce19e8817004ef882bf985497",
+    ),
+    "Sources/MiriCore/LicenseManager.swift": (
+        "verification/license-manager/LicenseManager.tla",
+        "make verify-license-manager",
+        "a06c20898c5411fb1748f7cebe1a40ca26f324ea2afb9fbde2cc8f6384ffdb4e",
+    ),
+    "Sources/MiriCore/KelviqLicense.swift": (
+        "verification/license-manager/LicenseManager.tla",
+        "make verify-license-manager",
+        "f5a41091cbefae0c531a38b6c64f9f352daf29e5641a0834f8dafc8a27e50e38",
+    ),
+}
+FORMAL_VERIFICATION_SKILLS = (
+    (".claude/skills/verify-engine-lifecycle/SKILL.md", "root"),
+    (".claude/skills/verify-license-manager/SKILL.md", "root"),
+    (".claude/skills/verify-paneru-invariants/SKILL.md", "vendor/paneru"),
+)
+SYNC_COMMIT_RE = re.compile(r"Source revision last reviewed \(`sync-commit`\):\s*`([0-9a-f]{7,40})`")
+MODELED_PATH_RE = re.compile(r"`((?:Sources|vendor/paneru)/[^`\s]+)`")
 
 
 def version(text: str) -> tuple[int, ...]:
@@ -237,6 +278,158 @@ def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path
     return problems
 
 
+def wire_protocol_parity_problems(engine_root: Path = ENGINE) -> list[str]:
+    """Require auditing MachEngineTransport.swift and its Rust-golden tests whenever Paneru's wire contract changes."""
+    problems: list[str] = []
+    for rel, expected_digest in MIRRORED_WIRE.items():
+        source = engine_root / rel
+        if not source.is_file():
+            problems.append(f"vendor/paneru/{rel} is missing; cannot verify Mach/MessagePack wire contract")
+            continue
+        actual_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        if actual_digest != expected_digest:
+            problems.append(
+                f"vendor/paneru/{rel} changed (sha256 {actual_digest}); verify PaneruWire in "
+                "Sources/MiriCore/MachEngineTransport.swift and refresh the Rust-golden MessagePack tests in "
+                "Tests/MiriCoreTests/MachEngineTransportTests.swift, then update MIRRORED_WIRE in "
+                "scripts/check-compat.py"
+            )
+
+    cargo_lock_path = engine_root / "Cargo.lock"
+    if not cargo_lock_path.is_file():
+        problems.append("vendor/paneru/Cargo.lock is missing; cannot verify async-mach-ports version")
+        return problems
+    cargo_lock = tomllib.loads(cargo_lock_path.read_text(encoding="utf-8"))
+    mach_versions = [
+        pkg.get("version") for pkg in cargo_lock.get("package", []) if pkg.get("name") == "async-mach-ports"
+    ]
+    if mach_versions != [EXPECTED_ASYNC_MACH_PORTS_VERSION]:
+        problems.append(
+            f"vendor/paneru/Cargo.lock pins async-mach-ports {mach_versions}, expected "
+            f"[{EXPECTED_ASYNC_MACH_PORTS_VERSION!r}]; verify Mach OOL framing in "
+            "Sources/MiriCore/MachEngineTransport.swift, then update EXPECTED_ASYNC_MACH_PORTS_VERSION in "
+            "scripts/check-compat.py"
+        )
+    return problems
+
+
+def load_ci_selector(repo_root: Path):
+    selector_path = repo_root / "scripts/ci-needs-native.py"
+    if not selector_path.is_file():
+        selector_path = Path(__file__).resolve().parent / "ci-needs-native.py"
+    if not selector_path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("ci_needs_native", selector_path)
+    if not spec or not spec.loader:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def modeled_code_paths(text: str) -> list[str]:
+    match = re.search(r"^### Modeled code\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+    if not match:
+        return []
+    seen: list[str] = []
+    for path in MODELED_PATH_RE.findall(match.group(1)):
+        if path not in seen:
+            seen.append(path)
+    return seen
+
+
+def formal_verification_skills_problems(repo_root: Path = ROOT, engine_root: Path | None = None) -> list[str]:
+    """Verify formal-verification skill modeled-code paths, CI verify routing, and sync-commit freshness."""
+    problems: list[str] = []
+    selector = load_ci_selector(repo_root)
+    resolved_engine = engine_root if engine_root is not None else repo_root / "vendor/paneru"
+
+    for skill_rel, repo_kind in FORMAL_VERIFICATION_SKILLS:
+        skill_path = repo_root / skill_rel
+        if not skill_path.is_file():
+            problems.append(f"{skill_rel}: missing formal-verification skill")
+            continue
+        text = skill_path.read_text(encoding="utf-8")
+        modeled = modeled_code_paths(text)
+        if not modeled:
+            problems.append(f"{skill_rel}: missing source paths under '### Modeled code'")
+        for rel in modeled:
+            target_path = (
+                resolved_engine / rel.removeprefix("vendor/paneru/")
+                if rel.startswith("vendor/paneru/")
+                else repo_root / rel
+            )
+            if not target_path.is_file():
+                problems.append(f"{skill_rel}: modeled source path does not exist: {rel}")
+            if selector is not None and "verify" not in selector.jobs_for_path(rel):
+                problems.append(
+                    f"{skill_rel}: modeled source path {rel} does not trigger CI verify in scripts/ci-needs-native.py"
+                )
+
+        sync_match = SYNC_COMMIT_RE.search(text)
+        if not sync_match:
+            problems.append(f"{skill_rel}: missing 'Source revision last reviewed (`sync-commit`): `<sha>`' line")
+            continue
+        sync_commit = sync_match.group(1)
+        repo_dir = repo_root if repo_kind == "root" else resolved_engine
+        if not (repo_dir / ".git").exists():
+            problems.append(f"{skill_rel}: missing git checkout at {repo_kind} to verify sync-commit {sync_commit}")
+            continue
+        head = subprocess.run(
+            ["git", "-C", str(repo_dir), "rev-parse", "--verify", "HEAD"],
+            capture_output=True, text=True,
+        )
+        if head.returncode != 0:
+            problems.append(f"{skill_rel}: cannot resolve HEAD in {repo_kind} to verify sync-commit {sync_commit}")
+            continue
+        ancestor = subprocess.run(
+            ["git", "-C", str(repo_dir), "merge-base", "--is-ancestor", sync_commit, "HEAD"],
+            capture_output=True, text=True,
+        )
+        if ancestor.returncode != 0:
+            problems.append(f"{skill_rel}: sync-commit {sync_commit} is not an ancestor of {repo_kind} HEAD")
+            continue
+
+        # For vendor/paneru, the pinned commit already exists before Miri pins it, so any modeled-file diff
+        # since sync-commit can be rejected directly without a self-referential SHA paradox.
+        if repo_kind == "vendor/paneru" and modeled:
+            sub_paths = [rel.removeprefix("vendor/paneru/") for rel in modeled if rel.startswith("vendor/paneru/")]
+            if sub_paths:
+                diff = subprocess.run(
+                    ["git", "-C", str(repo_dir), "diff", "--name-only", f"{sync_commit}..HEAD", "--", *sub_paths],
+                    capture_output=True, text=True,
+                )
+                if diff.returncode != 0:
+                    problems.append(f"{skill_rel}: failed to diff {repo_kind} from {sync_commit} to HEAD")
+                else:
+                    changed = [line for line in diff.stdout.splitlines() if line.strip()]
+                    if changed:
+                        pinned = head.stdout.strip()
+                        problems.append(
+                            f"{skill_rel}: modeled engine files changed between sync-commit {sync_commit[:8]} "
+                            f"and {pinned[:8]} ({', '.join(changed)}); review the matching TLA+ spec, run "
+                            "make verify-paneru-invariants, and update sync-commit"
+                        )
+    return problems
+
+
+def modeled_swift_sync_problems(repo_root: Path = ROOT) -> list[str]:
+    """Require TLA+ model review whenever a core modeled Swift state-machine file changes."""
+    problems: list[str] = []
+    for rel, (spec_path, verify_cmd, expected_digest) in MODELED_SWIFT_STATE_FILES.items():
+        source = repo_root / rel
+        if not source.is_file():
+            problems.append(f"modeled Swift source missing: {rel}")
+            continue
+        actual_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        if actual_digest != expected_digest:
+            problems.append(
+                f"{rel} changed (sha256 {actual_digest}); review {spec_path}, run `{verify_cmd}`, "
+                "then update MODELED_SWIFT_STATE_FILES in scripts/check-compat.py"
+            )
+    return problems
+
+
 def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
     config_rs = (engine_root / "crates/paneru-engine/src/config.rs").read_text(encoding="utf-8")
     problems: list[str] = []
@@ -338,8 +531,11 @@ def main() -> int:
 
     problems += key_name_problems()
     problems += query_state_schema_problems()
+    problems += wire_protocol_parity_problems()
     problems += settings_options_parity_problems()
     problems += window_rules_parity_problems()
+    problems += formal_verification_skills_problems()
+    problems += modeled_swift_sync_problems()
 
     for problem in problems:
         print(problem)

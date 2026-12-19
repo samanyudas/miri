@@ -94,8 +94,26 @@ class CiNeedsNativeTest(unittest.TestCase):
                     {"swift": "true", "strings": "true", "engine": "false", "app": "false", "verify": "false"},
                 )
 
-    def test_engine_changes_run_engine_and_app_without_swift(self):
-        for code in ["vendor/paneru", "rust-toolchain.toml", ".cargo/config.toml"]:
+    def test_modeled_swift_sources_run_verify_as_well(self):
+        for code in [
+            "Sources/MiriCore/Engine.swift",
+            "Sources/MiriCore/LicenseManager.swift",
+            "Sources/Miri/AppModel.swift",
+            "Sources/Miri/AppModelConfiguration.swift",
+            "Sources/Miri/AppPresentation.swift",
+        ]:
+            with self.subTest(code=code):
+                self.assertEqual(
+                    self.decide({"docs/notes.md": "x\n", code: "x\n"}),
+                    {"swift": "true", "strings": "true", "engine": "false", "app": "true", "verify": "true"},
+                )
+
+    def test_engine_pin_runs_verify_while_toolchain_files_skip_it(self):
+        self.assertEqual(
+            self.decide({"docs/notes.md": "x\n", "vendor/paneru": "x\n"}),
+            {"swift": "false", "strings": "false", "engine": "true", "app": "true", "verify": "true"},
+        )
+        for code in ["rust-toolchain.toml", ".cargo/config.toml"]:
             with self.subTest(code=code):
                 self.assertEqual(
                     self.decide({"docs/notes.md": "x\n", code: "x\n"}),
@@ -118,9 +136,15 @@ class CiNeedsNativeTest(unittest.TestCase):
                     {"swift": "true", "strings": "true", "engine": "true", "app": "true", "verify": "true"},
                 )
 
-    def test_mixed_swift_and_engine_changes_run_all_macos_jobs(self):
+    def test_mixed_swift_and_engine_changes_run_all_macos_jobs_and_verify(self):
         self.assertEqual(
             self.decide({"Sources/Miri/App.swift": "x\n", "vendor/paneru": "x\n"}),
+            {"swift": "true", "strings": "true", "engine": "true", "app": "true", "verify": "true"},
+        )
+
+    def test_mixed_unmodeled_swift_and_toolchain_changes_skip_verify(self):
+        self.assertEqual(
+            self.decide({"Sources/MiriCore/Bindings.swift": "x\n", "rust-toolchain.toml": "x\n"}),
             {"swift": "true", "strings": "true", "engine": "true", "app": "true", "verify": "false"},
         )
 

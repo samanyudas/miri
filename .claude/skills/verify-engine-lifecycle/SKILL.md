@@ -87,7 +87,7 @@ When a new finding appears, list its rule there, so it prints as `finding` and d
    When the old engine exits, `exited(status:)` launches a new engine while `isLicenseBlockingStart` is `true` and the menu bar hides Stop Window Management.
    Fixed in `Sources/Miri/AppModel.swift`: `keyboardLayoutChanged()` now restarts only when `!isLicenseBlockingStart && startBlockers.isEmpty`, and `LicenseStands` holds.
 6. `WaitingIsShown` (fixed, introduced in `44fc57ec` / `7eaef29b`): while Miri is stopped and polling for a setup blocker (`setupPoll != nil`, `startBlockers` non-empty), `checkLicenseLease()`, `validateLicense()` (invalid), or `deactivateLicense()` transitioned into the license gate without calling `cancelSetupPoll()`.
-   `statusText` (`Sources/Miri/Views.swift:13`) changed to "License required" or "License check required" and the menu hid `Cancel Automatic Start`, while `setupPoll` kept running and `menuIcon` kept showing the warning triangle from stale `startBlockers`.
+   `statusText` (now in `Sources/Miri/AppPresentation.swift`) changed to "License required" or "License check required" and the menu hid `Cancel Automatic Start`, while `setupPoll` kept running and `menuIcon` kept showing the warning triangle from stale `startBlockers`.
    A second path also broke `WaitingIsShown`: if `activateLicense()` succeeded during the 3-second stop window after a license stop while a setup blocker was present, `activateLicense()` called `start()` while `engineState` was still `.running`, starting `setupPoll`; a subsequent `restart()` did not cancel `setupPoll`, and if the relaunch failed (`engineState == .failed`), `setupPoll` kept polling behind "Stopped after engine failures".
    Fixed in [#645](https://github.com/samanyudas/miri/pull/645): `checkLicenseLease()`, `validateLicense()` (invalid), `deactivateLicense()`, `restart()`, and `pollSetupUntilReady()` now cancel setup polling and clear `startBlockers` on those transitions, and `WaitingIsShown` holds.
 7. `LicenseStands` (fixed): separating wall-clock 14-day lease expiry (`LicenseClockExpires`) from `checkLicenseLease()` (`CheckLicenseLease`) showed that `EngineSupervisor.start()` could still launch an engine from `pendingRestart` (after a crash) or `restartAfterStop` (during an in-flight manual restart) after `Date()` passed the lease deadline and before `checkLicenseLease()` ran.
@@ -140,10 +140,10 @@ When you change engine lifecycle behavior (start, stop, restart, quit, crash pol
 
 UI copy, layout, and Settings view edits that do not change lifecycle behavior do not need a model update.
 For a maintenance review, diff the modeled code and its callers from the reviewed revision below through the revision you are checking, and search for new callers or writes to the modeled state.
-Update the reviewed revision after checking the diff and rerunning the model checker.
-This revision is a review record; the harness does not enforce it.
+In a feature PR that changes a core state-machine file, update `MODELED_SWIFT_STATE_FILES` in `scripts/check-compat.py` alongside the change; advance `sync-commit` below only to a commit already on `main` (never an unmerged feature-branch commit, which disappears after squash merge).
+`make lint` (`scripts/check-compat.py`) enforces that `sync-commit` resolves in git, every `### Modeled code` path exists and triggers CI `verify` (`scripts/ci-needs-native.py`), and core state-machine file hashes match the reviewed Swift sources.
 
-Source revision last reviewed (`sync-commit`): `745f0c72`.
+Source revision last reviewed (`sync-commit`): `4d1321a1`.
 
 ### Modeled code
 
@@ -151,13 +151,13 @@ The model describes these core lifecycle areas:
 
 - `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `isStopping`, `permissionRevokedExitCode`, `start()`, `restartManually()`, `stop(timeout:completion:)`, and `exited(status:)`).
 - `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` and `RunningEngine.kill()`.
-- `Sources/MiriCore/AppLifecyclePolicy.swift`: `EngineLifecycleDecision` (`shouldStartEngine`, `shouldRestartOnKeyboardLayoutChange`, `menuIconTarget`) and `AccessibilityTrustTracker`.
+- `Sources/MiriCore/AppLifecyclePolicy.swift`: `EngineLifecycleDecision` (`shouldStartEngine`, `shouldRestartOnKeyboardLayoutChange`, `menuIconTarget`), `AccessibilityTrustTracker`, and `AccessibilityRelaunchPolicy`.
 - `Sources/MiriCore/KelviqLicense.swift` and `Sources/MiriCore/LicenseManager.swift`: `LicenseAccessState.isAllowedToRun`, 14-day offline lease evaluation, `reconcileGate()`, `checkLease()`, `activate(key:)`, `validate(silentOnNetworkError:)`, and `deactivate()`.
-- `Sources/MiriCore/SetupChecker.swift` and `Sources/Miri/SetupProbe.swift`: `AccessibilityRelaunchPolicy`, `SetupProbe.accessibilityTrusted`, `SetupProbe.hasCompetingManager`, `probeAccessibilityTrustOutOfProcess()`, and `relaunchCurrentApp()`.
-- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `handleAccessibilityTrustChange()`, `checkAccessibilityTrust()`, `enforceAccessibilityRevoked()`, `scheduleTrustResume()`, `pollSetupUntilReady()`, `probeAccessibilityRegrantOutOfProcess(trigger:)`, and `cancelSetupPoll()`.
+- `Sources/MiriCore/SetupChecker.swift` and `Sources/Miri/SetupProbe.swift`: `SetupProbe.accessibilityTrusted`, `SetupProbe.hasCompetingManager`, `probeAccessibilityTrustOutOfProcess()`, and `relaunchCurrentApp()`.
+- `Sources/Miri/AppModel.swift`, `Sources/Miri/AppModelConfiguration.swift`, and `Sources/Miri/AppModelSetup.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `handleAccessibilityTrustChange()`, `checkAccessibilityTrust()`, `enforceAccessibilityRevoked()`, `scheduleTrustResume()`, `refreshSetup()`, `pollSetupUntilReady()`, `probeAccessibilityRegrantOutOfProcess(trigger:)`, and `cancelSetupPoll()`.
 - `Sources/Miri/App.swift`: `MiriEntry.main()` (`--accessibility-trust-probe`), `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
 - `Sources/Miri/ApplicationShortcuts.swift`: the Carbon hot key handler that calls `stopFromShortcut()`.
-- `Sources/Miri/WindowPresenter.swift`, `Sources/Miri/LicenseSettings.swift`, `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/GeneralSettings.swift`, `Sources/Miri/DiagnosticsSettings.swift`, and `Sources/Miri/InitialSetup.swift`: status text, license-gate window redirection, and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
+- `Sources/Miri/AppPresentation.swift`, `Sources/Miri/WindowPresenter.swift`, `Sources/Miri/LicenseGateView.swift`, `Sources/Miri/LicenseSettings.swift`, `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/GeneralSettings.swift`, `Sources/Miri/DiagnosticsSettings.swift`, and `Sources/Miri/InitialSetup.swift`: status text, license-gate window redirection, and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
 
 ## What the check does not cover
 

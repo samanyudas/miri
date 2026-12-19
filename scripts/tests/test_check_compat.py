@@ -1,4 +1,5 @@
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,8 +13,159 @@ spec.loader.exec_module(compat)
 class CheckCompatTest(unittest.TestCase):
     def test_current_repo_passes_query_state_and_window_rules_parity(self):
         self.assertEqual(compat.query_state_schema_problems(), [])
+        self.assertEqual(compat.wire_protocol_parity_problems(), [])
         self.assertEqual(compat.settings_options_parity_problems(), [])
         self.assertEqual(compat.window_rules_parity_problems(), [])
+        self.assertEqual(compat.formal_verification_skills_problems(), [])
+        self.assertEqual(compat.modeled_swift_sync_problems(), [])
+
+    def test_wire_protocol_parity_catches_wire_serde_and_mach_version_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = Path(tmp) / "vendor/paneru"
+            (engine / "crates/paneru-types/src/types").mkdir(parents=True)
+
+            wire_rs = (compat.ENGINE / "crates/paneru-types/src/types/wire.rs").read_text(encoding="utf-8")
+            state_rs = (compat.ENGINE / "crates/paneru-types/src/types/state.rs").read_text(encoding="utf-8")
+            commands_rs = (compat.ENGINE / "crates/paneru-types/src/types/commands.rs").read_text(encoding="utf-8")
+            cargo_lock = (compat.ENGINE / "Cargo.lock").read_text(encoding="utf-8")
+
+            # Any wire change (raw-string rename, cfg-gated to_vec, split rename_all, or async-mach-ports bump)
+            # must fail check-compat without relying on a partial Rust syntax parser.
+            (engine / "crates/paneru-types/src/types/wire.rs").write_text(
+                wire_rs.replace(
+                    "    Subscribe,",
+                    '    #[serde(bound(serialize = ""), rename = r"Listen")]\n    Subscribe,',
+                ),
+                encoding="utf-8",
+            )
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(
+                state_rs.replace('#[serde(rename_all = "snake_case")]\npub enum StateEvent',
+                                 '#[serde(tag = "event", rename_all = "snake_case")]\npub enum StateEvent'),
+                encoding="utf-8",
+            )
+            (engine / "crates/paneru-types/src/types/commands.rs").write_text(commands_rs, encoding="utf-8")
+            (engine / "Cargo.lock").write_text(
+                cargo_lock.replace(
+                    'name = "async-mach-ports"\nversion = "0.3.0"',
+                    'name = "async-mach-ports"\nversion = "0.4.0"',
+                ),
+                encoding="utf-8",
+            )
+
+            problems = compat.wire_protocol_parity_problems(engine_root=engine)
+            joined = "\n".join(problems)
+            self.assertIn("crates/paneru-types/src/types/wire.rs", joined)
+            self.assertIn("crates/paneru-types/src/types/state.rs", joined)
+            self.assertNotIn("crates/paneru-types/src/types/commands.rs", joined)
+            self.assertIn("async-mach-ports", joined)
+
+    def test_formal_verification_skills_check_paths_ci_routing_and_paneru_sync(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(repo: Path, *args: str) -> str:
+                res = subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                    check=True, capture_output=True, text=True,
+                )
+                return res.stdout.strip()
+
+            git(root, "init", "-q", "-b", "main")
+            (root / "Sources/MiriCore").mkdir(parents=True)
+            (root / "Sources/MiriCore/Engine.swift").write_text("struct Engine {}\n", encoding="utf-8")
+            (root / "Sources/MiriCore/LicenseManager.swift").write_text("struct LicenseManager {}\n", encoding="utf-8")
+            (root / "Sources/MiriCore/Bindings.swift").write_text("struct Bindings {}\n", encoding="utf-8")
+
+            paneru = root / "vendor/paneru"
+            (paneru / "crates/paneru-engine/src/ecs").mkdir(parents=True)
+            git(paneru, "init", "-q", "-b", "miri/v0.5.3")
+            (paneru / "crates/paneru-engine/src/ecs/focus.rs").write_text("// v1\n", encoding="utf-8")
+            (paneru / "crates/paneru-engine/src/ecs/other.rs").write_text("// v1\n", encoding="utf-8")
+            git(paneru, "add", "-A")
+            git(paneru, "commit", "-q", "-m", "paneru v1")
+            paneru_v1 = git(paneru, "rev-parse", "HEAD")
+
+            git(root, "add", "Sources")
+            git(root, "commit", "-q", "-m", "base")
+            root_head = git(root, "rev-parse", "HEAD")
+
+            lifecycle_skill = root / ".claude/skills/verify-engine-lifecycle/SKILL.md"
+            lifecycle_skill.parent.mkdir(parents=True, exist_ok=True)
+            lifecycle_skill.write_text(
+                "Source revision last reviewed (`sync-commit`): `deadbeef`.\n\n"
+                "### Modeled code\n\n"
+                "- `Sources/MiriCore/Engine.swift`\n"
+                "- `Sources/MiriCore/Bindings.swift`\n"
+                "- `Sources/MiriCore/Missing.swift`\n",
+                encoding="utf-8",
+            )
+            license_skill = root / ".claude/skills/verify-license-manager/SKILL.md"
+            license_skill.parent.mkdir(parents=True, exist_ok=True)
+            license_skill.write_text(
+                f"Source revision last reviewed (`sync-commit`): `{root_head}`.\n\n"
+                "### Modeled code\n\n"
+                "- `Sources/MiriCore/LicenseManager.swift`\n",
+                encoding="utf-8",
+            )
+            paneru_skill = root / ".claude/skills/verify-paneru-invariants/SKILL.md"
+            paneru_skill.parent.mkdir(parents=True, exist_ok=True)
+            paneru_skill.write_text(
+                f"Source revision last reviewed (`sync-commit`): `{paneru_v1}` (`vendor/paneru`).\n\n"
+                "### Modeled code\n\n"
+                "- `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`\n",
+                encoding="utf-8",
+            )
+
+            # Touch an UNMODELED Paneru file -> paneru skill must stay clean.
+            (paneru / "crates/paneru-engine/src/ecs/other.rs").write_text("// v2\n", encoding="utf-8")
+            git(paneru, "add", "-A")
+            git(paneru, "commit", "-q", "-m", "touch unmodeled")
+
+            problems = compat.formal_verification_skills_problems(repo_root=root, engine_root=paneru)
+            self.assertTrue(any("Missing.swift" in line for line in problems), problems)
+            self.assertTrue(any("Bindings.swift" in line and "ci-needs-native.py" in line for line in problems), problems)
+            self.assertTrue(any("deadbeef" in line for line in problems), problems)
+            self.assertFalse(any("verify-paneru-invariants" in line for line in problems), problems)
+
+            # Fix the Swift skill and touch a MODELED Paneru file without updating sync-commit.
+            lifecycle_skill.write_text(
+                f"Source revision last reviewed (`sync-commit`): `{root_head}`.\n\n"
+                "### Modeled code\n\n"
+                "- `Sources/MiriCore/Engine.swift`\n",
+                encoding="utf-8",
+            )
+            (paneru / "crates/paneru-engine/src/ecs/focus.rs").write_text("// v2\n", encoding="utf-8")
+            git(paneru, "add", "-A")
+            git(paneru, "commit", "-q", "-m", "touch focus")
+            paneru_v3 = git(paneru, "rev-parse", "HEAD")
+
+            problems2 = compat.formal_verification_skills_problems(repo_root=root, engine_root=paneru)
+            self.assertEqual(len(problems2), 1, problems2)
+            self.assertIn("focus.rs", problems2[0])
+
+            # Updating sync-commit clears the failure.
+            paneru_skill.write_text(
+                f"Source revision last reviewed (`sync-commit`): `{paneru_v3}` (`vendor/paneru`).\n\n"
+                "### Modeled code\n\n"
+                "- `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(compat.formal_verification_skills_problems(repo_root=root, engine_root=paneru), [])
+
+    def test_modeled_swift_sync_catches_unreviewed_state_machine_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Sources/MiriCore").mkdir(parents=True)
+            for rel in compat.MODELED_SWIFT_STATE_FILES:
+                content = (compat.ROOT / rel).read_text(encoding="utf-8")
+                if rel == "Sources/MiriCore/Engine.swift":
+                    content += "\n// unreviewed change\n"
+                (root / rel).write_text(content, encoding="utf-8")
+
+            problems = compat.modeled_swift_sync_problems(repo_root=root)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("Sources/MiriCore/Engine.swift", problems[0])
+            self.assertIn("make verify-engine-lifecycle", problems[0])
 
     def test_settings_options_parity_catches_renamed_option_and_swipe_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
