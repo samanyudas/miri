@@ -1,12 +1,12 @@
 ---
 name: verify-paneru-invariants
-description: Model-check Paneru focus history, drag-drop tiling, async window writer, capture access, and display reconciliation invariants with TLA+ when changing vendor/paneru focus, drag/tiling, window_writer, capture, or display code.
+description: Model-check Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, and resize-cover morph invariants with TLA+ when changing vendor/paneru focus, drag/tiling, window_writer, capture, display, or strip_cover/resize code.
 ---
 
 # Verify Paneru invariants
 
 Unit tests check the sequences of events someone wrote down.
-This check runs TLC over five TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, async window writes, Screen Recording capture access, and multi-display reconciliation) and verifies every invariant, liveness property, and negative mutant.
+This check runs TLC over six TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, async window writes, Screen Recording capture access, multi-display reconciliation, and resize-cover morphing) and verifies every invariant, liveness property, and negative mutant.
 
 ## Run it
 
@@ -28,7 +28,7 @@ python3 scripts/verify-paneru-invariants.py --traces
 
 The script's exit status:
 
-- `0`: every rule and mutant across all five models gives its expected result.
+- `0`: every rule and mutant across all six models gives its expected result.
 - `1`: at least one rule or mutant gives an `UNEXPECTED` result.
   Read [Read the result](#read-the-result).
 - `2`: a tool or TLC run failed, or TLC ran longer than 120 seconds.
@@ -43,6 +43,7 @@ The script's exit status:
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 4,296 | 5 invariants | 9 |
 | `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
+| `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 17,265 | 5 invariants, 1 liveness property | 9 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -119,6 +120,37 @@ Models `DisplayReconcileState` (`is_settling()` deferral, retries, two-pass sett
 
 Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `no_reset_retries_on_final` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`).
 
+### `cover-morph` (`CoverMorph.tla`)
+
+Models `CoverMorph` resize-cover animation (`Stage::{Waiting, Moving, Landing}`), mid-morph direction reversals (`Turn`), async ScreenCaptureKit photo asks and generation matching (`refresh_ask`), `pending_unveil` width-fit gating, `stale_title` invalidation, `RefusingWidth` maximize rollback, capture refusal cleanup, and mid-morph window despawn aborts.
+
+```mermaid
+flowchart LR
+    Idle["Idle (Live Windows)"] -->|"Resize starts"| Moving["Moving (Cropping/Filling + PendingUnveil)"]
+    Idle -->|"Maximize (no kept photo)"| Waiting["Waiting (Maximize)"]
+    Waiting -->|"Window shows new frame or wait limit"| Moving
+    Waiting -->|"RefusingWidth rollback"| Landing["Landing (Settling)"]
+    Waiting -->|"Turn / Reversal"| Moving
+    Moving -->|"Turn / Reversal"| Moving
+    Moving -->|"Presented width reaches target"| Landing
+    Landing -->|"Turn / Reversal"| Moving
+    Landing -->|"LANDED_FRAMES or timeout"| Idle
+    Waiting -->|"Refusal Abort / Despawn"| Idle
+    Moving -->|"Refusal Abort / Despawn"| Idle
+    Landing -->|"Refusal Abort / Despawn"| Idle
+```
+
+| Rule | It means |
+| --- | --- |
+| `NeverUnveilWiderThanPresented` | A fresh capture never replaces the cover's picture while the presented frame is still wider than the new picture (`shown.width() <= fits.x`). |
+| `StaleAskNeverInstalls` | No capture from a superseded turn generation, an earlier `title_epoch`, or a prior turn's target width ever installs onto the cover. |
+| `NoPendingWithoutAccess` | Once Screen Recording capture access is refused, no `pending_unveil` picture, active `refresh_ask`, registered `morph_asked` entry, or staged reply remains pending. |
+| `RefusedMaximizeNeverMovesTowardRejectedWidth` | A waiting maximize whose app sets `RefusingWidth` waits through `REFUSED_WAIT` and rolls back from rest without moving toward the rejected width. |
+| `CoverOverlayMatchesStage` | The cover overlay stays shown iff a morph is active, and returning to `Idle` leaves no dangling wait, ask, or pending-unveil state. |
+| `CoverEventuallyDrops` | Every active morph eventually lands (via settled frames or `LANDING_TIMEOUT`) or aborts back to `Idle` with the cover hidden (never wedged over live windows). |
+
+Mutants: `unveil_before_width_fits` (`NeverUnveilWiderThanPresented`), `stale_turn_generation_installs` (`StaleAskNeverInstalls`), `keep_pending_on_retitle` (`StaleAskNeverInstalls`), `keep_pending_on_turn` (`StaleAskNeverInstalls`), `keep_pending_on_refusal` (`NoPendingWithoutAccess`), `ignore_refusing_wait` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `turn_waiting_from_target` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `wedge_on_refused_wait` (`CoverEventuallyDrops`), `drop_landing_timeout` (`CoverEventuallyDrops`), `orphan_cover_on_abort` (`CoverOverlayMatchesStage`).
+
 ## Read the result
 
 Run with `--traces` to inspect the full state transitions for any unexpected break, or pass any spec and its checked-in `.cfg` file to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
@@ -138,7 +170,7 @@ Find out why before proceeding.
 
 ## Keep the models in step
 
-When you change Paneru focus history, drag/tiling, async window-writer, capture-access, or display-reconcile state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
+When you change Paneru focus history, drag/tiling, async window-writer, capture-access, display-reconcile, or resize-cover morph state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
 
 1. Update the matching action or invariant in the corresponding `.tla` file under `verification/`.
 2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
@@ -147,7 +179,7 @@ When you change Paneru focus history, drag/tiling, async window-writer, capture-
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `4c51227849e1aa43a4d88981d4a5486e788021af` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `04233c64a565176db10c399ae5d82d77ba67b000` (`vendor/paneru`).
 
 ### Modeled code
 
@@ -156,6 +188,7 @@ Source revision last reviewed (`sync-commit`): `4c51227849e1aa43a4d88981d4a5486e
 - `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
 - `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `keep_cover_photos`).
 - `display-reconcile`: `vendor/paneru/crates/paneru-engine/src/ecs/display.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
+- `cover-morph`: `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover/resize.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/maximize.rs` (`CoverMorph`, `Stage`, `cover_resizes`, `start_waiting_morphs`, `refresh_morph_pictures`, `apply_morph_replies`, `unveil_ready_pictures`, `lift_morphs`, `hold_frames`, and `undo_refused_maximize`).
 
 ## What the check does not cover
 
@@ -164,5 +197,6 @@ Source revision last reviewed (`sync-commit`): `4c51227849e1aa43a4d88981d4a5486e
 - `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
 - `CaptureAccess.tla` abstracts queued slice captures to a small bounded count, tracks one in-flight slice capture and one in-flight cover capture at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
 - `DisplayReconcile.tla` bounds the topology to 3 displays (`D1` built-in plus `D2`/`D3` external), `MaxRetries = 2`, and 2 reconfiguration bursts.
+- `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.

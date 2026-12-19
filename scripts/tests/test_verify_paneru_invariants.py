@@ -147,6 +147,26 @@ s = [ writerAlive |-> FALSE,
             ("InvB", "fix_all", "breaks"),
         ])
 
+    def test_cover_morph_model_registers_safety_liveness_and_mutants(self):
+        self.assertIn("cover-morph", verify.MODELS)
+        cfg = verify.MODELS["cover-morph"]
+        self.assertEqual(cfg["spec"].name, "CoverMorph.tla")
+        self.assertIn("NeverUnveilWiderThanPresented", cfg["invariants"])
+        self.assertIn("StaleAskNeverInstalls", cfg["invariants"])
+        self.assertIn("NoPendingWithoutAccess", cfg["invariants"])
+        self.assertIn("RefusedMaximizeNeverMovesTowardRejectedWidth", cfg["invariants"])
+        self.assertIn("CoverEventuallyDrops", cfg["properties"])
+        mutant_names = {name for name, _ in cfg["mutants"]}
+        self.assertTrue(
+            {
+                "unveil_before_width_fits",
+                "stale_turn_generation_installs",
+                "keep_pending_on_refusal",
+                "wedge_on_refused_wait",
+                "drop_landing_timeout",
+            }.issubset(mutant_names)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

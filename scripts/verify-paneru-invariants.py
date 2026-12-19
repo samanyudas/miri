@@ -135,6 +135,30 @@ MODELS = {
             ("no_reset_retries_on_final", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
         ],
     },
+    "cover-morph": {
+        "spec": ROOT / "verification" / "cover-morph" / "CoverMorph.tla",
+        "invariants": [
+            "NeverUnveilWiderThanPresented",
+            "StaleAskNeverInstalls",
+            "NoPendingWithoutAccess",
+            "RefusedMaximizeNeverMovesTowardRejectedWidth",
+            "CoverOverlayMatchesStage",
+        ],
+        "properties": ["CoverEventuallyDrops"],
+        "findings_on_none": set(),
+        "mutants": [
+            ("unveil_before_width_fits", "breaks:NeverUnveilWiderThanPresented"),
+            ("stale_turn_generation_installs", "breaks:StaleAskNeverInstalls"),
+            ("keep_pending_on_retitle", "breaks:StaleAskNeverInstalls"),
+            ("keep_pending_on_turn", "breaks:StaleAskNeverInstalls"),
+            ("keep_pending_on_refusal", "breaks:NoPendingWithoutAccess"),
+            ("ignore_refusing_wait", "breaks:RefusedMaximizeNeverMovesTowardRejectedWidth"),
+            ("turn_waiting_from_target", "breaks:RefusedMaximizeNeverMovesTowardRejectedWidth"),
+            ("wedge_on_refused_wait", "breaks:CoverEventuallyDrops"),
+            ("drop_landing_timeout", "breaks:CoverEventuallyDrops"),
+            ("orphan_cover_on_abort", "breaks:CoverOverlayMatchesStage"),
+        ],
+    },
 }
 
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
