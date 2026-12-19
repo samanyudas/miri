@@ -710,8 +710,13 @@ def cmd_end(args) -> int:
                 os.kill(pid, signal.SIGKILL)
             log(run, f"stopped {item['name']} pid {pid}")
     with dock_guard_lock(run):
-        latest = load_run(required=False) or run
-        if latest.get("owner") == run.get("owner"):
+        latest = load_run(required=False)
+        same_run = (
+            latest is not None
+            and latest.get("owner") == run.get("owner")
+            and (not run.get("id") or latest.get("id") == run.get("id"))
+        )
+        if same_run:
             latest["ending"] = True
             if CURRENT.exists() and Path(latest.get("dir", "")).exists():
                 save_run(latest)
@@ -726,7 +731,7 @@ def cmd_end(args) -> int:
                 log(run, f"stopped {item['name']} pid {pid}")
         if run.get("recording"):
             run["recording"] = None
-            if CURRENT.exists() and Path(run.get("dir", "")).exists():
+            if same_run and CURRENT.exists() and Path(run.get("dir", "")).exists():
                 save_run(run)
         remove_dock_render_guard(run, notify=False)
     hidden = [app for app in run.get("hidden_apps", []) if alive(app["pid"]) and not app.get("hidden_before")]
@@ -1182,11 +1187,10 @@ def dock_guard_support_dir(run: dict) -> Path:
 
 
 class DockGuardLock:
-    """Serialize recording lifecycle and Dock render-guard ownership across concurrent `verify-miri` commands."""
+    """Serialize recording lifecycle and Dock render-guard ownership across runs and concurrent commands."""
 
     def __init__(self, run: dict) -> None:
-        run_dir = Path(run["dir"]) if run.get("dir") else None
-        self._lock_dir = run_dir if (run_dir is not None and run_dir.exists()) else dock_guard_support_dir(run)
+        self._lock_dir = dock_guard_support_dir(run)
         self._file = None
 
     def __enter__(self) -> None:
@@ -1206,6 +1210,18 @@ class DockGuardLock:
 
 def dock_guard_lock(run: dict) -> DockGuardLock:
     return DockGuardLock(run)
+
+
+def reload_same_run_under_lock(run: dict, *, allow_ending: bool = False) -> dict:
+    """Re-read `CURRENT` while holding `dock_guard_lock`, refusing if the run ended or was replaced."""
+    latest = load_run(required=False)
+    if latest is None:
+        raise Failure("Run already ended before acquiring the Dock capture guard.")
+    if run.get("id") and latest.get("id") != run.get("id"):
+        raise Failure("Active run changed before acquiring the Dock capture guard.")
+    if not allow_ending and latest.get("ending"):
+        raise Failure("Run is ending; refusing new capture or recording.")
+    return latest
 
 
 def install_dock_render_guard(run: dict, allowed_wids: list[int]) -> tuple[Path, str]:
@@ -1385,16 +1401,13 @@ def cmd_capture(args) -> int:
     include_dock = bool(getattr(args, "dock", False))
     if include_dock:
         with dock_guard_lock(run):
-            latest = load_run(required=False) or run
-            if latest.get("ending"):
-                raise Failure("Run is ending; refusing new --dock capture.")
-            active_rec = latest.get("recording")
+            run = reload_same_run_under_lock(run)
+            active_rec = run.get("recording")
             if active_rec and active_rec.get("dock") and alive(active_rec["pid"]):
                 raise Failure(
                     f"A --dock recording already owns the Dock capture guard ({active_rec['path']}). "
                     "Run `record stop` before `capture --dock`."
                 )
-            run = latest
             display, windows = capture_targets(run, args)
             disposable_ids = getattr(args, "disposable_window", None) or []
             state = query("state", run["test_pid"])
@@ -1426,12 +1439,9 @@ def cmd_record(args) -> int:
         disposable_ids = getattr(args, "disposable_window", None) or []
         include_dock = bool(getattr(args, "dock", False)) and not bool(args.menu_bar)
         with dock_guard_lock(run):
-            latest = load_run(required=False) or run
-            if latest.get("ending"):
-                raise Failure("Run is ending; refusing new recording.")
-            if latest.get("recording") and alive(latest["recording"]["pid"]):
-                raise Failure(f"A recording already runs: {latest['recording']['path']}. Run `record stop` first.")
-            run = latest
+            run = reload_same_run_under_lock(run)
+            if run.get("recording") and alive(run["recording"]["pid"]):
+                raise Failure(f"A recording already runs: {run['recording']['path']}. Run `record stop` first.")
             if args.menu_bar:
                 coords = tool("axdo", str(run["test_pid"]), "menu-bar").split()
                 cmd = [str(TOOLS / "fixturecap"), "menu-bar-record", str(movie), str(args.max_seconds), *coords]
@@ -1494,7 +1504,7 @@ def cmd_record(args) -> int:
         print(f"recording {movie}; run `record stop` after the action")
         return 0
     with dock_guard_lock(run):
-        latest = load_run(required=False) or run
+        latest = reload_same_run_under_lock(run, allow_ending=True)
         recording = latest.get("recording")
         if not recording:
             raise Failure("No recording runs. Start one with `record start <label>`.")

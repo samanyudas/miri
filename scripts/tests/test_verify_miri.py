@@ -230,20 +230,23 @@ class VerifyMiriTest(unittest.TestCase):
     def test_end_shows_the_apps_that_empty_display_hid(self):
         vm = self.vm
         calls, logs = [], []
-        saved = {n: getattr(vm, n) for n in ("alive", "tool", "log", "load_own_run", "keep_test_build")}
-        vm.alive = lambda pid: pid != 8
-        vm.tool = lambda *a, **k: calls.append(a) or ""
-        vm.log = lambda run, line: logs.append(line)
-        run = {"owner": "t", "dir": "/nonexistent", "test_pid": None, "fixtures": [], "standins": [],
-               "hidden_apps": [{"pid": 7, "name": "Notes"}, {"pid": 8, "name": "Quit"},
-                               {"pid": 9, "name": "Sam hid it", "hidden_before": True}]}
-        vm.load_own_run = lambda owner: run
-        vm.keep_test_build = lambda run, pid: 0
-        try:
-            self.assertEqual(vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})()), 0)
-        finally:
-            for n, v in saved.items():
-                setattr(vm, n, v)
+        saved = {n: getattr(vm, n) for n in ("alive", "tool", "log", "load_own_run", "keep_test_build", "SUPPORT", "CURRENT")}
+        with tempfile.TemporaryDirectory() as tmp:
+            vm.SUPPORT = Path(tmp) / "Miri Developer"
+            vm.CURRENT = Path(tmp) / "current.json"
+            vm.alive = lambda pid: pid != 8
+            vm.tool = lambda *a, **k: calls.append(a) or ""
+            vm.log = lambda run, line: logs.append(line)
+            run = {"id": "r1", "owner": "t", "dir": "/nonexistent", "test_pid": None, "fixtures": [], "standins": [],
+                   "hidden_apps": [{"pid": 7, "name": "Notes"}, {"pid": 8, "name": "Quit"},
+                                   {"pid": 9, "name": "Sam hid it", "hidden_before": True}]}
+            vm.load_own_run = lambda owner: run
+            vm.keep_test_build = lambda run, pid: 0
+            try:
+                self.assertEqual(vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})()), 0)
+            finally:
+                for n, v in saved.items():
+                    setattr(vm, n, v)
         self.assertEqual(calls, [("axdo", "unhide", "7")])
         self.assertTrue(any("Notes" in line for line in logs), logs)
 
@@ -951,8 +954,9 @@ class VerifyMiriTest(unittest.TestCase):
             vm.SUPPORT = support
             # Simulate a race: initial load_run sees no recording, but re-reading inside dock_guard_lock sees it.
             snapshots = iter([
-                {"dir": tmp, "test_pid": 99, "fixtures": [], "recording": None},
+                {"id": "r1", "dir": tmp, "test_pid": 99, "fixtures": [], "recording": None},
                 {
+                    "id": "r1",
                     "dir": tmp,
                     "test_pid": 99,
                     "fixtures": [],
@@ -989,6 +993,7 @@ class VerifyMiriTest(unittest.TestCase):
             allowlist.write_text("token=late-rec\n10\n")
             current = Path(tmp) / "current.json"
             stale_run = {
+                "id": "r1",
                 "owner": "t",
                 "dir": str(run_dir),
                 "test_pid": None,
@@ -1004,7 +1009,7 @@ class VerifyMiriTest(unittest.TestCase):
             current.write_text(json.dumps(live_run))
             killed = []
             saved = {n: getattr(vm, n) for n in (
-                "CURRENT", "SUPPORT", "load_own_run", "alive", "command_of", "keep_test_build", "log"
+                "CURRENT", "SUPPORT", "load_own_run", "load_run", "alive", "command_of", "keep_test_build", "log"
             )}
             saved_kill = os.kill
             vm.CURRENT = current
@@ -1032,6 +1037,16 @@ class VerifyMiriTest(unittest.TestCase):
                     "disposable_window": [],
                 })()
                 with self.assertRaisesRegex(vm.Failure, "Run is ending"):
+                    vm.cmd_capture(args)
+                # Removing current.json (as end --keep-test-build does) also refuses under the lock without recreating it.
+                current.unlink()
+                vm.load_run = lambda required=True: stale_run if required else None
+                with self.assertRaisesRegex(vm.Failure, "Run already ended"):
+                    vm.cmd_capture(args)
+                self.assertFalse(current.exists())
+                # Replacing current.json with a newer run ID also refuses a stale caller.
+                vm.load_run = lambda required=True: stale_run if required else {**stale_run, "id": "r2"}
+                with self.assertRaisesRegex(vm.Failure, "Active run changed"):
                     vm.cmd_capture(args)
             finally:
                 os.kill = saved_kill
