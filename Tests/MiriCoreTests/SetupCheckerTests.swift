@@ -383,6 +383,59 @@ struct SetupCheckerTests {
                 lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
     }
 
+    @Test func accessibilityRelaunchPolicyAllowsPendingRecoveryAfterCancelAndHonorsGuards() {
+        let policy = AccessibilityRelaunchPolicy(cooldown: 10, initialPollBackoff: 5, maximumPollBackoff: 30)
+        // Cancel Automatic Start (stoppedByUser: true, isWaitingForSetup: false) still probes/relaunches
+        // while stranded windows await recovery.
+        #expect(
+            policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            policy.shouldProbe(
+                trigger: .poll, inProcessTrusted: false, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, now: 200))
+        // Pending recovery also permits recovery relaunch if the license gate is active.
+        #expect(
+            policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: true, hasPendingRecovery: true,
+                lastRelaunchAt: nil, now: 200))
+        // Guards that must still hold even when recovery is pending: quitting, running, trusted, cooldown, negative probe.
+        #expect(
+            !policy.shouldProbe(
+                trigger: .notification, inProcessTrusted: false, isRunning: false, isWaitingForSetup: false,
+                isQuitting: true, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, lastProbeAt: nil, consecutiveNegativeProbes: 0, now: 200))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true, isRunning: true, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, now: 200))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: true, outOfProcessTrusted: true, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, now: 200))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: true, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: 195, now: 200))
+        #expect(
+            !policy.shouldRelaunch(
+                inProcessTrusted: false, outOfProcessTrusted: false, isRunning: false, isWaitingForSetup: false,
+                isQuitting: false, stoppedByUser: true, isLicenseBlockingStart: false, hasPendingRecovery: true,
+                lastRelaunchAt: nil, now: 200))
+    }
+
     @Test func setupInspectionOverrideOnlyActivatesInDeveloperBuildsWithExplicitArgument() {
         let key = SetupInspectionOverride.argumentKey
         let dev = AppIdentity.developerBundleID

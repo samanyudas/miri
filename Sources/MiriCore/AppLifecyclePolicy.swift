@@ -65,6 +65,29 @@ public enum ApplicationShortcutFilter {
     }
 }
 
+/// Which background Accessibility trust monitor loop `AppModel` should run.
+public enum AccessibilityMonitorMode: Equatable, Sendable {
+    /// No background Accessibility polling is needed (ADR 0002 low-idle design).
+    case none
+    /// Fast polling while an engine is active or stopping (including during Quit) to meet the 2 s revocation deadline.
+    case activeEngine
+    /// Low-frequency polling while stopped with stranded windows awaiting recovery and Accessibility currently revoked.
+    case pendingRecovery
+}
+
+/// What `AppModel.checkAccessibilityTrust()` should do when Accessibility trust is inspected.
+public enum AccessibilityRevocationAction: Equatable, Sendable {
+    case none
+    /// Tighten an in-flight engine stop (Quit or user Stop) to `EngineSupervisor.revocationStopTimeout`.
+    case tightenStop
+    /// Enforce the license gate using the revocation stop timeout while an engine is active or stopping.
+    case enforceLicenseBlock
+    /// Stop the active or restarting engine with the revocation stop timeout and wait for setup.
+    case enforceRevoked
+    /// Refresh setup checks while the engine is already stopped or failed.
+    case refreshSetup
+}
+
 /// Pure engine-lifecycle gating predicates shared by `AppModel` and `EngineLifecycle.tla`.
 public enum EngineLifecycleDecision {
     public static func shouldStartEngine(
@@ -87,6 +110,54 @@ public enum EngineLifecycleDecision {
         hasStartBlockers: Bool
     ) -> Bool {
         !isQuitting && engineIsRunning && !stoppedByUser && !isLicenseBlockingStart && !hasStartBlockers
+    }
+
+    public static func stopTimeout(accessibilityTrusted: Bool) -> Duration {
+        accessibilityTrusted ? EngineSupervisor.stopTimeout : EngineSupervisor.revocationStopTimeout
+    }
+
+    public static func accessibilityMonitorMode(
+        engineState: EngineState,
+        isStopping: Bool,
+        isQuitting: Bool,
+        isWaitingForSetup: Bool,
+        hasPendingRecovery: Bool
+    ) -> AccessibilityMonitorMode {
+        if isQuitting {
+            return isStopping ? .activeEngine : .none
+        }
+        switch engineState {
+        case .running, .restarting:
+            return .activeEngine
+        case .stopped, .failed:
+            if !isWaitingForSetup, hasPendingRecovery {
+                return .pendingRecovery
+            }
+            return .none
+        }
+    }
+
+    public static func revocationAction(
+        accessibilityTrusted: Bool,
+        isQuitting: Bool,
+        isStopping: Bool,
+        engineState: EngineState,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool
+    ) -> AccessibilityRevocationAction {
+        guard !accessibilityTrusted else { return .none }
+        if isQuitting {
+            return isStopping ? .tightenStop : .none
+        }
+        if isLicenseBlockingStart {
+            return .enforceLicenseBlock
+        }
+        switch engineState {
+        case .running, .restarting:
+            return stoppedByUser ? .tightenStop : .enforceRevoked
+        case .stopped, .failed:
+            return .refreshSetup
+        }
     }
 
     public static func menuIconTarget(
@@ -151,14 +222,15 @@ public struct AccessibilityRelaunchPolicy: Sendable {
         isQuitting: Bool,
         stoppedByUser: Bool,
         isLicenseBlockingStart: Bool,
+        hasPendingRecovery: Bool = false,
         lastRelaunchAt: TimeInterval?,
         lastProbeAt: TimeInterval?,
         consecutiveNegativeProbes: Int,
         now: TimeInterval
     ) -> Bool {
-        guard !inProcessTrusted, !isRunning, isWaitingForSetup,
-            !isQuitting, !stoppedByUser, !isLicenseBlockingStart,
-            !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+        let wantsAutomaticStart = isWaitingForSetup && !stoppedByUser && !isLicenseBlockingStart
+        guard !inProcessTrusted, !isRunning, wantsAutomaticStart || hasPendingRecovery,
+            !isQuitting, !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
         else { return false }
         switch trigger {
         case .notification:
@@ -177,12 +249,14 @@ public struct AccessibilityRelaunchPolicy: Sendable {
         isQuitting: Bool,
         stoppedByUser: Bool,
         isLicenseBlockingStart: Bool,
+        hasPendingRecovery: Bool = false,
         lastRelaunchAt: TimeInterval?,
         now: TimeInterval
     ) -> Bool {
+        let wantsAutomaticStart = isWaitingForSetup && !stoppedByUser && !isLicenseBlockingStart
         guard !inProcessTrusted, outOfProcessTrusted,
-            !isRunning, isWaitingForSetup,
-            !isQuitting, !stoppedByUser, !isLicenseBlockingStart
+            !isRunning, wantsAutomaticStart || hasPendingRecovery,
+            !isQuitting
         else { return false }
         return !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
     }
@@ -220,6 +294,7 @@ public struct AccessibilityTrustTracker: Sendable {
         isQuitting: Bool,
         stoppedByUser: Bool,
         isLicenseBlockingStart: Bool,
+        hasPendingRecovery: Bool = false,
         lastRelaunchAt: TimeInterval?,
         now: TimeInterval
     ) -> Bool {
@@ -233,6 +308,7 @@ public struct AccessibilityTrustTracker: Sendable {
                 isQuitting: isQuitting,
                 stoppedByUser: stoppedByUser,
                 isLicenseBlockingStart: isLicenseBlockingStart,
+                hasPendingRecovery: hasPendingRecovery,
                 lastRelaunchAt: lastRelaunchAt,
                 lastProbeAt: lastOutOfProcessProbeAt,
                 consecutiveNegativeProbes: consecutiveNegativeTrustProbes,
@@ -255,6 +331,7 @@ public struct AccessibilityTrustTracker: Sendable {
         isQuitting: Bool,
         stoppedByUser: Bool,
         isLicenseBlockingStart: Bool,
+        hasPendingRecovery: Bool = false,
         lastRelaunchAt: TimeInterval?,
         now: TimeInterval
     ) -> Bool {
@@ -268,6 +345,7 @@ public struct AccessibilityTrustTracker: Sendable {
                 isQuitting: isQuitting,
                 stoppedByUser: stoppedByUser,
                 isLicenseBlockingStart: isLicenseBlockingStart,
+                hasPendingRecovery: hasPendingRecovery,
                 lastRelaunchAt: lastRelaunchAt,
                 now: now)
         else { return false }
