@@ -1,12 +1,12 @@
 ---
 name: verify-paneru-invariants
-description: Model-check Paneru focus history, drag-drop tiling, and async window writer invariants with TLA+ when changing vendor/paneru focus, drag/tiling, or window_writer code.
+description: Model-check Paneru focus history, drag-drop tiling, async window writer, capture access, and display reconciliation invariants with TLA+ when changing vendor/paneru focus, drag/tiling, window_writer, capture, or display code.
 ---
 
 # Verify Paneru invariants
 
 Unit tests check the sequences of events someone wrote down.
-This check runs TLC over three TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, and async window writes) and verifies every invariant, liveness property, and negative mutant.
+This check runs TLC over five TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, async window writes, Screen Recording capture access, and multi-display reconciliation) and verifies every invariant, liveness property, and negative mutant.
 
 ## Run it
 
@@ -28,7 +28,7 @@ python3 scripts/verify-paneru-invariants.py --traces
 
 The script's exit status:
 
-- `0`: every rule and mutant across all three models gives its expected result.
+- `0`: every rule and mutant across all five models gives its expected result.
 - `1`: at least one rule or mutant gives an `UNEXPECTED` result.
   Read [Read the result](#read-the-result).
 - `2`: a tool or TLC run failed, or TLC ran longer than 120 seconds.
@@ -138,7 +138,7 @@ Find out why before proceeding.
 
 ## Keep the models in step
 
-When you change Paneru focus history, drag/tiling, or async window-writer state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
+When you change Paneru focus history, drag/tiling, async window-writer, capture-access, or display-reconcile state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
 
 1. Update the matching action or invariant in the corresponding `.tla` file under `verification/`.
 2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
@@ -162,5 +162,7 @@ Source revision last reviewed (`sync-commit`): `4c51227849e1aa43a4d88981d4a5486e
 - `FocusLifecycle.tla` bounds the world to 3 windows across 2 apps and `MaxVisits = 4`.
 - `DragDropTiling.tla` abstracts wall-clock timers into `MaxClock = 4` ticks with `DropWindow = 2`, and uses 2 windows with `w2` starting maximized.
 - `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
+- `CaptureAccess.tla` abstracts queued slice captures to a small bounded count, tracks one in-flight slice capture and one in-flight cover capture at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
+- `DisplayReconcile.tla` bounds the topology to 3 displays (`D1` built-in plus `D2`/`D3` external), `MaxRetries = 2`, and 2 reconfiguration bursts.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.
