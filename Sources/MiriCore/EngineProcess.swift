@@ -1,8 +1,11 @@
 import Darwin
 import Foundation
+import Synchronization
 
 /// Where Miri keeps the engine's files. Every path is inside Miri's own Application Support folder.
 public struct EnginePaths: Sendable {
+    public static let configEnvironmentKey = "PANERU_CONFIG"  // Not interface text
+
     public let executable: URL
     public let configuration: URL
     let support: URL
@@ -22,7 +25,7 @@ public struct EnginePaths: Sendable {
     /// Paneru's configuration, session state, or script state.
     public func environment(from inherited: [String: String]) -> [String: String] {
         var environment = inherited.filter { !$0.key.hasPrefix("PANERU_") && !$0.key.hasPrefix("XDG_") }
-        environment["PANERU_CONFIG"] = configuration.path
+        environment[Self.configEnvironmentKey] = configuration.path
         environment["PANERU_MACH_SERVICE"] = serviceName
         environment["XDG_CONFIG_HOME"] = support.appending(path: "Engine/config").path
         environment["XDG_CONFIG_DIRS"] = support.appending(path: "Engine/config").path
@@ -35,13 +38,13 @@ public struct EnginePaths: Sendable {
 }
 
 /// An append-only log that keeps at most two files of `limit` bytes each, so engine logs stay bounded.
-public final class RotatingLog: @unchecked Sendable {
+public final class RotatingLog: Sendable {
     static let defaultLimit = 1 << 20
 
     public let url: URL
     var previousURL: URL { url.deletingPathExtension().appendingPathExtension("1.log") }
     private let limit: Int
-    private let lock = NSLock()
+    private let lock = Mutex(())
 
     public convenience init(url: URL) {
         self.init(url: url, limit: RotatingLog.defaultLimit)
@@ -54,7 +57,7 @@ public final class RotatingLog: @unchecked Sendable {
 
     public func append(_ data: Data) {
         guard !data.isEmpty else { return }
-        lock.withLock {
+        lock.withLock { _ in
             let manager = FileManager.default
             try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let size = (try? manager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
@@ -74,7 +77,7 @@ public final class RotatingLog: @unchecked Sendable {
 
     /// The newest `maximum` bytes across both files, oldest first.
     public func tail(maximum: Int) -> String {
-        lock.withLock {
+        lock.withLock { _ in
             let data = [previousURL, url].compactMap { try? Data(contentsOf: $0) }.reduce(Data(), +)
             return String(decoding: data.suffix(maximum), as: UTF8.self)
         }
@@ -173,11 +176,24 @@ public struct ProcessEngineLauncher: EngineLauncher {
     }
 }
 
+extension EngineSupervisor {
+    public convenience init(
+        launcher: ProcessEngineLauncher,
+        recoverWindows: @escaping () -> Void,
+        shouldStart: @escaping () -> Bool = { true }
+    ) {
+        self.init(
+            launcher: launcher as any EngineLauncher,
+            recoverWindows: recoverWindows,
+            shouldStart: shouldStart)
+    }
+}
+
 /// Engines that outlived the app that started them. An engine whose parent is launchd has no app to stop it, but
 /// it still manages windows and holds the Mach service, so a new engine cannot start.
 public enum OrphanedEngines {
     public static func find() -> [pid_t] {
-        find(executableName: "miri-engine")
+        find(executableName: AppIdentity.engineExecutableName)
     }
 
     static func find(executableName: String) -> [pid_t] {

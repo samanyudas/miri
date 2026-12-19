@@ -4,15 +4,27 @@ import SwiftUI
 
 /// Opens Miri's windows. AppKit owns them, so the menu bar, a Dock reopen, and code all open the same window.
 final class WindowPresenter: NSObject, NSWindowDelegate {
-    enum Kind { case licenseGate, settings, diagnostics, initialSetup }
+    enum Kind: String {
+        case licenseGate
+        case settings
+        case diagnostics
+        case initialSetup
+    }
 
     let model: AppModel
     lazy var windowPicker = WindowPicker(model: model)
     private var windows: [Kind: NSWindow] = [:]
+    private var resizeObservers: [NSObjectProtocol] = []
 
     init(model: AppModel) {
         self.model = model
         super.init()
+    }
+
+    isolated deinit {
+        for observer in resizeObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     func show(_ kind: Kind) {
@@ -39,16 +51,20 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    func showSettings(_ page: SettingsTab) {
+        model.settingsPage = page
+        show(.settings)
+    }
+
     func close(_ kind: Kind) {
-        if kind == .initialSetup, !model.isLicenseBlockingStart {
-            model.finishInitialSetup()
-        }
+        finishInitialSetupIfNeeded(for: kind)
         windows[kind]?.close()
     }
 
     func applyLicenseGate(_ state: LicenseGateState) {
         switch state {
         case .blocked:
+            windowPicker.close()
             for kind in [Kind.settings, .diagnostics, .initialSetup] {
                 windows[kind]?.close()
             }
@@ -64,10 +80,16 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
 
     // AppKit calls this only for user-initiated closes, not programmatic close() or app termination.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if sender === windows[.initialSetup], !model.isLicenseBlockingStart {
-            model.finishInitialSetup()
+        if sender === windows[.initialSetup] {
+            finishInitialSetupIfNeeded(for: .initialSetup)
         }
         return true
+    }
+
+    private func finishInitialSetupIfNeeded(for kind: Kind) {
+        if kind == .initialSetup, !model.isLicenseBlockingStart {
+            model.finishInitialSetup()
+        }
     }
 
     private struct Descriptor {
@@ -138,7 +160,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        let autosaveName = "Miri.\(kind)"  // Not interface text
+        let autosaveName = "\(AppIdentity.windowAutosavePrefix)\(kind.rawValue)"
         window.setFrameAutosaveName(autosaveName)
         let restored = window.setFrameUsingName(autosaveName)
         if !restored { window.center() }
@@ -151,28 +173,26 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
                 frame.size = designSize
             }
             window.setFrame(WindowPlacement.enforcingMinimum(frame, minimum: designSize), display: false)
-            window.keepMinimumSize(designSize)
+            enforceMinimumSize(designSize, on: window)
         }
         if kind == .initialSetup {
             window.delegate = self
         }
         return window
     }
-}
 
-extension NSWindow {
-    /// Resizes the window back to at least `minimum` after any resize.
-    /// AppKit applies a window's minimum size only when the user drags its edge. A resize through Accessibility, such as
-    /// one from the engine or another window tool, sets any size and could make Settings too small for its layout.
-    fileprivate func keepMinimumSize(_ minimum: NSSize) {
-        NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: self, queue: .main) {
-            [weak self] _ in
+    /// Resizes `window` back to at least `minimum` after any resize, including Accessibility resizes from other tools.
+    private func enforceMinimumSize(_ minimum: NSSize, on window: NSWindow) {
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification, object: window, queue: .main
+        ) { [weak window] _ in
             MainActor.assumeIsolated {
-                guard let window = self else { return }
+                guard let window else { return }
                 let limited = WindowPlacement.enforcingMinimum(window.frame, minimum: minimum)
                 if limited != window.frame { window.setFrame(limited, display: true) }
             }
         }
+        resizeObservers.append(observer)
     }
 }
 

@@ -53,7 +53,7 @@ public enum EngineState: Equatable, Sendable {
     /// where the engine cannot move windows and must release its event tap within 2 seconds.
     public static let revocationStopTimeout: Duration = .seconds(1)
     /// Exit status returned by `miri-engine` when it exits due to revoked Accessibility permission (`EX_NOPERM`).
-    public static let permissionRevokedExitCode: Int32 = 77
+    static let permissionRevokedExitCode: Int32 = 77
     static let restartDelay: Duration = .seconds(1)
 
     private(set) var state: EngineState = .stopped {
@@ -73,38 +73,30 @@ public enum EngineState: Equatable, Sendable {
     /// so quick re-grants do not consume real crash retries and persistent disagreements cannot spin without bound.
     private var permissionRevokedPolicy = CrashPolicy()
     private var stopRequested = false
-    /// `true` while a running engine has been asked to stop and has not yet exited.
     public var isStopping: Bool { process != nil && stopRequested }
-    private var activeStopTimeout: Duration?
+    private var activeStopDeadline: ContinuousClock.Instant?
+    private var pendingKill: Task<Void, Never>?
     private var stopCompletions: [() -> Void] = []
     /// A restart waits for the engine to exit. A later `stop()` cancels it, so the latest command wins.
     private var restartAfterStop = false
     private var pendingRestart: Task<Void, Never>?
     private let now: () -> Date
+    private let monotonicNow: @Sendable () -> ContinuousClock.Instant
     private let sleep: @Sendable (Duration) async -> Void
-
-    public convenience init(
-        launcher: ProcessEngineLauncher,
-        recoverWindows: @escaping () -> Void,
-        shouldStart: @escaping () -> Bool = { true }
-    ) {
-        self.init(
-            launcher: launcher as any EngineLauncher,
-            recoverWindows: recoverWindows,
-            shouldStart: shouldStart)
-    }
 
     init(
         launcher: any EngineLauncher,
         recoverWindows: @escaping () -> Void,
         shouldStart: @escaping () -> Bool = { true },
         now: @escaping () -> Date = Date.init,
+        monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.launcher = launcher
         self.recoverWindows = recoverWindows
         self.shouldStart = shouldStart
         self.now = now
+        self.monotonicNow = monotonicNow
         self.sleep = sleep
     }
 
@@ -155,19 +147,27 @@ public enum EngineState: Equatable, Sendable {
         if !alreadyStopping {
             running.interrupt()
         }
-        guard !alreadyStopping || activeStopTimeout.map({ timeout < $0 }) == true else { return }
-        activeStopTimeout = timeout
+        let newDeadline = monotonicNow().advanced(by: timeout)
+        guard !alreadyStopping || activeStopDeadline.map({ newDeadline < $0 }) == true else { return }
+        activeStopDeadline = newDeadline
+        pendingKill?.cancel()
         let sleep = self.sleep
-        Task { [weak self, weak running] in
-            await sleep(timeout)
-            guard let self, let running, self.process === running else { return }
+        let monotonicNow = self.monotonicNow
+        pendingKill = Task { [weak self, weak running] in
+            let remaining = newDeadline - monotonicNow()
+            if remaining > .zero {
+                await sleep(remaining)
+            }
+            guard !Task.isCancelled, let self, let running, self.process === running else { return }
             running.kill()
         }
     }
 
     private func exited(status: Int32) {
         process = nil
-        activeStopTimeout = nil
+        activeStopDeadline = nil
+        pendingKill?.cancel()
+        pendingKill = nil
         recoverWindows()
         if stopRequested {
             stopRequested = false
@@ -185,21 +185,14 @@ public enum EngineState: Equatable, Sendable {
             onStartBlocked()
             return
         }
-        if status == Self.permissionRevokedExitCode {
-            guard permissionRevokedPolicy.recordCrash(at: now()) else {
-                state = .failed(
-                    String(
-                        localized:
-                            "The engine stopped unexpectedly \(CrashPolicy.limit) times within five minutes. Miri stopped restarting it."
-                    )
-                )
-                return
+        let timestamp = now()
+        let crashCount: Int? =
+            if status == Self.permissionRevokedExitCode {
+                permissionRevokedPolicy.recordCrash(at: timestamp) ? permissionRevokedPolicy.crashes.count : nil
+            } else {
+                policy.recordCrash(at: timestamp) ? policy.crashes.count : nil
             }
-            state = .restarting(crashes: permissionRevokedPolicy.crashes.count)
-            scheduleRestart()
-            return
-        }
-        guard policy.recordCrash(at: now()) else {
+        guard let crashCount else {
             state = .failed(
                 String(
                     localized:
@@ -208,7 +201,7 @@ public enum EngineState: Equatable, Sendable {
             )
             return
         }
-        state = .restarting(crashes: policy.crashes.count)
+        state = .restarting(crashes: crashCount)
         scheduleRestart()
     }
 

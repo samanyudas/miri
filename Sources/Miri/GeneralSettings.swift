@@ -2,28 +2,8 @@ import AppKit
 import MiriCore
 import SwiftUI
 
-struct ConfigurationIssueNotice: View {
-    let model: AppModel
-
-    var body: some View {
-        if let issue = model.configurationIssue {
-            Banner(
-                kind: .warning, title: String(localized: "The configuration file has a problem"),
-                detail: String(localized: "\(issue.description) Miri does not change the file until it is fixed.")
-            ) {
-                Button("Show Configuration File in Finder") {
-                    SetupProbe.revealInFinder(model.paths.configuration)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - General
-
 struct GeneralSettings: View {
     let model: AppModel
-    @Binding var page: SettingsView.Page
 
     var body: some View {
         SettingsPage(
@@ -94,7 +74,7 @@ struct GeneralSettings: View {
                     monospacedTitle: true
                 ) {
                     Button("Show in Finder") {
-                        SetupProbe.revealInFinder(model.paths.configuration)
+                        model.showConfigurationInFinder()
                     }
                     .fixedSize()
                 }
@@ -145,7 +125,7 @@ struct GeneralSettings: View {
                     accessibilityValue: model.statusText
                 ) {
                     Button(AppModel.cancelAutomaticStartTitle) { model.stop() }
-                    Button("Open Setup") { page = .setup }
+                    Button("Open Setup") { model.settingsPage = .setup }
                         .prominentButton()
                 }
             }
@@ -164,14 +144,12 @@ struct GeneralSettings: View {
         }
     }
 
-    /// Names the displays Miri manages, such as "Built-in Retina Display and LG 27UK850, one strip per Space."
     private var displaysSentence: String {
         guard !model.screenNames.isEmpty else { return String(localized: "One strip per Space.") }
         return String(localized: "\(model.screenNames.formatted(.list(type: .and))), one strip per Space.")
     }
 }
 
-/// A decorative sketch of one strip per display, up to two, with one column picked out in the accent color.
 private struct StripPicture: View {
     let displayCount: Int
     let faded: Bool
@@ -216,15 +194,97 @@ private struct StripPicture: View {
     }
 }
 
-struct ShowInDockRow: View {
-    let model: AppModel
+private struct UpdatesSettingsSection: View {
+    let updater: AppUpdater
+    @State private var copiedCommand = false
+    @State private var resetCopyTask: Task<Void, Never>?
 
     var body: some View {
-        SettingsRow(
-            title: String(localized: "Show in Dock"),
-            detail: String(localized: "When off, open Miri from its menu bar icon.")
-        ) {
-            RowSwitch(label: String(localized: "Show in Dock"), isOn: model.setting(\.showInDock))
+        SettingsSection(String(localized: "Updates")) {
+            switch updater.installChannel {
+            case .direct:
+                if updater.isSparkleConfigured {
+                    SettingsRow(
+                        title: String(localized: "Check for updates automatically"),
+                        detail: String(localized: "Checks daily for new versions of Miri.")
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Check for updates automatically"),
+                            isOn: Binding(
+                                get: { updater.automaticallyChecksForUpdates },
+                                set: { updater.setAutomaticallyChecksForUpdates($0) }))
+                    }
+                    SettingsRow(
+                        title: String(localized: "Install updates automatically"),
+                        detail: String(localized: "Downloads and installs updates silently in the background.")
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Install updates automatically"),
+                            isOn: Binding(
+                                get: { updater.automaticallyDownloadsUpdates },
+                                set: { updater.setAutomaticallyDownloadsUpdates($0) })
+                        )
+                        .disabled(!updater.automaticallyChecksForUpdates)
+                    }
+                    SettingsRow(
+                        title: String(localized: "Software updates"),
+                        detail: String(localized: "Manually check if a newer release is available.")
+                    ) {
+                        Button("Check for Updates…") {
+                            updater.checkForUpdates()
+                        }
+                        .disabled(!updater.canCheckForUpdates)
+                        .fixedSize()
+                    }
+                } else {
+                    SettingsRow(
+                        title: String(localized: "Automatic updates unavailable"),
+                        detail: String(localized: "This build does not include a Sparkle update key.")
+                    ) {
+                        EmptyView()
+                    }
+                }
+            case .homebrew(let command):
+                SettingsRow(
+                    title: String(localized: "Managed by Homebrew"),
+                    detail: String(
+                        localized: "Update Miri with Homebrew so your installation stays in sync."
+                    )
+                ) {
+                    Button(copiedCommand ? String(localized: "Copied") : String(localized: "Copy Command")) {
+                        updater.copyHomebrewUpgradeCommand()
+                        copiedCommand = true
+                        resetCopyTask?.cancel()
+                        resetCopyTask = Task {
+                            // Timer: reset the transient "Copied" button confirmation label.
+                            try? await Task.sleep(for: .seconds(2))
+                            if !Task.isCancelled { copiedCommand = false }
+                        }
+                    }
+                    .fixedSize()
+                }
+                SettingsRow(
+                    title: command,
+                    detail: String(localized: "Run this command in Terminal to upgrade."),
+                    monospacedTitle: true
+                ) {
+                    EmptyView()
+                }
+            case .developer:
+                SettingsRow(
+                    title: String(localized: "Developer build"),
+                    detail: String(
+                        localized: "Automatic updates stay off in Miri Developer so it never replaces Miri."
+                    )
+                ) {
+                    EmptyView()
+                }
+            }
+        }
+        .onDisappear {
+            resetCopyTask?.cancel()
+            resetCopyTask = nil
+            copiedCommand = false
         }
     }
 }

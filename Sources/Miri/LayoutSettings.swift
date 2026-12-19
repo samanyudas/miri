@@ -124,22 +124,12 @@ struct LayoutSettings: View {
                     SettingsRow(title: String(localized: "Border color")) {
                         FocusBorderColorControl(hex: model.setting(\.focusBorderColor))
                     }
-                    SettingsRow(
+                    NumericStepperRow(
                         title: String(localized: "Border width"),
-                        detail: String(localized: "Thickness of the border in points.")
-                    ) {
-                        Stepper(
-                            value: model.setting(\.focusBorderWidth),
-                            in: MiriSettings.focusBorderWidthRange,
-                            step: 1
-                        ) {
-                            LiveText(String(localized: "\(formattedFocusBorderWidth) pt"))
-                                .font(.rowTitle)
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.primaryText)
-                        }
-                        .accessibilityLabel(String(localized: "Border width"))
-                    }
+                        detail: String(localized: "Thickness of the border in points."),
+                        value: model.setting(\.focusBorderWidth),
+                        in: MiriSettings.focusBorderWidthRange,
+                        formattedValue: String(localized: "\(formattedFocusBorderWidth) pt"))
                 }
                 SettingsRow(
                     title: String(localized: "Dim unfocused windows"),
@@ -151,22 +141,13 @@ struct LayoutSettings: View {
                         isOn: model.setting(\.dimInactiveWindows))
                 }
                 if model.settings.dimInactiveWindows {
-                    SettingsRow(
+                    NumericStepperRow(
                         title: String(localized: "Dim amount"),
-                        detail: String(localized: "How much to darken unfocused windows.")
-                    ) {
-                        Stepper(
-                            value: model.setting(\.dimInactivePercent),
-                            in: MiriSettings.dimInactivePercentRange,
-                            step: 5
-                        ) {
-                            LiveText(String(localized: "\(model.settings.dimInactivePercent)%"))
-                                .font(.rowTitle)
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.primaryText)
-                        }
-                        .accessibilityLabel(String(localized: "Dim amount"))
-                    }
+                        detail: String(localized: "How much to darken unfocused windows."),
+                        value: model.setting(\.dimInactivePercent),
+                        in: MiriSettings.dimInactivePercentRange,
+                        step: 5,
+                        formattedValue: String(localized: "\(model.settings.dimInactivePercent)%"))
                     SettingsRow(
                         title: String(localized: "Dim floating and Picture-in-Picture windows"),
                         detail: String(
@@ -255,22 +236,13 @@ struct LayoutSettings: View {
                             ])
                     }
                     if model.settings.miriDockVisibility == .contextualPeek {
-                        SettingsRow(
+                        NumericStepperRow(
                             title: String(localized: "Hide delay"),
-                            detail: String(localized: "How long the dock stays visible after a peek.")
-                        ) {
-                            Stepper(
-                                value: model.setting(\.miriDockHideDelayMs),
-                                in: MiriSettings.dockHideDelayMsRange,
-                                step: 100
-                            ) {
-                                LiveText(formattedDockHideDelay)
-                                    .font(.rowTitle)
-                                    .monospacedDigit()
-                                    .foregroundStyle(Palette.primaryText)
-                            }
-                            .accessibilityLabel(String(localized: "Hide delay"))
-                        }
+                            detail: String(localized: "How long the dock stays visible after a peek."),
+                            value: model.setting(\.miriDockHideDelayMs),
+                            in: MiriSettings.dockHideDelayMsRange,
+                            step: 100,
+                            formattedValue: formattedDockHideDelay)
                     }
                     SettingsRow(
                         title: String(localized: "Dim dock when inactive"),
@@ -374,7 +346,7 @@ struct LayoutSettings: View {
     private static func newWindowWidthLabel(for option: NewWindowWidth) -> String {
         switch option {
         case .ratio(let ratio):
-            ratio.formatted(.percent.precision(.fractionLength(0...2)))
+            widthPercentText(ratio)
         case .appSize:
             String(localized: "Keep app size")
         }
@@ -397,7 +369,7 @@ struct LayoutSettings: View {
             : String(localized: "\(labels.formatted(.list(type: .or)))\u{00A0}cycles through them.")
     }
 
-    private func screenRecordingBinding(_ feature: AppModel.ScreenRecordingFeature) -> Binding<Bool> {
+    private func screenRecordingBinding(_ feature: ScreenRecordingFeature) -> Binding<Bool> {
         Binding(
             get: { model.settings[keyPath: feature.keyPath] },
             set: { model.setScreenRecordingFeature(feature, wanted: $0) })
@@ -414,15 +386,11 @@ struct LayoutSettings: View {
     }
 
     private func gapRow(_ title: String, _ key: WritableKeyPath<MiriSettings, Int>) -> some View {
-        SettingsRow(title: title) {
-            Stepper(value: model.setting(key), in: MiriSettings.gapRange) {
-                LiveText(String(localized: "\(model.settings[keyPath: key]) pt"))
-                    .font(.rowTitle)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.primaryText)
-            }
-            .accessibilityLabel(title)
-        }
+        NumericStepperRow(
+            title: title,
+            value: model.setting(key),
+            in: MiriSettings.gapRange,
+            formattedValue: String(localized: "\(model.settings[keyPath: key]) pt"))
     }
 
     private func showPresets() {
@@ -484,7 +452,7 @@ private struct FocusBorderColorControl: View {
         }
 
         var checkmarkColor: Color {
-            self == .white ? Color(nsColor: NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)) : .white
+            self == .white ? Color(nsColor: NSColor(rgb: 0x1D1D1F)) : .white
         }
     }
 
@@ -585,12 +553,7 @@ private struct FocusBorderColorControl: View {
         let fallback = MiriSettings.defaultFocusBorderColor
         let normalized = MiriSettings.normalizedHexColor(raw) ?? fallback
         let value = UInt32(normalized.dropFirst(), radix: 16) ?? 0x4F6BF5
-        return Color(
-            nsColor: NSColor(
-                srgbRed: Double((value >> 16) & 0xFF) / 255,
-                green: Double((value >> 8) & 0xFF) / 255,
-                blue: Double(value & 0xFF) / 255,
-                alpha: 1))
+        return Color(nsColor: NSColor(rgb: value))
     }
 }
 
@@ -606,9 +569,7 @@ private struct ScreenRecordingNoticeRow: View {
                         "Off because Miri does not have Screen Recording permission. Turn on Miri there, then switch this on again."
                 )
         ) {
-            if SetupChecker.screenRecordingURL != nil {
-                Button("Open Screen Recording Settings") { model.openScreenRecordingSettings() }
-            }
+            Button("Open Screen Recording Settings") { model.openScreenRecordingSettings() }
         }
     }
 }

@@ -21,7 +21,7 @@ public enum AppInstallChannel: Equatable, Sendable {
         caskroomRoots: [URL] = defaultCaskroomRoots,
         fileManager: FileManager = .default
     ) -> AppInstallChannel {
-        if bundleIdentifier == "io.github.samanyudas.miri.dev" {
+        if bundleIdentifier == AppIdentity.developerBundleID {
             return .developer
         }
 

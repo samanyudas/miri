@@ -14,7 +14,7 @@ nonisolated private func cgDisplayCreateUUIDFromDisplayID(_ display: CGDirectDis
 
 /// Shared Accessibility window inspection, frame conversion, and display-ID lookup.
 enum AccessibilityWindows {
-    nonisolated static let messagingTimeout: Float = 0.25
+    private nonisolated static let messagingTimeout: Float = 0.25
 
     nonisolated static var isTrusted: Bool { AXIsProcessTrusted() }
 
@@ -35,7 +35,7 @@ enum AccessibilityWindows {
             .map { CGDirectDisplayID($0.uint32Value) }
     }
 
-    static func displayUUID(for id: CGDirectDisplayID) -> String? {
+    private static func displayUUID(for id: CGDirectDisplayID) -> String? {
         guard id != 0, let cfUUID = cgDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
         return CFUUIDCreateString(nil, cfUUID) as String
     }
@@ -84,7 +84,6 @@ enum AccessibilityWindows {
         }
     }
 
-    /// Safe to call off the main actor.
     nonisolated static func openWindowTitles(for pids: [pid_t]) -> [String] {
         guard isTrusted else { return [] }
         return pids.flatMap { pid in
@@ -92,12 +91,10 @@ enum AccessibilityWindows {
         }
     }
 
-    static func openWindowsOfRegularApps(requiringBundleID: Bool = false)
-        -> [(app: NSRunningApplication, window: AXUIElement)]
-    {
+    static func openWindowsOfRegularApps() -> [(app: NSRunningApplication, window: AXUIElement)] {
         guard isTrusted else { return [] }
         return regularApplications().flatMap { app -> [(app: NSRunningApplication, window: AXUIElement)] in
-            if requiringBundleID, app.bundleIdentifier?.isEmpty != false { return [] }
+            guard app.bundleIdentifier?.isEmpty == false else { return [] }
             return windows(of: app.processIdentifier).compactMap { window in
                 attribute(kAXMinimizedAttribute, of: window) as? Bool == true ? nil : (app, window)
             }

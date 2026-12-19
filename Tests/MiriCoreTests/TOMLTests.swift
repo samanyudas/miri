@@ -226,12 +226,18 @@ struct TOMLEditingTests {
         #expect(throws: TOMLEditError.notEditable(path: "padding.top")) {
             try inline.setting(.integer(2), table: ["padding"], key: "top")
         }
+        #expect(throws: TOMLEditError.notEditable(path: "padding.top")) {
+            try inline.removing(table: ["padding"], key: "top")
+        }
         #expect(throws: TOMLEditError.notEditable(path: "padding.left")) {
             try inline.setting(.integer(2), table: ["padding"], key: "left")
         }
         let dotted = try TOMLDocument("padding.top = 1\n")
         #expect(throws: TOMLEditError.notEditable(path: "padding.top")) {
             try dotted.setting(.integer(2), table: ["padding"], key: "top")
+        }
+        #expect(throws: TOMLEditError.notEditable(path: "padding.top")) {
+            try dotted.removing(table: ["padding"], key: "top")
         }
     }
 

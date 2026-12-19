@@ -20,22 +20,17 @@ public enum KelviqEnvironment: String, Codable, Equatable, Sendable {
     case sandbox
     case production
 
-    private static func staticURL(_ raw: StaticString) -> URL {
-        guard let url = URL(string: "\(raw)") else { preconditionFailure("Invalid static URL: \(raw)") }
-        return url
-    }
-
     public var apiBaseURL: URL {
         switch self {
-        case .sandbox: Self.staticURL("https://sandboxapi.kelviq.com/api/v1")
-        case .production: Self.staticURL("https://api.kelviq.com/api/v1")
+        case .sandbox: AppIdentity.staticURL("https://sandboxapi.kelviq.com/api/v1")
+        case .production: AppIdentity.staticURL("https://api.kelviq.com/api/v1")
         }
     }
 
     public var checkoutBaseURL: URL {
         switch self {
-        case .sandbox: Self.staticURL("https://www.kelviq.com/sandbox/buy")
-        case .production: Self.staticURL("https://www.kelviq.com/buy")
+        case .sandbox: AppIdentity.staticURL("https://www.kelviq.com/sandbox/buy")
+        case .production: AppIdentity.staticURL("https://www.kelviq.com/buy")
         }
     }
 
@@ -68,7 +63,7 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
     }
 }
 
-public enum KelviqCheckoutLinks {
+enum KelviqCheckoutLinks {
     public static let sandboxProductID = "f7100fa2-a623-4e3e-a38d-4ba29e9ba11a"
     public static let productionProductID = "6c422dee-3d58-4055-bed4-bd5f48bc4f12"
 
@@ -122,7 +117,7 @@ public struct EncryptedFileLicenseStorage: LicenseStorage {
     public init(
         fileURL: URL,
         hardwareUUID: String,
-        salt: String = LicenseConfiguration.defaultBundleIdentifier
+        salt: String = AppIdentity.releaseBundleID
     ) {
         self.fileURL = fileURL
         self.hardwareUUID = hardwareUUID
@@ -165,11 +160,11 @@ public struct EncryptedFileLicenseStorage: LicenseStorage {
     }
 }
 
-public protocol KelviqHTTPTransport: Sendable {
+protocol KelviqHTTPTransport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
-public struct URLSessionKelviqTransport: KelviqHTTPTransport {
+struct URLSessionKelviqTransport: KelviqHTTPTransport {
     private let session: URLSession
 
     public init(session: URLSession = .shared) {
@@ -185,7 +180,7 @@ public struct URLSessionKelviqTransport: KelviqHTTPTransport {
     }
 }
 
-public enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
+enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
     case missingAPIKey
     case emptyLicenseKey
     case invalidResponse
@@ -208,7 +203,7 @@ public enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
     }
 }
 
-public struct KelviqLicenseDetails: Codable, Equatable, Sendable {
+struct KelviqLicenseDetails: Codable, Equatable, Sendable {
     public struct PlanInfo: Codable, Equatable, Sendable {
         public let identifier: String
         public let name: String
@@ -264,23 +259,23 @@ public struct KelviqLicenseDetails: Codable, Equatable, Sendable {
     }
 }
 
-public struct KelviqActivationResponse: Codable, Equatable, Sendable {
-    public let instanceId: String
-    public let activatedAt: String
-    public let expiresOn: String?
-    public let license: KelviqLicenseDetails
+struct KelviqActivationResponse: Codable, Equatable, Sendable {
+    let instanceId: String
+    let activatedAt: String
+    let expiresOn: String?
+    let license: KelviqLicenseDetails
 }
 
-public struct KelviqValidationResponse: Codable, Equatable, Sendable {
-    public let valid: Bool
-    public let code: String
-    public let detail: String?
-    public let license: KelviqLicenseDetails?
+struct KelviqValidationResponse: Codable, Equatable, Sendable {
+    let valid: Bool
+    let code: String
+    let detail: String?
+    let license: KelviqLicenseDetails?
 }
 
-public struct KelviqDeactivationResponse: Codable, Equatable, Sendable {
-    public let message: String?
-    public let deactivatedAt: String?
+struct KelviqDeactivationResponse: Codable, Equatable, Sendable {
+    let message: String?
+    let deactivatedAt: String?
 }
 
 /// Activated license record persisted locally and bound to this Mac's hardware UUID.
@@ -330,7 +325,7 @@ public struct StoredLicense: Codable, Equatable, Sendable {
         self.environment = environment
     }
 
-    public init(
+    init(
         activation: KelviqActivationResponse,
         hardwareUUID: String,
         environment: KelviqEnvironment,
@@ -349,7 +344,7 @@ public struct StoredLicense: Codable, Equatable, Sendable {
         )
     }
 
-    public func refreshed(
+    func refreshed(
         with details: KelviqLicenseDetails?,
         hardwareUUID: String,
         validatedAt: Date
@@ -403,7 +398,7 @@ public struct StoredLicense: Codable, Equatable, Sendable {
     }
 
     public var maskedKey: String {
-        let trimmed = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = MiriLicenseKey.normalized(licenseKey)
         guard trimmed.count > 8 else { return trimmed }
         return "\(trimmed.prefix(4))...\(trimmed.suffix(4))"
     }
@@ -445,7 +440,7 @@ public enum LicenseAccessState: Equatable, Sendable {
 
 /// Client for Kelviq's license activation, validation, and deactivation endpoints.
 /// Uses a Client API Key, which Kelviq documents as safe for distributed desktop apps.
-public struct KelviqLicenseClient: Sendable {
+struct KelviqLicenseClient: Sendable {
     public let environment: KelviqEnvironment
     public let clientAPIKey: String
     private let transport: any KelviqHTTPTransport
@@ -465,22 +460,21 @@ public struct KelviqLicenseClient: Sendable {
         instanceName: String,
         metadata: [String: String] = [:]
     ) async throws -> KelviqActivationResponse {
-        let trimmed = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw KelviqLicenseError.emptyLicenseKey }
+        let trimmed = try requireNormalizedKey(licenseKey)
         struct Body: Encodable {
             let licenseKey: String
             let instanceName: String
             let metadata: [String: String]
         }
-        return try await post(
+        let (data, status) = try await postRaw(
             path: "license/activate/",
             body: Body(licenseKey: trimmed, instanceName: instanceName, metadata: metadata)
         )
+        return try decodeSuccessResponse(data: data, status: status)
     }
 
     public func validate(licenseKey: String, instanceId: String) async throws -> KelviqValidationResponse {
-        let trimmed = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw KelviqLicenseError.emptyLicenseKey }
+        let trimmed = try requireNormalizedKey(licenseKey)
         struct Body: Encodable {
             let licenseKey: String
             let instanceId: String
@@ -495,16 +489,11 @@ public struct KelviqLicenseClient: Sendable {
         {
             return decoded
         }
-        if (200..<300).contains(status) {
-            throw KelviqLicenseError.invalidResponse
-        }
-        throw KelviqLicenseError.rejected(
-            statusCode: status, message: Self.parseErrorMessage(from: data, status: status))
+        return try decodeSuccessResponse(data: data, status: status)
     }
 
     public func deactivate(licenseKey: String, instanceId: String) async throws -> KelviqDeactivationResponse {
-        let trimmed = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw KelviqLicenseError.emptyLicenseKey }
+        let trimmed = try requireNormalizedKey(licenseKey)
         struct Body: Encodable {
             let licenseKey: String
             let instanceId: String
@@ -518,19 +507,16 @@ public struct KelviqLicenseClient: Sendable {
             return (try? JSONDecoder().decode(KelviqDeactivationResponse.self, from: data))
                 ?? KelviqDeactivationResponse(message: nil, deactivatedAt: nil)
         }
-        guard (200..<300).contains(status) else {
-            throw KelviqLicenseError.rejected(
-                statusCode: status, message: Self.parseErrorMessage(from: data, status: status))
-        }
-        do {
-            return try JSONDecoder().decode(KelviqDeactivationResponse.self, from: data)
-        } catch {
-            throw KelviqLicenseError.invalidResponse
-        }
+        return try decodeSuccessResponse(data: data, status: status)
     }
 
-    private func post<Body: Encodable, Response: Decodable>(path: String, body: Body) async throws -> Response {
-        let (data, status) = try await postRaw(path: path, body: body)
+    private func requireNormalizedKey(_ licenseKey: String) throws -> String {
+        let trimmed = MiriLicenseKey.normalized(licenseKey)
+        guard !trimmed.isEmpty else { throw KelviqLicenseError.emptyLicenseKey }
+        return trimmed
+    }
+
+    private func decodeSuccessResponse<Response: Decodable>(data: Data, status: Int) throws -> Response {
         guard (200..<300).contains(status) else {
             throw KelviqLicenseError.rejected(
                 statusCode: status, message: Self.parseErrorMessage(from: data, status: status))

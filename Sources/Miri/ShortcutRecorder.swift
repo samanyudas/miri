@@ -46,7 +46,11 @@ final class ShortcutRecorder {
     private var monitor: Any?
     private var resignObserver: NSObjectProtocol?
 
-    var isRecording: Bool { onEvent != nil }
+    private var isRecording: Bool { onEvent != nil }
+
+    isolated deinit {
+        stop()
+    }
 
     /// Starts reporting key events. `onCancel` runs when Miri stops recording on its own, such as when another app
     /// becomes active.

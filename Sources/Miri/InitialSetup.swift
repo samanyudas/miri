@@ -1,4 +1,3 @@
-import AppKit
 import MiriCore
 import SwiftUI
 
@@ -25,7 +24,6 @@ struct InitialSetupView: View {
             .padding(.top, 52)
             .padding(.bottom, 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Any spare height goes above the footer, so the footer always sits on the bottom edge.
             Spacer(minLength: 0)
             footer
         }
@@ -40,11 +38,7 @@ struct InitialSetupView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 64, height: 64)
-                .padding(-4)
-                .accessibilityHidden(true)
+            MiriAppIcon(size: 64, inset: -4)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Welcome to Miri")
                     .font(.pageTitle)
@@ -126,8 +120,6 @@ struct InitialSetupView: View {
     private var swipe: some View {
         SettingsSection(String(localized: "Strip swipe")) {
             StripSwipeFingersRow(model: model)
-            // The swipe is on once three or four fingers are chosen. Only when Miri cannot read the macOS settings does
-            // it need a test first.
             if case .needsTest = model.gestureState {
                 SettingsRow(title: String(localized: "Swipe test"), detail: testDetail) {
                     GestureTestButton(blocker: model.gestureTestBlocker) { testing = true }

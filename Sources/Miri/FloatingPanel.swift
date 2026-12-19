@@ -1,5 +1,4 @@
 import AppKit
-import MiriCore
 import QuartzCore
 import SwiftUI
 
@@ -47,7 +46,6 @@ class FloatingHUDPanel: NSPanel {
         fadeGeneration &+= 1
     }
 
-    /// Invalidates any in-flight fade-out and restores full opacity before showing the panel.
     func prepareToShow() {
         cancelPendingDismiss()
         alphaValue = 1.0
@@ -102,6 +100,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 /// Non-activating HUD panel that intercepts scroll, click, and chrome-drag events directly from AppKit so
 /// interactions never drop when the panel is not key.
 final class InteractiveHUDPanel: FloatingHUDPanel {
+    var dragThreshold: CGFloat = 7
     var onDragBegan: ((CGPoint) -> Void)?
     var onDragChanged: ((CGPoint) -> Void)?
     var onDragEnded: ((CGPoint) -> Void)?
@@ -138,7 +137,7 @@ final class InteractiveHUDPanel: FloatingHUDPanel {
                 let screenPt = NSEvent.mouseLocation
                 if onDragChanged != nil,
                     let start = trackingMouseDownPoint,
-                    isForwardingDrag || MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPt)
+                    isForwardingDrag || hypot(screenPt.x - start.x, screenPt.y - start.y) >= dragThreshold
                 {
                     isForwardingDrag = true
                     onDragChanged?(screenPt)

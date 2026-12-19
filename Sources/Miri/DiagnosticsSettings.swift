@@ -83,10 +83,10 @@ struct DiagnosticsSettings: View {
         // A failed engine has Restart Engine in the banner above.
         switch model.engineState {
         // A healthy engine needs no next step, so Restart Engine is a plain button here.
-        case .running:
-            Button("Restart Engine") { model.restart() }.fixedSize()
-        case .restarting:
-            Button("Restart Engine") {}.disabled(true).fixedSize()
+        case .running, .restarting:
+            Button("Restart Engine") { model.restart() }
+                .disabled(!model.engineState.isRunning)
+                .fixedSize()
         case .failed, .stopped: EmptyView()
         }
         Button("Copy Diagnostics…") { presenter?.show(.diagnostics) }.fixedSize()
@@ -159,7 +159,6 @@ struct DiagnosticsSettings: View {
                 Text(prefix).fixedSize()
                 Text(entry.message).fixedSize(horizontal: false, vertical: true)
             }
-            // VoiceOver reads the time and the message as one line.
             .accessibilityElement(children: .combine)
         } else {
             Text(entry.message).fixedSize(horizontal: false, vertical: true)
@@ -187,5 +186,94 @@ struct DiagnosticsSettings: View {
         let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
         let level = String(match.2).padding(toLength: 5, withPad: " ", startingAt: 0)
         return LogEntry(prefix: "\(time)  \(level) ", message: String(match.3))
+    }
+}
+
+struct DiagnosticsView: View {
+    let model: AppModel
+    @State private var report = ""
+    @State private var loading = false
+    @State private var copied = false
+    @State private var refreshID = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Review the report before you copy it")
+                    .font(.heroTitle)
+                    .foregroundStyle(Palette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Miri removes window titles, document paths, user names, and the configuration file.")
+                    .font(.detail)
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ScrollView {
+                Text(report)
+                    .font(.mono)
+                    .foregroundStyle(Palette.primaryText)
+                    .lineSpacing(2)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+            }
+            .overlay {
+                if loading && report.isEmpty {
+                    ProgressView()
+                }
+            }
+            .background(Palette.group, in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.groupRing, lineWidth: 1))
+            ButtonRow(spacing: 10) {
+                Button("Refresh") { refreshID += 1 }
+                    .disabled(loading)
+            } content: {
+                copyButtons
+            }
+        }
+        .padding(.horizontal, 32)
+        .padding(.top, 44)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .background(Palette.content)
+        .task(id: refreshID) {
+            loading = true
+            copied = false
+            let text = await model.diagnostics()
+            guard !Task.isCancelled else { return }
+            report = text
+            loading = false
+        }
+    }
+
+    private var actionsDisabled: Bool { loading || report.isEmpty }
+
+    @ViewBuilder private var copyButtons: some View {
+        if copied {
+            Label("Copied", systemImage: "checkmark")
+                .font(.detail)
+                .foregroundStyle(Palette.secondaryText)
+        }
+        // The person pastes the report into the email, so Miri sends nothing itself.
+        Button("Copy and Open Bug Report…") {
+            copy()
+            NSWorkspace.shared.open(Feedback.bugReport)
+        }
+        .disabled(actionsDisabled)
+        .fixedSize()
+        Button("Copy to Clipboard") { copy() }
+            .prominentButton()
+            .keyboardShortcut(.defaultAction)
+            .disabled(actionsDisabled)
+            .fixedSize()
+    }
+
+    private func copy() {
+        guard !report.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report, forType: .string)
+        copied = true
+        AccessibilityNotification.Announcement(String(localized: "Copied to the clipboard")).post()
     }
 }

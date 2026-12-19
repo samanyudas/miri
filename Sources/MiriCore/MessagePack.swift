@@ -1,12 +1,12 @@
 import Foundation
 
 /// Minimal MessagePack codec covering the subset used by Paneru's Mach wire protocol (`paneru-types::wire`).
-public enum MessagePackValue: Equatable, Sendable {
-    public struct MapEntry: Equatable, Sendable {
-        public var key: MessagePackValue
-        public var value: MessagePackValue
+enum MessagePackValue: Equatable, Sendable {
+    struct MapEntry: Equatable, Sendable {
+        var key: MessagePackValue
+        var value: MessagePackValue
 
-        public init(_ key: MessagePackValue, _ value: MessagePackValue) {
+        init(_ key: MessagePackValue, _ value: MessagePackValue) {
             self.key = key
             self.value = value
         }
@@ -22,7 +22,7 @@ public enum MessagePackValue: Equatable, Sendable {
     case array([MessagePackValue])
     case map([MapEntry])
 
-    public subscript(key: String) -> MessagePackValue? {
+    subscript(key: String) -> MessagePackValue? {
         guard case .map(let entries) = self else { return nil }
         for entry in entries {
             if case .string(let name) = entry.key, name == key {
@@ -33,7 +33,7 @@ public enum MessagePackValue: Equatable, Sendable {
     }
 }
 
-public enum MessagePackError: Error, Equatable, Sendable {
+enum MessagePackError: Error, Equatable, Sendable {
     case unexpectedEOF
     case invalidUTF8
     case unsupportedFormat(UInt8)
@@ -43,16 +43,16 @@ public enum MessagePackError: Error, Equatable, Sendable {
     case nonStringMapKey
 }
 
-public enum MessagePack {
+enum MessagePack {
     private static let maxDepth = 64
 
-    public static func encode(_ value: MessagePackValue) -> Data {
+    static func encode(_ value: MessagePackValue) -> Data {
         var out = Data()
         encode(value, into: &out)
         return out
     }
 
-    public static func decode(_ data: Data) throws -> MessagePackValue {
+    static func decode(_ data: Data) throws -> MessagePackValue {
         var cursor = Cursor(bytes: Array(data))
         let value = try cursor.decodeValue(depth: 0)
         if cursor.remaining > 0 {
@@ -62,7 +62,7 @@ public enum MessagePack {
     }
 
     /// Serializes a MessagePack value directly into UTF-8 JSON bytes without Foundation `NSNumber` bridging quirks.
-    public static func jsonData(from value: MessagePackValue) throws -> Data {
+    static func jsonData(from value: MessagePackValue) throws -> Data {
         var out = Data()
         try writeJSON(value, into: &out)
         return out
@@ -197,40 +197,40 @@ public enum MessagePack {
         case .string(let text):
             writeJSONString(text, into: &out)
         case .binary(let bytes):
-            out.append(0x5B)  // '['
+            out.append(UInt8(ascii: "["))
             for (index, byte) in bytes.enumerated() {
-                if index > 0 { out.append(0x2C) }
+                if index > 0 { out.append(UInt8(ascii: ",")) }
                 out.append(contentsOf: String(byte).utf8)
             }
-            out.append(0x5D)  // ']'
+            out.append(UInt8(ascii: "]"))
         case .array(let items):
-            out.append(0x5B)  // '['
+            out.append(UInt8(ascii: "["))
             for (index, item) in items.enumerated() {
-                if index > 0 { out.append(0x2C) }
+                if index > 0 { out.append(UInt8(ascii: ",")) }
                 try writeJSON(item, into: &out)
             }
-            out.append(0x5D)  // ']'
+            out.append(UInt8(ascii: "]"))
         case .map(let entries):
-            out.append(0x7B)  // '{'
+            out.append(UInt8(ascii: "{"))
             for (index, entry) in entries.enumerated() {
                 guard case .string(let name) = entry.key else {
                     throw MessagePackError.nonStringMapKey
                 }
-                if index > 0 { out.append(0x2C) }
+                if index > 0 { out.append(UInt8(ascii: ",")) }
                 writeJSONString(name, into: &out)
-                out.append(0x3A)  // ':'
+                out.append(UInt8(ascii: ":"))
                 try writeJSON(entry.value, into: &out)
             }
-            out.append(0x7D)  // '}'
+            out.append(UInt8(ascii: "}"))
         }
     }
 
     private static func writeJSONString(_ text: String, into out: inout Data) {
-        out.append(0x22)  // '"'
+        out.append(UInt8(ascii: "\""))
         for byte in text.utf8 {
             switch byte {
-            case 0x22: out.append(contentsOf: "\\\"".utf8)
-            case 0x5C: out.append(contentsOf: "\\\\".utf8)
+            case UInt8(ascii: "\""): out.append(contentsOf: "\\\"".utf8)
+            case UInt8(ascii: "\\"): out.append(contentsOf: "\\\\".utf8)
             case 0x08: out.append(contentsOf: "\\b".utf8)
             case 0x0C: out.append(contentsOf: "\\f".utf8)
             case 0x0A: out.append(contentsOf: "\\n".utf8)
@@ -240,12 +240,14 @@ public enum MessagePack {
                 let hex = "0123456789abcdef"
                 let hi = hex.utf8[hex.utf8.index(hex.utf8.startIndex, offsetBy: Int(byte >> 4))]
                 let lo = hex.utf8[hex.utf8.index(hex.utf8.startIndex, offsetBy: Int(byte & 0x0F))]
-                out.append(contentsOf: [0x5C, 0x75, 0x30, 0x30, hi, lo])  // \u00XX
+                out.append(contentsOf: [
+                    UInt8(ascii: "\\"), UInt8(ascii: "u"), UInt8(ascii: "0"), UInt8(ascii: "0"), hi, lo,
+                ])
             default:
                 out.append(byte)
             }
         }
-        out.append(0x22)  // '"'
+        out.append(UInt8(ascii: "\""))
     }
 
     private struct Cursor {
@@ -373,118 +375,6 @@ public enum MessagePack {
                 entries.append(.init(key, val))
             }
             return .map(entries)
-        }
-    }
-}
-
-/// Wire encoding and decoding for Paneru's `Request`, `Response`, and `StateEvent` MessagePack messages.
-enum PaneruWire {
-    private static let queryTag = "Query"  // Not interface text
-    private static let commandTag = "Command"  // Not interface text
-    private static let subscribeTag = "Subscribe"  // Not interface text
-    private static let stateTag = "State"  // Not interface text
-    private static let errorTag = "Error"  // Not interface text
-
-    struct EncodedRequest: Equatable, Sendable {
-        let payload: Data
-        let expectsReply: Bool
-    }
-
-    static func encodeRequest(arguments: [String]) throws -> EncodedRequest {
-        if arguments == ["query", "state", "--json"] {
-            return EncodedRequest(
-                payload: MessagePack.encode(.map([.init(.string(queryTag), .string("state"))])),
-                expectsReply: true)
-        }
-        if arguments.count == 5, arguments[0] == "send-cmd", arguments[1] == "window", arguments[3] == "id" {
-            let operationKey: String
-            switch arguments[2] {
-            case "focus":
-                operationKey = "focus_id"
-            case "float":
-                operationKey = "float_id"
-            default:
-                // Not interface text
-                throw EngineClientError.transportFailed(
-                    "Unsupported Mach request arguments: \(arguments.joined(separator: " "))")
-            }
-            let rawId = arguments[4]
-            guard let id = Int32(rawId), id > 0 else {
-                // Not interface text
-                throw EngineClientError.transportFailed("Invalid window id: \(rawId)")
-            }
-            let payload = MessagePack.encode(
-                .map([
-                    .init(
-                        .string(commandTag),
-                        .map([.init(.string("window"), .map([.init(.string(operationKey), .int(Int64(id)))]))])
-                    )
-                ]))
-            return EncodedRequest(payload: payload, expectsReply: false)
-        }
-        // Not interface text
-        throw EngineClientError.transportFailed(
-            "Unsupported Mach request arguments: \(arguments.joined(separator: " "))")
-    }
-
-    static let subscribePayload: Data = MessagePack.encode(.string(subscribeTag))
-
-    static func decodeQueryStateJSON(_ payload: Data) throws -> Data {
-        let root: MessagePackValue
-        do {
-            root = try MessagePack.decode(payload)
-        } catch {
-            // Not interface text
-            throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
-        }
-        if case .string(let message) = root[errorTag] {
-            throw EngineClientError.transportFailed(message)
-        }
-        guard let query = root[queryTag], let state = query[stateTag] else {
-            // Not interface text
-            throw EngineClientError.decodingFailed("Unexpected Mach response payload")
-        }
-        do {
-            return try MessagePack.jsonData(from: state)
-        } catch {
-            // Not interface text
-            throw EngineClientError.decodingFailed("Failed to convert state payload: \(error)")
-        }
-    }
-
-    /// Flattens Paneru's externally tagged `StateEvent` (`{"window_focused": {...}}`) into
-    /// `{"event": "window_focused", ...}`, matching `paneru_types::json::flatten_tag`.
-    static func decodeSubscribeEventJSON(_ payload: Data) throws -> Data {
-        let root: MessagePackValue
-        do {
-            root = try MessagePack.decode(payload)
-        } catch {
-            // Not interface text
-            throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
-        }
-        let flattened: MessagePackValue
-        switch root {
-        case .string(let tag):
-            flattened = .map([.init(.string("event"), .string(tag))])
-        case .map(let entries) where entries.count == 1:
-            guard case .string(let tag) = entries[0].key else {
-                // Not interface text
-                throw EngineClientError.decodingFailed("Non-string StateEvent tag")
-            }
-            if case .map(let fields) = entries[0].value {
-                flattened = .map([.init(.string("event"), .string(tag))] + fields)
-            } else {
-                flattened = .map([.init(.string("event"), .string(tag)), .init(.string("value"), entries[0].value)])
-            }
-        default:
-            // Not interface text
-            throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
-        }
-        do {
-            return try MessagePack.jsonData(from: flattened)
-        } catch {
-            // Not interface text
-            throw EngineClientError.decodingFailed("Failed to convert StateEvent payload: \(error)")
         }
     }
 }

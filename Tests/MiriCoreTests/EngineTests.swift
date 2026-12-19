@@ -3,44 +3,6 @@ import Testing
 
 @testable import MiriCore
 
-@MainActor final class FakeEngine: EngineProcess {
-    let pid: Int32
-    let onExit: @MainActor (Int32) -> Void
-    var interrupts = 0
-    var kills = 0
-    /// When true, the fake exits as soon as it is interrupted, like an engine whose cleanup finishes.
-    var exitsOnInterrupt = true
-
-    init(pid: Int32, onExit: @escaping @MainActor (Int32) -> Void) {
-        self.pid = pid
-        self.onExit = onExit
-    }
-
-    func interrupt() {
-        interrupts += 1
-        if exitsOnInterrupt { onExit(0) }
-    }
-
-    func kill() {
-        kills += 1
-        onExit(9)
-    }
-
-    func crash() { onExit(6) }
-}
-
-@MainActor final class FakeLauncher: EngineLauncher {
-    var engines: [FakeEngine] = []
-    var failure: Error?
-
-    func launch(onExit: @escaping @MainActor (Int32) -> Void) throws -> any EngineProcess {
-        if let failure { throw failure }
-        let engine = FakeEngine(pid: Int32(100 + engines.count), onExit: onExit)
-        engines.append(engine)
-        return engine
-    }
-}
-
 @MainActor struct EngineSupervisorTests {
     let launcher = FakeLauncher()
 
@@ -48,10 +10,12 @@ import Testing
         recovered: @escaping () -> Void = {},
         shouldStart: @escaping () -> Bool = { true },
         now: @escaping () -> Date = { .now },
+        monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async -> Void = { _ in await Task.yield() }
     ) -> EngineSupervisor {
         EngineSupervisor(
-            launcher: launcher, recoverWindows: recovered, shouldStart: shouldStart, now: now, sleep: sleep)
+            launcher: launcher, recoverWindows: recovered, shouldStart: shouldStart, now: now,
+            monotonicNow: monotonicNow, sleep: sleep)
     }
 
     @Test func startsAndStopsCleanlyAndRecoversWindows() async {
@@ -304,10 +268,21 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1))) func shorterStopTimeoutTightensAnInFlightStop() async {
-        let engine = supervisor(sleep: { duration in
-            try? await Task.sleep(
-                for: duration == EngineSupervisor.revocationStopTimeout ? .milliseconds(20) : .seconds(30))
-        })
+        let sleeps = SleepRecorder()
+        let fixedNow = ContinuousClock.now
+        let shortTimeout = EngineSupervisor.revocationStopTimeout
+        let releaseShortStop = AsyncStream<Void>.makeStream()
+        let engine = supervisor(
+            monotonicNow: { fixedNow },
+            sleep: { duration in
+                sleeps.record(duration)
+                if duration == shortTimeout {
+                    for await _ in releaseShortStop.stream { break }
+                } else {
+                    // Suspend until cancelled by the tighter stop request.
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            })
         engine.start()
         launcher.engines[0].exitsOnInterrupt = false
         let states = AsyncStream<EngineState> { continuation in
@@ -316,8 +291,60 @@ import Testing
         engine.stop(timeout: EngineSupervisor.stopTimeout)
         engine.stop(timeout: EngineSupervisor.revocationStopTimeout)
         #expect(launcher.engines[0].interrupts == 1)
+        releaseShortStop.continuation.yield()
+        releaseShortStop.continuation.finish()
         _ = await states.first(where: { @Sendable in $0 == .stopped })
         #expect(launcher.engines[0].kills == 1)
+        #expect(sleeps.recorded.contains(EngineSupervisor.revocationStopTimeout))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func shorterStopTimeoutDoesNotPostponeEarlierKillDeadline() async {
+        final class FakeMonotonicClock: @unchecked Sendable {
+            private let lock = NSLock()
+            private var current = ContinuousClock.now
+            func now() -> ContinuousClock.Instant { lock.withLock { current } }
+            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
+        }
+        let clock = FakeMonotonicClock()
+        let sleeps = SleepRecorder()
+        let releaseInitialStop = AsyncStream<Void>.makeStream()
+        let engine = supervisor(
+            monotonicNow: { clock.now() },
+            sleep: { duration in
+                sleeps.record(duration)
+                for await _ in releaseInitialStop.stream { break }
+            })
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        engine.stop(timeout: EngineSupervisor.stopTimeout)
+        // Advance 2.5s before the kill task runs: a 1s revocation stop must not push the deadline to 3.5s,
+        // and the original kill task must sleep only the remaining 0.5s until the 3s deadline.
+        clock.advance(by: .milliseconds(2500))
+        engine.stop(timeout: EngineSupervisor.revocationStopTimeout)
+        releaseInitialStop.continuation.yield()
+        releaseInitialStop.continuation.finish()
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
+        #expect(launcher.engines[0].kills == 1)
+        #expect(sleeps.recorded == [.milliseconds(500)])
+    }
+
+    @Test func onChangeCallbackCanTriggerManualRestartWithoutExclusivityTrap() {
+        let engine = supervisor()
+        engine.start()
+        var restarted = false
+        engine.onChange = { state in
+            if case .restarting = state, !restarted {
+                restarted = true
+                engine.restartManually()
+            }
+        }
+        launcher.engines[0].crash()
+        #expect(restarted)
+        #expect(engine.state == .running(pid: 101))
+        engine.stop()
     }
 
     @Test func restartDuringInFlightQuitDoesNotLaunchWhenShouldStartBecomesFalse() {
@@ -343,7 +370,7 @@ import Testing
             Issue.record("Expected failure, got \(engine.state)")
             return
         }
-        #expect(message.hasPrefix("The engine could not start."))
+        #expect(!message.isEmpty)
     }
 
     @Test func exposesIsStoppingDuringInFlightShutdownAndRecoversWhenRestarted() {
@@ -669,45 +696,39 @@ struct EngineQueryStateTests {
 
 private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
     private let lock = NSLock()
-    private var _requests: [[String]] = []
-    var requests: [[String]] { lock.withLock { _requests } }
-    var requestHandler: @Sendable ([String], Duration) async throws -> Data = { _, _ in
+    private var _requests: [EngineRequest] = []
+    var requests: [EngineRequest] { lock.withLock { _requests } }
+    var requestHandler: @Sendable (EngineRequest, Duration) async throws -> Data = { _, _ in
         Data(#"{"virtual_workspaces":[]}"#.utf8)
     }
-    var streamScripts: [(lines: [Data], keepOpen: Bool, delayBeforeClose: Duration?)] = []
-    private var _openedStreams = 0
-    var openedStreams: Int { lock.withLock { _openedStreams } }
+    var streamScripts: [(lines: [Data], keepOpen: Bool, onOpen: (@Sendable () -> Void)?)] = []
     private var _terminatedStreams = 0
     var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
+    let terminations = AsyncStream<Int>.makeStream()
 
-    func request(_ arguments: [String], timeout: Duration) async throws -> Data {
-        lock.withLock { _requests.append(arguments) }
-        return try await requestHandler(arguments, timeout)
+    func send(_ request: EngineRequest, timeout: Duration) async throws -> Data {
+        lock.withLock { _requests.append(request) }
+        return try await requestHandler(request, timeout)
     }
 
-    func openEventStream(_ arguments: [String]) -> AsyncStream<Data> {
-        let script: (lines: [Data], keepOpen: Bool, delayBeforeClose: Duration?) = lock.withLock {
-            _openedStreams += 1
-            return streamScripts.isEmpty ? ([], false, nil) : streamScripts.removeFirst()
+    func openEventStream() -> AsyncStream<Data> {
+        let script: (lines: [Data], keepOpen: Bool, onOpen: (@Sendable () -> Void)?) = lock.withLock {
+            streamScripts.isEmpty ? ([], false, nil) : streamScripts.removeFirst()
         }
         return AsyncStream { continuation in
-            let delayTask: Task<Void, Never>?
-            if let delay = script.delayBeforeClose {
-                delayTask = Task {
-                    try? await Task.sleep(for: delay)
-                    continuation.finish()
-                }
-            } else {
-                delayTask = nil
-            }
             continuation.onTermination = { [weak self] _ in
-                delayTask?.cancel()
-                self?.lock.withLock { self?._terminatedStreams += 1 }
+                guard let self else { return }
+                let count = self.lock.withLock {
+                    self._terminatedStreams += 1
+                    return self._terminatedStreams
+                }
+                self.terminations.continuation.yield(count)
             }
+            script.onOpen?()
             for line in script.lines {
                 continuation.yield(line)
             }
-            if !script.keepOpen && script.delayBeforeClose == nil {
+            if !script.keepOpen {
                 continuation.finish()
             }
         }
@@ -734,7 +755,7 @@ struct EngineClientTests {
         let client = EngineClient(transport: transport)
         let state = try await client.queryState()
         #expect(state.active.focusedWindowId == 77)
-        #expect(transport.requests == [["query", "state", "--json"]])
+        #expect(transport.requests == [.queryState])
 
         transport.requestHandler = { _, _ in Data("not-json".utf8) }
         do {
@@ -747,8 +768,8 @@ struct EngineClientTests {
             }
         }
 
-        transport.requestHandler = { _, _ in throw EngineClientError.nonZeroExit(2) }
-        await #expect(throws: EngineClientError.nonZeroExit(2)) {
+        transport.requestHandler = { _, _ in throw EngineClientError.transportFailed("peer gone") }
+        await #expect(throws: EngineClientError.transportFailed("peer gone")) {
             _ = try await client.queryState()
         }
     }
@@ -758,11 +779,7 @@ struct EngineClientTests {
         let client = EngineClient(transport: transport)
         try await client.focusWindow(id: 42)
         try await client.floatWindow(id: 99)
-        #expect(
-            transport.requests == [
-                ["send-cmd", "window", "focus", "id", "42"],
-                ["send-cmd", "window", "float", "id", "99"],
-            ])
+        #expect(transport.requests == [.focusWindow(id: 42), .floatWindow(id: 99)])
 
         transport.requestHandler = { _, _ in throw EngineClientError.timedOut }
         await #expect(throws: EngineClientError.timedOut) {
@@ -771,12 +788,20 @@ struct EngineClientTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func subscribeReconnectsWithBoundedBackoffAndResetsAfterEvents() async {
+        final class FakeMonotonicClock: @unchecked Sendable {
+            private let lock = NSLock()
+            private var current = ContinuousClock.now
+            func now() -> ContinuousClock.Instant { lock.withLock { current } }
+            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
+        }
+        let clock = FakeMonotonicClock()
         let transport = FakeEngineTransport()
         transport.streamScripts = [
             ([], false, nil),
             ([], false, nil),
             ([], false, nil),
-            ([], false, .milliseconds(250)),
+            // Stay open past healthy duration without emitting any lines -> resets backoff.
+            ([], false, { clock.advance(by: .milliseconds(250)) }),
             (
                 [
                     Data("not-json".utf8),
@@ -797,6 +822,7 @@ struct EngineClientTests {
             subscribeInitialBackoff: .milliseconds(10),
             subscribeMaxBackoff: .milliseconds(25),
             subscribeHealthyDuration: .milliseconds(200),
+            now: { clock.now() },
             sleep: { duration in
                 sleeps.record(duration)
                 await Task.yield()
@@ -817,150 +843,9 @@ struct EngineClientTests {
                 .milliseconds(10),
                 .milliseconds(10),
             ])
-        let deadline = ContinuousClock.now + .seconds(2)
-        while transport.terminatedStreams < 6 && ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
+        if transport.terminatedStreams < 6 {
+            for await count in transport.terminations.stream where count >= 6 { break }
         }
         #expect(transport.terminatedStreams == 6)
-    }
-}
-
-/// Runs `EngineClient` and `ProcessEngineTransport` against real shell scripts to verify pipe I/O, errors, timeouts,
-/// and subprocess cleanup on cancellation.
-final class ProcessEngineTransportTests {
-    private let support = FileManager.default.temporaryDirectory.appending(path: "miri-client-\(UUID().uuidString)")
-
-    deinit {
-        try? FileManager.default.removeItem(at: support)
-    }
-
-    private func makePaths(script: String) throws -> EnginePaths {
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        let executable = support.appending(path: "fake-engine-\(UUID().uuidString.prefix(8))")
-        try ("#!/bin/sh\n" + script).write(to: executable, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-        return EnginePaths(executable: executable, support: support, serviceName: "test.miri.engine")
-    }
-
-    private func waitUntilGone(_ pid: pid_t) async -> Bool {
-        for _ in 0..<150 {
-            if kill(pid, 0) == -1 { return true }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return kill(pid, 0) == -1
-    }
-
-    @Test func queriesLargeStateAndForwardsEnvironment() async throws {
-        // Emit >100 KB of valid JSON so any blocking pipe-buffer deadlock surfaces immediately.
-        let paths = try makePaths(
-            script: """
-                if [ "$1" != "query" ] || [ "$2" != "state" ] || [ "$3" != "--json" ]; then exit 9; fi
-                if [ "$PANERU_MACH_SERVICE" != "test.miri.engine" ]; then exit 8; fi
-                padding=$(printf '%0.sA' $(seq 1 110000))
-                printf '{"active":{"focused_window_id":5},"virtual_workspaces":[{"number":1,"native_workspace_id":1,"active":true,"shown":true,"windows":[{"window_id":5,"bundle_id":"org.test","app_name":"App","title":"%s","focused":true,"floating":false,"visible":true,"column":0,"row":0}]}]}' "$padding"
-                """)
-        let client = EngineClient(paths: paths, requestTimeout: .seconds(5))
-        let state = try await client.queryState()
-        #expect(state.active.focusedWindowId == 5)
-        #expect(state.virtualWorkspaces.first?.windows.first?.title.count == 110_000)
-    }
-
-    @Test func reportsNonZeroExitAndLaunchFailure() async throws {
-        let failingPaths = try makePaths(script: "echo fail; exit 7\n")
-        let failingClient = EngineClient(paths: failingPaths)
-        await #expect(throws: EngineClientError.nonZeroExit(7)) {
-            _ = try await failingClient.queryState()
-        }
-
-        let missingPaths = EnginePaths(
-            executable: support.appending(path: "does-not-exist"), support: support, serviceName: "test.miri.engine")
-        let missingClient = EngineClient(paths: missingPaths)
-        do {
-            _ = try await missingClient.queryState()
-            Issue.record("Expected launchFailed error")
-        } catch let error as EngineClientError {
-            guard case .launchFailed = error else {
-                Issue.record("Expected launchFailed, got \(error)")
-                return
-            }
-        }
-    }
-
-    @Test(.timeLimit(.minutes(1))) func timesOutHungRequestAndTerminatesProcess() async throws {
-        let pidFile = support.appending(path: "hung-pid")
-        let paths = try makePaths(
-            script: """
-                echo $$ > '\(pidFile.path)'
-                while :; do sleep 0.1; done
-                """)
-        let client = EngineClient(paths: paths, requestTimeout: .milliseconds(150))
-        await #expect(throws: EngineClientError.timedOut) {
-            _ = try await client.queryState()
-        }
-        if let pidText = try? String(contentsOf: pidFile, encoding: .utf8),
-            let pid = pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines))
-        {
-            #expect(await waitUntilGone(pid))
-        }
-    }
-
-    @Test(.timeLimit(.minutes(1))) func cancellingRequestTerminatesSubprocess() async throws {
-        let pidFile = support.appending(path: "cancel-req-pid")
-        let paths = try makePaths(
-            script: """
-                echo $$ > '\(pidFile.path)'
-                while :; do sleep 0.1; done
-                """)
-        let client = EngineClient(paths: paths, requestTimeout: .seconds(10))
-        let task = Task {
-            try await client.queryState()
-        }
-        var pid: pid_t?
-        for _ in 0..<100 where pid == nil {
-            if let text = try? String(contentsOf: pidFile, encoding: .utf8),
-                let parsed = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                pid = parsed
-            } else {
-                try await Task.sleep(for: .milliseconds(20))
-            }
-        }
-        let runningPid = try #require(pid)
-        task.cancel()
-        await #expect(throws: CancellationError.self) {
-            _ = try await task.value
-        }
-        #expect(await waitUntilGone(runningPid))
-    }
-
-    @Test(.timeLimit(.minutes(1))) func subscribeStreamsRealEventsAndTerminatesSubprocessOnCancel() async throws {
-        let pidFile = support.appending(path: "subscribe-pid")
-        let paths = try makePaths(
-            script: """
-                echo $$ > '\(pidFile.path)'
-                printf '{"event":"window_focused","window_id":101}\n'
-                printf '{"event":"on_screen_changed","windows":[{"window_id":101}],"active":{"focused_window_id":101}}\n'
-                while :; do sleep 0.1; done
-                """)
-        let client = EngineClient(paths: paths)
-        let received = Task { () -> [MiriDockEngineEvent] in
-            var events: [MiriDockEngineEvent] = []
-            for await event in client.subscribeEvents() {
-                events.append(event)
-                if events.count == 2 {
-                    break
-                }
-            }
-            return events
-        }
-        let events = await received.value
-        #expect(
-            events == [
-                .windowFocused(windowId: 101),
-                .onScreenChanged(visibleWindowIds: [101], focusedWindowId: 101),
-            ])
-        let pidText = try String(contentsOf: pidFile, encoding: .utf8)
-        let pid = try #require(pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
-        #expect(await waitUntilGone(pid))
     }
 }

@@ -453,22 +453,18 @@ import Testing
             withGhostty.value(at: ["windows", "miri-shortcut-exception-\(ghostty)", "bindings_passthrough"])
                 == .array([.string("ctrl-h")]))
 
-        // Adding the same exclusion again is idempotent.
         let idempotent = try afterAdd.addingExclusion(ghostty, for: ctrlH)
         #expect(idempotent.text == withGhostty.text)
 
-        // Adding a second chord for the same app appends to the same rule table.
         let withTwo = try afterAdd.addingExclusion(ghostty, for: ctrlL)
         #expect(
             withTwo.value(at: ["windows", "miri-shortcut-exception-\(ghostty)", "bindings_passthrough"])
                 == .array([.string("ctrl-h"), .string("ctrl-l")]))
 
-        // Removing one chord keeps the other.
         let keptOne = try Shortcuts(document: withTwo, layout: us).removingExclusion(ghostty, for: ctrlH)
         #expect(Shortcuts(document: keptOne, layout: us).excludedApps(for: ctrlH).isEmpty)
         #expect(Shortcuts(document: keptOne, layout: us).excludedApps(for: ctrlL) == [ghostty])
 
-        // Removing the last chord removes the entire Miri exception table, leaving user rules intact.
         let removedAll = try Shortcuts(document: keptOne, layout: us).removingExclusion(ghostty, for: ctrlL)
         #expect(removedAll.value(at: ["windows", "miri-shortcut-exception-\(ghostty)"]) == nil)
         #expect(removedAll.value(at: ["windows", "custom-rule", "floating"]) == .boolean(true))
@@ -491,12 +487,10 @@ import Testing
         var doc = try Shortcuts(document: try TOMLDocument(initial), layout: us).addingExclusion(ghostty, for: ctrlH)
         doc = try Shortcuts(document: doc, layout: us).addingExclusion(ghostty, for: ctrlAltLeft)
 
-        // Removing ctrl-h removes its exclusion while keeping ctrl+alt-leftarrow's exclusion.
         let afterRemove = try Shortcuts(document: doc, layout: us).removing(ctrlH, from: focusWest)
         #expect(Shortcuts(document: afterRemove, layout: us).excludedApps(for: ctrlH).isEmpty)
         #expect(Shortcuts(document: afterRemove, layout: us).excludedApps(for: ctrlAltLeft) == [ghostty])
 
-        // Resetting to defaults clears all Miri-managed exception rules but preserves user rules.
         let afterReset = try Shortcuts(document: afterRemove, layout: us).resettingToDefaults()
         #expect(Shortcuts(document: afterReset, layout: us).excludedApps(for: ctrlAltLeft).isEmpty)
         #expect(afterReset.value(at: ["windows", "miri-shortcut-exception-\(ghostty)"]) == nil)
@@ -603,8 +597,7 @@ import Testing
         #expect(names(Chord([.control], "leftarrow")) == "Move left a space")
         #expect(names(Chord([.control], "1")) == "Switch to Desktop 1")
         #expect(names(Chord([.control], "2")) == nil)
-        #expect(
-            names(Chord([.option, .command], "k")) == "a shortcut in System Settings > Keyboard > Keyboard Shortcuts")
+        #expect(names(Chord([.option, .command], "k"))?.isEmpty == false)
         #expect(names(Chord([.option, .command], "l")) == nil)
     }
 

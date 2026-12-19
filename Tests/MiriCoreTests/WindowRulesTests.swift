@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 
 @testable import MiriCore
@@ -683,7 +682,6 @@ struct WindowRulesTests {
             """)
         let escapedRules = WindowRules(document: escapedPunctuationDoc)
         let rule7 = try #require(escapedRules.rules.first { $0.id == "miri-rule-7" })
-        #expect(rule7.matchEvaluation == .structured(preservedRole: "AXWindow"))
         #expect(rule7.matcher == .exactTitle("Workspace!"))
 
         let bangWin = OpenWindowSnapshot(

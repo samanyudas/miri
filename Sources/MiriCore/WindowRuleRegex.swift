@@ -1,6 +1,6 @@
 import Foundation
 
-extension WindowRule {
+enum WindowRuleRegex {
     /// Exact UTF-8 code-unit equality mirroring Rust `regex` byte matching (no Unicode canonical normalization).
     static func utf8Equals(_ lhs: String, _ rhs: String) -> Bool {
         lhs.utf8.elementsEqual(rhs.utf8)
@@ -85,9 +85,6 @@ extension WindowRule {
         }
         return String(result)
     }
-}
-
-extension WindowRule.RawMatch {
     /// Linear-time Thompson NFA for the safe ASCII subset of Rust `regex` syntax.
     /// Returns `nil` when a pattern uses syntax outside this verified subset or exceeds the state budget,
     /// so `certainMatch` stays conservatively unknown rather than diverging from Paneru's Rust `regex` engine
@@ -414,7 +411,7 @@ private struct SimpleRustRegexNFA {
             case "\\":
                 guard index + 1 < scalars.count else { return nil }
                 let escaped = scalars[index + 1]
-                guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                guard WindowRuleRegex.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
                 index += 2
                 guard let id = add(.literal(escaped, nil)) else { return nil }
                 return (Fragment(entry: id, exit: id, range: id..<(id + 1)), true)
@@ -455,7 +452,6 @@ private struct SimpleRustRegexNFA {
             let start = index
             index += 1
             guard index < scalars.count else { return nil }
-            // Reject negated classes (`[^...]`) and empty/immediate `]` classes (`[]...]`).
             if scalars[index] == "^" || scalars[index] == "]" { return nil }
             var ranges: [ClosedRange<UInt32>] = []
             var prevScalar: Unicode.Scalar?
@@ -508,7 +504,7 @@ private struct SimpleRustRegexNFA {
             if scalar == "\\" {
                 guard pos + 1 < scalars.count else { return nil }
                 let escaped = scalars[pos + 1]
-                guard WindowRule.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
+                guard WindowRuleRegex.isSafeRustLiteralPunctuationEscape(escaped) else { return nil }
                 return (escaped, pos + 2)
             }
             if scalar == "[" || scalar == "]" || scalar == "-" { return nil }

@@ -28,7 +28,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
         case titleContains(String)
 
         /// Number of narrowing window-kind criteria beyond `bundle_id`, matching Paneru's `WindowParams::specificity`.
-        public var kindSpecificity: Int {
+        var kindSpecificity: Int {
             switch self {
             case .allWindows: 0
             case .identifier, .subrole, .exactTitle, .titleContains: 1
@@ -198,51 +198,51 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     }
 
     /// Full matcher fields preserved for hand-written `[windows.*]` rules so preview matches Paneru's exact semantics.
-    public struct RawMatch: Equatable, Sendable {
-        public let role: String?
-        public let subrole: String?
-        public let identifier: String?
-        public let titlePattern: String
+    struct RawMatch: Equatable, Sendable {
+        let role: String?
+        let subrole: String?
+        let identifier: String?
+        let titlePattern: String
 
-        public var isWildcardTitle: Bool {
+        var isWildcardTitle: Bool {
             titlePattern == ".*" || titlePattern == "^.*$" || titlePattern.isEmpty
         }
 
-        public var kindSpecificity: Int {
+        var kindSpecificity: Int {
             (identifier != nil ? 1 : 0)
                 + (role != nil ? 1 : 0)
                 + (subrole != nil ? 1 : 0)
                 + (isWildcardTitle ? 0 : 1)
         }
 
-        public func matches(_ window: OpenWindowSnapshot) -> Bool {
+        func matches(_ window: OpenWindowSnapshot) -> Bool {
             certainMatch(window) == true
         }
 
-        public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
+        func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
             if let role {
-                guard let actual = window.role, WindowRule.utf8Equals(actual, role) else { return false }
+                guard let actual = window.role, WindowRuleRegex.utf8Equals(actual, role) else { return false }
             }
             if let subrole {
-                guard let actual = window.subrole, WindowRule.utf8Equals(actual, subrole) else { return false }
+                guard let actual = window.subrole, WindowRuleRegex.utf8Equals(actual, subrole) else { return false }
             }
             if let identifier {
                 guard let actual = window.identifier, !actual.isEmpty,
-                    WindowRule.utf8Equals(actual, identifier)
+                    WindowRuleRegex.utf8Equals(actual, identifier)
                 else { return false }
             }
             if titlePattern.isEmpty || titlePattern == ".*" { return true }
             if titlePattern == "^.*$" { return !window.title.unicodeScalars.contains("\n") }
             let titleScalars = titlePattern.unicodeScalars
             if titleScalars.first == "^", titleScalars.last == "$", titleScalars.count >= 2,
-                let literal = WindowRule.literalFromRegex(String(titleScalars.dropFirst().dropLast()))
+                let literal = WindowRuleRegex.literalFromRegex(String(titleScalars.dropFirst().dropLast()))
             {
-                return WindowRule.utf8Equals(window.title, literal)
+                return WindowRuleRegex.utf8Equals(window.title, literal)
             }
-            if let literal = WindowRule.literalFromRegex(titlePattern) {
-                return WindowRule.utf8Contains(window.title, literal)
+            if let literal = WindowRuleRegex.literalFromRegex(titlePattern) {
+                return WindowRuleRegex.utf8Contains(window.title, literal)
             }
-            return Self.safeSimpleRegexMatch(fromRustRegex: titlePattern, title: window.title)
+            return WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: titlePattern, title: window.title)
         }
     }
 
@@ -272,13 +272,21 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     public var matcher: Matcher
     public var placement: Placement?
     public var openInBackground: Bool
-    /// The display the engine places matching windows on. `nil` means any display.
     public var display: DisplayTarget?
-    /// The initial width matching tiled windows open at. `nil` uses the global default.
     public var initialWidth: InitialWidth?
     /// The initial width that applies when a matching window opens. Floating windows open at their own size.
     public var effectiveInitialWidth: InitialWidth? { placement == .float ? nil : initialWidth }
     var matchEvaluation: MatchEvaluation
+
+    public var isValidToSave: Bool {
+        guard !bundleID.isEmpty else { return false }
+        switch matcher {
+        case .allWindows: break
+        case .identifier(let value), .subrole(let value), .exactTitle(let value), .titleContains(let value):
+            if value.isEmpty { return false }
+        }
+        return placement != nil || openInBackground || display != nil || effectiveInitialWidth != nil
+    }
 
     public init(
         id: String = "",
@@ -326,7 +334,7 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     }
 
     /// Total specificity matching Paneru's `WindowParams::specificity`.
-    public var specificity: Int {
+    var specificity: Int {
         (bundleFilter != .any ? 1 : 0) + kindSpecificity
     }
 
@@ -334,19 +342,21 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// rather than matching all windows of an app or globally, mirroring Paneru's `WindowParams::targets_window_kind`.
     /// Only kind-specific `.keepTiled` (`floating = false`) rules force-tile auto-floating helper windows
     /// (non-resizable, above-ordinary, or mounted disk images).
-    public var targetsWindowKind: Bool {
+    var targetsWindowKind: Bool {
         kindSpecificity > 0
     }
 
     /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
-    public func matches(_ window: OpenWindowSnapshot) -> Bool {
+    func matches(_ window: OpenWindowSnapshot) -> Bool {
         certainMatch(window) == true
     }
 
     /// Three-valued match for previewing placement against Rust regex rules: returns `nil` when an
     /// exotic hand-written Rust pattern cannot be evaluated with guaranteed Paneru parity.
-    public func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
-        if case .exact(let expectedBundleID) = bundleFilter, !Self.utf8Equals(window.bundleID, expectedBundleID) {
+    func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
+        if case .exact(let expectedBundleID) = bundleFilter,
+            !WindowRuleRegex.utf8Equals(window.bundleID, expectedBundleID)
+        {
             return false
         }
         switch matchEvaluation {
@@ -354,19 +364,21 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
             return rawMatch.certainMatch(window)
         case .structured(let preservedRole):
             if let preservedRole {
-                guard let actualRole = window.role, Self.utf8Equals(actualRole, preservedRole) else { return false }
+                guard let actualRole = window.role, WindowRuleRegex.utf8Equals(actualRole, preservedRole) else {
+                    return false
+                }
             }
             switch matcher {
             case .allWindows:
                 return true
             case .identifier(let expected):
-                return !expected.isEmpty && window.identifier.map { Self.utf8Equals($0, expected) } == true
+                return !expected.isEmpty && window.identifier.map { WindowRuleRegex.utf8Equals($0, expected) } == true
             case .subrole(let expected):
-                return !expected.isEmpty && window.subrole.map { Self.utf8Equals($0, expected) } == true
+                return !expected.isEmpty && window.subrole.map { WindowRuleRegex.utf8Equals($0, expected) } == true
             case .exactTitle(let expected):
-                return Self.utf8Equals(window.title, expected)
+                return WindowRuleRegex.utf8Equals(window.title, expected)
             case .titleContains(let needle):
-                return !needle.isEmpty && Self.utf8Contains(window.title, needle)
+                return !needle.isEmpty && WindowRuleRegex.utf8Contains(window.title, needle)
             }
         }
     }
@@ -375,8 +387,8 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     var titleRegexPattern: String {
         switch matcher {
         case .allWindows, .identifier, .subrole: ".*"
-        case .exactTitle(let title): "^\(Self.regexEscaped(title))$"
-        case .titleContains(let needle): Self.regexEscaped(needle)
+        case .exactTitle(let title): "^\(WindowRuleRegex.regexEscaped(title))$"
+        case .titleContains(let needle): WindowRuleRegex.regexEscaped(needle)
         }
     }
 }
@@ -547,7 +559,7 @@ public struct WindowRulePreviewItem: Identifiable, Equatable, Sendable {
 /// Reads and edits `[windows.miri-rule-*]` rules in a `TOMLDocument` while preserving Settings order and
 /// leaving hand-written rules and extra keys untouched.
 public struct WindowRules: Sendable {
-    public static let rulePrefix = "miri-rule-"
+    private static let rulePrefix = "miri-rule-"
 
     /// All Miri-managed `[windows.miri-rule-*]` rules in file/Settings order.
     public let rules: [WindowRule]
@@ -560,9 +572,8 @@ public struct WindowRules: Sendable {
         var managed: [WindowRule] = []
         var all: [WindowRule] = []
         for name in document.subtableNames(in: ["windows"]) {
-            guard case .table(let entry) = document.value(at: ["windows", name]),
-                let rule = Self.parse(id: name, entry: entry)
-            else { continue }
+            guard case .table(let entry) = document.value(at: ["windows", name]) else { continue }
+            let rule = Self.parse(id: name, entry: entry)
             all.append(rule)
             if name.hasPrefix(Self.rulePrefix) {
                 managed.append(rule)
@@ -586,7 +597,7 @@ public struct WindowRules: Sendable {
 
     /// Returns the highest-precedence matching rule that sets a placement (`float` or `keepTiled`),
     /// using Paneru's specificity-first + file-order tie-breaking.
-    public static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
+    static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
         -> WindowRule?
     {
         placementRulesByPrecedence(rules).first { $0.matches(window) }
@@ -594,7 +605,7 @@ public struct WindowRules: Sendable {
 
     /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
     /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
-    public static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
+    static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
         -> WindowRule.Placement?
     {
         winningPlacementRule(for: window, rules: rules)?.placement
@@ -763,7 +774,7 @@ public struct WindowRules: Sendable {
         return "\(Self.rulePrefix)\(index)"
     }
 
-    private static func parse(id: String, entry: [String: TOMLValue]) -> WindowRule? {
+    private static func parse(id: String, entry: [String: TOMLValue]) -> WindowRule {
         let explicitBundleID: String? =
             if case .string(let value) = entry["bundle_id"] { value } else { nil }
         let matcher: WindowRule.Matcher
@@ -780,18 +791,18 @@ public struct WindowRules: Sendable {
             let titleScalars = title.unicodeScalars
             if titleScalars.first == "^", titleScalars.last == "$", titleScalars.count >= 2 {
                 let inner = String(titleScalars.dropFirst().dropLast())
-                if let literal = WindowRule.literalFromRegex(inner) {
+                if let literal = WindowRuleRegex.literalFromRegex(inner) {
                     matcher = .exactTitle(literal)
                     isLiteralTitlePattern = true
                 } else {
-                    matcher = .exactTitle(WindowRule.regexUnescaped(inner))
+                    matcher = .exactTitle(WindowRuleRegex.regexUnescaped(inner))
                     isLiteralTitlePattern = false
                 }
-            } else if let literal = WindowRule.literalFromRegex(title) {
+            } else if let literal = WindowRuleRegex.literalFromRegex(title) {
                 matcher = .titleContains(literal)
                 isLiteralTitlePattern = true
             } else {
-                matcher = .titleContains(WindowRule.regexUnescaped(title))
+                matcher = .titleContains(WindowRuleRegex.regexUnescaped(title))
                 isLiteralTitlePattern = false
             }
         } else {

@@ -1,41 +1,7 @@
-import AppKit
 import MiriCore
 import SwiftUI
 
 struct SettingsView: View {
-    enum Page: String, CaseIterable {
-        case setup, general, layout, windowRules, shortcuts, gestures, diagnostics, license
-
-        var title: String {
-            switch self {
-            case .setup: String(localized: "Setup")
-            case .general: String(localized: "General")
-            case .layout: String(localized: "Layout")
-            case .windowRules: String(localized: "Window Rules")
-            case .shortcuts: String(localized: "Shortcuts")
-            case .gestures: String(localized: "Gestures")
-            case .diagnostics: String(localized: "Diagnostics")
-            case .license: String(localized: "License")
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .setup: "checkmark"
-            case .general: "power"
-            case .layout: "rectangle.split.3x1.fill"
-            case .windowRules: "macwindow.on.rectangle"
-            case .shortcuts: "keyboard"
-            case .gestures: "hand.draw"
-            case .diagnostics: "waveform.path.ecg"
-            case .license: "key"
-            }
-        }
-    }
-
-    /// The user defaults key that remembers the page, so Settings reopens where it was left.
-    static let pageKey = "settingsTab"
-
     @Bindable var model: AppModel
 
     var body: some View {
@@ -45,8 +11,8 @@ struct SettingsView: View {
                 SettingsSidebar(model: model, page: $model.settingsPage)
                 Group {
                     switch model.settingsPage {
-                    case .setup: SetupSettings(model: model, page: $model.settingsPage)
-                    case .general: GeneralSettings(model: model, page: $model.settingsPage)
+                    case .setup: SetupSettings(model: model)
+                    case .general: GeneralSettings(model: model)
                     case .layout: LayoutSettings(model: model)
                     case .windowRules: WindowRulesSettings(model: model)
                     case .shortcuts: ShortcutsSettings(model: model)
@@ -66,10 +32,10 @@ struct SettingsView: View {
     }
 }
 
-struct SettingsSidebar: View {
+private struct SettingsSidebar: View {
     let model: AppModel
-    @Binding var page: SettingsView.Page
-    @FocusState private var focusedPage: SettingsView.Page?
+    @Binding var page: SettingsTab
+    @FocusState private var focusedPage: SettingsTab?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -77,7 +43,7 @@ struct SettingsSidebar: View {
                 .padding(.top, 58)
                 .padding(.bottom, 18)
             VStack(spacing: 2) {
-                ForEach(SettingsView.Page.allCases, id: \.self) { item in
+                ForEach(SettingsTab.allCases, id: \.self) { item in
                     SidebarRow(page: item, selected: page == item, badge: badge(for: item)) { page = item }
                         .focused($focusedPage, equals: item)
                         // The up and down arrows change the page, as in a macOS sidebar, and take the focus along.
@@ -98,7 +64,7 @@ struct SettingsSidebar: View {
     }
 
     private func movePage(_ direction: MoveCommandDirection) {
-        let pages = SettingsView.Page.allCases
+        let pages = SettingsTab.allCases
         // Move from the row that has the keyboard focus, which Tab can put on a row other than the selected one.
         guard let index = pages.firstIndex(of: focusedPage ?? page) else { return }
         switch direction {
@@ -111,11 +77,7 @@ struct SettingsSidebar: View {
 
     private var identity: some View {
         HStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 36, height: 36)
-                .padding(-2)
-                .accessibilityHidden(true)
+            MiriAppIcon(size: 36, inset: -2)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Miri")
                     .font(.sidebarName)
@@ -123,7 +85,6 @@ struct SettingsSidebar: View {
                     .foregroundStyle(Palette.primaryText)
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Circle().fill(model.stateColor).frame(width: 7, height: 7)
-                    // A longer state, such as Stopped after engine failures, wraps to a second line.
                     Text(model.sidebarStatus)
                         .font(.small)
                         .foregroundStyle(Palette.secondaryText)
@@ -148,7 +109,6 @@ struct SettingsSidebar: View {
         .padding(.horizontal, 8)
     }
 
-    /// The one control that starts, stops, or restarts window management from any page.
     @ViewBuilder private var managementButton: some View {
         switch model.engineState {
         case .running, .restarting:
@@ -162,7 +122,6 @@ struct SettingsSidebar: View {
         }
     }
 
-    /// Uses the same title as the page and menu buttons, so the action has one name everywhere.
     /// A drawn button, because the system bordered fill nearly matches the sidebar gray and keeps one line.
     private func sidebarButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -178,10 +137,10 @@ struct SettingsSidebar: View {
 
     private var versionLine: String {
         let engine = model.engineRevision.map { String($0.prefix(7)) } ?? String(localized: "unknown")
-        return String(localized: "Version \(AppModel.shortVersion) · Engine \(engine)")
+        return String(localized: "Version \(model.shortVersion) · Engine \(engine)")
     }
 
-    private func badge(for page: SettingsView.Page) -> Int {
+    private func badge(for page: SettingsTab) -> Int {
         page == .setup ? model.setupReviewCount : 0
     }
 }
@@ -205,7 +164,7 @@ private struct SidebarButtonStyle: ButtonStyle {
 }
 
 private struct SidebarRow: View {
-    let page: SettingsView.Page
+    let page: SettingsTab
     let selected: Bool
     let badge: Int
     let select: () -> Void
@@ -242,60 +201,5 @@ private struct SidebarRow: View {
         .accessibilityIdentifier("miri.page.\(page.rawValue)")
         .accessibilityValue(badge > 0 ? "\(badge) to review" : "")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-    }
-}
-
-extension AppModel {
-    func setting<Value>(_ key: WritableKeyPath<MiriSettings, Value>) -> Binding<Value> {
-        Binding(get: { self.settings[keyPath: key] }, set: { value in self.update { $0[keyPath: key] = value } })
-    }
-
-    /// Setup checks relevant to the user's selected strip gesture, hiding unused finger counts.
-    var visibleSetupChecks: [SetupCheck] {
-        SetupChecker.visibleChecks(setupChecks, stripGesture: settings.stripGesture)
-    }
-
-    /// How many setup checks to review: only the blockers while Miri waits for setup, otherwise every problem.
-    /// The Setup badge and the menu use this count, so they never disagree with the waiting banner.
-    var setupReviewCount: Int {
-        if !startBlockers.isEmpty { return startBlockers.count }
-        return visibleSetupChecks.filter { if case .problem = $0.status { true } else { false } }.count
-    }
-
-    /// What happens while Miri waits for setup, in the same words in Settings, Set Up Miri, and the menu.
-    static let startsWhenReadySentence = String(localized: "Miri starts by itself when the required checks pass.")
-
-    /// The action that keeps Miri stopped while it waits for setup, which would otherwise start it by itself.
-    static let cancelAutomaticStartTitle = String(localized: "Cancel Automatic Start")
-
-    /// A few words for the sidebar about whether Miri is managing windows.
-    var sidebarStatus: String {
-        switch engineState {
-        case .running:
-            let count = screenNames.count
-            // The catalog holds the singular and plural forms.
-            return String(localized: "Running · \(count) displays")
-        case .restarting: return String(localized: "Restarting the engine")
-        case .failed: return String(localized: "Stopped after engine failures")
-        case .stopped:
-            if !startBlockers.isEmpty { return String(localized: "Waiting for setup") }
-            return stoppedByUser ? String(localized: "Stopped by you") : String(localized: "Stopped")
-        }
-    }
-
-    var stateColor: Color {
-        switch engineState {
-        case .running: Palette.green
-        case .restarting: Palette.orange
-        case .failed: Palette.red
-        case .stopped: startBlockers.isEmpty ? Palette.gray : Palette.orange
-        }
-    }
-}
-
-extension WindowPresenter {
-    func showSettings(_ page: SettingsView.Page) {
-        model.settingsPage = page
-        show(.settings)
     }
 }

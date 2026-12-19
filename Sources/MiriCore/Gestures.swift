@@ -17,14 +17,6 @@ public enum StripGesture: String, Sendable {
 public enum GestureFingers: Int, Codable, Sendable {
     case three = 3
     case four = 4
-
-    /// The setup check that reports macOS gestures clashing with this finger count.
-    public var setupCheck: SetupCheck.Kind {
-        switch self {
-        case .three: .threeFingerGesture
-        case .four: .fourFingerGesture
-        }
-    }
 }
 
 /// The macOS trackpad settings that decide whether a strip swipe clashes with a macOS gesture. `nil` is unreadable.
@@ -37,12 +29,6 @@ public struct GestureSettingsSnapshot: Codable, Equatable, Sendable {
         self.threeFingerSwipe = threeFingerSwipe
         self.fourFingerSwipe = fourFingerSwipe
         self.threeFingerDrag = threeFingerDrag
-    }
-
-    public init(_ observation: SetupObservation) {
-        self.init(
-            threeFingerSwipe: observation.threeFingerSwipe, fourFingerSwipe: observation.fourFingerSwipe,
-            threeFingerDrag: observation.threeFingerDrag)
     }
 
     /// Whether a setting readable in both snapshots differs. A setting that cannot be read in either one is not
@@ -116,24 +102,6 @@ public enum GestureState: Equatable, Sendable {
     /// settings and found no conflict.
     case enabled(verifiedAt: Date?)
 
-    /// `conflict` is the setup check status for the selected finger count.
-    public static func evaluate(
-        preference: StripGesture, reversed: Bool, verification: GestureVerification?,
-        environment: GestureEnvironment, conflict: SetupStatus
-    ) -> GestureState {
-        guard let fingers = preference.fingers else { return .off }
-        switch conflict {
-        case .problem(let message): return .conflict(message)
-        case .passed: return .enabled(verifiedAt: nil)
-        case .notChecked, .unableToVerify: break
-        }
-        guard let verification else { return .needsTest(.neverTested) }
-        if let reason = verification.retestReason(fingers: fingers, reversed: reversed, environment: environment) {
-            return .needsTest(reason)
-        }
-        return .enabled(verifiedAt: verification.date)
-    }
-
     public var isEnabled: Bool {
         if case .enabled = self { true } else { false }
     }
@@ -162,5 +130,3 @@ public enum StripMovement: Sendable {
         return moved.after.x < moved.before.x ? .left : .right
     }
 }
-
-public typealias EngineStateSnapshot = EngineQueryState

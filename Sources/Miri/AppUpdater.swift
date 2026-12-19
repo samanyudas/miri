@@ -3,7 +3,6 @@ import Combine
 import MiriCore
 import Observation
 import Sparkle
-import SwiftUI
 
 /// Owns Sparkle 2 updates for direct DMG installs and stays inert for Homebrew and developer builds.
 @Observable final class AppUpdater {
@@ -156,7 +155,7 @@ private final class SparkleUserDriverDelegate: NSObject, SPUStandardUserDriverDe
         let isOwnedBySparkle =
             window.windowController.map { Bundle(for: type(of: $0)) == sparkleBundle } ?? false
         let isMiriWindow =
-            window.frameAutosaveName.hasPrefix("Miri.")  // Not interface text
+            window.frameAutosaveName.hasPrefix(AppIdentity.windowAutosavePrefix)
             || Bundle(for: type(of: window)) == Bundle.main
         guard
             UpdateWindowPolicy.shouldElevateWindow(
@@ -178,94 +177,6 @@ private final class SparkleUserDriverDelegate: NSObject, SPUStandardUserDriverDe
             MainActor.assumeIsolated(work)
         } else {
             DispatchQueue.main.async { MainActor.assumeIsolated(work) }
-        }
-    }
-}
-
-struct UpdatesSettingsSection: View {
-    let updater: AppUpdater
-    @State private var copiedCommand = false
-
-    var body: some View {
-        SettingsSection(String(localized: "Updates")) {
-            switch updater.installChannel {
-            case .direct:
-                if updater.isSparkleConfigured {
-                    SettingsRow(
-                        title: String(localized: "Check for updates automatically"),
-                        detail: String(localized: "Checks daily for new versions of Miri.")
-                    ) {
-                        RowSwitch(
-                            label: String(localized: "Check for updates automatically"),
-                            isOn: Binding(
-                                get: { updater.automaticallyChecksForUpdates },
-                                set: { updater.setAutomaticallyChecksForUpdates($0) }))
-                    }
-                    SettingsRow(
-                        title: String(localized: "Install updates automatically"),
-                        detail: String(localized: "Downloads and installs updates silently in the background.")
-                    ) {
-                        RowSwitch(
-                            label: String(localized: "Install updates automatically"),
-                            isOn: Binding(
-                                get: { updater.automaticallyDownloadsUpdates },
-                                set: { updater.setAutomaticallyDownloadsUpdates($0) })
-                        )
-                        .disabled(!updater.automaticallyChecksForUpdates)
-                    }
-                    SettingsRow(
-                        title: String(localized: "Software updates"),
-                        detail: String(localized: "Manually check if a newer release is available.")
-                    ) {
-                        Button("Check for Updates…") {
-                            updater.checkForUpdates()
-                        }
-                        .disabled(!updater.canCheckForUpdates)
-                        .fixedSize()
-                    }
-                } else {
-                    SettingsRow(
-                        title: String(localized: "Automatic updates unavailable"),
-                        detail: String(localized: "This build does not include a Sparkle update key.")
-                    ) {
-                        EmptyView()
-                    }
-                }
-            case .homebrew(let command):
-                SettingsRow(
-                    title: String(localized: "Managed by Homebrew"),
-                    detail: String(
-                        localized: "Update Miri with Homebrew so your installation stays in sync."
-                    )
-                ) {
-                    Button(copiedCommand ? String(localized: "Copied") : String(localized: "Copy Command")) {
-                        updater.copyHomebrewUpgradeCommand()
-                        copiedCommand = true
-                        Task {
-                            // Timer: reset the transient "Copied" button confirmation label.
-                            try? await Task.sleep(for: .seconds(2))
-                            copiedCommand = false
-                        }
-                    }
-                    .fixedSize()
-                }
-                SettingsRow(
-                    title: command,
-                    detail: String(localized: "Run this command in Terminal to upgrade."),
-                    monospacedTitle: true
-                ) {
-                    EmptyView()
-                }
-            case .developer:
-                SettingsRow(
-                    title: String(localized: "Developer build"),
-                    detail: String(
-                        localized: "Automatic updates stay off in Miri Developer so it never replaces Miri."
-                    )
-                ) {
-                    EmptyView()
-                }
-            }
         }
     }
 }

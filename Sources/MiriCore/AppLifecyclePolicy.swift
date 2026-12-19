@@ -15,7 +15,7 @@ public enum ScreenRecordingFeature: Hashable, CaseIterable, Sendable {
 
 /// Tracks which opt-in Screen Recording features were refused by macOS or revoked while enabled.
 public struct ScreenRecordingAccessTracker: Equatable, Sendable {
-    public private(set) var refusedFeatures: Set<ScreenRecordingFeature> = []
+    private var refusedFeatures: Set<ScreenRecordingFeature> = []
 
     public init() {}
 
@@ -23,7 +23,6 @@ public struct ScreenRecordingAccessTracker: Equatable, Sendable {
         refusedFeatures.contains(feature) && !settings[keyPath: feature.keyPath]
     }
 
-    /// Records the user's toggle attempt against macOS permission and returns the resulting enabled flag.
     public mutating func recordToggle(
         _ feature: ScreenRecordingFeature,
         wanted: Bool,
@@ -38,7 +37,6 @@ public struct ScreenRecordingAccessTracker: Equatable, Sendable {
         return enabled
     }
 
-    /// Returns any currently enabled Screen Recording features that must be turned off because permission was revoked.
     public mutating func revokedFeatures(
         screenRecordingGranted: Bool,
         settings: MiriSettings
@@ -107,12 +105,95 @@ public enum EngineLifecycleDecision {
     }
 }
 
+/// Decides whether Miri may probe Accessibility trust out of process and relaunch itself after macOS caches a revoked
+/// Accessibility grant on the live process while a fresh Launch Services instance already sees trust restored.
+public struct AccessibilityRelaunchPolicy: Sendable {
+    public enum ProbeTrigger: Sendable {
+        case notification
+        case poll
+    }
+
+    public static let defaultCooldown: TimeInterval = 10
+    public static let defaultInitialPollBackoff: TimeInterval = 5
+    public static let defaultMaximumPollBackoff: TimeInterval = 30
+
+    public let cooldown: TimeInterval
+    public let initialPollBackoff: TimeInterval
+    public let maximumPollBackoff: TimeInterval
+
+    public init(
+        cooldown: TimeInterval = defaultCooldown,
+        initialPollBackoff: TimeInterval = defaultInitialPollBackoff,
+        maximumPollBackoff: TimeInterval = defaultMaximumPollBackoff
+    ) {
+        self.cooldown = cooldown
+        self.initialPollBackoff = initialPollBackoff
+        self.maximumPollBackoff = maximumPollBackoff
+    }
+
+    public func isInCooldown(lastRelaunchAt: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let lastRelaunchAt, now >= lastRelaunchAt else { return false }
+        return now - lastRelaunchAt < cooldown
+    }
+
+    /// Backoff interval between fallback poll probes (`5 s -> 10 s -> 20 s -> 30 s` by default) so leaving
+    /// Accessibility off does not continuously launch background probe instances.
+    public func pollInterval(afterNegativeProbes count: Int) -> TimeInterval {
+        let shift = min(max(count, 0), 10)
+        return min(initialPollBackoff * Double(1 << shift), maximumPollBackoff)
+    }
+
+    public func shouldProbe(
+        trigger: ProbeTrigger,
+        inProcessTrusted: Bool,
+        isRunning: Bool,
+        isWaitingForSetup: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        lastRelaunchAt: TimeInterval?,
+        lastProbeAt: TimeInterval?,
+        consecutiveNegativeProbes: Int,
+        now: TimeInterval
+    ) -> Bool {
+        guard !inProcessTrusted, !isRunning, isWaitingForSetup,
+            !isQuitting, !stoppedByUser, !isLicenseBlockingStart,
+            !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+        else { return false }
+        switch trigger {
+        case .notification:
+            return true
+        case .poll:
+            guard let lastProbeAt, now >= lastProbeAt else { return true }
+            return now - lastProbeAt >= pollInterval(afterNegativeProbes: consecutiveNegativeProbes)
+        }
+    }
+
+    public func shouldRelaunch(
+        inProcessTrusted: Bool,
+        outOfProcessTrusted: Bool,
+        isRunning: Bool,
+        isWaitingForSetup: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        lastRelaunchAt: TimeInterval?,
+        now: TimeInterval
+    ) -> Bool {
+        guard !inProcessTrusted, outOfProcessTrusted,
+            !isRunning, isWaitingForSetup,
+            !isQuitting, !stoppedByUser, !isLicenseBlockingStart
+        else { return false }
+        return !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+    }
+}
+
 /// Pure coordinator for mid-session Accessibility trust tracking and macOS 27 out-of-process re-grant probing.
 public struct AccessibilityTrustTracker: Sendable {
     public private(set) var hadAccessibilityTrust = false
-    public private(set) var isRelaunchingForTrust = false
-    public private(set) var lastOutOfProcessProbeAt: TimeInterval?
-    public private(set) var consecutiveNegativeTrustProbes = 0
+    private var isRelaunchingForTrust = false
+    private var lastOutOfProcessProbeAt: TimeInterval?
+    private var consecutiveNegativeTrustProbes = 0
     public let policy: AccessibilityRelaunchPolicy
 
     public init(policy: AccessibilityRelaunchPolicy = AccessibilityRelaunchPolicy()) {
@@ -130,7 +211,6 @@ public struct AccessibilityTrustTracker: Sendable {
         consecutiveNegativeTrustProbes = 0
     }
 
-    /// Returns `true` and stamps `lastOutOfProcessProbeAt` if an out-of-process trust probe should start now.
     public mutating func beginProbeIfAllowed(
         trigger: AccessibilityRelaunchPolicy.ProbeTrigger,
         probeInFlight: Bool,
@@ -167,7 +247,6 @@ public struct AccessibilityTrustTracker: Sendable {
         lastOutOfProcessProbeAt = now
     }
 
-    /// Returns `true` and latches `isRelaunchingForTrust` when an out-of-process re-grant justifies relaunching.
     public mutating func beginRelaunchIfAllowed(
         inProcessTrusted: Bool,
         outOfProcessTrusted: Bool,

@@ -1,19 +1,16 @@
 import AppKit
-import ApplicationServices
 import MiriCore
 import SwiftUI
 
 struct WindowRulesSettings: View {
     private enum ActiveSheet: Identifiable {
         case pickWindow([OpenWindowSnapshot])
-        case addApp([OpenWindowSnapshot])
-        case edit(WindowRule, [OpenWindowSnapshot])
+        case edit(WindowRule?, [OpenWindowSnapshot])
 
         var id: String {
             switch self {
             case .pickWindow: "pickWindow"
-            case .addApp: "addApp"
-            case .edit(let rule, _): "edit-\(rule.id)"
+            case .edit(let rule, _): "edit-\(rule?.id ?? "new")"
             }
         }
     }
@@ -43,12 +40,11 @@ struct WindowRulesSettings: View {
                     Button("Add App Rule…") {
                         Task {
                             let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                            activeSheet = .addApp(windows)
+                            activeSheet = .edit(nil, windows)
                         }
                     }
                     .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.accentFill)
+                    .prominentButton()
                     .buttonBorderShape(.roundedRectangle)
                 }
             }
@@ -104,19 +100,6 @@ struct WindowRulesSettings: View {
                     },
                     onCancel: { activeSheet = nil }
                 )
-            case .addApp(let openWindows):
-                WindowRuleEditorSheet(
-                    initialRule: nil,
-                    existingRules: allRules,
-                    openWindows: openWindows,
-                    displays: connectedDisplays,
-                    widthPresets: model.settings.widthPresets,
-                    onSave: { rule in
-                        model.saveWindowRule(rule)
-                        activeSheet = nil
-                    },
-                    onCancel: { activeSheet = nil }
-                )
             case .edit(let rule, let openWindows):
                 WindowRuleEditorSheet(
                     initialRule: rule,
@@ -154,7 +137,11 @@ struct WindowRulesSettings: View {
     }
 
     private func ruleRow(_ rule: WindowRule, index: Int, count: Int) -> some View {
-        let app = rule.bundleID.isEmpty ? nil : InstalledApp.resolve(bundleID: rule.bundleID)
+        let app: InstalledApp? =
+            switch rule.bundleFilter {
+            case .any: nil
+            case .exact(let bundleID): InstalledApp.resolve(bundleID: bundleID)
+            }
         return HStack(spacing: 12) {
             if let icon = app?.icon {
                 Image(nsImage: icon)
@@ -239,7 +226,7 @@ struct WindowRulesSettings: View {
         .padding(.vertical, 10)
     }
 
-    static func matcherSummary(_ matcher: WindowRule.Matcher) -> String {
+    fileprivate static func matcherSummary(_ matcher: WindowRule.Matcher) -> String {
         switch matcher {
         case .allWindows: String(localized: "All windows of this app")
         case .identifier(let id): String(localized: "Window identifier: \(id)")
@@ -287,8 +274,6 @@ private struct DisplayTargetPicker: View {
         }
     }
 
-    /// The display kinds, then each connected display (by UUID when multiple share a model name),
-    /// then the saved display if it is not among the connected options.
     private static func options(saved: WindowRule.DisplayTarget?, displays: [ConnectedDisplay]) -> [DisplayTargetOption]
     {
         var options: [DisplayTargetOption] = [
@@ -351,7 +336,7 @@ private struct InitialWidthPicker: View {
     static func label(for width: WindowRule.InitialWidth) -> String {
         switch width {
         case .ratio(let ratio):
-            ratio.formatted(.percent.precision(.fractionLength(0...2)))
+            widthPercentText(ratio)
         case .complementFocused:
             String(localized: "Fill remaining space")
         }
@@ -360,7 +345,7 @@ private struct InitialWidthPicker: View {
     static func badgeLabel(for width: WindowRule.InitialWidth) -> String {
         switch width {
         case .ratio(let ratio):
-            let formatted = ratio.formatted(.percent.precision(.fractionLength(0...2)))
+            let formatted = widthPercentText(ratio)
             return String(localized: "Width \(formatted)")
         case .complementFocused:
             return String(localized: "Fill remaining space")
@@ -368,7 +353,7 @@ private struct InitialWidthPicker: View {
     }
 }
 
-private enum PlacementChoice: String, CaseIterable {
+private enum PlacementChoice {
     case float
     case keepTiled
     case unchanged
@@ -387,18 +372,6 @@ private enum PlacementChoice: String, CaseIterable {
         case .keepTiled: .keepTiled
         case .unchanged: nil
         }
-    }
-}
-
-extension WindowRule {
-    fileprivate var isValidToSave: Bool {
-        guard !bundleID.isEmpty else { return false }
-        switch matcher {
-        case .allWindows: break
-        case .identifier(let value), .subrole(let value), .exactTitle(let value), .titleContains(let value):
-            if value.isEmpty { return false }
-        }
-        return placement != nil || openInBackground || display != nil || effectiveInitialWidth != nil
     }
 }
 
@@ -466,7 +439,7 @@ private struct RuleBadge: View {
 }
 
 private struct PickOpenWindowSheet: View {
-    private enum FallbackChoice: String, CaseIterable {
+    private enum FallbackChoice {
         case allWindows
         case titleContains
         case floatOnce
@@ -625,15 +598,13 @@ private struct PickOpenWindowSheet: View {
                 .keyboardShortcut(.cancelAction)
             if suggestion == .unreliable && fallbackChoice == .floatOnce {
                 Button("Float Once") { onFloatOnce(window) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.accentFill)
+                    .prominentButton()
                     .keyboardShortcut(.defaultAction)
             } else {
                 Button("Save Rule") {
                     if let candidate { onSave(candidate) }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Palette.accentFill)
+                .prominentButton()
                 .disabled(candidate?.isValidToSave != true)
                 .keyboardShortcut(.defaultAction)
             }
@@ -674,7 +645,7 @@ private struct PickOpenWindowSheet: View {
 }
 
 private struct WindowRuleEditorSheet: View {
-    private enum MatcherKind: String, CaseIterable {
+    private enum MatcherKind {
         case allWindows
         case identifier
         case subrole
@@ -804,8 +775,7 @@ private struct WindowRuleEditorSheet: View {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Button("Save Rule") { onSave(candidate) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.accentFill)
+                    .prominentButton()
                     .disabled(!candidate.isValidToSave)
                     .keyboardShortcut(.defaultAction)
             }
@@ -881,93 +851,5 @@ private struct RulePreviewList: View {
             return willFloat ? String(localized: "Will float") : String(localized: "Will tile")
         }
         return willFloat ? String(localized: "Stays floating") : String(localized: "Stays tiled")
-    }
-}
-
-/// Captures open windows of other apps from the running engine (`query state`) and enriches each with
-/// `AXIdentifier` (and falls back to Accessibility directly if the engine is stopped).
-enum OpenWindowInspector {
-    static func capture(client: EngineClient) async -> [OpenWindowSnapshot] {
-        let ownBundleID = Bundle.main.bundleIdentifier
-        let engineWindows: [EngineQueryState.Window]?
-        if let state = try? await client.queryState() {
-            var seen: Set<Int32> = []
-            engineWindows = state.virtualWorkspaces.flatMap(\.windows).filter {
-                ($0.column != nil || $0.floating) && !$0.bundleId.isEmpty && $0.bundleId != ownBundleID
-                    && seen.insert($0.windowId).inserted
-            }
-        } else {
-            engineWindows = nil
-        }
-
-        return await MainActor.run {
-            let axSnapshots = inspectViaAccessibility()
-            guard let engineWindows, !engineWindows.isEmpty else {
-                return axSnapshots
-            }
-            let axByID = Dictionary(
-                axSnapshots.filter { $0.id != 0 }.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first })
-            // Only use (bundleID, title) fallback when that key is unique on BOTH sides and has no conflicting CGWindowID.
-            let axGrouped = Dictionary(grouping: axSnapshots) { "\($0.bundleID)\0\($0.title)" }
-            let engineGrouped = Dictionary(grouping: engineWindows) { "\($0.bundleId)\0\($0.title)" }
-            return engineWindows.map { entry in
-                let windowID = UInt32(bitPattern: entry.windowId)
-                let key = "\(entry.bundleId)\0\(entry.title)"
-                let uniqueByTitle: OpenWindowSnapshot? = {
-                    guard engineGrouped[key]?.count == 1,
-                        let matches = axGrouped[key], matches.count == 1,
-                        matches[0].id == 0 || matches[0].id == windowID
-                    else { return nil }
-                    return matches[0]
-                }()
-                let ax = axByID[windowID] ?? uniqueByTitle
-                return OpenWindowSnapshot(
-                    id: windowID,
-                    pid: ax?.pid ?? 0,
-                    bundleID: entry.bundleId,
-                    appName: entry.appName,
-                    title: entry.title,
-                    role: entry.role ?? ax?.role,
-                    subrole: entry.subrole ?? ax?.subrole,
-                    identifier: ax?.identifier,
-                    isFloating: entry.floating,
-                    autoFloats: entry.autoFloats ?? ax?.autoFloats ?? false,
-                    manualOverride: entry.manualOverride)
-            }
-            .sorted {
-                let appOrder = $0.appName.localizedStandardCompare($1.appName)
-                if appOrder != .orderedSame { return appOrder == .orderedAscending }
-                let titleOrder = $0.title.localizedStandardCompare($1.title)
-                if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
-                return $0.id < $1.id
-            }
-        }
-    }
-
-    private static func inspectViaAccessibility() -> [OpenWindowSnapshot] {
-        AccessibilityWindows.openWindowsOfRegularApps(requiringBundleID: true).compactMap { app, window in
-            guard let bundleID = app.bundleIdentifier, !bundleID.isEmpty else { return nil }
-            let appName = app.localizedName ?? bundleID
-            let role = AccessibilityWindows.attribute(kAXRoleAttribute, of: window) as? String
-            let subrole = AccessibilityWindows.attribute(kAXSubroleAttribute, of: window) as? String
-            let title = (AccessibilityWindows.attribute(kAXTitleAttribute, of: window) as? String) ?? ""
-            // Not interface text
-            let rawIdentifier = AccessibilityWindows.attribute("AXIdentifier", of: window) as? String
-            let identifier = rawIdentifier?.isEmpty == false ? rawIdentifier : nil
-            let autoFloats = AccessibilityWindows.isAttributeSettable(kAXSizeAttribute, of: window) == false
-            return OpenWindowSnapshot(
-                id: AccessibilityWindows.windowID(of: window),
-                pid: app.processIdentifier,
-                bundleID: bundleID,
-                appName: appName,
-                title: title,
-                role: role,
-                subrole: subrole,
-                identifier: identifier,
-                isFloating: false,
-                autoFloats: autoFloats,
-                hasLivePlacement: false)
-        }
     }
 }

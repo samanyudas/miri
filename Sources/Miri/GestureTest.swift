@@ -13,10 +13,10 @@ import Observation
         case inconclusive
     }
 
-    static let pollInterval: Duration = .milliseconds(150)
+    private static let pollInterval: Duration = .milliseconds(150)
     static let timeout: Duration = .seconds(20)
     /// How long the test keeps watching after the strip moved both ways, so a late Space switch still fails it.
-    static let settle: Duration = .seconds(1)
+    private static let settle: Duration = .seconds(1)
 
     private(set) var phase = Phase.idle
     private(set) var fingers: GestureFingers?
@@ -28,6 +28,10 @@ import Observation
 
     init(model: AppModel) {
         self.model = model
+    }
+
+    isolated deinit {
+        stop()
     }
 
     func start() {

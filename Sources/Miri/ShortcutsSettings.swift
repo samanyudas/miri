@@ -408,7 +408,7 @@ struct ShortcutsSettings: View {
 
 /// One assigned shortcut. Clicking it opens per-shortcut app exceptions; its remove button shows while the pointer is
 /// on its row or the button has keyboard focus, and VoiceOver always finds it.
-struct ShortcutChip: View {
+private struct ShortcutChip: View {
     let label: String
     let action: String
     let showsRemove: Bool
@@ -635,7 +635,7 @@ private struct ShortcutExceptionsPopover: View {
 }
 
 /// The chip that stands in for the shortcut being recorded, showing the modifiers held so far.
-struct RecordingChip: View {
+private struct RecordingChip: View {
     let modifiers: Set<ChordModifier>
     let cancel: () -> Void
 

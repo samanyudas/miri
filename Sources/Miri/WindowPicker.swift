@@ -81,7 +81,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         if notification.object as? NSWindow === panel { close() }
     }
 
-    private func close() {
+    func close() {
         let panel = self.panel
         self.panel = nil
         panel?.orderOut(nil)

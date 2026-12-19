@@ -6,7 +6,6 @@ import Testing
 @MainActor struct ShortcutSearchTests {
     private let us = KeyLayout(inputSourceID: "com.apple.keylayout.US")!
     private let focusWest = ShortcutAction.engine(command: "window_focus_west")
-    private let focusEast = ShortcutAction.engine(command: "window_focus_east")
     private let maximize = ShortcutAction.engine(command: "window_maximize")
     private let center = ShortcutAction.engine(command: "window_center")
     private let jump3 = ShortcutAction.engine(command: "window_focus_3")
@@ -21,33 +20,6 @@ import Testing
         -> [ShortcutAction]
     {
         index.filter(ShortcutAction.editable, query: query, shortcuts: try defaultShortcuts())
-    }
-
-    /// Compiles `Localization/Localizable.xcstrings` into a temporary bundle so tests exercise the real catalog
-    /// across all shipped languages.
-    private func withCompiledCatalogBundle(_ body: (Bundle) throws -> Void) async throws {
-        let repoRoot = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let catalog = repoRoot.appending(path: "Localization/Localizable.xcstrings")
-        let tempDir = FileManager.default.temporaryDirectory.appending(
-            path: "miri-shortcut-search-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let status = try await Task.detached {
-            let process = Process()
-            process.executableURL = URL(filePath: "/usr/bin/xcrun")
-            process.arguments = ["xcstringstool", "compile", catalog.path(), "--output-directory", tempDir.path()]
-            try process.run()
-            process.waitUntilExit()
-            return process.terminationStatus
-        }.value
-        #expect(status == 0)
-
-        let bundle = try #require(Bundle(url: tempDir))
-        try body(bundle)
     }
 
     @Test func emptyAndWhitespaceQueriesKeepDefaultOrder() throws {
@@ -94,63 +66,45 @@ import Testing
         #expect(index.filterOthers(query: "nonexistent", shortcuts: shortcuts).isEmpty)
     }
 
-    @Test func searchesAcrossAllShippedLanguagesFromCompiledCatalog() async throws {
-        try await withCompiledCatalogBundle { bundle in
-            let index = ShortcutSearch(bundle: bundle)
-            // Verify every single shipped language finds Focus column left, interpolated Jump to column 3, and Stop.
-            let queriesByLanguage: [(String, String, ShortcutAction)] = [
-                ("en", "Focus column left", focusWest),
-                ("zh-Hans", "聚焦左侧列", focusWest),
-                ("zh-Hant", "聚焦左側欄", focusWest),
-                ("ja", "左の列にフォーカス", focusWest),
-                ("ko", "왼쪽 열로 초점 이동", focusWest),
-                ("de", "Fokus auf linke Spalte", focusWest),
-                ("fr", "Activer la colonne de gauche", focusWest),
-                ("es", "Activar columna de la izquierda", focusWest),
-                ("it", "Attiva colonna a sinistra", focusWest),
-                ("pt-BR", "Focar coluna à esquerda", focusWest),
-                ("ru", "Фокус на колонку слева", focusWest),
-                ("uk", "Фокус на колонку ліворуч", focusWest),
-                ("ar", "نقل التركيز إلى العمود الأيسر", focusWest),
-                ("hi", "फ़ोकस बाएँ कॉलम पर मूव करें", focusWest),
-                ("nl", "Focus op linkerkolom", focusWest),
-                ("tr", "Odağı soldaki sütuna taşı", focusWest),
-                ("pl", "Przejdź do kolumny po lewej", focusWest),
-                ("id", "Fokus ke kolom kiri", focusWest),
-                ("vi", "Chuyển tiêu điểm sang cột bên trái", focusWest),
-                ("th", "โฟกัสคอลัมน์ทางซ้าย", focusWest),
-                ("sv", "Fokusera kolumn till vänster", focusWest),
-                // Interpolated action titles across scripts.
-                ("zh-Hans-jump", "跳到第 3 列", jump3),
-                ("ja-jump", "3番目の列へ移動", jump3),
-                ("ar-jump", "الانتقال إلى العمود 3", jump3),
-                // Stop action across scripts, including distinct Brazilian and European Portuguese titles.
-                ("pt-BR-stop", "Parar gerenciador de janelas", .stop),
-                ("pt-PT-stop", "Parar gestor de janelas", .stop),
-                ("zh-Hans-stop", "停止窗口管理器", .stop),
-                ("ja-stop", "ウインドウマネージャを停止", .stop),
-            ]
-            for (label, query, expected) in queriesByLanguage {
-                let results = try search(query, index: index)
-                #expect(
-                    results.first == expected, "\(label): expected \(expected) first for \"\(query)\", got \(results)")
-            }
+    @Test func searchesAcrossAllShippedLanguagesFromCompiledCatalog() throws {
+        let catalog = CompiledLocalizationCatalog.shared
+        let index = ShortcutSearch(bundle: catalog.bundle)
 
-            // Cross-language fuzzy, diacritic-insensitive, Turkish-casing, and CJK partial-typo/subsequence queries.
-            #expect(try search("聚焦列", index: index).contains(focusWest))
-            #expect(try search("聚焦 左", index: index).contains(focusWest))
-            #expect(try search("聚焦左测列", index: index).first == focusWest)
-            #expect(try search("向左移东", index: index).first == .engine(command: "window_swap_west"))
-            #expect(try search("窗口管里器", index: index).first == .stop)
-            #expect(try search("最大化窗口", index: index).first == maximize)
-            #expect(try search("ウィンドウ", index: index).contains(maximize))
-            #expect(try search("左列", index: index).contains(focusWest))
-            #expect(try search("YIĞ", index: index).contains(stackWest))
-            #expect(try search("focar coluna a esquerda", index: index).first == focusWest)
-            #expect(try search("cot ben trai", index: index).contains(focusWest))
-            #expect(try search("العمود الايسر", index: index).contains(focusWest))
-            // Full-width digits fold to half-width.
-            #expect(try search("跳到第 ３ 列", index: index).first == jump3)
+        // Read every shipped language's translations directly from the catalog so copy edits never break this test.
+        let focusTranslations = catalog.translations(for: "Focus column left")
+        #expect(focusTranslations.count >= 20)
+        for (lang, query) in focusTranslations {
+            let results = try search(query, index: index)
+            #expect(results.first == focusWest, "\(lang): expected \(focusWest) first for \"\(query)\", got \(results)")
         }
+
+        for (lang, pattern) in catalog.translations(for: "Jump to column %lld") {
+            let query = pattern.replacing("%lld", with: "3")
+            let results = try search(query, index: index)
+            #expect(results.first == jump3, "\(lang)-jump: expected \(jump3) first for \"\(query)\", got \(results)")
+        }
+
+        for (lang, query) in catalog.translations(for: "Stop window manager") {
+            let results = try search(query, index: index)
+            #expect(results.first == .stop, "\(lang)-stop: expected stop first for \"\(query)\", got \(results)")
+        }
+
+        // Cross-language fuzzy, diacritic-insensitive, Turkish-casing, and CJK partial-typo/subsequence queries.
+        #expect(try search("聚焦列", index: index).contains(focusWest))
+        #expect(try search("聚焦 左", index: index).contains(focusWest))
+        #expect(try search("聚焦左测列", index: index).first == focusWest)
+        #expect(try search("向左移东", index: index).first == .engine(command: "window_swap_west"))
+        #expect(try search("窗口管里器", index: index).first == .stop)
+        #expect(try search("最大化窗口", index: index).first == maximize)
+        #expect(try search("ウィンドウ", index: index).contains(maximize))
+        #expect(try search("左列", index: index).contains(focusWest))
+        #expect(try search("YIĞ", index: index).contains(stackWest))
+        #expect(try search("focar coluna a esquerda", index: index).first == focusWest)
+        #expect(try search("cot ben trai", index: index).contains(focusWest))
+        #expect(try search("العمود الايسر", index: index).contains(focusWest))
+        // Full-width digits fold to half-width.
+        let zhJumpFullWidth = try catalog.translation("Jump to column %lld", language: "zh-Hans")
+            .replacing("%lld", with: "３")
+        #expect(try search(zhJumpFullWidth, index: index).first == jump3)
     }
 }

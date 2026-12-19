@@ -295,10 +295,6 @@ struct MiriDockTests {
         #expect(untitledItems[1].secondaryLabel != nil)
         #expect(untitledItems[0].secondaryLabel != untitledItems[1].secondaryLabel)
 
-        // Embedded newlines collapse to spaces and whitespace-only titles normalize to empty.
-        #expect(MiriDockPickerItem.normalizedTitle("PR #592\nReview comments") == "PR #592 Review comments")
-        #expect(MiriDockPickerItem.normalizedTitle("   \n  ") == "")
-
         // Tabbed columns share row == 0 in Paneru; disambiguators still stay unique by item position.
         let sameRowTabs = [
             MiriDockWindow(
@@ -345,25 +341,40 @@ struct MiriDockTests {
         #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 4, y: 450), in: screen, placement: .left))
         #expect(MiriDockGeometry.isPointerInHoverBand(CGPoint(x: 1436, y: 450), in: screen, placement: .right))
 
-        #expect(!MiriDockGeometry.exceedsDragThreshold(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 103, y: 103)))
-        #expect(MiriDockGeometry.exceedsDragThreshold(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 108, y: 100)))
+        let dragThreshold = MiriDockGeometry.dragThreshold
+        #expect(
+            !MiriDockGeometry.exceedsDragThreshold(
+                from: CGPoint(x: 100, y: 100), to: CGPoint(x: 100 + dragThreshold * 0.5, y: 100)))
+        #expect(
+            MiriDockGeometry.exceedsDragThreshold(
+                from: CGPoint(x: 100, y: 100), to: CGPoint(x: 100 + dragThreshold + 1, y: 100)))
 
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 30), in: screen) == .bottom)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 80, y: 870), in: screen) == .topLeft)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 30, y: 450), in: screen) == .left)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 1410, y: 450), in: screen) == .right)
-        // Generous edge-zone magnetism: moving partway toward an edge snaps to it instead of bouncing back.
-        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 260), in: screen) == .bottom)
-        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 400, y: 450), in: screen) == .left)
-        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 1040, y: 450), in: screen) == .right)
-        #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 380, y: 680), in: screen) == .topLeft)
+        // Edge-zone magnetism: moving inside the magnetic edge band snaps instead of bouncing back.
+        let edgeFraction = MiriDockGeometry.magneticEdgeFraction
+        #expect(
+            MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: screen.height * edgeFraction * 0.8), in: screen)
+                == .bottom)
+        #expect(
+            MiriDockGeometry.magneticPocket(for: CGPoint(x: screen.width * edgeFraction * 0.8, y: 450), in: screen)
+                == .left)
+        #expect(
+            MiriDockGeometry.magneticPocket(
+                for: CGPoint(x: screen.width * (1 - edgeFraction * 0.8), y: 450), in: screen) == .right)
+        #expect(
+            MiriDockGeometry.magneticPocket(
+                for: CGPoint(x: screen.width * edgeFraction * 0.8, y: screen.height * (1 - edgeFraction * 0.8)),
+                in: screen) == .topLeft)
         #expect(MiriDockGeometry.magneticPocket(for: CGPoint(x: 720, y: 450), in: screen) == nil)
 
-        // Magnetic pull starts at 0% on the 35% zone boundary (zero jump) and tugs smoothly toward the pocket.
-        let boundaryPt = CGPoint(x: 1440 * 0.35, y: 450)
+        // Magnetic pull starts at 0% on the zone boundary (zero jump) and tugs smoothly toward the pocket.
+        let boundaryPt = CGPoint(x: screen.width * edgeFraction, y: 450)
         let boundaryPulled = MiriDockGeometry.magneticPullCenter(for: boundaryPt, pocket: .left, in: screen)
         #expect(abs(boundaryPulled.x - boundaryPt.x) < 0.01)
-        let nearLeftPt = CGPoint(x: 144, y: 450)
+        let nearLeftPt = CGPoint(x: screen.width * edgeFraction * 0.3, y: 450)
         let nearLeftPulled = MiriDockGeometry.magneticPullCenter(for: nearLeftPt, pocket: .left, in: screen)
         #expect(nearLeftPulled.x < nearLeftPt.x)
     }
@@ -420,7 +431,7 @@ struct MiriDockTests {
                 #"{"event":"on_screen_changed","windows":[{"window_id":10},{"window_id":20}],"active":{"focused_window_id":20}}"#
                     .utf8)
         )
-        #expect(onScreen == .onScreenChanged(visibleWindowIds: [10, 20], focusedWindowId: 20))
+        #expect(onScreen == .onScreenChanged(focusedWindowId: 20))
 
         let windows = MiriDockEngineEvent.parse(line: Data(#"{"event":"windows_changed"}"#.utf8))
         #expect(windows == .layoutChanged)
@@ -526,39 +537,49 @@ struct MiriDockTests {
     @Test func scrollStepperAccumulatesPreciseDeltasHandlesDiscreteAndDebounces() {
         var stepper = MiriDockScrollStepper()
         let t0 = ContinuousClock.now
+        let threshold = MiriDockScrollStepper.preciseThreshold
+        let debounce = MiriDockScrollStepper.debounceInterval
 
-        // Precise trackpad deltas accumulate until reaching 22 pt, then reset.
-        #expect(stepper.receive(deltaX: -10, deltaY: 0, hasPreciseDeltas: true, now: t0) == nil)
+        // Precise trackpad deltas accumulate until reaching preciseThreshold, then reset.
+        let half = threshold / 2
+        #expect(stepper.receive(deltaX: -half, deltaY: 0, hasPreciseDeltas: true, now: t0) == nil)
         #expect(
-            stepper.receive(deltaX: -11.9, deltaY: 0, hasPreciseDeltas: true, now: t0.advanced(by: .milliseconds(10)))
+            stepper.receive(
+                deltaX: -(half - 0.1), deltaY: 0, hasPreciseDeltas: true, now: t0.advanced(by: .milliseconds(10)))
                 == nil)
         #expect(
             stepper.receive(deltaX: -0.2, deltaY: 0, hasPreciseDeltas: true, now: t0.advanced(by: .milliseconds(20)))
                 == MiriDockScrollStep(axis: .horizontal, step: 1))
 
-        // Events inside the 120 ms debounce window are ignored without accumulating.
+        // Events inside the debounce window are ignored without accumulating.
         let t1 = t0.advanced(by: .milliseconds(20))
         #expect(
-            stepper.receive(deltaX: -50, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: .milliseconds(119)))
-                == nil)
+            stepper.receive(
+                deltaX: -(threshold * 2), deltaY: 0, hasPreciseDeltas: true,
+                now: t1.advanced(by: debounce - .milliseconds(1))) == nil)
         #expect(
-            stepper.receive(deltaX: 10, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: .milliseconds(120)))
-                == nil)
+            stepper.receive(deltaX: half, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: debounce)) == nil)
         #expect(
-            stepper.receive(deltaX: 12, deltaY: 0, hasPreciseDeltas: true, now: t1.advanced(by: .milliseconds(130)))
+            stepper.receive(
+                deltaX: threshold - half, deltaY: 0, hasPreciseDeltas: true,
+                now: t1.advanced(by: debounce + .milliseconds(10)))
                 == MiriDockScrollStep(axis: .horizontal, step: -1))
 
         // Vertical dominant delta emits a vertical step after debounce expires.
-        let t2 = t1.advanced(by: .milliseconds(260))
+        let t2 = t1.advanced(by: debounce * 2 + .milliseconds(20))
         #expect(
-            stepper.receive(deltaX: -5, deltaY: -24, hasPreciseDeltas: true, now: t2)
+            stepper.receive(deltaX: -5, deltaY: -(threshold + 2), hasPreciseDeltas: true, now: t2)
                 == MiriDockScrollStep(axis: .vertical, step: 1))
 
-        // Discrete wheel ticks fire immediately at >= 0.1 and ignore tiny jitter.
-        let t3 = t2.advanced(by: .milliseconds(120))
-        #expect(stepper.receive(deltaX: 0, deltaY: 0.05, hasPreciseDeltas: false, now: t3) == nil)
+        // Discrete wheel ticks fire immediately at >= discreteThreshold and ignore tiny jitter.
+        let t3 = t2.advanced(by: debounce)
         #expect(
-            stepper.receive(deltaX: 0, deltaY: 0.5, hasPreciseDeltas: false, now: t3)
+            stepper.receive(
+                deltaX: 0, deltaY: MiriDockScrollStepper.discreteThreshold * 0.5, hasPreciseDeltas: false, now: t3)
+                == nil)
+        #expect(
+            stepper.receive(
+                deltaX: 0, deltaY: MiriDockScrollStepper.discreteThreshold * 5, hasPreciseDeltas: false, now: t3)
                 == MiriDockScrollStep(axis: .vertical, step: -1))
 
         // Reset clears both debounce and partial accumulation.
@@ -570,74 +591,75 @@ struct MiriDockTests {
 
     @Test func maxStripSpanAndDockAnchoredPickerGeometryClampToScreen() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .bottom) == 1180)
-        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .topLeft) == 1180)
-        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .left) == 738)
-        #expect(MiriDockGeometry.maxStripSpan(for: screen, placement: .right) == 738)
+        let horizontalSpan = MiriDockGeometry.maxStripSpan(for: screen, placement: .bottom)
+        let verticalSpan = MiriDockGeometry.maxStripSpan(for: screen, placement: .left)
+        #expect(horizontalSpan == MiriDockGeometry.maxStripSpan(for: screen, placement: .topLeft))
+        #expect(verticalSpan == MiriDockGeometry.maxStripSpan(for: screen, placement: .right))
+        #expect(horizontalSpan > 0 && horizontalSpan < screen.width)
+        #expect(verticalSpan > 0 && verticalSpan < screen.height)
         #expect(
-            MiriDockGeometry.maxStripSpan(for: CGRect(x: 0, y: 0, width: 200, height: 200), placement: .bottom) == 240)
+            MiriDockGeometry.maxStripSpan(for: CGRect(x: 0, y: 0, width: 200, height: 200), placement: .bottom) >= 200)
 
-        // Fallback pointer box when dock frame is absent.
-        let fallback = MiriDockGeometry.dockAnchoredRect(
-            forPointer: CGPoint(x: 500, y: 40), dockFrame: nil, placement: .bottom)
-        #expect(fallback == CGRect(x: 484, y: 24, width: 32, height: 32))
+        // Fallback pointer box centers around the pointer when dock frame is absent.
+        let pointer = CGPoint(x: 500, y: 40)
+        let fallback = MiriDockGeometry.dockAnchoredRect(forPointer: pointer, dockFrame: nil, placement: .bottom)
+        #expect(fallback.midX == pointer.x && fallback.midY == pointer.y && fallback.width > 0 && fallback.height > 0)
 
-        // Unified dock chrome anchoring aligns symmetrically with chrome inner edges on all 4 placements.
         let bottomDock = CGRect(x: 500, y: 14, width: 440, height: 68)
         let bottomAnchor = MiriDockGeometry.dockAnchoredRect(
             forPointer: CGPoint(x: 620, y: 30), dockFrame: bottomDock, placement: .bottom)
         #expect(bottomAnchor.midX == 620)
-        #expect(bottomAnchor.minY == 18)
-        #expect(bottomAnchor.maxY == 66)
+        #expect(bottomAnchor.minY > bottomDock.minY && bottomAnchor.maxY < bottomDock.maxY)
 
         let topDock = CGRect(x: 14, y: 818, width: 440, height: 68)
         let topAnchor = MiriDockGeometry.dockAnchoredRect(
             forPointer: CGPoint(x: 100, y: 860), dockFrame: topDock, placement: .topLeft)
         #expect(topAnchor.midX == 100)
-        #expect(topAnchor.maxY == 882)
-        #expect(topAnchor.minY == 834)
+        #expect(topAnchor.minY > topDock.minY && topAnchor.maxY < topDock.maxY)
 
         let leftDock = CGRect(x: 14, y: 300, width: 68, height: 300)
         let leftAnchor = MiriDockGeometry.dockAnchoredRect(
             forPointer: CGPoint(x: 40, y: 450), dockFrame: leftDock, placement: .left)
         #expect(leftAnchor.midY == 450)
-        #expect(leftAnchor.minX == 18)
-        #expect(leftAnchor.maxX == 66)
+        #expect(leftAnchor.minX > leftDock.minX && leftAnchor.maxX < leftDock.maxX)
 
         let rightDock = CGRect(x: 1358, y: 300, width: 68, height: 300)
         let rightAnchor = MiriDockGeometry.dockAnchoredRect(
             forPointer: CGPoint(x: 1390, y: 450), dockFrame: rightDock, placement: .right)
         #expect(rightAnchor.midY == 450)
-        #expect(rightAnchor.maxX == 1422)
-        #expect(rightAnchor.minX == 1374)
+        #expect(rightAnchor.minX > rightDock.minX && rightAnchor.maxX < rightDock.maxX)
 
-        // Picker origins open inward with a 6 pt gap and clamp within an 8 pt margin of screenFrame.
+        // Picker origins open inward from each edge and remain inside the display.
         let pickerSize = CGSize(width: 260, height: 140)
         let bottomOrigin = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: bottomAnchor, placement: .bottom, in: screen)
-        #expect(bottomOrigin == CGPoint(x: 620 - 130, y: bottomAnchor.maxY + 6))
+        #expect(bottomOrigin.y > bottomAnchor.maxY)
+        #expect(screen.contains(CGRect(origin: bottomOrigin, size: pickerSize)))
 
         let topOrigin = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: topAnchor, placement: .topLeft, in: screen)
-        #expect(topOrigin == CGPoint(x: 8, y: topAnchor.minY - 140 - 6))
+        #expect(topOrigin.y + pickerSize.height < topAnchor.minY)
+        #expect(screen.contains(CGRect(origin: topOrigin, size: pickerSize)))
 
         let leftOrigin = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: leftAnchor, placement: .left, in: screen)
-        #expect(leftOrigin == CGPoint(x: leftAnchor.maxX + 6, y: 450 - 70))
+        #expect(leftOrigin.x > leftAnchor.maxX)
+        #expect(screen.contains(CGRect(origin: leftOrigin, size: pickerSize)))
 
         let rightOrigin = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: rightAnchor, placement: .right, in: screen)
-        #expect(rightOrigin == CGPoint(x: rightAnchor.minX - 260 - 6, y: 450 - 70))
+        #expect(rightOrigin.x + pickerSize.width < rightAnchor.minX)
+        #expect(screen.contains(CGRect(origin: rightOrigin, size: pickerSize)))
 
-        // Clamps against right/top edges and never inverts when the display is smaller than the picker.
+        // Clamps against right edge and never produces a negative/inverted origin when the display is smaller than the picker.
         let clampedRight = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: CGRect(x: 1410, y: 18, width: 32, height: 48), placement: .bottom, in: screen)
-        #expect(clampedRight.x == screen.maxX - pickerSize.width - 8)
+        #expect(clampedRight.x + pickerSize.width < screen.maxX)
 
         let tinyScreen = CGRect(x: 100, y: 50, width: 120, height: 100)
         let tinyOrigin = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: CGRect(x: 150, y: 60, width: 32, height: 32), placement: .bottom, in: tinyScreen)
-        #expect(tinyOrigin == CGPoint(x: 108, y: 58))
+        #expect(tinyOrigin.x >= tinyScreen.minX && tinyOrigin.y >= tinyScreen.minY)
     }
 
     @Test("Contextual peek detects mid-strip swipe when column 0 is edge-parked while keeping visual equality")

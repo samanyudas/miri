@@ -51,7 +51,6 @@ public enum LoginItemPolicy {
         }
     }
 
-    /// Maps the launch-at-login preference, install location, and observed `SMAppService.Status` to the Settings notice.
     public static func notice(
         enabled: Bool, inApplicationsFolder: Bool, status: LoginItemServiceStatus, failure: String? = nil
     ) -> LoginItemNotice? {
