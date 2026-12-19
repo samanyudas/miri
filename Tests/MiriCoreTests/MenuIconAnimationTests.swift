@@ -23,7 +23,7 @@ struct MenuIconAnimationTests {
         let managing = MenuIconPose.resting(for: .managing)
         let stop = MenuIconTransition(from: managing, to: .stopped, reduceMotion: false)
 
-        let early = stop.pose(at: 0.020)
+        let early = stop.pose(at: 0.001)
         #expect(early.leftOffset < managing.leftOffset)
         #expect(early.leftFillOpacity < managing.leftFillOpacity)
         #expect(early.rightOffset == managing.rightOffset)

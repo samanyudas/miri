@@ -3,11 +3,16 @@ import MiriCore
 
 /// Global shortcuts that Miri handles, rather than sending directly to the engine.
 final class ApplicationShortcuts {
-    private static let signature = OSType(0x4D_69_72_69)
+    private static let signature = OSType(0x4D_69_72_69)  // ASCII "Miri"
     private var actions: [UInt32: () -> Void] = [:]
     private var nextID: UInt32 = 1
     private var hotKeys: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
+
+    isolated deinit {
+        for hotKey in hotKeys { UnregisterEventHotKey(hotKey) }
+        if let handler { RemoveEventHandler(handler) }
+    }
 
     /// Replaces the registered shortcuts. A chord with fn, or with a key the layout cannot place, is skipped, because
     /// Carbon hot keys have no fn modifier.

@@ -96,7 +96,7 @@ import QuartzCore
     }
 
     /// Draws the 18x18 template icon matching `assets/menubar-icon.svg` and `assets/menubar-icon-stopped.svg`.
-    static func render(pose: MenuIconPose) -> NSImage {
+    private static func render(pose: MenuIconPose) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.setAllowsAntialiasing(true)

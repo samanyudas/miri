@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import MiriCore
 
 struct AXObservation: Codable {
     let schemaVersion: Int
@@ -22,7 +23,7 @@ struct Report: Encodable {
     let permissionAttribution = "unresolved"
 }
 
-enum ExperimentError: LocalizedError {
+private enum ExperimentError: LocalizedError {
     case failure(String)
 
     var errorDescription: String? {
@@ -105,7 +106,7 @@ final class PermissionExperiment {
         process.executableURL = executable
         process.arguments = ["miri-ax-probe", "--target-pid", String(targetPid)]
         var environment = ProcessInfo.processInfo.environment
-        environment.removeValue(forKey: "PANERU_CONFIG")
+        environment.removeValue(forKey: EnginePaths.configEnvironmentKey)
         process.environment = environment
         process.standardOutput = stdout
         process.standardError = stderr
@@ -135,7 +136,7 @@ final class PermissionExperiment {
             engine.targetPid == targetPid, engine.executable.hasPrefix("/"),
             URL(fileURLWithPath: engine.executable).resolvingSymlinksInPath().path
                 == executable.resolvingSymlinksInPath().path,
-            engine.bundleIdentifier == Bundle.main.bundleIdentifier.map({ "\($0).engine" })
+            engine.bundleIdentifier == Bundle.main.bundleIdentifier.map(AppIdentity.engineServiceName(for:))
         else {
             throw ExperimentError.failure(
                 String(localized: "The engine response has an unexpected identity or schema."))

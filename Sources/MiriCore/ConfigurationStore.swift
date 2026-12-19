@@ -208,8 +208,7 @@ public final class ConfigurationStore {
         } catch {
             throw .notEditable(String(describing: error))
         }
-        let versionPath = ["miri", "default_bindings_version"]
-        let upgrades = current.value(at: versionPath) != next.value(at: versionPath)
+        let upgrades = current.value(at: DefaultBinding.versionPath) != next.value(at: DefaultBinding.versionPath)
         try commit(next, replacing: current, backingUpBefore: upgrades ? String(localized: "upgrading it") : nil)
         if !hasUnresolvedEngineKeys {
             issue = nil

@@ -148,7 +148,7 @@ extension TOMLDocument {
         return ["\n"]
     }
 
-    func sectionScalarRange(for table: [String]) -> Range<Int>? {
+    private func sectionScalarRange(for table: [String]) -> Range<Int>? {
         guard let header = headers.first(where: { $0.path == table && !$0.isArray }) else { return nil }
         let nextHeaderStart = headers.first { $0.lineStart > header.lineStart }?.lineStart ?? Int.max
         let sectionAssignments = assignments.filter {
@@ -173,10 +173,7 @@ extension TOMLDocument {
             let rootStatements = assignments.filter { $0.table.isEmpty && $0.lineEnd <= firstHeader }
             return rootStatements.last?.lineEnd ?? (headers.isEmpty ? text.unicodeScalars.count : contentStart)
         }
-        guard let header = headers.first(where: { $0.path == table && !$0.isArray }) else { return nil }
-        let statements = assignments.filter { $0.table == table && !$0.inTableArray && $0.lineEnd > header.lineEnd }
-        let nextHeader = headers.first { $0.lineEnd > header.lineEnd }?.lineEnd ?? Int.max
-        return statements.last { $0.lineEnd < nextHeader }?.lineEnd ?? header.lineEnd
+        return sectionScalarRange(for: table)?.upperBound
     }
 
     private func replacing(_ range: Range<Int>, with replacement: String) -> String {

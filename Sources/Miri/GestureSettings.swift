@@ -73,7 +73,6 @@ struct GestureSettings: View {
         ) {
             TrackpadPicture(fingers: model.settings.stripGesture.fingers, reversed: model.settings.reverseSwipe)
         } trailing: {
-            // The test is offered only when Miri cannot read the macOS gesture settings.
             if case .needsTest = model.gestureState {
                 GestureTestButton(blocker: model.gestureTestBlocker, prominentWhenEnabled: true) {
                     testing = true
@@ -220,7 +219,7 @@ private struct TrackpadPicture: View {
 
 extension AppModel {
     /// One line about the strip swipe, which Settings and the test tools read as its status.
-    var gestureSummary: String {
+    fileprivate var gestureSummary: String {
         switch gestureState {
         case .off: String(localized: "Off")
         case .enabled(let date?):
@@ -233,7 +232,7 @@ extension AppModel {
 }
 
 extension MiriCore.GestureState.TestReason {
-    var explanation: String {
+    fileprivate var explanation: String {
         switch self {
         case .neverTested: String(localized: "not tested yet")
         case .fingersChanged: String(localized: "the finger count changed")
@@ -243,8 +242,7 @@ extension MiriCore.GestureState.TestReason {
         }
     }
 
-    /// The reason as a sentence for the Gestures page, or nothing when the swipe was never tested.
-    var sentence: String? {
+    fileprivate var sentence: String? {
         switch self {
         case .neverTested: nil
         case .fingersChanged: String(localized: "The finger count changed.")
@@ -337,7 +335,6 @@ struct GestureTestSheet: View {
         }
     }
 
-    /// What Miri has seen so far, in a tinted box like the status cards in Settings.
     private var progress: some View {
         HStack(spacing: 10) {
             switch test.phase {
@@ -372,7 +369,6 @@ struct GestureTestSheet: View {
 
     private var checkmark: some View {
         NoticeGlyph(kind: .success, size: 18)
-            .accessibilityHidden(true)
     }
 
     @ViewBuilder private var buttons: some View {

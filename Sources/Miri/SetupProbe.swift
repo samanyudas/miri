@@ -39,6 +39,15 @@ private nonisolated final class ProcessExitSignal: Sendable {
     }
 }
 
+/// Shared CLI contract for the out-of-process Accessibility trust probe launched by `SetupProbe`.
+nonisolated enum TrustProbeContract {
+    static let flag = "--accessibility-trust-probe"
+    static let directoryPrefix = "miri-trust-"
+    static let fileName = "trusted"
+    static let trustedPayload = "1"
+    static let untrustedPayload = "0"
+}
+
 /// Reads macOS permissions and preferences for setup checks, and hosts small AppKit system helpers.
 /// It never writes preferences.
 enum SetupProbe {
@@ -52,7 +61,6 @@ enum SetupProbe {
     /// Reads Accessibility trust without prompting.
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
-    /// Checks live running applications and user processes for competing window managers.
     static var hasCompetingManager: Bool {
         let bundles = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         return SetupChecker.hasCompetingManager(
@@ -94,7 +102,7 @@ enum SetupProbe {
     static func probeAccessibilityTrustOutOfProcess(bundleURL: URL = Bundle.main.bundleURL) async -> Bool? {
         guard bundleURL.pathExtension == "app" else { return nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "miri-trust-\(UUID().uuidString)", isDirectory: true)
+            "\(TrustProbeContract.directoryPrefix)\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -102,14 +110,14 @@ enum SetupProbe {
             return nil
         }
         defer { try? FileManager.default.removeItem(at: directory) }
-        let output = directory.appendingPathComponent("trusted")
+        let output = directory.appendingPathComponent(TrustProbeContract.fileName)
         guard FileManager.default.createFile(atPath: output.path, contents: nil, attributes: [.posixPermissions: 0o600])
         else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         let waitFlag = "-W"  // Not interface text
         process.arguments = [
-            "-n", "-g", waitFlag, bundleURL.path, "--args", "--accessibility-trust-probe", output.path,
+            "-n", "-g", waitFlag, bundleURL.path, "--args", TrustProbeContract.flag, output.path,
         ]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
@@ -124,8 +132,8 @@ enum SetupProbe {
             let raw = try? String(contentsOf: output, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
         switch raw {
-        case "1": return true
-        case "0": return false
+        case TrustProbeContract.trustedPayload: return true
+        case TrustProbeContract.untrustedPayload: return false
         default: return nil
         }
     }
@@ -172,16 +180,19 @@ enum SetupProbe {
         }
         // Clicking a menu bar item while another app is frontmost leaves Miri inactive, so Finder cannot take focus
         // under cooperative activation. Activate Miri first, then hand activation to Finder once Miri is active.
-        var revealed = false
-        nonisolated(unsafe) var observer: NSObjectProtocol?
+        final class ActivationHandoff {
+            var revealed = false
+            var observer: NSObjectProtocol?
+        }
+        let handoff = ActivationHandoff()
         let finish: @MainActor () -> Void = {
-            guard !revealed else { return }
-            revealed = true
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
+            guard !handoff.revealed else { return }
+            handoff.revealed = true
+            if let observer = handoff.observer { NotificationCenter.default.removeObserver(observer) }
+            handoff.observer = nil
             reveal()
         }
-        observer = NotificationCenter.default.addObserver(
+        handoff.observer = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main
         ) { _ in
             MainActor.assumeIsolated { finish() }

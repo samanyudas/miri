@@ -7,7 +7,7 @@ import Foundation
 /// up with `keycode_for_key_name`.
 /// Names are case-sensitive. `scripts/check-compat.py` checks the tables below against the engine's.
 enum EngineKey {
-    enum Problem {
+    enum Problem: Equatable, Sendable {
         case extraDash(text: String)
         case invalidModifier(text: String, name: String)
         case unknownKey(text: String, name: String)
@@ -53,14 +53,14 @@ enum EngineKey {
         return (modifiers, key)
     }
 
-    static func problem(in text: String, layout: KeyLayout = .positional) -> Problem? {
+    static func problem(in text: String, keyCode: (String) -> UInt16?) -> Problem? {
         guard let (modifiers, key) = split(text) else {
             return .extraDash(text: text)
         }
         for name in modifiers where !modifierNames.contains(name) {
             return .invalidModifier(text: text, name: name)
         }
-        guard layout.keyCode(for: key) == nil else { return nil }
+        guard keyCode(key) == nil else { return nil }
         return .unknownKey(text: text, name: key)
     }
 

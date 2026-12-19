@@ -46,15 +46,11 @@ SILENT_SIDE_EFFECT_TRY = re.compile(r"^\s*try\?\s+(?:await\s+client\.\w+|\w+\.wr
 
 # Explicit allowlists for concurrency escape hatches and direct child-process spawning.
 UNCHECKED_CONCURRENCY_ALLOWLIST = {
-    "Sources/Miri/SetupProbe.swift": 1,
-    "Sources/MiriCore/EngineClient.swift": 2,
-    "Sources/MiriCore/EngineProcess.swift": 1,
     "Sources/MiriCore/LicenseManager.swift": 1,
 }
 PROCESS_SPAWN_ALLOWLIST = {
     "Sources/Miri/PermissionExperiment.swift": 1,
     "Sources/Miri/SetupProbe.swift": 2,
-    "Sources/MiriCore/EngineClient.swift": 1,
     "Sources/MiriCore/EngineProcess.swift": 1,
 }
 

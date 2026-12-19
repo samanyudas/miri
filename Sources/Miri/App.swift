@@ -7,17 +7,18 @@ import SwiftUI
 enum MiriEntry {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        if arguments.count == 2, arguments[0] == "--accessibility-trust-probe" {
+        if arguments.count == 2, arguments[0] == TrustProbeContract.flag {
             let outputURL = URL(fileURLWithPath: arguments[1]).resolvingSymlinksInPath()
             let parentURL = outputURL.deletingLastPathComponent().resolvingSymlinksInPath()
             let tempRoot = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-            guard outputURL.lastPathComponent == "trusted",
-                parentURL.lastPathComponent.hasPrefix("miri-trust-"),
+            guard outputURL.lastPathComponent == TrustProbeContract.fileName,
+                parentURL.lastPathComponent.hasPrefix(TrustProbeContract.directoryPrefix),
                 parentURL.deletingLastPathComponent().path == tempRoot.path
             else {
                 exit(2)
             }
-            let payload = Data((AXIsProcessTrusted() ? "1" : "0").utf8)
+            let payload = Data(
+                (AXIsProcessTrusted() ? TrustProbeContract.trustedPayload : TrustProbeContract.untrustedPayload).utf8)
             do {
                 try payload.write(to: outputURL, options: .atomic)
                 exit(0)
@@ -45,7 +46,7 @@ struct MiriApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let selftestArguments: [String]?
     let model: AppModel
-    let experiment = PermissionExperiment()
+    private var experiment: PermissionExperiment?
     lazy var presenter = WindowPresenter(model: model)
     private var quitting = false
     private var terminationSignal: DispatchSourceSignal?
@@ -71,13 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows {
-            presenter.show(model.isLicenseBlockingStart ? .licenseGate : .settings)
+            presenter.show(.settings)
         }
         return true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if experiment.isChecking {
+        if let experiment, experiment.isChecking {
             experiment.quit()
             return .terminateCancel
         }
@@ -116,7 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try Data(String(getpid()).utf8).write(to: destination.appendingPathExtension("pid"), options: .atomic)
         } catch { exit(1) }
-        experiment.check(targetPid: pid) { result in
+        let runner = PermissionExperiment()
+        experiment = runner
+        runner.check(targetPid: pid) { result in
             do {
                 let data: Data
                 switch result {

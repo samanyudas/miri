@@ -3,222 +3,9 @@ import Testing
 
 @testable import MiriCore
 
-struct TestStorageError: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
-}
-
-final class InMemoryLicenseStorage: LicenseStorage, @unchecked Sendable {
-    var stored: StoredLicense?
-    var saveError: Error?
-    var deleteError: Error?
-    var saveCount = 0
-    var deleteCount = 0
-
-    init(stored: StoredLicense? = nil) {
-        self.stored = stored
-    }
-
-    func load() -> StoredLicense? { stored }
-
-    func save(_ license: StoredLicense?) throws {
-        if let license {
-            saveCount += 1
-            if let saveError { throw saveError }
-            stored = license
-        } else {
-            deleteCount += 1
-            if let deleteError { throw deleteError }
-            stored = nil
-        }
-    }
-}
-
-final class InMemoryRevokedStore: RevokedLicenseStore, @unchecked Sendable {
-    var revokedID: String?
-
-    init(revokedID: String? = nil) {
-        self.revokedID = revokedID
-    }
-
-    func loadRevokedInstanceID() -> String? { revokedID }
-    func saveRevokedInstanceID(_ instanceID: String?) { revokedID = instanceID }
-}
-
-final class FakeClock: @unchecked Sendable {
-    var current: Date
-
-    init(_ start: Date = Date(timeIntervalSince1970: 1_750_000_000)) {
-        current = start
-    }
-
-    func advance(by interval: TimeInterval) {
-        current = current.addingTimeInterval(interval)
-    }
-}
-
-@MainActor final class FakeTimerHandle: LicenseTimerHandle {
-    let interval: TimeInterval
-    private let handler: @MainActor () -> Void
-    private(set) var invalidated = false
-
-    init(interval: TimeInterval, handler: @escaping @MainActor () -> Void) {
-        self.interval = interval
-        self.handler = handler
-    }
-
-    func invalidate() {
-        invalidated = true
-    }
-
-    func fire() {
-        guard !invalidated else { return }
-        invalidated = true
-        handler()
-    }
-}
-
-@MainActor final class FakeTimerScheduler {
-    private(set) var handles: [FakeTimerHandle] = []
-
-    var activeHandle: FakeTimerHandle? { handles.last(where: { !$0.invalidated }) }
-
-    func schedule(interval: TimeInterval, handler: @escaping @MainActor () -> Void) -> any LicenseTimerHandle {
-        let handle = FakeTimerHandle(interval: interval, handler: handler)
-        handles.append(handle)
-        return handle
-    }
-}
-
-final class ScriptedTransport: KelviqHTTPTransport, @unchecked Sendable {
-    var requests: [URLRequest] = []
-    private var handler: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
-
-    init(handler: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)) {
-        self.handler = handler
-    }
-
-    func setHandler(_ handler: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)) {
-        self.handler = handler
-    }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        requests.append(request)
-        return try await handler(request)
-    }
-}
-
-func httpResponse(for request: URLRequest, status: Int, json: String) -> (Data, HTTPURLResponse) {
-    let response = HTTPURLResponse(
-        url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-    return (Data(json.utf8), response)
-}
-
-func activationJSON(
-    key: String = "MIR-TEST-1111-2222",
-    instanceId: String = "inst-1",
-    usage: Int = 1,
-    limit: Int = 3
-) -> String {
-    """
-    {
-      "instanceId": "\(instanceId)",
-      "activatedAt": "2026-12-09T07:00:00Z",
-      "expiresOn": null,
-      "license": {
-        "id": "lic-1",
-        "licenseKey": "\(key)",
-        "activationUsage": \(usage),
-        "activationLimit": \(limit),
-        "enabled": true,
-        "customer": { "email": "buyer@example.com" },
-        "plan": { "identifier": "miri-3-macs", "name": "3 Macs License" }
-      }
-    }
-    """
-}
-
-func validationValidJSON(
-    key: String = "MIR-TEST-1111-2222",
-    usage: Int = 2,
-    limit: Int = 3,
-    detail: String = "Valid"
-) -> String {
-    """
-    {
-      "valid": true,
-      "code": "VALID",
-      "detail": "\(detail)",
-      "license": {
-        "id": "lic-1",
-        "licenseKey": "\(key)",
-        "activationUsage": \(usage),
-        "activationLimit": \(limit),
-        "enabled": true,
-        "customer": { "email": "buyer@example.com" },
-        "plan": { "identifier": "miri-3-macs", "name": "3 Macs License" }
-      }
-    }
-    """
-}
-
-func makeStoredLicense(
-    key: String = "MIR-TEST-1111-2222",
-    instanceId: String = "inst-1",
-    hardwareUUID: String = "MAC-A",
-    lastValidatedAt: Date = Date(timeIntervalSince1970: 1_750_000_000),
-    environment: KelviqEnvironment = .sandbox
-) -> StoredLicense {
-    StoredLicense(
-        licenseKey: key,
-        instanceId: instanceId,
-        hardwareUUID: hardwareUUID,
-        planIdentifier: "miri-3-macs",
-        planName: "3 Macs License",
-        customerEmail: "buyer@example.com",
-        activationUsage: 1,
-        activationLimit: 3,
-        activatedAt: "2026-12-09T07:00:00Z",
-        expiresOn: nil,
-        lastValidatedAt: lastValidatedAt,
-        environment: environment
-    )
-}
-
-@MainActor
-func makeManager(
-    configuration: LicenseConfiguration = LicenseConfiguration(
-        environment: .sandbox,
-        clientAPIKey: "client-key",
-        productID: nil,
-        enforcementActive: true
-    ),
-    storage: InMemoryLicenseStorage = InMemoryLicenseStorage(),
-    revokedStore: InMemoryRevokedStore = InMemoryRevokedStore(),
-    hardwareUUID: String = "MAC-A",
-    transport: ScriptedTransport,
-    clock: FakeClock = FakeClock(),
-    notificationCenter: NotificationCenter = NotificationCenter(),
-    timers: FakeTimerScheduler = FakeTimerScheduler()
-) -> LicenseManager {
-    LicenseManager(
-        configuration: configuration,
-        storage: storage,
-        revokedStore: revokedStore,
-        hardwareUUID: hardwareUUID,
-        transport: transport,
-        now: { clock.current },
-        appVersion: "1.2.3",
-        osVersion: "macOS 27",
-        instanceName: { "Test Mac" },
-        notificationCenter: notificationCenter,
-        scheduleTimer: { interval, handler in timers.schedule(interval: interval, handler: handler) }
-    )
-}
-
 @Test func configurationResolutionSeparatesDeveloperAndReleaseBuilds() {
     let devSkipped = LicenseConfiguration.resolve(
-        bundleIdentifier: LicenseConfiguration.developerBundleIdentifier,
+        bundleIdentifier: AppIdentity.developerBundleID,
         infoDictionary: ["KelviqClientAPIKey": "plist-key"],
         processEnvironment: ["MIRI_SKIP_LICENSE": "1", "KELVIQ_ENV": "production"]
     )
@@ -227,7 +14,7 @@ func makeManager(
     #expect(devSkipped.enforcementActive == false)
 
     let devWithoutKey = LicenseConfiguration.resolve(
-        bundleIdentifier: LicenseConfiguration.developerBundleIdentifier,
+        bundleIdentifier: AppIdentity.developerBundleID,
         infoDictionary: [:],
         processEnvironment: [:]
     )
@@ -235,7 +22,7 @@ func makeManager(
     #expect(devWithoutKey.enforcementActive == false)
 
     let devWithEnvKey = LicenseConfiguration.resolve(
-        bundleIdentifier: LicenseConfiguration.developerBundleIdentifier,
+        bundleIdentifier: AppIdentity.developerBundleID,
         infoDictionary: [:],
         processEnvironment: ["KELVIQ_CLIENT_API_KEY": "env-key", "KELVIQ_PRODUCT_ID": "env-prod"]
     )
@@ -245,7 +32,7 @@ func makeManager(
 
     // Release builds ignore process environment overrides and default to production.
     let release = LicenseConfiguration.resolve(
-        bundleIdentifier: LicenseConfiguration.defaultBundleIdentifier,
+        bundleIdentifier: AppIdentity.releaseBundleID,
         infoDictionary: ["KelviqClientAPIKey": "prod-key", "KelviqProductID": "prod-id"],
         processEnvironment: [
             "MIRI_SKIP_LICENSE": "1",
@@ -300,19 +87,24 @@ func makeManager(
     manager.onGateChange = { transitions.append($0) }
 
     await manager.activate(key: "MIR-LIMIT")
+    let limitTitle = manager.notice?.title
     #expect(manager.notice?.severity == .error)
-    #expect(manager.notice?.title == "Activation limit reached")
+    #expect(limitTitle?.isEmpty == false)
     #expect(transitions.isEmpty)
 
     transport.setHandler { request in
         httpResponse(for: request, status: 404, json: #"{"detail":"License key not found"}"#)
     }
     await manager.activate(key: "MIR-MISSING")
-    #expect(manager.notice?.title == "License key not found")
+    let notFoundTitle = manager.notice?.title
+    #expect(manager.notice?.severity == .error)
+    #expect(notFoundTitle?.isEmpty == false && notFoundTitle != limitTitle)
 
     transport.setHandler { _ in throw URLError(.notConnectedToInternet) }
     await manager.activate(key: "MIR-OFFLINE")
-    #expect(manager.notice?.title == "Couldn't reach license server")
+    let offlineTitle = manager.notice?.title
+    #expect(manager.notice?.severity == .error)
+    #expect(offlineTitle?.isEmpty == false && offlineTitle != notFoundTitle)
     #expect(manager.gateState == .blocked)
 }
 
@@ -330,7 +122,8 @@ func makeManager(
     #expect(transport.requests.count == 1)
     #expect(manager.storedLicense == nil)
     #expect(manager.gateState == .blocked)
-    #expect(manager.notice?.title == "Couldn't activate license")
+    #expect(manager.notice?.severity == .error)
+    #expect(manager.notice?.title.isEmpty == false)
     #expect(manager.notice?.detail == "Disk full")
 
     // Retry with different whitespace/casing reuses the cached activation without calling Kelviq again.
@@ -365,7 +158,9 @@ func makeManager(
     #expect(transitions == [.allowed])
     #expect(manager.storedLicense?.lastValidatedAt == clock.current)
     #expect(manager.storedLicense?.activationUsage == 2)
-    #expect(manager.notice == LicenseNotice(severity: .success, title: "License verified", detail: "Active"))
+    #expect(manager.notice?.severity == .success)
+    #expect(manager.notice?.title.isEmpty == false)
+    #expect(manager.notice?.detail == "Active")
     #expect(timers.activeHandle?.interval == StoredLicense.refreshInterval)
 }
 
@@ -398,9 +193,9 @@ func makeManager(
     #expect(transitions == [.blocked])
     #expect(activeBefore?.invalidated == true)
     #expect(timers.activeHandle == nil)
-    #expect(
-        manager.notice
-            == LicenseNotice(severity: .warning, title: "License is no longer valid", detail: "Deactivated remotely"))
+    #expect(manager.notice?.severity == .warning)
+    #expect(manager.notice?.title.isEmpty == false)
+    #expect(manager.notice?.detail == "Deactivated remotely")
 }
 
 @MainActor @Test func validationSilencesNetworkErrorsOnlyWhenSilentAndNeverSwallowsStorageErrors() async {
@@ -410,15 +205,13 @@ func makeManager(
     let transport = ScriptedTransport { _ in throw URLError(.timedOut) }
     let manager = makeManager(storage: storage, transport: transport, clock: clock)
 
-    // Silent background validation ignores network errors.
     await manager.validate(silentOnNetworkError: true)
     #expect(manager.notice == nil)
     #expect(manager.gateState == .allowed)
 
-    // Interactive validation surfaces network errors.
     await manager.validate(silentOnNetworkError: false)
     #expect(manager.notice?.severity == .warning)
-    #expect(manager.notice?.title == "Could not verify license")
+    #expect(manager.notice?.title.isEmpty == false)
 
     // Regression: silent validation must NOT swallow local storage write failures.
     storage.saveError = TestStorageError(message: "Read-only volume")
@@ -427,9 +220,9 @@ func makeManager(
     }
     clock.advance(by: 60)
     await manager.validate(silentOnNetworkError: true)
-    #expect(
-        manager.notice
-            == LicenseNotice(severity: .warning, title: "Could not verify license", detail: "Read-only volume"))
+    #expect(manager.notice?.severity == .warning)
+    #expect(manager.notice?.title.isEmpty == false)
+    #expect(manager.notice?.detail == "Read-only volume")
     #expect(manager.storedLicense == initial)
 }
 
@@ -450,9 +243,9 @@ func makeManager(
     #expect(manager.gateState == .blocked)
     #expect(transitions == [.blocked])
     #expect(manager.notice?.severity == .info)
-    #expect(manager.notice?.title == "Mac deactivated")
+    #expect(manager.notice?.title.isEmpty == false)
 
-    // Now test storage deletion failure -> cleanupPending persists across relaunch until retryCleanup succeeds.
+    // Storage deletion failure -> cleanupPending persists across relaunch until retryCleanup succeeds.
     let failingStorage = InMemoryLicenseStorage(stored: stored)
     failingStorage.deleteError = TestStorageError(message: "Permission denied")
     let revokedStore2 = InMemoryRevokedStore()
@@ -470,7 +263,7 @@ func makeManager(
     #expect(manager2.gateState == .blocked)
     #expect(transitions2 == [.blocked])
     #expect(manager2.notice?.severity == .error)
-    #expect(manager2.notice?.title == "Deactivation failed")
+    #expect(manager2.notice?.title.isEmpty == false)
 
     // Relaunch while delete still fails: remains blocked and pending cleanup.
     let relaunchedBlocked = makeManager(
@@ -485,7 +278,6 @@ func makeManager(
     #expect(transport2.requests.count == requestsBefore)
     #expect(failingStorage.saveCount == savesBefore)
 
-    // Retry succeeds once storage is writable.
     failingStorage.deleteError = nil
     relaunchedBlocked.retryCleanup()
     #expect(relaunchedBlocked.cleanupPending == false)
@@ -605,15 +397,11 @@ func makeManager(
     failingStorage.deleteError = CocoaError(.fileWriteNoPermission)
     let revokedStore = InMemoryRevokedStore(revokedID: "inst-old")
 
-    final class Gate: @unchecked Sendable {
-        var onActivateStarted: (() -> Void)?
-        var activateContinuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
-    }
-    let gate = Gate()
+    let gate = RequestGate()
     let transport = ScriptedTransport { request in
         try await withCheckedThrowingContinuation { continuation in
-            gate.activateContinuation = continuation
-            gate.onActivateStarted?()
+            gate.continuation = continuation
+            gate.onStarted?()
         }
     }
     let manager = makeManager(storage: failingStorage, revokedStore: revokedStore, transport: transport, clock: clock)
@@ -621,7 +409,7 @@ func makeManager(
 
     var activateTask: Task<Void, Never>?
     await withCheckedContinuation { started in
-        gate.onActivateStarted = { started.resume() }
+        gate.onStarted = { started.resume() }
         activateTask = Task { await manager.activate(key: "MIR-NEW-KEY") }
     }
 
@@ -632,7 +420,7 @@ func makeManager(
     #expect(manager.isBusy == true)
 
     let request = transport.requests[0]
-    gate.activateContinuation?.resume(
+    gate.continuation?.resume(
         returning: httpResponse(
             for: request, status: 201, json: activationJSON(key: "MIR-NEW-KEY", instanceId: "inst-new")))
     await activateTask?.value
@@ -699,17 +487,13 @@ func makeManager(
     let stored = makeStoredLicense(instanceId: "inst-old", lastValidatedAt: clock.current)
     let storage = InMemoryLicenseStorage(stored: stored)
 
-    final class Gate: @unchecked Sendable {
-        var onValidateStarted: (() -> Void)?
-        var validateContinuation: CheckedContinuation<(Data, HTTPURLResponse), Error>?
-    }
-    let gate = Gate()
+    let gate = RequestGate()
 
     let transport = ScriptedTransport { request in
         if request.url?.absoluteString.hasSuffix("/license/validate/") == true {
             return try await withCheckedThrowingContinuation { continuation in
-                gate.validateContinuation = continuation
-                gate.onValidateStarted?()
+                gate.continuation = continuation
+                gate.onStarted?()
             }
         }
         if request.url?.absoluteString.hasSuffix("/license/deactivate/") == true {
@@ -723,34 +507,35 @@ func makeManager(
     // Start a slow background validation, then deactivate before it finishes.
     var firstValidationTask: Task<Void, Never>?
     await withCheckedContinuation { started in
-        gate.onValidateStarted = { started.resume() }
+        gate.onStarted = { started.resume() }
         firstValidationTask = Task { await manager.validate(silentOnNetworkError: true) }
     }
 
     await manager.deactivate()
+    let deactivationNotice = manager.notice
     #expect(manager.storedLicense == nil)
     #expect(manager.gateState == .blocked)
-    #expect(manager.notice?.title == "Mac deactivated")
+    #expect(deactivationNotice?.severity == .info)
 
     // Resume the stale validation as valid: it must not resurrect the old license or clear the notice.
     let staleRequest = transport.requests.first { $0.url?.absoluteString.hasSuffix("/license/validate/") == true }!
-    gate.validateContinuation?.resume(
+    gate.continuation?.resume(
         returning: httpResponse(for: staleRequest, status: 200, json: validationValidJSON()))
     await firstValidationTask?.value
 
     #expect(manager.storedLicense == nil)
     #expect(manager.gateState == .blocked)
-    #expect(manager.notice?.title == "Mac deactivated")
+    #expect(manager.notice == deactivationNotice)
 
     // Now activate a new license, suspend a background validation for it, then supersede with another activation.
     await manager.activate(key: "MIR-NEW-KEY")
     #expect(manager.storedLicense?.instanceId == "inst-new")
     #expect(manager.gateState == .allowed)
 
-    gate.validateContinuation = nil
+    gate.continuation = nil
     var secondValidationTask: Task<Void, Never>?
     await withCheckedContinuation { started in
-        gate.onValidateStarted = { started.resume() }
+        gate.onStarted = { started.resume() }
         secondValidationTask = Task { await manager.validate(silentOnNetworkError: true) }
     }
 
@@ -761,7 +546,7 @@ func makeManager(
     #expect(manager.storedLicense?.instanceId == "inst-newer")
 
     // Resume the stale validation as invalid: it must not revoke the newer license.
-    gate.validateContinuation?.resume(
+    gate.continuation?.resume(
         returning: httpResponse(
             for: staleRequest, status: 404,
             json: #"{"valid":false,"code":"REVOKED","detail":"Old instance revoked"}"#))

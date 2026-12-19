@@ -17,19 +17,24 @@ public enum ShortcutAction: Hashable, Sendable {
     public static let cyclePresetWidths = ShortcutAction.engine(
         command: EngineCommand.canonical("window_resize") ?? "window_resize_grow")
 
-    static let applicationActions: [ShortcutAction] = [.stop, .findWindow]
-
-    var applicationKey: String? {
-        switch self {
-        case .engine: nil
-        case .stop: "stop_shortcut"
-        case .findWindow: "find_window_shortcut"
+    static let applicationActions: [ShortcutAction] = ApplicationShortcut.allCases.map {
+        switch $0 {
+        case .stop: .stop
+        case .findWindow: .findWindow
         }
     }
 
-    var defaultApplicationChords: [Chord] {
-        self == .stop ? [DefaultBinding.stopChord] : []
+    private var applicationShortcut: ApplicationShortcut? {
+        switch self {
+        case .engine: nil
+        case .stop: .stop
+        case .findWindow: .findWindow
+        }
     }
+
+    var applicationKey: String? { applicationShortcut?.configKey }
+
+    var defaultApplicationChords: [Chord] { applicationShortcut?.defaultChords ?? [] }
 
     private static let findWindowTitle = LocalizedStringResource("Find a window")
     private static let stopTitleResource = LocalizedStringResource("Stop window manager")
@@ -306,7 +311,7 @@ public struct Shortcuts: Sendable {
             result = try result.removing(table: ["miri"], key: key)
         }
         return try result.setting(
-            .integer(Int64(DefaultBinding.currentVersion)), table: ["miri"], key: "default_bindings_version")
+            .integer(Int64(DefaultBinding.currentVersion)), table: ["miri"], key: DefaultBinding.versionKey)
     }
 
     /// Each changed default that kept its old chords, and each chord of a version 4 or later action that
@@ -326,7 +331,7 @@ public struct Shortcuts: Sendable {
                 }
             }.first
         }
-        guard case .integer(let offered) = document.value(at: ["miri", "default_bindings_version"]) else {
+        guard case .integer(let offered) = document.value(at: DefaultBinding.versionPath) else {
             return changes
         }
         let additions = DefaultBinding.table.filter {
@@ -354,7 +359,6 @@ public struct Shortcuts: Sendable {
         return chords(for: action).filter { chord in !reserved.contains { layout.conflicts($0, chord) } }
     }
 
-    /// Checks a binding Miri reads itself.
     static func applicationShortcutIssue(
         _ action: ShortcutAction, in document: TOMLDocument, layout: KeyLayout = .positional
     ) -> ConfigurationIssue? {
@@ -384,15 +388,5 @@ public struct Shortcuts: Sendable {
                 .compactMap(Chord.init(exactEngineText:))
         default: nil
         }
-    }
-}
-
-extension DefaultBinding {
-    private static let rowsByCanonicalCommand: [String: DefaultBinding] = Dictionary(
-        table.compactMap { row in EngineCommand.canonical(row.command).map { ($0, row) } },
-        uniquingKeysWith: { first, _ in first })
-
-    static func row(for command: String) -> DefaultBinding? {
-        rowsByCanonicalCommand[command]
     }
 }

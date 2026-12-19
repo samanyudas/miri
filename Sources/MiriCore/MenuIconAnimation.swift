@@ -86,34 +86,41 @@ public struct MenuIconTransition: Equatable, Sendable {
         self.staggerRightPane = staggerRightPane && !reduceMotion
     }
 
-    /// Total time in seconds until every animated channel settles.
-    public var totalDuration: Double {
-        if reduceMotion { return 0.16 }
-        let rightDelay = staggerRightPane ? (target == .stopped ? 0.025 : 0.030) : 0
-        let moveDuration = target == .stopped ? 0.190 : 0.240
-        return moveDuration + rightDelay
+    private struct ChannelTimings {
+        static let reduceMotionDuration = 0.16
+
+        let leftMoveDuration: Double
+        let leftFillDuration: Double
+        let rightDelay: Double
+        let rightMoveDuration: Double
+        let rightFadeDuration: Double
+
+        init(target: MenuIconState, staggerRightPane: Bool) {
+            let isStopping = target == .stopped
+            leftMoveDuration = isStopping ? 0.190 : 0.240
+            leftFillDuration = isStopping ? 0.170 : 0.200
+            rightDelay = staggerRightPane ? (isStopping ? 0.025 : 0.030) : 0
+            rightMoveDuration = isStopping ? 0.190 : 0.240
+            rightFadeDuration = isStopping ? 0.170 : 0.210
+        }
+
+        var totalDuration: Double { max(leftMoveDuration, rightMoveDuration + rightDelay) }
     }
 
-    /// Evaluates the pose at `elapsed` seconds since the transition started.
+    private var timings: ChannelTimings {
+        ChannelTimings(target: target, staggerRightPane: staggerRightPane)
+    }
+
+    /// Total time in seconds until every animated channel settles.
+    public var totalDuration: Double {
+        reduceMotion ? ChannelTimings.reduceMotionDuration : timings.totalDuration
+    }
+
     public func pose(at elapsed: Double) -> MenuIconPose {
-        if elapsed <= 0 {
-            if reduceMotion {
-                return MenuIconPose(
-                    leftOffset: 0,
-                    leftFillOpacity: from.leftFillOpacity,
-                    leftFillBlur: 0,
-                    leftStrokeWidth: to.leftStrokeWidth,
-                    rightOffset: 0,
-                    rightScale: 1,
-                    rightOpacity: from.rightOpacity
-                )
-            }
-            return from
-        }
         if elapsed >= totalDuration { return to }
 
         if reduceMotion {
-            let t = Self.ease.value(at: elapsed / 0.16)
+            let t = elapsed <= 0 ? 0 : Self.ease.value(at: elapsed / ChannelTimings.reduceMotionDuration)
             return MenuIconPose(
                 leftOffset: 0,
                 leftFillOpacity: Self.lerp(from.leftFillOpacity, to.leftFillOpacity, t),
@@ -124,18 +131,15 @@ public struct MenuIconTransition: Equatable, Sendable {
                 rightOpacity: Self.lerp(from.rightOpacity, to.rightOpacity, t)
             )
         }
+        if elapsed <= 0 { return from }
 
-        let isStopping = target == .stopped
-        let leftMoveDuration = isStopping ? 0.190 : 0.240
-        let leftFillDuration = isStopping ? 0.170 : 0.200
-        let rightDelay = staggerRightPane ? (isStopping ? 0.025 : 0.030) : 0
-        let rightMoveDuration = isStopping ? 0.190 : 0.240
-        let rightFadeDuration = isStopping ? 0.170 : 0.210
-
-        let leftMoveT = Self.channelProgress(elapsed: elapsed, delay: 0, duration: leftMoveDuration)
-        let leftFillT = Self.channelProgress(elapsed: elapsed, delay: 0, duration: leftFillDuration)
-        let rightMoveT = Self.channelProgress(elapsed: elapsed, delay: rightDelay, duration: rightMoveDuration)
-        let rightFadeT = Self.channelProgress(elapsed: elapsed, delay: rightDelay, duration: rightFadeDuration)
+        let timings = self.timings
+        let leftMoveT = Self.channelProgress(elapsed: elapsed, delay: 0, duration: timings.leftMoveDuration)
+        let leftFillT = Self.channelProgress(elapsed: elapsed, delay: 0, duration: timings.leftFillDuration)
+        let rightMoveT = Self.channelProgress(
+            elapsed: elapsed, delay: timings.rightDelay, duration: timings.rightMoveDuration)
+        let rightFadeT = Self.channelProgress(
+            elapsed: elapsed, delay: timings.rightDelay, duration: timings.rightFadeDuration)
 
         return MenuIconPose(
             leftOffset: Self.lerp(from.leftOffset, to.leftOffset, leftMoveT),

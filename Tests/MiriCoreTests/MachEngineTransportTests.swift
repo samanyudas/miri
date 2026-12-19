@@ -236,11 +236,11 @@ struct MessagePackCodecTests {
     }
 
     @Test func paneruWireEncodesRequestsAndDecodesEventsMatchingSerdeFormat() throws {
-        let query = try PaneruWire.encodeRequest(arguments: ["query", "state", "--json"])
+        let query = try PaneruWire.encodeRequest(.queryState)
         #expect(query.expectsReply)
         #expect(try MessagePack.decode(query.payload) == .map([.init(.string("Query"), .string("state"))]))
 
-        let focus = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "focus", "id", "42"])
+        let focus = try PaneruWire.encodeRequest(.focusWindow(id: 42))
         #expect(!focus.expectsReply)
         #expect(
             try MessagePack.decode(focus.payload)
@@ -250,7 +250,7 @@ struct MessagePackCodecTests {
                         .map([.init(.string("window"), .map([.init(.string("focus_id"), .uint(42))]))]))
                 ]))
 
-        let floatCmd = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "float", "id", "99"])
+        let floatCmd = try PaneruWire.encodeRequest(.floatWindow(id: 99))
         #expect(!floatCmd.expectsReply)
         #expect(
             try MessagePack.decode(floatCmd.payload)
@@ -260,12 +260,12 @@ struct MessagePackCodecTests {
                         .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
                 ]))
 
-        for badId in ["0", "-5", "not-a-number"] {
+        for badId: Int32 in [0, -5] {
             #expect(throws: EngineClientError.transportFailed("Invalid window id: \(badId)")) {
-                _ = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "focus", "id", badId])
+                _ = try PaneruWire.encodeRequest(.focusWindow(id: badId))
             }
             #expect(throws: EngineClientError.transportFailed("Invalid window id: \(badId)")) {
-                _ = try PaneruWire.encodeRequest(arguments: ["send-cmd", "window", "float", "id", badId])
+                _ = try PaneruWire.encodeRequest(.floatWindow(id: badId))
             }
         }
 
@@ -439,7 +439,7 @@ struct MachEngineTransportTests {
     @Test(.timeLimit(.minutes(1))) func streamsSubscribeEventsAndEndsOnNoSendersNotification() async throws {
         let server = try LocalMachServer()
         let transport = MachEngineTransport(fixedServicePort: server.sendPort)
-        let stream = transport.openEventStream(["subscribe", "--json"])
+        let stream = transport.openEventStream()
 
         let producer = Task.detached {
             guard let req = server.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
@@ -478,13 +478,13 @@ struct MachEngineTransportTests {
         #expect(
             decoded == [
                 .windowFocused(windowId: 101),
-                .onScreenChanged(visibleWindowIds: [101], focusedWindowId: 101),
+                .onScreenChanged(focusedWindowId: 101),
             ])
     }
 
     @Test func reportsUnavailableBootstrapServiceCleanly() async {
         let client = EngineClient(
-            machService: "io.github.samanyudas.miri.nonexistent.\(UUID().uuidString)",
+            transport: MachEngineTransport(serviceName: "io.github.samanyudas.miri.nonexistent.\(UUID().uuidString)"),
             requestTimeout: .milliseconds(250))
         do {
             _ = try await client.queryState()

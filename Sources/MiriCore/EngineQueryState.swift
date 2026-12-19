@@ -201,7 +201,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
     }
 
     /// Windows of the virtual workspace the engine's swipe moves: the active one on the focused display.
-    public var activeWorkspaceWindows: [Window] {
+    var activeWorkspaceWindows: [Window] {
         virtualWorkspaces.filter { workspace in
             workspace.nativeWorkspaceId == active.nativeWorkspaceId
                 && workspace.number == active.virtualWorkspaceNumber
@@ -216,20 +216,12 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
     }
 }
 
-/// Decoded line from `miri-engine subscribe --json`.
 public enum MiriDockEngineEvent: Equatable, Sendable {
     case windowFocused(windowId: Int32?)
-    case onScreenChanged(visibleWindowIds: Set<Int32>, focusedWindowId: Int32?)
+    case onScreenChanged(focusedWindowId: Int32?)
     case layoutChanged
 
     public static func parse(line: Data) -> MiriDockEngineEvent? {
-        struct WindowRef: Decodable {
-            let windowId: Int32
-
-            enum CodingKeys: String, CodingKey {
-                case windowId = "window_id"
-            }
-        }
         struct ActiveRef: Decodable {
             let focusedWindowId: Int32?
 
@@ -240,13 +232,11 @@ public enum MiriDockEngineEvent: Equatable, Sendable {
         struct Envelope: Decodable {
             let event: String
             let windowId: Int32?
-            let windows: [WindowRef]?
             let active: ActiveRef?
 
             enum CodingKeys: String, CodingKey {
                 case event
                 case windowId = "window_id"
-                case windows
                 case active
             }
         }
@@ -255,9 +245,7 @@ public enum MiriDockEngineEvent: Equatable, Sendable {
         return switch envelope.event {
         case "window_focused": .windowFocused(windowId: envelope.windowId)
         case "on_screen_changed":
-            .onScreenChanged(
-                visibleWindowIds: Set((envelope.windows ?? []).map(\.windowId)),
-                focusedWindowId: envelope.active?.focusedWindowId)
+            .onScreenChanged(focusedWindowId: envelope.active?.focusedWindowId)
         default: .layoutChanged
         }
     }

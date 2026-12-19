@@ -4,14 +4,11 @@ import Testing
 
 struct AppUpdatesTests {
     @Test func developerBuildIsAlwaysDeveloperChannel() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        let caskroom = temp.appendingPathComponent("Caskroom/miri", isDirectory: true)
+        let temp = try TempDirectory(prefix: "miri-updates")
+        let caskroom = temp.child("Caskroom/miri")
         let versionDir = caskroom.appendingPathComponent("1.0.0", isDirectory: true)
         try FileManager.default.createDirectory(at: versionDir, withIntermediateDirectories: true)
-        let appURL = temp.appendingPathComponent("Applications/Miri.app")
+        let appURL = temp.child("Applications/Miri.app")
         try FileManager.default.createSymbolicLink(
             at: versionDir.appendingPathComponent("Miri.app"),
             withDestinationURL: appURL)
@@ -24,27 +21,21 @@ struct AppUpdatesTests {
     }
 
     @Test func directInstallWhenNoHomebrewCaskroomExists() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        let appURL = temp.appendingPathComponent("Applications/Miri.app")
+        let temp = try TempDirectory(prefix: "miri-updates")
+        let appURL = temp.child("Applications/Miri.app")
         let channel = AppInstallChannel.detect(
             bundleIdentifier: "io.github.samanyudas.miri",
             bundleURL: appURL,
-            caskroomRoots: [temp.appendingPathComponent("Caskroom/miri", isDirectory: true)])
+            caskroomRoots: [temp.child("Caskroom/miri")])
         #expect(channel == .direct)
     }
 
     @Test func homebrewDetectedWhenStagedSymlinkMatchesBundlePath() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        let caskroom = temp.appendingPathComponent("Caskroom/miri", isDirectory: true)
+        let temp = try TempDirectory(prefix: "miri-updates")
+        let caskroom = temp.child("Caskroom/miri")
         let versionDir = caskroom.appendingPathComponent("1.0.0", isDirectory: true)
         try FileManager.default.createDirectory(at: versionDir, withIntermediateDirectories: true)
-        let customAppDir = temp.appendingPathComponent("UserApplications", isDirectory: true)
+        let customAppDir = temp.child("UserApplications")
         try FileManager.default.createDirectory(at: customAppDir, withIntermediateDirectories: true)
         let appURL = customAppDir.appendingPathComponent("Miri.app", isDirectory: true)
         try FileManager.default.createDirectory(at: appURL, withIntermediateDirectories: true)
@@ -60,20 +51,17 @@ struct AppUpdatesTests {
     }
 
     @Test func separateDirectCopyStaysDirectWhenHomebrewUsesDifferentAppdir() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        let caskroom = temp.appendingPathComponent("Caskroom/miri", isDirectory: true)
+        let temp = try TempDirectory(prefix: "miri-updates")
+        let caskroom = temp.child("Caskroom/miri")
         let versionDir = caskroom.appendingPathComponent("1.0.0", isDirectory: true)
         try FileManager.default.createDirectory(at: versionDir, withIntermediateDirectories: true)
-        let homebrewApp = temp.appendingPathComponent("UserApplications/Miri.app", isDirectory: true)
+        let homebrewApp = temp.child("UserApplications/Miri.app")
         try FileManager.default.createDirectory(at: homebrewApp, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(
             at: versionDir.appendingPathComponent("Miri.app"),
             withDestinationURL: homebrewApp)
 
-        let directApp = temp.appendingPathComponent("Applications/Miri.app", isDirectory: true)
+        let directApp = temp.child("Applications/Miri.app")
         try FileManager.default.createDirectory(at: directApp, withIntermediateDirectories: true)
 
         let channel = AppInstallChannel.detect(
@@ -84,11 +72,8 @@ struct AppUpdatesTests {
     }
 
     @Test func homebrewDetectedWhenBundleRunsFromInsideCaskroom() throws {
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
-
-        let caskroom = temp.appendingPathComponent("Caskroom/miri", isDirectory: true)
+        let temp = try TempDirectory(prefix: "miri-updates")
+        let caskroom = temp.child("Caskroom/miri")
         let appURL = caskroom.appendingPathComponent("1.0.0/Miri.app")
 
         let channel = AppInstallChannel.detect(

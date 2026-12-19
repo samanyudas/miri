@@ -26,9 +26,6 @@ public struct LicenseNotice: Equatable, Sendable {
 }
 
 public struct LicenseConfiguration: Equatable, Sendable {
-    public static let defaultBundleIdentifier = "io.github.samanyudas.miri"
-    public static let developerBundleIdentifier = "io.github.samanyudas.miri.dev"
-
     public let environment: KelviqEnvironment
     public let clientAPIKey: String?
     public let productID: String?
@@ -51,8 +48,8 @@ public struct LicenseConfiguration: Equatable, Sendable {
         infoDictionary: [String: Any],
         processEnvironment: [String: String] = ProcessInfo.processInfo.environment
     ) -> LicenseConfiguration {
-        let identifier = bundleIdentifier ?? defaultBundleIdentifier
-        let isDeveloperBuild = identifier == developerBundleIdentifier
+        let identifier = bundleIdentifier ?? AppIdentity.releaseBundleID
+        let isDeveloperBuild = identifier == AppIdentity.developerBundleID
         let plistEnvironment = infoDictionary["KelviqEnvironment"] as? String
         let environment: KelviqEnvironment
         let clientAPIKey: String?
@@ -112,7 +109,7 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     }
 }
 
-@MainActor public protocol LicenseTimerHandle: AnyObject {
+@MainActor protocol LicenseTimerHandle: AnyObject {
     func invalidate()
 }
 
@@ -163,7 +160,29 @@ public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     @ObservationIgnored private var backgroundValidationGeneration: Int?
     @ObservationIgnored private var operationGeneration = 0
 
-    public init(
+    public convenience init(
+        configuration: LicenseConfiguration,
+        storage: any LicenseStorage,
+        revokedStore: any RevokedLicenseStore = UserDefaultsRevokedLicenseStore(),
+        hardwareUUID: String = DeviceIdentity.hardwareUUID(),
+        appVersion: String
+    ) {
+        self.init(
+            configuration: configuration,
+            storage: storage,
+            revokedStore: revokedStore,
+            hardwareUUID: hardwareUUID,
+            transport: URLSessionKelviqTransport(),
+            now: Date.init,
+            appVersion: appVersion,
+            osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            // Not interface text
+            instanceName: { Host.current().localizedName ?? "Mac" },
+            notificationCenter: .default,
+            scheduleTimer: nil)
+    }
+
+    init(
         configuration: LicenseConfiguration,
         storage: any LicenseStorage,
         revokedStore: any RevokedLicenseStore = UserDefaultsRevokedLicenseStore(),

@@ -159,7 +159,6 @@ public struct KeyLayout: Equatable, Sendable {
         Self.label(for: chord.modifiers) + keyLabel(chord.key)
     }
 
-    /// The chord for use inside a sentence, marked as `isolated(_:)` says.
     public func sentenceLabel(for chord: Chord) -> String {
         Self.isolated(label(for: chord))
     }
@@ -203,4 +202,10 @@ public struct KeyLayout: Equatable, Sendable {
         "end": "↘",
         "pageup": "⇞", "pagedown": "⇟",
     ]
+}
+
+extension EngineKey {
+    static func problem(in text: String, layout: KeyLayout = .positional) -> Problem? {
+        problem(in: text, keyCode: layout.keyCode(for:))
+    }
 }

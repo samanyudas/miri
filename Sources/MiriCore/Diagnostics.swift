@@ -27,28 +27,11 @@ public struct Redactor: Sendable {
     }
 }
 
-/// Support email addresses for feedback and bug reports.
-/// Each opens the user's own mail app with no diagnostics pre-filled, so opening one sends nothing from the Mac.
-public enum Feedback {
-    private static func staticURL(_ raw: StaticString) -> URL {
-        guard let url = URL(string: "\(raw)") else { preconditionFailure("Invalid static URL: \(raw)") }
-        return url
-    }
-
-    public static let email = staticURL(
-        "mailto:support@miriwm.app?subject=Feedback:%20"  // Not interface text
-    )
-    public static let bugReport = staticURL(
-        "mailto:support@miriwm.app?subject=Bug%20Report:%20"  // Not interface text
-    )
-    public static let licenseHelp = staticURL(
-        "mailto:support@miriwm.app?subject=License%20Help:%20"  // Not interface text
-    )
-}
-
 /// Redacted summary of one local macOS `.ips` crash report for Miri or `miri-engine`.
 /// Read locally from `~/Library/Logs/DiagnosticReports` only when the user opens Copy Diagnostics; never uploaded.
 public struct CrashReportSummary: Equatable, Sendable {
+    private static let maxCrashFileBytes = 262_144
+
     public let fileName: String
     public let appName: String
     public let timestamp: String
@@ -64,8 +47,8 @@ public struct CrashReportSummary: Equatable, Sendable {
     }
 
     /// Parses a two-JSON-object macOS `.ips` file, returning `nil` if malformed or not a crash report.
-    public static func parse(ipsData: Data, fileName: String) -> CrashReportSummary? {
-        guard !ipsData.isEmpty, ipsData.count <= 262_144,
+    static func parse(ipsData: Data, fileName: String) -> CrashReportSummary? {
+        guard !ipsData.isEmpty, ipsData.count <= Self.maxCrashFileBytes,
             let text = String(data: ipsData, encoding: .utf8),
             let split = text.firstIndex(of: "\n")
         else { return nil }
@@ -131,8 +114,9 @@ public struct CrashReportSummary: Equatable, Sendable {
             files
             .filter { url in
                 let name = url.lastPathComponent
-                // Not interface text: macOS DiagnosticReports filename prefixes.
-                return name.hasSuffix(".ips") && (name.hasPrefix("miri-engine") || name.hasPrefix("Miri"))
+                return name.hasSuffix(".ips")
+                    // Not interface text: macOS DiagnosticReports filename prefix.
+                    && (name.hasPrefix(AppIdentity.engineExecutableName) || name.hasPrefix("Miri"))
             }
             .sorted { lhs, rhs in
                 let lhsValues = try? lhs.resourceValues(forKeys: [.contentModificationDateKey])
@@ -143,7 +127,7 @@ public struct CrashReportSummary: Equatable, Sendable {
         var summaries: [CrashReportSummary] = []
         for url in matching.prefix(limit) {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            guard size > 0, size <= 262_144, let data = try? Data(contentsOf: url) else { continue }
+            guard size > 0, size <= Self.maxCrashFileBytes, let data = try? Data(contentsOf: url) else { continue }
             if let summary = parse(ipsData: data, fileName: url.lastPathComponent) {
                 summaries.append(summary)
             }
@@ -153,16 +137,11 @@ public struct CrashReportSummary: Equatable, Sendable {
 }
 
 /// Summary of slow-tick warnings extracted from `engine.log` (`paneru::perf`).
-public struct EngineHealthSummary: Equatable, Sendable {
-    public let slowTickCount: Int
-    public let maxTickMs: Int
+struct EngineHealthSummary: Equatable, Sendable {
+    let slowTickCount: Int
+    let maxTickMs: Int
 
-    public init(slowTickCount: Int, maxTickMs: Int) {
-        self.slowTickCount = slowTickCount
-        self.maxTickMs = maxTickMs
-    }
-
-    public static func extract(fromLog log: String) -> EngineHealthSummary? {
+    static func extract(fromLog log: String) -> EngineHealthSummary? {
         var count = 0
         var maxMs = 0
         for line in log.split(separator: "\n") where line.contains("paneru::perf") {

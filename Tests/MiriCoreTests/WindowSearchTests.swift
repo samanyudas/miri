@@ -13,7 +13,8 @@ struct WindowSearchTests {
               {"window_id":1,"bundle_id":"org.example.edit","app_name":"Editor","title":"Release Notes","focused":false,"floating":false,"column":2}
             ]}]}
             """
-        let search = try WindowSearch(json: Data(json.utf8), excludingBundle: "org.example.miri")
+        let search = try WindowSearch(
+            state: EngineQueryState(json: Data(json.utf8)), excludingBundle: "org.example.miri")
         #expect(search.matching("").map(\.id) == [2, 1])
         #expect(search.matching("rln").first?.id == 1)
         #expect(search.matching("edit notes").map(\.id) == [1])
@@ -29,7 +30,7 @@ struct WindowSearchTests {
               {"window_id":2,"bundle_id":"org.example.fixture2","app_name":"AXFixture fixture-2","title":"Miri harmless Accessibility fixture - fixture-2","focused":true,"floating":false,"column":1}
             ]}]}
             """
-        let search = try WindowSearch(json: Data(json.utf8), excludingBundle: nil)
+        let search = try WindowSearch(state: EngineQueryState(json: Data(json.utf8)), excludingBundle: nil)
         #expect(search.matching("").map(\.id) == [2, 1])
         #expect(search.matching("fxtur1").map(\.id) == [1])
     }

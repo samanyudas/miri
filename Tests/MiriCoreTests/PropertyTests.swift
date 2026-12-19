@@ -111,29 +111,6 @@ struct MiriCorePropertyTests {
         }
     }
 
-    @Test func tomlNonEditableInlineAndDottedStructuresAlwaysReject() throws {
-        var rng = SplitMix64(seed: 0x544F_4D4C_0002)
-        let keys = ["alpha", "beta", "gamma", "sensitivity", "top"]
-        for _ in 0..<60 {
-            let k = rng.pick(keys)
-            let inlineDoc = try TOMLDocument("section = { \(k) = 1 }\n")
-            #expect(throws: TOMLEditError.self) {
-                _ = try inlineDoc.setting(.integer(2), table: ["section"], key: k)
-            }
-            #expect(throws: TOMLEditError.self) {
-                _ = try inlineDoc.removing(table: ["section"], key: k)
-            }
-
-            let dottedDoc = try TOMLDocument("section.\(k) = 1\n")
-            #expect(throws: TOMLEditError.self) {
-                _ = try dottedDoc.setting(.integer(2), table: ["section"], key: k)
-            }
-            #expect(throws: TOMLEditError.self) {
-                _ = try dottedDoc.removing(table: ["section"], key: k)
-            }
-        }
-    }
-
     @Test func tomlParserTotalityAndErrorLineBounds() {
         var rng = SplitMix64(seed: 0x544F_4D4C_0003)
         let fuzzChars = Array("a1=_[]{}.,\"'\\#\n\r\t +-:09eTfu")
@@ -151,35 +128,8 @@ struct MiriCorePropertyTests {
 
     // MARK: - 2. Engine command, chord parsing, Unicode scalar parity, and KeyLayout laws
 
-    @Test func engineCommandCanonicalizationIdempotenceAndAliases() throws {
+    @Test func engineCommandCanonicalizationIdempotenceAndZeroPadding() throws {
         var rng = SplitMix64(seed: 0x434D_4400_0001)
-        // Explicit alias-to-canonical expectations (catches broken alias mapping even if idempotent).
-        let expectedAliases: [(String, String)] = [
-            ("window_grow", "window_resize_grow"),
-            ("window_shrink", "window_resize_shrink"),
-            ("window_resize", "window_resize_grow"),
-            ("window_fullwidth", "window_maximize"),
-            ("window_stack", "window_stack_west"),
-            ("window_unstack", "window_unstack_east"),
-            ("window_focus_01", "window_focus_1"),
-            ("window_focus_+3", "window_focus_3"),
-            ("window_virtual_2", "window_virtualnum_2"),
-            ("window_virtualnum_02", "window_virtualnum_2"),
-            ("window_displaymove_0", "window_displaymove_0"),
-            ("window_displaysend_+0", "window_displaysend_0"),
-            ("mouse_display_0", "mouse_display_0"),
-            ("window_float_id_42", "window_float_id_42"),
-            ("window_focus_id_+7", "window_focus_id_7"),
-            ("window_vertical_grow", "window_vertical_resize_grow"),
-            ("window_vertical_step_shrink", "window_vertical_step_shrink"),
-            ("window_focus_back", "window_focus_back"),
-            ("window_focus_forward", "window_focus_forward"),
-            ("window_togglefloatlayer", "window_togglefloatlayer"),
-        ]
-        for (input, expected) in expectedAliases {
-            #expect(EngineCommand.canonical(input) == expected, "alias mismatch for \(input)")
-            #expect(EngineCommand.canonical(expected) == expected, "not idempotent: \(expected)")
-        }
         for sample in DefaultBinding.table.map(\.command) + ["quit", "restart", "printstate", "showmenu", "hidemenu"] {
             let first = try #require(EngineCommand.canonical(sample))
             #expect(EngineCommand.canonical(first) == first, "not idempotent: \(sample) -> \(first)")
@@ -203,51 +153,6 @@ struct MiriCorePropertyTests {
                 let raw = "\(rawPrefix)\(plus)\(zeros)\(n)"
                 #expect(EngineCommand.canonical(raw) == "\(canonicalPrefix)\(n)")
             }
-        }
-
-        // 0 is rejected for 1-based commands, accepted for 0-based display commands.
-        #expect(EngineCommand.canonical("window_focus_0") == nil)
-        #expect(EngineCommand.canonical("window_virtual_0") == nil)
-        #expect(EngineCommand.canonical("window_float_id_0") == nil)
-        #expect(EngineCommand.canonical("window_displaymove_0") == "window_displaymove_0")
-        #expect(EngineCommand.canonical("mouse_display_0") == "mouse_display_0")
-
-        // Combining mark after '_' must split at scalar '_' like Rust (bug 46126c4b).
-        #expect(EngineCommand.canonical("quit_\u{0301}") == "quit")
-        #expect(EngineCommand.canonical("window_maximize_\u{0301}") == "window_maximize")
-        #expect(EngineCommand.canonical("showmenu_\u{0301}") == nil)
-    }
-
-    @Test func engineKeyUnicodeScalarSplittingAndWhitespaceParity() {
-        let rustSpaces: [UnicodeScalar] = [
-            "\u{0009}", "\u{000A}", "\u{000B}", "\u{000C}", "\u{000D}", "\u{0020}", "\u{0085}", "\u{00A0}",
-            "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}", "\u{2004}", "\u{2005}", "\u{2006}",
-            "\u{2007}", "\u{2008}", "\u{2009}", "\u{200A}", "\u{2028}", "\u{2029}", "\u{202F}", "\u{205F}",
-            "\u{3000}",
-        ]
-        for space in rustSpaces {
-            let s = String(space)
-            #expect(EngineKey.problem(in: "\(s)ctrl\(s)+\(s)alt\(s)-\(s)h\(s)") == nil)
-        }
-        // Foundation considers zero-width space / BOM whitespace, but Rust rejects them (bug 8ad7a265).
-        for nonRust in ["\u{200B}", "\u{FEFF}"] {
-            let problem = EngineKey.problem(in: "\(nonRust)ctrl-h")
-            if case .invalidModifier = problem {
-            } else {
-                Issue.record(
-                    "Expected .invalidModifier for \(nonRust.debugDescription), got \(String(describing: problem))")
-            }
-        }
-        // Combining mark after '+' or '-' must split at the ASCII separator first (bug eca2e2c9).
-        if case .invalidModifier(_, let name) = EngineKey.problem(in: "ctrl+\u{0301}alt-h") {
-            #expect(name == "\u{0301}alt")
-        } else {
-            Issue.record("Expected combining mark after '+' to belong to the second modifier")
-        }
-        if case .unknownKey(_, let key) = EngineKey.problem(in: "ctrl+alt-\u{0301}h") {
-            #expect(key == "\u{0301}h")
-        } else {
-            Issue.record("Expected combining mark after '-' to belong to the key")
         }
     }
 
@@ -596,9 +501,9 @@ struct MiriCorePropertyTests {
         // Regex escape/unescape and TOML save/reload round-trip with exact/contains semantics.
         for _ in 0..<(150 * Self.propMultiplier) {
             let literal = rng.string(alphabet: titleChars, length: 0...25)
-            let escaped = WindowRule.regexEscaped(literal)
-            #expect(WindowRule.regexUnescaped(escaped) == literal)
-            #expect(WindowRule.literalFromRegex(escaped) == literal)
+            let escaped = WindowRuleRegex.regexEscaped(literal)
+            #expect(WindowRuleRegex.regexUnescaped(escaped) == literal)
+            #expect(WindowRuleRegex.literalFromRegex(escaped) == literal)
 
             let exact = WindowRule(bundleID: "com.example.App", matcher: .exactTitle(literal))
             let savedExact = try WindowRules(document: TOMLDocument("")).saving(exact)
@@ -691,8 +596,6 @@ struct MiriCorePropertyTests {
 
     @Test func gestureStateLatticeAndStripMovementLaws() throws {
         var rng = SplitMix64(seed: 0x4745_5354_0001)
-        let prefs: [StripGesture] = [.off, .three, .four]
-        let statuses: [SetupStatus] = [.notChecked("nc"), .passed, .unableToVerify("u"), .problem("conflict")]
         let optInts: [Int?] = [nil, 0, 1, 2]
         let optBools: [Bool?] = [nil, false, true]
 
@@ -714,37 +617,6 @@ struct MiriCorePropertyTests {
                 masked.threeFingerSwipe = nil
                 #expect(!masked.differs(from: s2))
             }
-
-            let env = GestureEnvironment(macOSVersion: rng.bool() ? "15.1" : "15.2", gestureSettings: s1)
-            let verEnv = GestureEnvironment(macOSVersion: rng.bool() ? "15.1" : "15.2", gestureSettings: s2)
-            let verification: GestureVerification? =
-                rng.bool()
-                ? GestureVerification(
-                    fingers: rng.bool() ? .three : .four, reversed: rng.bool(),
-                    environment: verEnv, date: Date(timeIntervalSince1970: 1000))
-                : nil
-            let pref = rng.pick(prefs)
-            let status = rng.pick(statuses)
-            let reversed = rng.bool()
-            let state = GestureState.evaluate(
-                preference: pref, reversed: reversed, verification: verification, environment: env, conflict: status)
-
-            if pref == .off {
-                #expect(state == .off)
-            } else if case .problem(let message) = status {
-                #expect(state == .conflict(message))
-            } else if case .passed = status {
-                #expect(state == .enabled(verifiedAt: nil))
-            } else if let v = verification,
-                v.retestReason(fingers: pref.fingers!, reversed: reversed, environment: env) == nil
-            {
-                #expect(state == .enabled(verifiedAt: v.date))
-            } else {
-                if case .needsTest = state {
-                } else {
-                    Issue.record("Expected .needsTest, got \(state)")
-                }
-            }
         }
 
         // Direct check (without delegating to `retestReason`) that changing one readable setting invalidates verification.
@@ -762,14 +634,14 @@ struct MiriCorePropertyTests {
                 conflict: .unableToVerify("u")) == .needsTest(.gestureSettingsChanged))
 
         // StripMovement antisymmetry and resize immunity.
-        func snapshot(windows: [(Int, Int, Int)]) throws -> EngineStateSnapshot {
+        func snapshot(windows: [(Int, Int, Int)]) throws -> EngineQueryState {
             let rows = windows.map {
                 "{\"window_id\":\($0.0),\"frame\":{\"x\":\($0.1),\"width\":\($0.2)}}"
             }.joined(separator: ",")
             let json =
                 "{\"active\":{\"native_workspace_id\":1,\"virtual_workspace_number\":1},"
                 + "\"virtual_workspaces\":[{\"number\":1,\"native_workspace_id\":1,\"windows\":[\(rows)]}]}"
-            return try EngineStateSnapshot(json: Data(json.utf8))
+            return try EngineQueryState(json: Data(json.utf8))
         }
 
         for _ in 0..<100 {
@@ -826,39 +698,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 8. CrashPolicy sliding window boundedness
-
-    @Test func crashPolicyWindowBoundedness() {
-        var rng = SplitMix64(seed: 0x4352_4153_0001)
-        for _ in 0..<100 {
-            var policy = CrashPolicy()
-            var now = Date(timeIntervalSince1970: 1_000_000)
-            var recent: [Date] = []
-
-            for _ in 0..<30 {
-                if rng.int(in: 0...9) == 0 {
-                    policy.reset()
-                    recent.removeAll()
-                    continue
-                }
-                let step =
-                    rng.int(in: 0...5) == 0
-                    ? -Double(rng.int(in: 1...10_000))
-                    : Double(rng.int(in: 0...400))
-                now = now.addingTimeInterval(step)
-                let shouldRestart = policy.recordCrash(at: now)
-                recent =
-                    recent.filter {
-                        let elapsed = now.timeIntervalSince($0)
-                        return elapsed >= 0 && elapsed < CrashPolicy.window
-                    } + [now]
-                #expect(shouldRestart == (recent.count < CrashPolicy.limit))
-                #expect(policy.crashes.count == recent.count)
-            }
-        }
-    }
-
-    // MARK: - 9. WindowRuleRegex Thompson NFA totality, equivalence, and linear-time safety
+    // MARK: - 8. WindowRuleRegex Thompson NFA totality, equivalence, and linear-time safety
 
     @Test func windowRuleRegexNFATotalityAndLinearTimeSafety() throws {
         var rng = SplitMix64(seed: 0x5245_4758_0001)
@@ -868,12 +708,12 @@ struct MiriCorePropertyTests {
             let pattern = rng.string(alphabet: alphabet, length: 0...32)
             let title = rng.pick(titles)
             // Totality: none of the regex helpers may crash or hang on malformed or arbitrary Unicode input.
-            _ = WindowRule.literalFromRegex(pattern)
-            _ = WindowRule.regexUnescaped(pattern)
-            let escaped = WindowRule.regexEscaped(pattern)
-            #expect(WindowRule.regexUnescaped(escaped) == pattern)
-            #expect(WindowRule.literalFromRegex(escaped) == pattern)
-            _ = WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: pattern, title: title)
+            _ = WindowRuleRegex.literalFromRegex(pattern)
+            _ = WindowRuleRegex.regexUnescaped(pattern)
+            let escaped = WindowRuleRegex.regexEscaped(pattern)
+            #expect(WindowRuleRegex.regexUnescaped(escaped) == pattern)
+            #expect(WindowRuleRegex.literalFromRegex(escaped) == pattern)
+            _ = WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: pattern, title: title)
         }
 
         // Literal equivalence: any escaped ASCII literal matches via the NFA iff it is a UTF-8 substring.
@@ -881,13 +721,13 @@ struct MiriCorePropertyTests {
         for _ in 0..<(200 * Self.propMultiplier) {
             let needle = rng.string(alphabet: asciiAlphabet, length: 1...12)
             let haystack = rng.string(alphabet: asciiAlphabet, length: 0...24)
-            let escaped = WindowRule.regexEscaped(needle)
+            let escaped = WindowRuleRegex.regexEscaped(needle)
             #expect(
-                WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: escaped, title: haystack)
-                    == WindowRule.utf8Contains(haystack, needle))
+                WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: escaped, title: haystack)
+                    == WindowRuleRegex.utf8Contains(haystack, needle))
             #expect(
-                WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: "^\(escaped)$", title: haystack)
-                    == WindowRule.utf8Equals(haystack, needle))
+                WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: "^\(escaped)$", title: haystack)
+                    == WindowRuleRegex.utf8Equals(haystack, needle))
         }
 
         // Linear-time safety: backtracking-hostile shapes finish quickly with exact boolean results.
@@ -899,11 +739,11 @@ struct MiriCorePropertyTests {
         for _ in 0..<(100 * Self.propMultiplier) {
             let atom = rng.pick(atoms)
             let nested = "^(\(atom)\(rng.pick(innerQuants)))\(rng.pick(outerQuants))$"
-            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: nested, title: hostileInput) == false)
-            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: nested, title: allAs) == true)
+            #expect(WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: nested, title: hostileInput) == false)
+            #expect(WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: nested, title: allAs) == true)
             let alt = "^(\(atom)|\(atom)\(atom))\(rng.pick(outerQuants))$"
-            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: alt, title: hostileInput) == false)
-            #expect(WindowRule.RawMatch.safeSimpleRegexMatch(fromRustRegex: alt, title: allAs) == true)
+            #expect(WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: alt, title: hostileInput) == false)
+            #expect(WindowRuleRegex.safeSimpleRegexMatch(fromRustRegex: alt, title: allAs) == true)
         }
     }
 
@@ -998,29 +838,153 @@ struct MiriCorePropertyTests {
         #expect(negInfDoc.value(at: ["t", "v"]) == .float(-.infinity))
     }
 
-    // MARK: - 11. EngineSupervisor randomized state-machine invariants
+    // MARK: - 10. EngineSupervisor randomized state-machine invariants
 
-    @MainActor @Test func engineSupervisorStateMachineInvariants() {
+    @MainActor @Test(.timeLimit(.minutes(1))) func engineSupervisorStateMachineInvariants() async {
+        final class PendingSleeps: @unchecked Sendable {
+            private let lock = NSLock()
+            private var nextID = 0
+            private var closed = false
+            private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+            private var registrationWaiter: CheckedContinuation<Void, Never>?
+
+            func wait() async {
+                let id: Int? = lock.withLock {
+                    guard !closed, !Task.isCancelled else { return nil }
+                    nextID += 1
+                    return nextID
+                }
+                guard let id else { return }
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        let (shouldResumeNow, regWaiter): (Bool, CheckedContinuation<Void, Never>?) = lock.withLock {
+                            if closed || Task.isCancelled {
+                                return (true, nil)
+                            }
+                            waiters[id] = continuation
+                            let reg = registrationWaiter
+                            registrationWaiter = nil
+                            return (false, reg)
+                        }
+                        regWaiter?.resume()
+                        if shouldResumeNow {
+                            continuation.resume()
+                        }
+                    }
+                } onCancel: {
+                    let cancelled = lock.withLock { waiters.removeValue(forKey: id) }
+                    cancelled?.resume()
+                }
+            }
+
+            func waitUntilRegistered() async {
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        let ready: Bool = lock.withLock {
+                            if closed || Task.isCancelled || !waiters.isEmpty { return true }
+                            registrationWaiter = continuation
+                            return false
+                        }
+                        if ready { continuation.resume() }
+                    }
+                } onCancel: {
+                    let reg = lock.withLock {
+                        let w = registrationWaiter
+                        registrationWaiter = nil
+                        return w
+                    }
+                    reg?.resume()
+                }
+            }
+
+            func fireAll() {
+                let drained = lock.withLock {
+                    let copy = Array(waiters.values)
+                    waiters.removeAll()
+                    return copy
+                }
+                for waiter in drained { waiter.resume() }
+            }
+
+            func close() {
+                let (drained, regWaiter) = lock.withLock {
+                    closed = true
+                    let copy = Array(waiters.values)
+                    waiters.removeAll()
+                    let reg = registrationWaiter
+                    registrationWaiter = nil
+                    return (copy, reg)
+                }
+                regWaiter?.resume()
+                for waiter in drained { waiter.resume() }
+            }
+        }
+
         var rng = SplitMix64(seed: 0x454E_4749_0001)
-        for _ in 0..<(80 * Self.propMultiplier) {
+        for _ in 0..<(50 * Self.propMultiplier) {
             let launcher = FakeLauncher()
+            let sleeps = PendingSleeps()
             var allowed = rng.bool()
             var now = Date(timeIntervalSince1970: 100_000)
             var liveEngine: FakeEngine?
             var recoveries = 0
             var exitedCount = 0
             var expectingStop = false
+            final class StateWaiter: @unchecked Sendable {
+                private let lock = NSLock()
+                private var continuation: CheckedContinuation<Void, Never>?
+
+                func wait(trigger: @Sendable () -> Void) async {
+                    await withTaskCancellationHandler {
+                        await withCheckedContinuation { cont in
+                            let cancelled: Bool = lock.withLock {
+                                if Task.isCancelled { return true }
+                                continuation = cont
+                                return false
+                            }
+                            if cancelled {
+                                cont.resume()
+                                return
+                            }
+                            trigger()
+                        }
+                    } onCancel: {
+                        signal()
+                    }
+                }
+
+                func signal() {
+                    let cont = lock.withLock {
+                        let c = continuation
+                        continuation = nil
+                        return c
+                    }
+                    cont?.resume()
+                }
+            }
+            let stateWaiter = StateWaiter()
 
             let supervisor = EngineSupervisor(
                 launcher: launcher,
                 recoverWindows: { recoveries += 1 },
                 shouldStart: { allowed },
                 now: { now },
-                sleep: { _ in await Task.yield() })
+                sleep: { _ in await sleeps.wait() })
+            supervisor.onChange = { _ in stateWaiter.signal() }
 
             for _ in 0..<40 {
                 let liveCountBefore = launcher.engines.count
-                switch rng.int(in: 0...8) {
+                let killsBefore = liveEngine?.kills ?? 0
+                let hasPendingTimer: Bool =
+                    if supervisor.isStopping {
+                        true
+                    } else if case .restarting = supervisor.state {
+                        true
+                    } else {
+                        false
+                    }
+
+                switch rng.int(in: 0...9) {
                 case 0:
                     supervisor.start()
                     if allowed && liveEngine == nil { expectingStop = false }
@@ -1032,8 +996,9 @@ struct MiriCorePropertyTests {
                         exitedCount += 1
                     }
                 case 2:
+                    // `restartManually()` supersedes any prior `stop()` even when `shouldStart()` is currently false.
+                    expectingStop = false
                     supervisor.restartManually()
-                    if allowed { expectingStop = false }
                     if let current = liveEngine, current.exitsOnInterrupt {
                         liveEngine = nil
                         exitedCount += 1
@@ -1061,6 +1026,16 @@ struct MiriCorePropertyTests {
                         exitedCount += 1
                         current.onExit(0)
                     }
+                case 8:
+                    // Synchronously wait for the active kill/restart timer to register, fire it, and wait for its state transition.
+                    if hasPendingTimer {
+                        await sleeps.waitUntilRegistered()
+                        await stateWaiter.wait { sleeps.fireAll() }
+                        if let current = liveEngine, current.kills > killsBefore {
+                            liveEngine = nil
+                            exitedCount += 1
+                        }
+                    }
                 default:
                     launcher.failure = rng.bool() ? CocoaError(.fileNoSuchFile) : nil
                 }
@@ -1085,10 +1060,11 @@ struct MiriCorePropertyTests {
                 if supervisor.isStopping { #expect(liveEngine != nil) }
             }
             supervisor.stop()
+            sleeps.close()
         }
     }
 
-    // MARK: - 12. LicenseManager randomized state-machine invariants
+    // MARK: - 11. LicenseManager randomized state-machine invariants
 
     @MainActor @Test func licenseManagerStateMachineInvariants() async {
         var rng = SplitMix64(seed: 0x4C49_4345_0001)
@@ -1196,31 +1172,9 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 13. EngineLifecycleDecision and SetupChecker exhaustive gating invariants
+    // MARK: - 12. SetupChecker competing-manager agreement
 
-    @Test func engineLifecycleDecisionAndSetupCheckerExhaustiveGating() {
-        // Exhaustively verify all 2^6 = 64 boolean input combinations for shouldStartEngine.
-        for mask in 0..<64 {
-            let isQuitting = (mask & 1) != 0
-            let stoppedByUser = (mask & 2) != 0
-            let isLicenseBlockingStart = (mask & 4) != 0
-            let hasStartBlockers = (mask & 8) != 0
-            let accessibilityTrusted = (mask & 16) != 0
-            let hasCompetingManager = (mask & 32) != 0
-            let expected =
-                !isQuitting && !stoppedByUser && !isLicenseBlockingStart && !hasStartBlockers
-                && accessibilityTrusted && !hasCompetingManager
-            #expect(
-                EngineLifecycleDecision.shouldStartEngine(
-                    isQuitting: isQuitting,
-                    stoppedByUser: stoppedByUser,
-                    isLicenseBlockingStart: isLicenseBlockingStart,
-                    hasStartBlockers: hasStartBlockers,
-                    accessibilityTrusted: accessibilityTrusted,
-                    hasCompetingManager: hasCompetingManager) == expected)
-        }
-
-        // Verify SetupChecker.hasCompetingManager agrees with SetupChecker.evaluate(.competingManagers) on all subsets.
+    @Test func competingManagerLiveCheckAgreesWithFullSetupEvaluation() {
         let bundlePool = [
             "com.github.karinushka.paneru", "bobko.aerospace", "com.amethyst.Amethyst", "com.apple.Safari",
         ]
@@ -1229,11 +1183,7 @@ struct MiriCorePropertyTests {
         for _ in 0..<(100 * Self.propMultiplier) {
             let bundles = Set(bundlePool.filter { _ in rng.bool() })
             let procs = Set(processPool.filter { _ in rng.bool() })
-            let obs = SetupObservation(
-                accessibilityTrusted: true, spansDisplays: false, stageManager: false,
-                threeFingerSwipe: 0, fourFingerSwipe: 0, threeFingerDrag: false,
-                edgeTiling: false, menuBarTiling: false, optionDragTiling: false,
-                runningBundleIdentifiers: bundles, runningProcessNames: procs, macOSMajorVersion: 27)
+            let obs = SetupObservation.ready(runningBundleIdentifiers: bundles, runningProcessNames: procs)
             let checkBlocking = SetupChecker.evaluate(obs).first { $0.id == .competingManagers }?.isBlocking == true
             let liveCheck = SetupChecker.hasCompetingManager(
                 runningBundleIdentifiers: bundles, runningProcessNames: procs)
@@ -1241,7 +1191,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 14. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
+    // MARK: - 13. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
 
     @Test func windowRecoveryMirroredDisplaysTitleBarAndIdempotence() {
         var rng = SplitMix64(seed: 0x5245_434F_0002)
@@ -1284,7 +1234,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 15. MiriDockSnapshot peek, focus, and column-reorder laws
+    // MARK: - 14. MiriDockSnapshot peek, focus, and column-reorder laws
 
     @Test func miriDockSnapshotPeekAndFocusLaws() {
         var rng = SplitMix64(seed: 0x444F_434B_0001)

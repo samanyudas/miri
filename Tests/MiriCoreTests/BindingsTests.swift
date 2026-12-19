@@ -483,14 +483,15 @@ final class DefaultBindingsTests {
     }
 
     @Test(arguments: [
-        ("ctrl+alt-lefarrow", "names the key \"lefarrow\""),
-        ("ctrl+alt-", "names the key \"\""),
-        ("ctrl+alt-H", "names the key \"H\""),
-        ("hyper-h", "names the modifier \"hyper\""),
-        ("Ctrl-h", "names the modifier \"Ctrl\""),
-        ("ctrl-alt-h", "has more than one dash"),
+        ("ctrl+alt-lefarrow", EngineKey.Problem.unknownKey(text: "ctrl+alt-lefarrow", name: "lefarrow")),
+        ("ctrl+alt-", EngineKey.Problem.unknownKey(text: "ctrl+alt-", name: "")),
+        ("ctrl+alt-H", EngineKey.Problem.unknownKey(text: "ctrl+alt-H", name: "H")),
+        ("hyper-h", EngineKey.Problem.invalidModifier(text: "hyper-h", name: "hyper")),
+        ("Ctrl-h", EngineKey.Problem.invalidModifier(text: "Ctrl-h", name: "Ctrl")),
+        ("ctrl-alt-h", EngineKey.Problem.extraDash(text: "ctrl-alt-h")),
     ])
-    func reportsABindingTheEngineCannotReadWithoutWriting(chord: String, problem: String) throws {
+    func reportsABindingTheEngineCannotReadWithoutWriting(chord: String, expected: EngineKey.Problem) throws {
+        #expect(EngineKey.problem(in: chord) == expected)
         let original = "[bindings]\nwindow_focus_west = [\"ctrl+alt-h\", \"\(chord)\"]\n"
         let (store, _) = try load(original)
         guard case .invalidValue(let key, let message) = store.issue else {
@@ -499,7 +500,6 @@ final class DefaultBindingsTests {
         }
         #expect(key == "bindings.window_focus_west")
         #expect(message.contains(chord))
-        #expect(message.contains(problem))
         #expect(try String(contentsOf: url, encoding: .utf8) == original)
     }
 

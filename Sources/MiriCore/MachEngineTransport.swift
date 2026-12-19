@@ -13,14 +13,20 @@ private func miriBootstrapLookUp(
 private let machEngineRequestQueue = DispatchQueue(
     label: "io.github.samanyudas.miri.mach-request", qos: .userInitiated, attributes: .concurrent)
 
+extension EngineClient {
+    public init(machService: String) {
+        self.init(transport: MachEngineTransport(serviceName: machService))
+    }
+}
+
 /// Direct Mach-port client for `miri-engine` speaking Paneru's `async-mach-ports` + `MessagePack` protocol.
 /// Avoids spawning a helper subprocess on every query, window command, and event subscription.
-public final class MachEngineTransport: EngineTransport, Sendable {
+final class MachEngineTransport: EngineTransport, Sendable {
     private let serviceName: String
     private let fixedServicePort: mach_port_t?
     private let cachedPort = Mutex<mach_port_t>(mach_port_t(MACH_PORT_NULL))
 
-    public init(serviceName: String) {
+    init(serviceName: String) {
         self.serviceName = serviceName
         self.fixedServicePort = nil
     }
@@ -42,8 +48,8 @@ public final class MachEngineTransport: EngineTransport, Sendable {
         }
     }
 
-    public func request(_ arguments: [String], timeout: Duration) async throws -> Data {
-        let encoded = try PaneruWire.encodeRequest(arguments: arguments)
+    func send(_ request: EngineRequest, timeout: Duration) async throws -> Data {
+        let encoded = try PaneruWire.encodeRequest(request)
         let timeoutMs = machTimeoutMilliseconds(from: timeout)
 
         if !encoded.expectsReply {
@@ -72,10 +78,7 @@ public final class MachEngineTransport: EngineTransport, Sendable {
         }
     }
 
-    public func openEventStream(_ arguments: [String]) -> AsyncStream<Data> {
-        guard arguments == ["subscribe", "--json"] else {
-            return AsyncStream { $0.finish() }
-        }
+    func openEventStream() -> AsyncStream<Data> {
         return AsyncStream { continuation in
             let session = MachSubscriptionSession(transport: self, continuation: continuation)
             continuation.onTermination = { _ in
@@ -129,7 +132,6 @@ public final class MachEngineTransport: EngineTransport, Sendable {
             throw EngineClientError.transportFailed("Engine Mach service '\(serviceName)' unavailable (\(kr))")
         }
 
-        // Retain one ref for the caller before installing `lookedUp` in the cache.
         let refKr = mach_port_mod_refs(selfTask, lookedUp, MACH_PORT_RIGHT_SEND, 1)
         guard refKr == KERN_SUCCESS else {
             mach_port_deallocate(selfTask, lookedUp)
@@ -631,6 +633,109 @@ private final class MachSubscriptionSession: Sendable {
                     continuation.yield(json)
                 }
             }
+        }
+    }
+}
+
+/// Wire encoding and decoding for Paneru's `Request`, `Response`, and `StateEvent` MessagePack messages.
+enum PaneruWire {
+    private static let queryTag = "Query"  // Not interface text
+    private static let commandTag = "Command"  // Not interface text
+    private static let subscribeTag = "Subscribe"  // Not interface text
+    private static let stateTag = "State"  // Not interface text
+    private static let errorTag = "Error"  // Not interface text
+
+    struct EncodedRequest: Equatable, Sendable {
+        let payload: Data
+        let expectsReply: Bool
+    }
+
+    static func encodeRequest(_ request: EngineRequest) throws -> EncodedRequest {
+        switch request {
+        case .queryState:
+            return EncodedRequest(
+                payload: MessagePack.encode(.map([.init(.string(queryTag), .string("state"))])),
+                expectsReply: true)
+        case .focusWindow(let id):
+            return try encodeWindowCommand(operationKey: "focus_id", id: id)
+        case .floatWindow(let id):
+            return try encodeWindowCommand(operationKey: "float_id", id: id)
+        }
+    }
+
+    private static func encodeWindowCommand(operationKey: String, id: Int32) throws -> EncodedRequest {
+        guard id > 0 else {
+            // Not interface text
+            throw EngineClientError.transportFailed("Invalid window id: \(id)")
+        }
+        let payload = MessagePack.encode(
+            .map([
+                .init(
+                    .string(commandTag),
+                    .map([.init(.string("window"), .map([.init(.string(operationKey), .int(Int64(id)))]))])
+                )
+            ]))
+        return EncodedRequest(payload: payload, expectsReply: false)
+    }
+
+    static let subscribePayload: Data = MessagePack.encode(.string(subscribeTag))
+
+    static func decodeQueryStateJSON(_ payload: Data) throws -> Data {
+        let root: MessagePackValue
+        do {
+            root = try MessagePack.decode(payload)
+        } catch {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
+        }
+        if case .string(let message) = root[errorTag] {
+            throw EngineClientError.transportFailed(message)
+        }
+        guard let query = root[queryTag], let state = query[stateTag] else {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Unexpected Mach response payload")
+        }
+        do {
+            return try MessagePack.jsonData(from: state)
+        } catch {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Failed to convert state payload: \(error)")
+        }
+    }
+
+    /// Flattens Paneru's externally tagged `StateEvent` (`{"window_focused": {...}}`) into
+    /// `{"event": "window_focused", ...}`, matching `paneru_types::json::flatten_tag`.
+    static func decodeSubscribeEventJSON(_ payload: Data) throws -> Data {
+        let root: MessagePackValue
+        do {
+            root = try MessagePack.decode(payload)
+        } catch {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
+        }
+        let flattened: MessagePackValue
+        switch root {
+        case .string(let tag):
+            flattened = .map([.init(.string("event"), .string(tag))])
+        case .map(let entries) where entries.count == 1:
+            guard case .string(let tag) = entries[0].key else {
+                // Not interface text
+                throw EngineClientError.decodingFailed("Non-string StateEvent tag")
+            }
+            if case .map(let fields) = entries[0].value {
+                flattened = .map([.init(.string("event"), .string(tag))] + fields)
+            } else {
+                flattened = .map([.init(.string("event"), .string(tag)), .init(.string("value"), entries[0].value)])
+            }
+        default:
+            // Not interface text
+            throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
+        }
+        do {
+            return try MessagePack.jsonData(from: flattened)
+        } catch {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Failed to convert StateEvent payload: \(error)")
         }
     }
 }

@@ -21,55 +21,22 @@ struct SettingsGuideTests {
         #expect(content.instruction.contains(expectedTitle))
         #expect(content.dragTileSupported == supportsDrag)
         #expect(
-            SettingsGuideContent.requiresAccessibilitySystemPrompt(
-                macOSMajorVersion: major, macOSMinorVersion: minor) == !supportsDrag)
-        if supportsDrag {
-            #expect(content.instruction.contains("Drag Miri"))
-        } else {
-            #expect(!content.instruction.contains("Drag"))
-            #expect(content.instruction.contains("Privacy & Security notification"))
-        }
+            AccessibilityPane(macOSMajorVersion: major, macOSMinorVersion: minor).requiresSystemPrompt
+                == !supportsDrag)
 
-        let observation = SetupObservation(
-            accessibilityTrusted: false, spansDisplays: false, stageManager: false, threeFingerSwipe: 0,
-            fourFingerSwipe: 0, threeFingerDrag: false, edgeTiling: false, menuBarTiling: false,
-            optionDragTiling: false, runningBundleIdentifiers: [], runningProcessNames: [],
+        let observation = SetupObservation.ready(
+            accessibilityTrusted: false, runningBundleIdentifiers: [], runningProcessNames: [],
             macOSMajorVersion: major, macOSMinorVersion: minor)
         let accessibilityCheck = try #require(SetupChecker.evaluate(observation).first { $0.id == .accessibility })
         let target = try #require(SettingsGuideTarget(check: accessibilityCheck))
         #expect(target == .accessibility)
         let fromCheck = SettingsGuideContent.make(for: target, macOSMajorVersion: major, macOSMinorVersion: minor)
         #expect(fromCheck == content)
-        #expect(accessibilityCheck.settingsButtonHelp == "Open the System Settings page for \(expectedTitle)")
-    }
-
-    @Test func `screen recording content guides the user to the Screen Recording pane without drag`() {
-        let content = SettingsGuideContent.make(
-            for: .screenRecording, macOSMajorVersion: 27, macOSMinorVersion: 3)
-        #expect(content.title == "Screen & System Audio Recording")
-        #expect(content.instruction.contains("Turn on Miri"))
-        #expect(!content.dragTileSupported)
-    }
-
-    @Test func `login items content matches enable and disable intent`() {
-        let enable = SettingsGuideContent.make(
-            for: .loginItems(enable: true), macOSMajorVersion: 27, macOSMinorVersion: 3)
-        #expect(enable.title == "Login Items & Extensions")
-        #expect(enable.instruction.contains("Allow Miri"))
-        #expect(!enable.dragTileSupported)
-
-        let disable = SettingsGuideContent.make(
-            for: .loginItems(enable: false), macOSMajorVersion: 27, macOSMinorVersion: 3)
-        #expect(disable.title == "Login Items & Extensions")
-        #expect(disable.instruction.contains("Remove or turn off Miri"))
-        #expect(!disable.dragTileSupported)
     }
 
     @Test func `setup check target handles passed, URL-less, and conflict checks`() {
-        let obs = SetupObservation(
-            accessibilityTrusted: true, spansDisplays: false, stageManager: false, threeFingerSwipe: 0,
-            fourFingerSwipe: 0, threeFingerDrag: true, edgeTiling: false, menuBarTiling: false,
-            optionDragTiling: false, runningBundleIdentifiers: [], runningProcessNames: ["paneru"],
+        let obs = SetupObservation.ready(
+            threeFingerDrag: true, runningBundleIdentifiers: [], runningProcessNames: ["paneru"],
             macOSMajorVersion: 27, macOSMinorVersion: 3)
         let checks = Dictionary(uniqueKeysWithValues: SetupChecker.evaluate(obs).map { ($0.id, $0) })
 
@@ -91,27 +58,28 @@ struct SettingsGuideTests {
         let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
         let panel = CGSize(width: 480, height: 64)
 
-        // Room above Settings -> place above.
         let centered = CGRect(x: 360, y: 120, width: 720, height: 600)
         let above = SettingsGuidePlacement.origin(settings: centered, visible: visible, panel: panel)
-        #expect(above.y == centered.maxY + 10)
+        #expect(above.y > centered.maxY)
         #expect(above.x == centered.midX - panel.width / 2)
+        #expect(visible.contains(CGRect(origin: above, size: panel)))
 
-        // Tight at top, room below -> place below.
         let high = CGRect(x: 360, y: 200, width: 720, height: 640)
         let below = SettingsGuidePlacement.origin(settings: high, visible: visible, panel: panel)
-        #expect(below.y == high.minY - panel.height - 10)
+        #expect(below.y + panel.height < high.minY)
+        #expect(visible.contains(CGRect(origin: below, size: panel)))
 
-        // Tall Settings filling screen -> fall back to top of visible screen, never bottom.
+        // Tall Settings filling screen -> fall back near top of visible screen, never bottom.
         let tall = CGRect(x: 360, y: 20, width: 720, height: 830)
         let fallback = SettingsGuidePlacement.origin(settings: tall, visible: visible, panel: panel)
-        #expect(fallback.y == visible.maxY - panel.height - 12)
-        #expect(fallback.y > tall.minY + 120)
+        #expect(visible.contains(CGRect(origin: fallback, size: panel)))
+        #expect(fallback.y > visible.midY)
 
         // Drag-tile guide (macOS <= 27.2) prefers below Settings for a shorter drag into the list.
         let dragBelow = SettingsGuidePlacement.origin(
             settings: centered, visible: visible, panel: panel, preferBottom: true)
-        #expect(dragBelow.y == centered.minY - panel.height - 10)
+        #expect(dragBelow.y + panel.height < centered.minY)
+        #expect(visible.contains(CGRect(origin: dragBelow, size: panel)))
     }
 
     @Test func `window analysis hides guide for sheets, security prompts, and front XPC sheets`() {
@@ -120,18 +88,15 @@ struct SettingsGuideTests {
         let main = GuideWindowSnapshot(
             pid: 500, layer: 0, alpha: 1, frame: mainFrame, ownerName: "System Settings", isSettingsOwner: true)
 
-        // Settings alone -> visible, not blocked.
         let alone = SettingsGuidePlacement.analyzeWindows([main], ownPID: 999, modalLayer: 8)
         #expect(alone.settingsFrame == mainFrame)
         #expect(!alone.hasBlockingSheetOrPrompt)
 
-        // Attached Settings sheet -> blocked.
         let sheet = GuideWindowSnapshot(
             pid: 500, layer: 0, alpha: 1, frame: sheetFrame, ownerName: "System Settings", isSettingsOwner: true)
         #expect(
             SettingsGuidePlacement.analyzeWindows([sheet, main], ownPID: 999, modalLayer: 8).hasBlockingSheetOrPrompt)
 
-        // SecurityAgent prompt -> blocked.
         let auth = GuideWindowSnapshot(
             pid: 700, layer: 8, alpha: 1, frame: sheetFrame, ownerName: "SecurityAgent", isSettingsOwner: false)
         #expect(

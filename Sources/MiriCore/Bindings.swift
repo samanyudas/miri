@@ -1,88 +1,5 @@
 import Foundation
 
-/// A modifier key in the engine's chord syntax.
-public enum ChordModifier: String, CaseIterable, Comparable, Sendable {
-    case control = "ctrl"
-    case option = "alt"
-    case command = "cmd"
-    case shift = "shift"
-    case function = "fn"
-
-    /// The engine's side-specific names match either side of the same key, so they count as the generic modifier.
-    static func parse(_ name: String) -> ChordModifier? {
-        switch name.lowercased() {
-        case "ctrl", "lctrl", "rctrl": .control
-        case "alt", "lalt", "ralt": .option
-        case "cmd", "lcmd", "rcmd": .command
-        case "shift", "lshift", "rshift": .shift
-        case "fn": .function
-        default: nil
-        }
-    }
-
-    private var sortOrder: Int {
-        switch self {
-        case .control: 0
-        case .option: 1
-        case .command: 2
-        case .shift: 3
-        case .function: 4
-        }
-    }
-
-    public static func < (lhs: Self, rhs: Self) -> Bool {
-        lhs.sortOrder < rhs.sortOrder
-    }
-}
-
-/// A key press with its modifiers, such as `ctrl+alt-leftarrow`.
-public struct Chord: Hashable, Sendable, CustomStringConvertible {
-    public let modifiers: Set<ChordModifier>
-    /// The engine's key name, such as `h`, `leftarrow`, or `equal`.
-    public let key: String
-
-    public init(_ modifiers: Set<ChordModifier>, _ key: String) {
-        self.modifiers = modifiers
-        self.key = key
-    }
-
-    /// Reads a chord in the engine's syntax to find which chords a file already uses.
-    ///
-    /// This is deliberately more lenient than the engine. It ignores case, so it reads `Ctrl-H` as `ctrl-h` where
-    /// the engine rejects the modifier (`vendor/paneru/crates/paneru-engine/src/config.rs`, `parse_modifiers`) and
-    /// finds no key named `H` (`keycode_for_key_name`). A near miss therefore still counts as taking its chord, and
-    /// Miri adds no second binding for it.
-    /// Returns `nil` for text that names no single chord, such as an empty key or an unknown modifier.
-    init?(engineText: String) {
-        guard let exact = Chord(exactEngineText: engineText) else { return nil }
-        self.init(exact.modifiers, Self.keyAliases[exact.key] ?? exact.key)
-    }
-
-    /// Like `init(engineText:)`, but keeps a printed character such as `=` as written, because only the keyboard
-    /// layout says which key it names. `KeyLayout.conflicts` compares chords read this way.
-    init?(exactEngineText engineText: String) {
-        guard let (modifierNames, key) = EngineKey.split(engineText), !key.isEmpty else { return nil }
-        var modifiers = Set<ChordModifier>()
-        for name in modifierNames {
-            guard let modifier = ChordModifier.parse(name) else { return nil }
-            modifiers.insert(modifier)
-        }
-        self.init(modifiers, key.lowercased())
-    }
-
-    /// The engine's syntax, with modifiers in a fixed order.
-    public var description: String {
-        let names = modifiers.sorted().map(\.rawValue).joined(separator: "+")
-        return names.isEmpty ? key : "\(names)-\(key)"
-    }
-
-    /// On a US layout the engine also accepts a key's printed character, so both spellings name the same key.
-    private static let keyAliases = [
-        "=": "equal", "[": "leftbracket", "]": "rightbracket", ";": "semicolon", "'": "quote", ",": "comma",
-        ".": "period", "/": "slash", "\\": "backslash", "`": "grave",
-    ]
-}
-
 enum BindingInspection {
     case usable(droppedBindingIssue: ConfigurationIssue?)
     case rejected(ConfigurationIssue)
@@ -91,6 +8,25 @@ enum BindingInspection {
         switch self {
         case .usable(let issue): issue
         case .rejected(let issue): issue
+        }
+    }
+}
+
+enum ApplicationShortcut: CaseIterable, Sendable {
+    case stop
+    case findWindow
+
+    var configKey: String {
+        switch self {
+        case .stop: "stop_shortcut"
+        case .findWindow: "find_window_shortcut"
+        }
+    }
+
+    var defaultChords: [Chord] {
+        switch self {
+        case .stop: [DefaultBinding.stopChord]
+        case .findWindow: []
         }
     }
 }
@@ -326,8 +262,19 @@ struct DefaultBinding: Sendable {
         }
     }
 
+    static let bindingsTable = ["bindings"]
+    static let versionKey = "default_bindings_version"
+    static let versionPath = ["miri", versionKey]
+
+    private static let rowsByCanonicalCommand: [String: DefaultBinding] = Dictionary(
+        table.compactMap { row in EngineCommand.canonical(row.command).map { ($0, row) } },
+        uniquingKeysWith: { first, _ in first })
+
+    static func row(for command: String) -> DefaultBinding? {
+        rowsByCanonicalCommand[command]
+    }
+
     private static func addingEditable(to document: TOMLDocument, layout: KeyLayout) throws -> TOMLDocument {
-        let versionPath = ["miri", "default_bindings_version"]
         let offered: Int
         switch document.value(at: versionPath) {
         case nil: offered = 0
@@ -343,17 +290,17 @@ struct DefaultBinding: Sendable {
         let unwanted = replacementsToSkip(in: document, offered: offered)
         let retiring = retired.filter { old in
             offered >= old.offered && old.version > offered
-                && document.value(at: ["bindings", old.command]) == encoded(old.chords)
+                && document.value(at: bindingsTable + [old.command]) == encoded(old.chords)
         }
         // A replacement that the file still binds gets no default, so the retired default keeps its chords working.
         let staying = Set(
-            boundCommands(in: document.value(at: ["bindings"]), excluding: Set(retiring.map(\.command))))
+            boundCommands(in: document.value(at: bindingsTable), excluding: Set(retiring.map(\.command))))
         for old in retiring
         where old.chords.isEmpty || !staying.contains(EngineCommand.canonical(old.replacement) ?? old.replacement) {
-            result = try result.removing(table: ["bindings"], key: old.command)
+            result = try result.removing(table: bindingsTable, key: old.command)
         }
         result = try changing(in: result, offered: offered, layout: layout)
-        let existing = result.value(at: ["bindings"])
+        let existing = result.value(at: bindingsTable)
         var taken = takenChords(in: result, layout: layout)
         // Only the file's own bindings count, so two default rows for one engine command both get written.
         let bound = Set(boundCommands(in: existing))
@@ -363,9 +310,9 @@ struct DefaultBinding: Sendable {
             let free = row.chords.filter { chord in !taken.contains { layout.conflicts($0, chord) } }
             guard !free.isEmpty else { continue }
             taken += free
-            result = try result.setting(encoded(free), table: ["bindings"], key: row.command)
+            result = try result.setting(encoded(free), table: bindingsTable, key: row.command)
         }
-        return try result.setting(.integer(Int64(currentVersion)), table: ["miri"], key: "default_bindings_version")
+        return try result.setting(.integer(Int64(currentVersion)), table: ["miri"], key: versionKey)
     }
 
     /// The replacements for retired defaults that Miri must not add.
@@ -460,23 +407,16 @@ struct DefaultBinding: Sendable {
     /// The chords that already belong to an engine or app action.
     private static func takenChords(in document: TOMLDocument, layout: KeyLayout) -> [Chord] {
         let bindings: [Chord] =
-            if case .table(let entries) = document.value(at: ["bindings"]) {
+            if case .table(let entries) = document.value(at: bindingsTable) {
                 entries.values.flatMap { parsedChords(in: $0, layout: layout) }
             } else {
                 []
             }
-        let appChords = ShortcutAction.applicationActions.flatMap {
-            applicationChords(for: $0, in: document, layout: layout)
+        let appChords = ApplicationShortcut.allCases.flatMap { shortcut -> [Chord] in
+            guard let value = document.value(at: ["miri", shortcut.configKey]) else { return shortcut.defaultChords }
+            return parsedChords(in: value, layout: layout)
         }
         return bindings + appChords
-    }
-
-    private static func applicationChords(
-        for action: ShortcutAction, in document: TOMLDocument, layout: KeyLayout
-    ) -> [Chord] {
-        guard let key = action.applicationKey else { return [] }
-        guard let value = document.value(at: ["miri", key]) else { return action.defaultApplicationChords }
-        return parsedChords(in: value, layout: layout)
     }
 
     /// Each bound command in the engine's own spelling, so that an alias such as `window_resize` counts as

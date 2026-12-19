@@ -79,7 +79,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     }
 
     /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
-    public func adjacentColumnWindowId(step: Int) -> Int32? {
+    func adjacentColumnWindowId(step: Int) -> Int32? {
         guard step != 0, !columns.isEmpty else { return nil }
         let currentIndex = columns.firstIndex(where: \.isFocused) ?? visibleColumnRange?.lowerBound ?? 0
         let nextIndex = min(max(0, currentIndex + step), columns.count - 1)
@@ -88,7 +88,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     }
 
     /// Target window ID when stepping `step` rows (`-1` up, `+1` down) inside the focused stacked column.
-    public func adjacentStackWindowId(step: Int) -> Int32? {
+    func adjacentStackWindowId(step: Int) -> Int32? {
         guard step != 0, let focusedColumn = columns.first(where: \.isFocused) else { return nil }
         let windows = focusedColumn.allWindows.sorted { lhs, rhs in
             if lhs.row != rhs.row { return lhs.row < rhs.row }
@@ -332,14 +332,11 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
     public let secondaryLabel: String?
     public let isFocused: Bool
 
-    public static func normalizedTitle(_ raw: String) -> String {
-        EngineQueryState.normalizedTitle(raw)
-    }
-
     public static func items(for windows: [MiriDockWindow], maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
-        let trimmedTitles = windows.map { normalizedTitle($0.title) }
+        let untitled = String(localized: "Untitled window")
+        let trimmedTitles = windows.map { EngineQueryState.normalizedTitle($0.title) }
         let displayTitles = trimmedTitles.map { trimmed in
-            trimmed.isEmpty ? String(localized: "Untitled window") : middleTruncated(trimmed, limit: maxTitleLength)
+            trimmed.isEmpty ? untitled : middleTruncated(trimmed, limit: maxTitleLength)
         }
         var renderedCounts: [String: Int] = [:]
         for display in displayTitles {
@@ -349,7 +346,7 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
             let trimmed = trimmedTitles[index]
             let display = displayTitles[index]
             let isEmpty = trimmed.isEmpty
-            let full = isEmpty ? String(localized: "Untitled window") : trimmed
+            let full = isEmpty ? untitled : trimmed
             let needsPosition = isEmpty || (renderedCounts[display] ?? 0) > 1
             let secondary = needsPosition ? String(localized: "Window \(index + 1) in stack") : nil
             return MiriDockPickerItem(
@@ -359,7 +356,7 @@ public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
     }
 
     /// Truncates long titles in the middle so both the leading context and trailing filename stay visible.
-    public static func middleTruncated(_ text: String, limit: Int) -> String {
+    private static func middleTruncated(_ text: String, limit: Int) -> String {
         guard limit >= 5, text.count > limit else { return text }
         let ellipsis = " … "
         let remaining = limit - ellipsis.count
@@ -376,6 +373,19 @@ public enum MiriDockGeometry {
     public static let hoverBandThickness: CGFloat = 14
     public static let dragThreshold: CGFloat = 7
     public static let pocketMagneticRadius: CGFloat = 160
+    public static let outerEdgePadding: CGFloat = 4
+    public static let innerEdgePadding: CGFloat = 16
+    public static let hiddenSlideDistance: CGFloat = 44
+    public static let iconSize: CGFloat = 28
+    static let magneticEdgeFraction: CGFloat = 0.35
+
+    private static func normalizedCoordinates(for point: CGPoint, in visibleFrame: CGRect) -> (x: CGFloat, y: CGFloat)?
+    {
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return nil }
+        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
+        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
+        return (nx, ny)
+    }
 
     public static func dockFrame(
         size: CGSize, in visibleFrame: CGRect, placement: MiriDockPlacement, inset: CGFloat = edgeInset
@@ -394,8 +404,10 @@ public enum MiriDockGeometry {
         return CGRect(origin: origin, size: size)
     }
 
-    /// Offset applied while the dock is hidden before animating in (8 pt off the docked edge).
-    public static func hiddenOffset(for placement: MiriDockPlacement, distance: CGFloat = 8) -> CGSize {
+    /// Offset applied while the dock is hidden before animating in off the docked edge.
+    public static func hiddenOffset(
+        for placement: MiriDockPlacement, distance: CGFloat = hiddenSlideDistance
+    ) -> CGSize {
         switch placement {
         case .bottom: CGSize(width: 0, height: -distance)
         case .topLeft: CGSize(width: 0, height: distance)
@@ -448,10 +460,8 @@ public enum MiriDockGeometry {
     public static func magneticPocket(
         for point: CGPoint, in visibleFrame: CGRect, radius: CGFloat = pocketMagneticRadius
     ) -> MiriDockPlacement? {
-        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return nil }
-        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
-        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
-        let edgeFraction: CGFloat = 0.35
+        guard let (nx, ny) = normalizedCoordinates(for: point, in: visibleFrame) else { return nil }
+        let edgeFraction = magneticEdgeFraction
 
         var candidates: [(placement: MiriDockPlacement, score: CGFloat)] = []
         if nx <= edgeFraction && ny >= 1 - edgeFraction {
@@ -491,10 +501,8 @@ public enum MiriDockGeometry {
     public static func magneticPullCenter(
         for point: CGPoint, pocket: MiriDockPlacement, in visibleFrame: CGRect, maxPull: CGFloat = 0.18
     ) -> CGPoint {
-        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return point }
-        let nx = min(max((point.x - visibleFrame.minX) / visibleFrame.width, 0), 1)
-        let ny = min(max((point.y - visibleFrame.minY) / visibleFrame.height, 0), 1)
-        let edgeFraction: CGFloat = 0.35
+        guard let (nx, ny) = normalizedCoordinates(for: point, in: visibleFrame) else { return point }
+        let edgeFraction = magneticEdgeFraction
         let depth: CGFloat =
             switch pocket {
             case .left: max(0, min(1, (edgeFraction - nx) / edgeFraction))
@@ -525,9 +533,8 @@ public enum MiriDockGeometry {
         guard let dockFrame else {
             return CGRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32)
         }
-        // Matches MiriDockView's asymmetric outer padding (4 pt against the docked edge, 16 pt on the inner side).
-        let outerPad: CGFloat = 4
-        let totalPad: CGFloat = 20
+        let outerPad = outerEdgePadding
+        let totalPad = outerEdgePadding + innerEdgePadding
         let height = max(32, dockFrame.height - totalPad)
         let width = max(32, dockFrame.width - totalPad)
         return switch placement {
@@ -588,9 +595,9 @@ public struct MiriDockScrollStep: Equatable, Sendable {
 
 /// Accumulates trackpad and mouse-wheel scroll deltas over the dock into debounced focus steps.
 public struct MiriDockScrollStepper: Equatable, Sendable {
-    public static let preciseThreshold: CGFloat = 22
-    public static let discreteThreshold: CGFloat = 0.1
-    public static let debounceInterval: Duration = .milliseconds(120)
+    static let preciseThreshold: CGFloat = 22
+    static let discreteThreshold: CGFloat = 0.1
+    static let debounceInterval: Duration = .milliseconds(120)
 
     private var accumX: CGFloat = 0
     private var accumY: CGFloat = 0

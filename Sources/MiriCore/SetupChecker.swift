@@ -148,14 +148,15 @@ public enum SetupChecker {
         ("Magnet", ["com.crowdcafe.windowmagnet"]),
     ]
 
-    public static let accessibilityURL = URL(
-        string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
-    public static let screenRecordingURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-    static let desktopURL = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")
-    public static let trackpadURL = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension")
-    static let pointerControlURL = URL(
-        string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension")
+    static let accessibilityURL = AppIdentity.staticURL(
+        "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+    public static let screenRecordingURL = AppIdentity.staticURL(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+    static let desktopURL = AppIdentity.staticURL("x-apple.systempreferences:com.apple.Desktop-Settings.extension")
+    static let trackpadURL = AppIdentity.staticURL(
+        "x-apple.systempreferences:com.apple.Trackpad-Settings.extension")
+    static let pointerControlURL = AppIdentity.staticURL(
+        "x-apple.systempreferences:com.apple.Accessibility-Settings.extension")
 
     public static func evaluate(_ observation: SetupObservation) -> [SetupCheck] {
         let accessibilityPane = AccessibilityPane(
@@ -376,86 +377,41 @@ public enum SetupChecker {
     }
 }
 
-/// Decides whether Miri may probe Accessibility trust out of process and relaunch itself after macOS caches a revoked
-/// Accessibility grant on the live process while a fresh Launch Services instance already sees trust restored.
-public struct AccessibilityRelaunchPolicy: Sendable {
-    public enum ProbeTrigger: Sendable {
-        case notification
-        case poll
-    }
-
-    public static let defaultCooldown: TimeInterval = 10
-    public static let defaultInitialPollBackoff: TimeInterval = 5
-    public static let defaultMaximumPollBackoff: TimeInterval = 30
-
-    public let cooldown: TimeInterval
-    public let initialPollBackoff: TimeInterval
-    public let maximumPollBackoff: TimeInterval
-
-    public init(
-        cooldown: TimeInterval = defaultCooldown,
-        initialPollBackoff: TimeInterval = defaultInitialPollBackoff,
-        maximumPollBackoff: TimeInterval = defaultMaximumPollBackoff
-    ) {
-        self.cooldown = cooldown
-        self.initialPollBackoff = initialPollBackoff
-        self.maximumPollBackoff = maximumPollBackoff
-    }
-
-    public func isInCooldown(lastRelaunchAt: TimeInterval?, now: TimeInterval) -> Bool {
-        guard let lastRelaunchAt, now >= lastRelaunchAt else { return false }
-        return now - lastRelaunchAt < cooldown
-    }
-
-    /// Backoff interval between fallback poll probes (`5 s -> 10 s -> 20 s -> 30 s` by default) so leaving
-    /// Accessibility off does not continuously launch background probe instances.
-    public func pollInterval(afterNegativeProbes count: Int) -> TimeInterval {
-        let shift = min(max(count, 0), 10)
-        return min(initialPollBackoff * Double(1 << shift), maximumPollBackoff)
-    }
-
-    public func shouldProbe(
-        trigger: ProbeTrigger,
-        inProcessTrusted: Bool,
-        isRunning: Bool,
-        isWaitingForSetup: Bool,
-        isQuitting: Bool,
-        stoppedByUser: Bool,
-        isLicenseBlockingStart: Bool,
-        lastRelaunchAt: TimeInterval?,
-        lastProbeAt: TimeInterval?,
-        consecutiveNegativeProbes: Int,
-        now: TimeInterval
-    ) -> Bool {
-        guard !inProcessTrusted, !isRunning, isWaitingForSetup,
-            !isQuitting, !stoppedByUser, !isLicenseBlockingStart,
-            !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
-        else { return false }
-        switch trigger {
-        case .notification:
-            return true
-        case .poll:
-            guard let lastProbeAt, now >= lastProbeAt else { return true }
-            return now - lastProbeAt >= pollInterval(afterNegativeProbes: consecutiveNegativeProbes)
+extension GestureFingers {
+    /// The setup check that reports macOS gestures clashing with this finger count.
+    public var setupCheck: SetupCheck.Kind {
+        switch self {
+        case .three: .threeFingerGesture
+        case .four: .fourFingerGesture
         }
     }
+}
 
-    public func shouldRelaunch(
-        inProcessTrusted: Bool,
-        outOfProcessTrusted: Bool,
-        isRunning: Bool,
-        isWaitingForSetup: Bool,
-        isQuitting: Bool,
-        stoppedByUser: Bool,
-        isLicenseBlockingStart: Bool,
-        lastRelaunchAt: TimeInterval?,
-        now: TimeInterval
-    ) -> Bool {
-        guard !inProcessTrusted, outOfProcessTrusted,
-            !isRunning, isWaitingForSetup,
-            !isQuitting, !stoppedByUser, !isLicenseBlockingStart
-        else { return false }
-        return !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+extension GestureSettingsSnapshot {
+    public init(_ observation: SetupObservation) {
+        self.init(
+            threeFingerSwipe: observation.threeFingerSwipe, fourFingerSwipe: observation.fourFingerSwipe,
+            threeFingerDrag: observation.threeFingerDrag)
+    }
+}
+
+extension GestureState {
+    /// `conflict` is the setup check status for the selected finger count.
+    public static func evaluate(
+        preference: StripGesture, reversed: Bool, verification: GestureVerification?,
+        environment: GestureEnvironment, conflict: SetupStatus
+    ) -> GestureState {
+        guard let fingers = preference.fingers else { return .off }
+        switch conflict {
+        case .problem(let message): return .conflict(message)
+        case .passed: return .enabled(verifiedAt: nil)
+        case .notChecked, .unableToVerify: break
+        }
+        guard let verification else { return .needsTest(.neverTested) }
+        if let reason = verification.retestReason(fingers: fingers, reversed: reversed, environment: environment) {
+            return .needsTest(reason)
+        }
+        return .enabled(verifiedAt: verification.date)
     }
 }
 
@@ -463,10 +419,10 @@ public struct AccessibilityRelaunchPolicy: Sendable {
 /// Active only in `Miri Developer` when launched with `-miriDevSimulateUnreadableSetup YES` in the volatile argument
 /// domain so release builds are unaffected and the override can never persist in user defaults.
 public enum SetupInspectionOverride {
-    public static let argumentKey = "miriDevSimulateUnreadableSetup"
+    static let argumentKey = "miriDevSimulateUnreadableSetup"
 
     public static func isUnreadableEnabled(bundleIdentifier: String?, argumentDomain: [String: Any]) -> Bool {
-        guard bundleIdentifier == LicenseConfiguration.developerBundleIdentifier else { return false }
+        guard bundleIdentifier == AppIdentity.developerBundleID else { return false }
         guard let raw = argumentDomain[argumentKey] else { return false }
         if let flag = raw as? Bool { return flag }
         if let number = raw as? NSNumber { return number.boolValue }

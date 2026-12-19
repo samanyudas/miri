@@ -31,15 +31,6 @@ public struct SettingsGuideContent: Equatable, Sendable {
     /// macOS 27.3's System & App Protection Override rejects dragged app tiles.
     public let dragTileSupported: Bool
 
-    /// On macOS < 27.3, firing `AXTrustedCheckOptionPrompt` opens a duplicate system dialog and pre-inserts Miri
-    /// as off, which blocks drag-and-drop.
-    public static func requiresAccessibilitySystemPrompt(
-        macOSMajorVersion: Int, macOSMinorVersion: Int
-    ) -> Bool {
-        AccessibilityPane(macOSMajorVersion: macOSMajorVersion, macOSMinorVersion: macOSMinorVersion)
-            .requiresSystemPrompt
-    }
-
     public static func make(
         for target: SettingsGuideTarget, macOSMajorVersion: Int, macOSMinorVersion: Int
     ) -> SettingsGuideContent {
@@ -118,7 +109,7 @@ public struct GuideWindowAnalysis: Equatable, Sendable {
 
 public enum SettingsGuidePlacement {
     // Not interface text: macOS system process owner names from CGWindowList.
-    public static let systemPromptOwners: Set<String> = [
+    private static let systemPromptOwners: Set<String> = [
         "SecurityAgent",
         "CoreServicesUIAgent",
         "LocalAuthenticationUIAgent",
@@ -128,7 +119,7 @@ public enum SettingsGuidePlacement {
     ]
 
     // Not interface text: macOS desktop chrome owner names from CGWindowList.
-    public static let ignoredChromeOwners: Set<String> = [
+    private static let ignoredChromeOwners: Set<String> = [
         "Window Server",
         "Dock",
         "Control Center",
@@ -146,10 +137,7 @@ public enum SettingsGuidePlacement {
         var mainSettingsIndex: Int?
         var hasBlocking = false
 
-        for (index, window) in windows.enumerated() {
-            guard window.alpha > 0.01, window.frame.width >= 80, window.frame.height >= 40 else { continue }
-            guard window.pid != ownPID, !ignoredChromeOwners.contains(window.ownerName) else { continue }
-
+        for (index, window) in windows.enumerated() where isInspectableWindow(window, ownPID: ownPID) {
             if systemPromptOwners.contains(window.ownerName) {
                 hasBlocking = true
                 continue
@@ -169,9 +157,7 @@ public enum SettingsGuidePlacement {
         }
 
         if !hasBlocking, let settingsFrame = mainSettingsFrame, let settingsIndex = mainSettingsIndex {
-            for window in windows.prefix(settingsIndex) {
-                guard window.alpha > 0.01, window.frame.width >= 80, window.frame.height >= 40 else { continue }
-                guard window.pid != ownPID, !ignoredChromeOwners.contains(window.ownerName) else { continue }
+            for window in windows.prefix(settingsIndex) where isInspectableWindow(window, ownPID: ownPID) {
                 if window.isSettingsOwner {
                     if window.layer >= modalLayer || window.frame.intersects(settingsFrame) {
                         hasBlocking = true
@@ -187,6 +173,11 @@ public enum SettingsGuidePlacement {
         }
 
         return GuideWindowAnalysis(settingsFrame: mainSettingsFrame, hasBlockingSheetOrPrompt: hasBlocking)
+    }
+
+    private static func isInspectableWindow(_ window: GuideWindowSnapshot, ownPID: Int32) -> Bool {
+        window.alpha > 0.01 && window.frame.width >= 80 && window.frame.height >= 40
+            && window.pid != ownPID && !ignoredChromeOwners.contains(window.ownerName)
     }
 
     /// Computes the AppKit origin (bottom-left) for the guide panel.

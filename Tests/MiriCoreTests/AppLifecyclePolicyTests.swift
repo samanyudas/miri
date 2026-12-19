@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 
 @testable import MiriCore
@@ -56,12 +55,6 @@ struct AppLifecyclePolicyTests {
                 isQuitting: false, stoppedByUser: false, isLicenseBlockingStart: false,
                 hasStartBlockers: false, accessibilityTrusted: true, hasCompetingManager: true))
         #expect(
-            SetupChecker.hasCompetingManager(runningBundleIdentifiers: ["bobko.aerospace"], runningProcessNames: []))
-        #expect(SetupChecker.hasCompetingManager(runningBundleIdentifiers: [], runningProcessNames: ["yabai"]))
-        #expect(
-            !SetupChecker.hasCompetingManager(
-                runningBundleIdentifiers: ["com.apple.Safari"], runningProcessNames: ["zsh"]))
-        #expect(
             !EngineLifecycleDecision.shouldRestartOnKeyboardLayoutChange(
                 isQuitting: false, engineIsRunning: true, stoppedByUser: false,
                 isLicenseBlockingStart: false, hasStartBlockers: true))
@@ -86,19 +79,20 @@ struct AppLifecyclePolicyTests {
             isRunning: false, isWaitingForSetup: true, isQuitting: false,
             stoppedByUser: false, isLicenseBlockingStart: false, lastRelaunchAt: nil, now: 100)
         #expect(started)
-        #expect(tracker.lastOutOfProcessProbeAt == 100)
 
         tracker.recordNegativeProbe(at: 101)
-        #expect(tracker.consecutiveNegativeTrustProbes == 1)
+        let throttledPoll = tracker.beginProbeIfAllowed(
+            trigger: .poll, probeInFlight: false, inProcessTrusted: false,
+            isRunning: false, isWaitingForSetup: true, isQuitting: false,
+            stoppedByUser: false, isLicenseBlockingStart: false, lastRelaunchAt: nil, now: 102)
+        #expect(!throttledPoll)
 
         let relaunch = tracker.beginRelaunchIfAllowed(
             inProcessTrusted: false, outOfProcessTrusted: true, isRunning: false,
             isWaitingForSetup: true, isQuitting: false, stoppedByUser: false,
             isLicenseBlockingStart: false, lastRelaunchAt: nil, now: 110)
         #expect(relaunch)
-        #expect(tracker.isRelaunchingForTrust)
 
-        // Second relaunch attempt while already relaunching must be blocked.
         let secondRelaunch = tracker.beginRelaunchIfAllowed(
             inProcessTrusted: false, outOfProcessTrusted: true, isRunning: false,
             isWaitingForSetup: true, isQuitting: false, stoppedByUser: false,
@@ -106,6 +100,10 @@ struct AppLifecyclePolicyTests {
         #expect(!secondRelaunch)
 
         tracker.recordRelaunchFailed()
-        #expect(!tracker.isRelaunchingForTrust)
+        let retryRelaunch = tracker.beginRelaunchIfAllowed(
+            inProcessTrusted: false, outOfProcessTrusted: true, isRunning: false,
+            isWaitingForSetup: true, isQuitting: false, stoppedByUser: false,
+            isLicenseBlockingStart: false, lastRelaunchAt: nil, now: 112)
+        #expect(retryRelaunch)
     }
 }

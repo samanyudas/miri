@@ -58,7 +58,6 @@ enum Palette {
     static let logBackground = dynamic(0x1D1D1F, 0x141416)
     static let logText = dynamic(0xE5E5EA, 0xD5D5DA)
 
-    /// A color with a light and a dark value, and stronger values for Increase Contrast when `contrast` is given.
     private static func dynamic(
         _ light: UInt32, _ dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1,
         contrast: (light: UInt32, dark: UInt32)? = nil
@@ -84,7 +83,7 @@ enum Palette {
 }
 
 extension NSColor {
-    fileprivate convenience init(rgb: UInt32, alpha: Double) {
+    convenience init(rgb: UInt32, alpha: Double = 1) {
         self.init(
             srgbRed: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
             blue: Double(rgb & 0xFF) / 255, alpha: alpha)
@@ -94,21 +93,14 @@ extension NSColor {
 /// The type scale. Every text in Miri's windows uses one of these.
 /// Each is a macOS text style of the same size, so the text follows the system text size where macOS offers one.
 extension Font {
-    /// The page title, such as "General": 22 points.
     static let pageTitle = Font.title.bold()
-    /// The big line of a status card or sheet: 19 points, between the title and title2 styles.
+    /// Between the title and title2 styles (19 pt).
     static let heroTitle = Font.system(size: 19, weight: .bold)
-    /// Row titles and ordinary text: 13 points.
     static let rowTitle = Font.body
-    /// Explanations under a title, notices, and footnotes: 12 points.
     static let detail = Font.callout
-    /// Small labels, such as section labels and the version line: 11 points.
     static let small = Font.subheadline
-    /// The app name in the Settings sidebar: 15 points.
     static let sidebarName = Font.title3.bold()
-    /// File paths, engine binding names, and reports: 12 points.
     static let mono = Font.callout.monospaced()
-    /// The engine log: 11 points.
     static let monoSmall = Font.subheadline.monospaced()
 }
 
@@ -117,7 +109,6 @@ extension EnvironmentValues {
     @Entry var titleBarHeight: CGFloat = 0
 }
 
-/// A scrolling Settings page: a title, a short description, and its sections.
 struct SettingsPage<Trailing: View, Content: View>: View {
     let title: String
     let subtitle: String
@@ -363,7 +354,6 @@ enum NoticeKind {
     }
 }
 
-/// A filled circle with a short symbol, such as `!`, used beside notices and setup checks.
 struct NoticeGlyph: View {
     let kind: NoticeKind
     var size: CGFloat = 16
@@ -444,6 +434,12 @@ struct Banner<Actions: View>: View {
     }
 }
 
+extension Banner where Actions == EmptyView {
+    init(kind: NoticeKind, title: String, detail: String) {
+        self.init(kind: kind, title: title, detail: detail, actions: { EmptyView() })
+    }
+}
+
 /// Buttons at the trailing end of a row, with optional leading content. When titles are too long for one row,
 /// as in some translations, leading content moves above and trailing buttons stack instead of being cut off.
 struct ButtonRow<Leading: View, Content: View>: View {
@@ -506,7 +502,7 @@ extension ButtonRow where Leading == EmptyView {
 /// Text that keeps VoiceOver current inside a control's label, such as a `Stepper` or a `LabeledContent`.
 /// On macOS 27, such a control keeps the first accessibility value of its label, so this text restates its string as its value.
 /// Use plain `Text` elsewhere: it updates by itself, and a restated value makes VoiceOver read the text twice.
-struct LiveText: View {
+private struct LiveText: View {
     let string: String
 
     init(_ string: String) {
@@ -515,12 +511,6 @@ struct LiveText: View {
 
     var body: some View {
         Text(string).accessibilityValue(string)
-    }
-}
-
-extension Banner where Actions == EmptyView {
-    init(kind: NoticeKind, title: String, detail: String) {
-        self.init(kind: kind, title: title, detail: detail, actions: { EmptyView() })
     }
 }
 
@@ -671,7 +661,6 @@ struct SegmentedChoice<Value: Hashable>: View {
     }
 }
 
-/// A search field with a magnifying glass and a clear button, in the design's colors.
 struct SearchField: View {
     @Binding var text: String
     let prompt: String
@@ -716,8 +705,6 @@ extension View {
             .tint(Palette.accentFill)
     }
 
-    /// The box of a text field in the design's colors: a group fill, a ring, and at least 28 points of height.
-    /// While the field has focus, the ring is the accent color, like the focus ring of the segmented control.
     func fieldBox(focused: Bool) -> some View {
         padding(.horizontal, 8)
             .frame(minHeight: 28)
@@ -728,7 +715,6 @@ extension View {
     }
 }
 
-/// Lays out its views in lines, and starts a new line when the next view does not fit.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -765,5 +751,138 @@ struct FlowLayout: Layout {
             lines[lines.count - 1].append((index, size))
         }
         return lines
+    }
+}
+
+func widthPercentText(_ ratio: Double) -> String {
+    ratio.formatted(.percent.precision(.fractionLength(0...2)))
+}
+
+struct MiriAppIcon: View {
+    let size: CGFloat
+    var inset: CGFloat = 0
+
+    var body: some View {
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .padding(inset)
+            .accessibilityHidden(true)
+    }
+}
+
+struct NumericStepperRow<Value: Strideable>: View {
+    let title: String
+    let detail: String?
+    let value: Binding<Value>
+    let range: ClosedRange<Value>
+    let step: Value.Stride
+    let formattedValue: String
+
+    init(
+        title: String,
+        detail: String? = nil,
+        value: Binding<Value>,
+        in range: ClosedRange<Value>,
+        step: Value.Stride = 1,
+        formattedValue: String
+    ) {
+        self.title = title
+        self.detail = detail
+        self.value = value
+        self.range = range
+        self.step = step
+        self.formattedValue = formattedValue
+    }
+
+    var body: some View {
+        SettingsRow(title: title, detail: detail) {
+            Stepper(value: value, in: range, step: step) {
+                LiveText(formattedValue)
+                    .font(.rowTitle)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.primaryText)
+            }
+            .accessibilityLabel(title)
+        }
+    }
+}
+
+struct HoverLinkButton: View {
+    let title: String
+    let color: Color
+    var weight: Font.Weight = .regular
+    let action: () -> Void
+
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .fontWeight(weight)
+                .foregroundStyle(hovered && isEnabled ? Palette.primaryText : color)
+                .underline(hovered && isEnabled)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .pointerStyle(isEnabled ? .link : nil)
+    }
+}
+
+struct PressScaleButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
+    }
+}
+
+struct SupportHelpFooter: View {
+    var linkColor: Color = Palette.secondaryText
+    var linkWeight: Font.Weight = .regular
+    var spacing: CGFloat = 4
+    var font: Font = .small
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            Text(String(localized: "Need help?"))
+                .foregroundStyle(Palette.tertiaryText)
+            HoverLinkButton(
+                title: AppIdentity.supportEmail,
+                color: linkColor,
+                weight: linkWeight
+            ) {
+                NSWorkspace.shared.open(Feedback.licenseHelp)
+            }
+        }
+        .font(font)
+    }
+}
+
+struct SandboxPill: View {
+    var body: some View {
+        Text("SANDBOX")
+            .font(.small.weight(.semibold))
+            .tracking(0.6)
+            .foregroundStyle(Palette.warningText)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Palette.warningTint, in: .capsule)
+            .overlay(Capsule().strokeBorder(Palette.warningBorder, lineWidth: 1))
+    }
+}
+
+extension LicenseNotice.Severity {
+    var noticeKind: NoticeKind {
+        switch self {
+        case .success: .success
+        case .info: .info
+        case .warning: .warning
+        case .error: .error
+        }
     }
 }

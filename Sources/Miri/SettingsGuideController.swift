@@ -66,12 +66,20 @@ final class SettingsGuideController {
             }
         }
 
-        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            MainActor.assumeIsolated { self.poll() }
         }
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
         poll()
+    }
+
+    isolated deinit {
+        close()
     }
 
     func close() {
@@ -157,11 +165,7 @@ final class SettingsGuideController {
                 let cgRect = CGRect(dictionaryRepresentation: boundsDict)
             else { return nil }
             let owner = entry[kCGWindowOwnerName as String] as? String ?? ""
-            let appKitRect = CGRect(
-                x: cgRect.minX,
-                y: mainMaxY - cgRect.maxY,
-                width: cgRect.width,
-                height: cgRect.height)
+            let appKitRect = AccessibilityWindows.axFrame(for: cgRect, mainMaxY: mainMaxY)
             return GuideWindowSnapshot(
                 pid: pid,
                 layer: layer,
@@ -189,10 +193,7 @@ private struct SettingsGuideView: View {
                 MiriDragTile(bundleURL: bundleURL)
                     .frame(width: 112, height: 36)
             } else {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 30, height: 30)
-                    .accessibilityHidden(true)
+                MiriAppIcon(size: 30)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(content.title)
