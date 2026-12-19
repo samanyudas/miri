@@ -225,18 +225,32 @@ public enum MiriDockEngineEvent: Equatable, Sendable {
     public static func parse(line: Data) -> MiriDockEngineEvent? {
         struct WindowRef: Decodable {
             let windowId: Int32
+
+            enum CodingKeys: String, CodingKey {
+                case windowId = "window_id"
+            }
         }
         struct ActiveRef: Decodable {
             let focusedWindowId: Int32?
+
+            enum CodingKeys: String, CodingKey {
+                case focusedWindowId = "focused_window_id"
+            }
         }
         struct Envelope: Decodable {
             let event: String
             let windowId: Int32?
             let windows: [WindowRef]?
             let active: ActiveRef?
+
+            enum CodingKeys: String, CodingKey {
+                case event
+                case windowId = "window_id"
+                case windows
+                case active
+            }
         }
         let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
         guard let envelope = try? decoder.decode(Envelope.self, from: line) else { return nil }
         return switch envelope.event {
         case "window_focused": .windowFocused(windowId: envelope.windowId)

@@ -45,6 +45,16 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return false
     }
 
+    /// Whether this snapshot renders identically to `other` in the dock UI.
+    /// `leadingFrameX` only detects mid-swipe movement for contextual peek and is never rendered by the dock view.
+    public func hasSameVisualState(as other: MiriDockSnapshot) -> Bool {
+        displayId == other.displayId
+            && nativeWorkspaceId == other.nativeWorkspaceId
+            && focusedWindowId == other.focusedWindowId
+            && visibleColumnRange == other.visibleColumnRange
+            && columns == other.columns
+    }
+
     /// Returns a copy with only the focused window updated, for 0 ms keyboard focus highlights.
     public func updatingFocus(windowId: Int32?) -> MiriDockSnapshot {
         guard windowId != focusedWindowId else { return self }
@@ -66,52 +76,6 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return MiriDockSnapshot(
             displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: windowId,
             columns: updated, visibleColumnRange: visibleColumnRange, leadingFrameX: leadingFrameX)
-    }
-
-    /// Applies an `on_screen_changed` event's visible window IDs and active focus directly without waiting for a full query.
-    public func applyingOnScreen(visibleWindowIds: Set<Int32>, focusedWindowId nextFocusedId: Int32?)
-        -> MiriDockSnapshot
-    {
-        guard !columns.isEmpty else { return self }
-        let targetFocus = nextFocusedId ?? focusedWindowId
-        let visibleIndices = columns.indices.filter { index in
-            columns[index].allWindows.contains { visibleWindowIds.contains($0.id) }
-        }
-        let nextVisibleRange: ClosedRange<Int>? =
-            if let first = visibleIndices.first, let last = visibleIndices.last {
-                first...last
-            } else {
-                visibleColumnRange
-            }
-        let anchorIndex = nextVisibleRange?.lowerBound ?? columns.firstIndex(where: \.isFocused) ?? 0
-        let updatedColumns: [MiriDockColumn] = columns.enumerated().map { index, column in
-            let isColVisible = visibleIndices.contains(index)
-            let visibility: MiriDockColumnVisibility =
-                if isColVisible {
-                    column.visibility == .partial ? .partial : .visible
-                } else if let range = nextVisibleRange {
-                    index < range.lowerBound ? .offScreenLeft : .offScreenRight
-                } else {
-                    index < anchorIndex ? .offScreenLeft : .offScreenRight
-                }
-            let groups = column.appGroups.map { group in
-                let windows = group.windows.map { window in
-                    MiriDockWindow(
-                        id: window.id, bundleId: window.bundleId, appName: window.appName, title: window.title,
-                        row: window.row, isFocused: window.id == targetFocus,
-                        isVisible: visibleWindowIds.contains(window.id))
-                }
-                return MiriDockAppGroup(
-                    id: group.id, bundleId: group.bundleId, appName: group.appName, windows: windows,
-                    isFocused: windows.contains(where: \.isFocused))
-            }
-            return MiriDockColumn(
-                columnIndex: column.columnIndex, appGroups: groups,
-                isFocused: groups.contains(where: \.isFocused), visibility: visibility)
-        }
-        return MiriDockSnapshot(
-            displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: targetFocus,
-            columns: updatedColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
     }
 
     /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
@@ -273,8 +237,11 @@ public struct MiriDockSnapshot: Equatable, Sendable {
                 visibility: visibility)
         }
 
-        let leadingFrameX = sortedColumnKeys.first.flatMap { firstColumn in
-            groupedByColumn[firstColumn]?.compactMap(\.frame?.x).min()
+        // Anchor on the first visible column rather than column 0 so mid-strip swipes still report X movement
+        // even when column 0 is parked at the display edge sliver.
+        let anchorColumn = visibleIndices.first.map { sortedColumnKeys[$0] } ?? sortedColumnKeys.first
+        let leadingFrameX = anchorColumn.flatMap { column in
+            groupedByColumn[column]?.compactMap(\.frame?.x).min()
         }
 
         return MiriDockSnapshot(

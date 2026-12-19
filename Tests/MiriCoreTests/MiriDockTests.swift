@@ -417,26 +417,13 @@ struct MiriDockTests {
 
         let onScreen = MiriDockEngineEvent.parse(
             line: Data(
-                #"{"event":"on_screen_changed","windows":[{"window_id":10}],"active":{"focused_window_id":10}}"#.utf8)
+                #"{"event":"on_screen_changed","windows":[{"window_id":10},{"window_id":20}],"active":{"focused_window_id":20}}"#
+                    .utf8)
         )
-        #expect(onScreen == .onScreenChanged(visibleWindowIds: [10], focusedWindowId: 10))
+        #expect(onScreen == .onScreenChanged(visibleWindowIds: [10, 20], focusedWindowId: 20))
 
         let windows = MiriDockEngineEvent.parse(line: Data(#"{"event":"windows_changed"}"#.utf8))
         #expect(windows == .layoutChanged)
-    }
-
-    @Test func appliesOnScreenEventImmediately() throws {
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
-        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
-        let next = snapshot.applyingOnScreen(visibleWindowIds: [301, 401], focusedWindowId: 401)
-
-        #expect(next.focusedWindowId == 401)
-        #expect(next.visibleColumnRange == 2...3)
-        #expect(next.columns[0].visibility == .offScreenLeft)
-        #expect(next.columns[1].visibility == .offScreenLeft)
-        #expect(next.columns[2].visibility == .visible)
-        #expect(next.columns[3].visibility == .visible)
-        #expect(next.columns[3].isFocused == true)
     }
 
     @Test func treatsEdgeParkedWindowsAsOffScreenEvenWhenEngineReportsVisibleTrue() throws {
@@ -651,5 +638,55 @@ struct MiriDockTests {
         let tinyOrigin = MiriDockGeometry.pickerOrigin(
             size: pickerSize, anchor: CGRect(x: 150, y: 60, width: 32, height: 32), placement: .bottom, in: tinyScreen)
         #expect(tinyOrigin == CGPoint(x: 108, y: 58))
+    }
+
+    @Test("Contextual peek detects mid-strip swipe when column 0 is edge-parked while keeping visual equality")
+    func revealsPeekWhenMiddleOfStripSwipesWhileFirstColumnIsEdgeParked() throws {
+        let displayBounds = CGRect(x: 0, y: 0, width: 1440, height: 960)
+        func makeState(middleX: Int) throws -> EngineQueryState {
+            let json = Data(
+                """
+                {
+                  "active": { "display_id": 1, "native_workspace_id": 10, "focused_window_id": 201 },
+                  "virtual_workspaces": [
+                    {
+                      "native_workspace_id": 10, "active": true, "shown": true,
+                      "windows": [
+                        {
+                          "window_id": 101, "bundle_id": "com.apple.Terminal", "app_name": "Terminal", "title": "zsh",
+                          "focused": false, "floating": false, "visible": true, "column": 0, "row": 0,
+                          "display_id": 1, "frame": { "x": -690, "y": 30, "width": 700, "height": 900 }
+                        },
+                        {
+                          "window_id": 201, "bundle_id": "com.apple.Safari", "app_name": "Safari", "title": "Docs",
+                          "focused": true, "floating": false, "visible": true, "column": 1, "row": 0,
+                          "display_id": 1, "frame": { "x": \(middleX), "y": 30, "width": 600, "height": 900 }
+                        },
+                        {
+                          "window_id": 301, "bundle_id": "com.apple.Notes", "app_name": "Notes", "title": "Scratch",
+                          "focused": false, "floating": false, "visible": true, "column": 2, "row": 0,
+                          "display_id": 1, "frame": { "x": \(middleX + 608), "y": 30, "width": 600, "height": 900 }
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.utf8)
+            return try EngineQueryState(json: json)
+        }
+
+        let before = MiriDockSnapshot.project(
+            state: try makeState(middleX: 20), excludingBundle: "io.github.samanyudas.miri.dev",
+            displayBounds: displayBounds)
+        let after = MiriDockSnapshot.project(
+            state: try makeState(middleX: 120), excludingBundle: "io.github.samanyudas.miri.dev",
+            displayBounds: displayBounds)
+
+        #expect(before.visibleColumnRange == 1...2)
+        #expect(after.visibleColumnRange == 1...2)
+        #expect(after != before)
+        #expect(after.shouldRevealPeek(from: before))
+        #expect(after.hasSameVisualState(as: before))
+        #expect(!after.updatingFocus(windowId: 301).hasSameVisualState(as: before))
     }
 }
