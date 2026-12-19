@@ -131,10 +131,14 @@ func requireLiveRecipient(at point: CGPoint, windowID: UInt32, ownerPID: pid_t) 
         )
     }
 
+    let cursorLayer = Int(CGWindowLevelForKey(.cursorWindow))
     // CoreGraphics lists on-screen windows front-to-back. Refuse if a visible window above `windowID` covers `point`.
     for above in windows[..<targetIndex] {
         guard above.alpha > 0.01, above.bounds.contains(point) else { continue }
-        // Ignore the system cursor/screen-capture/desktop chrome only when a different PID does not own a normal/floating window.
+        // Skip macOS Window Server's own non-interactive cursor sprite when the pointer is already over `point`.
+        if above.ownerName == "Window Server" && above.layer >= cursorLayer {
+            continue
+        }
         if above.ownerPID != ownerPID {
             fail(
                 "window \(above.id) (\(above.ownerName), pid \(above.ownerPID), layer \(above.layer)) covers "
