@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MiriCore
@@ -95,6 +96,24 @@ private final class LocalMachServer: @unchecked Sendable {
 
     static func sendEvent(to subscriberPort: mach_port_t, payload: Data) -> kern_return_t {
         sendOol(to: subscriberPort, disposition: MACH_MSG_TYPE_COPY_SEND, payload: payload)
+    }
+
+    static func sendNonComplexFrame(to subscriberPort: mach_port_t) -> kern_return_t {
+        let size = mach_msg_size_t(MemoryLayout<mach_msg_header_t>.size)
+        var hdr = mach_msg_header_t()
+        hdr.msgh_bits = UInt32(MACH_MSG_TYPE_COPY_SEND)
+        hdr.msgh_size = size
+        hdr.msgh_remote_port = subscriberPort
+        hdr.msgh_local_port = mach_port_t(MACH_PORT_NULL)
+        hdr.msgh_voucher_port = mach_port_t(MACH_PORT_NULL)
+        hdr.msgh_id = 0
+        return withUnsafeMutablePointer(to: &hdr) { ptr in
+            mach_msg(
+                ptr,
+                MACH_SEND_MSG | MACH_SEND_TIMEOUT,
+                size, 0, mach_port_name_t(MACH_PORT_NULL), 1_000,
+                mach_port_name_t(MACH_PORT_NULL))
+        }
     }
 
     private static func sendOol(to dest: mach_port_t, disposition: Int32, payload: Data) -> kern_return_t {
@@ -562,6 +581,57 @@ struct MachEngineTransportTests {
             decoded == [
                 .windowFocused(windowId: 101),
                 .onScreenChanged(focusedWindowId: 101),
+            ])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func surfacesMalformedEventDecodeFailuresWithoutLoggingCleanShutdown() async throws {
+        let server = try LocalMachServer()
+        let reported = Mutex<[EngineClientError]>([])
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort) { error in
+            reported.withLock { $0.append(error) }
+        }
+        let stream = transport.openEventStream()
+
+        let producer = Task.detached {
+            guard let req = server.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
+                Issue.record("Expected Subscribe request carrying subscriber send right")
+                return
+            }
+
+            let validBefore = MessagePack.encode(
+                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(10))]))]))
+            let invalidMsgPack = Data([0xC1])
+            let wrongShape = MessagePack.encode(.uint(42))
+            let nonStringTag = MessagePack.encode(.map([.init(.uint(1), .nil)]))
+            let validAfter = MessagePack.encode(
+                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(20))]))]))
+
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: validBefore) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendNonComplexFrame(to: subscriberPort) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: invalidMsgPack) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: wrongShape) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: nonStringTag) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: validAfter) == KERN_SUCCESS)
+            // Clean EOF via MACH_NOTIFY_NO_SENDERS must not emit a decode error.
+            mach_port_deallocate(mach_task_self_, subscriberPort)
+        }
+
+        var decoded: [MiriDockEngineEvent] = []
+        for await line in stream {
+            if let event = MiriDockEngineEvent.parse(line: line) {
+                decoded.append(event)
+            }
+        }
+        await producer.value
+
+        #expect(decoded == [.windowFocused(windowId: 10), .windowFocused(windowId: 20)])
+        let errors = reported.withLock { $0 }
+        #expect(
+            errors == [
+                .decodingFailed("Expected complex Mach message"),
+                .decodingFailed("Invalid MessagePack event: unsupportedFormat(193)"),
+                .decodingFailed("Unexpected StateEvent wire shape"),
+                .decodingFailed("Non-string StateEvent tag"),
             ])
     }
 

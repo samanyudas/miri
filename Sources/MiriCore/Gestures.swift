@@ -97,7 +97,7 @@ public enum GestureState: Equatable, Sendable {
     case conflict(String)
     /// Miri could not read the macOS settings, so it shows **Unable to verify**, and the swipe stays off until a new
     /// test passes.
-    case needsTest(TestReason)
+    case needsTest(fingers: GestureFingers, reason: TestReason)
     /// The swipe is on. `verifiedAt` is the date of the user test that turned it on, or `nil` when Miri read the macOS
     /// settings and found no conflict.
     case enabled(verifiedAt: Date?)

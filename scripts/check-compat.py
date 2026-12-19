@@ -47,7 +47,7 @@ MODELED_SWIFT_STATE_FILES = {
     "Sources/MiriCore/LicenseManager.swift": (
         "verification/license-manager/LicenseManager.tla",
         "make verify-license-manager",
-        "a06c20898c5411fb1748f7cebe1a40ca26f324ea2afb9fbde2cc8f6384ffdb4e",
+        "d7fadbd8345f911560e44bab2c6d410b0ebb5ec60a78d3c400e2c4de92f9f48e",
     ),
     "Sources/MiriCore/KelviqLicense.swift": (
         "verification/license-manager/LicenseManager.tla",

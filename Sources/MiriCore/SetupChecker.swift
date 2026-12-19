@@ -407,9 +407,9 @@ extension GestureState {
         case .passed: return .enabled(verifiedAt: nil)
         case .notChecked, .unableToVerify: break
         }
-        guard let verification else { return .needsTest(.neverTested) }
+        guard let verification else { return .needsTest(fingers: fingers, reason: .neverTested) }
         if let reason = verification.retestReason(fingers: fingers, reversed: reversed, environment: environment) {
-            return .needsTest(reason)
+            return .needsTest(fingers: fingers, reason: reason)
         }
         return .enabled(verifiedAt: verification.date)
     }

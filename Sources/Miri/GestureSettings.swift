@@ -112,7 +112,7 @@ struct GestureSettings: View {
                     "You confirmed on \(date.formatted(date: .abbreviated, time: .omitted)) that the strip follows your fingers."
             )
         case .enabled(nil): String(localized: "Miri checked your macOS trackpad gestures and found no conflict.")
-        case .needsTest(let reason):
+        case .needsTest(_, let reason):
             [
                 reason.sentence, String(localized: "Test it to turn it on."),
                 String(localized: "Miri can't read your macOS gesture settings, so the test is the only check."),
@@ -225,7 +225,7 @@ extension AppModel {
         case .enabled(let date?):
             String(localized: "On, verified by user test on \(date.formatted(date: .abbreviated, time: .omitted))")
         case .enabled(nil): String(localized: "On")
-        case .needsTest(let reason): String(localized: "Off until tested: \(reason.explanation)")
+        case .needsTest(_, let reason): String(localized: "Off until tested: \(reason.explanation)")
         case .conflict: String(localized: "Off: macOS uses this swipe")
         }
     }

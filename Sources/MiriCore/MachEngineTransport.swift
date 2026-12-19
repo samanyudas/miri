@@ -2,6 +2,7 @@ import Darwin
 import Dispatch
 import Foundation
 import Synchronization
+import os
 
 @_silgen_name("bootstrap_look_up")
 private func miriBootstrapLookUp(
@@ -22,19 +23,29 @@ extension EngineClient {
 /// Direct Mach-port client for `miri-engine` speaking Paneru's `async-mach-ports` + `MessagePack` protocol.
 /// Avoids spawning a helper subprocess on every query, window command, and event subscription.
 final class MachEngineTransport: EngineTransport, Sendable {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? AppIdentity.releaseBundleID,
+        category: "MachEngineTransport")
+
     private let serviceName: String
     private let fixedServicePort: mach_port_t?
+    private let onEventDecodeFailure: (@Sendable (EngineClientError) -> Void)?
     private let cachedPort = Mutex<mach_port_t>(mach_port_t(MACH_PORT_NULL))
 
     init(serviceName: String) {
         self.serviceName = serviceName
         self.fixedServicePort = nil
+        self.onEventDecodeFailure = nil
     }
 
     /// Internal seam for unit tests driving a real in-process Mach receive port without touching launchd's bootstrap namespace.
-    init(fixedServicePort: mach_port_t) {
+    init(
+        fixedServicePort: mach_port_t,
+        onEventDecodeFailure: (@Sendable (EngineClientError) -> Void)? = nil
+    ) {
         self.serviceName = ""
         self.fixedServicePort = fixedServicePort
+        self.onEventDecodeFailure = onEventDecodeFailure
     }
 
     deinit {
@@ -196,6 +207,26 @@ final class MachEngineTransport: EngineTransport, Sendable {
             throw EngineClientError.transportFailed("Mach send failed (\(rc))")
         }
     }
+
+    fileprivate func reportEventDecodeFailure(_ error: EngineClientError, payloadByteCount: Int? = nil) {
+        if case .transportFailed = error {
+            // Not interface text
+            Self.logger.error(
+                "Failed to receive engine event: \(String(describing: error), privacy: .public)"
+            )
+        } else if let payloadByteCount {
+            // Not interface text
+            Self.logger.error(
+                "Dropped malformed engine event (\(payloadByteCount) bytes): \(String(describing: error), privacy: .public)"
+            )
+        } else {
+            // Not interface text
+            Self.logger.error(
+                "Dropped malformed engine event packet: \(String(describing: error), privacy: .public)"
+            )
+        }
+        onEventDecodeFailure?(error)
+    }
 }
 
 // MARK: - Low-level Mach wire framing matching `async-mach-ports` (`msg.rs`)
@@ -314,6 +345,9 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
             mach_port_name_t(MACH_PORT_NULL))
         if rc == MACH_RCV_TIMED_OUT {
             return .wouldBlock
+        }
+        if rc == MACH_RCV_PORT_DIED || rc == MACH_RCV_INVALID_NAME {
+            return .peerGone
         }
         guard rc == KERN_SUCCESS else {
             // Not interface text
@@ -625,12 +659,28 @@ private final class MachSubscriptionSession: Sendable {
             case .peerGone:
                 stop()
                 return
-            case .failed:
-                // Skip individual malformed packets while keeping the subscription live.
+            case .failed(let error):
+                if !state.withLock({ $0.stopped }) {
+                    // Surface malformed packet errors while keeping the subscription live.
+                    transport.reportEventDecodeFailure(error)
+                }
+                if case .transportFailed = error {
+                    return
+                }
                 continue
             case .message(let payload):
-                if let json = try? PaneruWire.decodeSubscribeEventJSON(payload) {
+                do {
+                    let json = try PaneruWire.decodeSubscribeEventJSON(payload)
                     continuation.yield(json)
+                } catch let error as EngineClientError {
+                    if !state.withLock({ $0.stopped }) {
+                        transport.reportEventDecodeFailure(error, payloadByteCount: payload.count)
+                    }
+                } catch {
+                    if !state.withLock({ $0.stopped }) {
+                        transport.reportEventDecodeFailure(
+                            .decodingFailed(String(describing: error)), payloadByteCount: payload.count)
+                    }
                 }
             }
         }

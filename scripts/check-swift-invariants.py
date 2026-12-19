@@ -45,9 +45,7 @@ PROCESS_SPAWN = re.compile(r"\bProcess\s*\(")
 SILENT_SIDE_EFFECT_TRY = re.compile(r"^\s*try\?\s+(?:await\s+client\.\w+|\w+\.write\s*\(\s*to:)")
 
 # Explicit allowlists for concurrency escape hatches and direct child-process spawning.
-UNCHECKED_CONCURRENCY_ALLOWLIST = {
-    "Sources/MiriCore/LicenseManager.swift": 1,
-}
+UNCHECKED_CONCURRENCY_ALLOWLIST: dict[str, int] = {}
 PROCESS_SPAWN_ALLOWLIST = {
     "Sources/Miri/PermissionExperiment.swift": 1,
     "Sources/Miri/SetupProbe.swift": 2,
