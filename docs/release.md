@@ -54,15 +54,15 @@ These variables are unset in the `release` environment today and fall back to th
 
 ## Verification state and remaining acceptance gaps
 
-Pre-launch releases `v0.1.0` through `v0.1.3` (`KELVIQ_ENV=sandbox`) are publicly published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` as unsupported validation builds.
+Pre-launch releases `v0.1.0` through `v0.1.4` (`KELVIQ_ENV=sandbox`) are publicly published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` as unsupported validation builds.
 `v0.1.0` was the initial published test release, and `v0.1.1` through `v0.1.3` were used for live checks on macOS 27.0.1 covering Developer ID signing (`H5FD6BJZW9`), Apple notarization and stapling, Cloudflare R2 hosting, Homebrew `0.1.1` to `0.1.2` upgrade quit-and-reopen, and Sparkle 2 `0.1.2` to `0.1.3` updates ([Release run 49004081377](https://github.com/samanyudas/miri/actions/runs/49004081377), [Publish Release run 49006075796](https://github.com/samanyudas/miri/actions/runs/49006075796), [#82 comment](https://github.com/samanyudas/miri/issues/82#issuecomment-7657049932)).
 On 13 December 2026, Sam also live-verified silent automatic background Sparkle 2 updates (EdDSA verification and relaunch into `0.1.3` build `12`), byte-identical `config.toml` preservation, surviving Accessibility, and failed or interrupted update recovery on `v0.1.2` to `v0.1.3` direct installs ([#82 comment](https://github.com/samanyudas/miri/issues/82#issuecomment-7670457628)).
+On 16 December 2026, `v0.1.4` (`c6bc8836`, bundled engine `0315f4b8`) also verified the release-mode engine build and release-bundle selftests (`spctl --assess`, `test-permission-prototype.sh --release`, and `test-window-recovery.sh --release`) in [Release run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784), closing [#395](https://github.com/samanyudas/miri/issues/395).
 These pre-launch results are not acceptance-ledger results.
 Checks `AR-1` through `AR-3` (including `AR-3` distributed source and license notices) and `AU-1` through `AU-5` stay **Pending** in the [acceptance ledger](acceptance-ledger.md) until they run against the frozen release candidate.
 
 The following items remain before `v1.0.0` is complete:
 
 - Switch `KELVIQ_ENV` from `sandbox` to `production` (or remove it) with production Kelviq credentials, cut the frozen release candidate, and record its version, app revision, engine revision, and artifact hashes in [#82](https://github.com/samanyudas/miri/issues/82) and the [acceptance ledger](acceptance-ledger.md#release-candidate).
-- Verify the release-bundle selftests in a [Release](../.github/workflows/release.yml) workflow run on `main` ([#395](https://github.com/samanyudas/miri/issues/395)).
 - Run the release and update acceptance checks (`AR-1` through `AR-3`, including `AR-3` distributed source and license notices, and `AU-1` through `AU-5`) against the frozen release candidate ([#82](https://github.com/samanyudas/miri/issues/82), [acceptance ledger](acceptance-ledger.md)).
 - Complete the remaining app, multi-monitor, hardware ([#376](https://github.com/samanyudas/miri/issues/376), [#417](https://github.com/samanyudas/miri/issues/417)), and endurance checks recorded in the [acceptance ledger](acceptance-ledger.md).
