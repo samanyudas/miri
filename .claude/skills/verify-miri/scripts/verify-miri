@@ -711,16 +711,19 @@ def cmd_end(args) -> int:
             log(run, f"stopped {item['name']} pid {pid}")
     with dock_guard_lock(run):
         latest = load_run(required=False)
-        same_run = (
-            latest is not None
-            and latest.get("owner") == run.get("owner")
-            and (not run.get("id") or latest.get("id") == run.get("id"))
-        )
-        if same_run:
+        if latest is not None:
+            same_run = (
+                latest.get("owner") == run.get("owner")
+                and (not run.get("id") or latest.get("id") == run.get("id"))
+            )
+            if not same_run:
+                raise Failure("Active run changed before `end` acquired the Dock capture guard.")
             latest["ending"] = True
             if CURRENT.exists() and Path(latest.get("dir", "")).exists():
                 save_run(latest)
             run = latest
+        elif Path(run.get("dir", "")).exists():
+            raise Failure("Run already ended before `end` acquired the Dock capture guard.")
         recording = [run["recording"]] if run.get("recording") else []
         for item in recording:
             pid = item["pid"]
@@ -731,7 +734,7 @@ def cmd_end(args) -> int:
                 log(run, f"stopped {item['name']} pid {pid}")
         if run.get("recording"):
             run["recording"] = None
-            if same_run and CURRENT.exists() and Path(run.get("dir", "")).exists():
+            if CURRENT.exists() and Path(run.get("dir", "")).exists():
                 save_run(run)
         remove_dock_render_guard(run, notify=False)
     hidden = [app for app in run.get("hidden_apps", []) if alive(app["pid"]) and not app.get("hidden_before")]

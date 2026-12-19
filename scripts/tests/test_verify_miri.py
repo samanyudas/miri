@@ -1048,6 +1048,16 @@ class VerifyMiriTest(unittest.TestCase):
                 vm.load_run = lambda required=True: stale_run if required else {**stale_run, "id": "r2"}
                 with self.assertRaisesRegex(vm.Failure, "Active run changed"):
                     vm.cmd_capture(args)
+                # A stale cmd_end seeing a replacement run or deleted current.json refuses without removing shared guard files.
+                allowlist.write_text("token=r2-rec\n10\n")
+                vm.load_run = lambda required=True: {**stale_run, "id": "r2", "owner": "other"}
+                with self.assertRaisesRegex(vm.Failure, "Active run changed"):
+                    vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})())
+                self.assertEqual(allowlist.read_text(), "token=r2-rec\n10\n")
+                vm.load_run = lambda required=True: None
+                with self.assertRaisesRegex(vm.Failure, "Run already ended"):
+                    vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})())
+                self.assertEqual(allowlist.read_text(), "token=r2-rec\n10\n")
             finally:
                 os.kill = saved_kill
                 for n, v in saved.items():
