@@ -167,6 +167,35 @@ s = [ writerAlive |-> FALSE,
             }.issubset(mutant_names)
         )
 
+    def test_swipe_settle_model_registers_safety_liveness_and_mutants(self):
+        self.assertIn("swipe-settle", verify.MODELS)
+        cfg = verify.MODELS["swipe-settle"]
+        self.assertEqual(cfg["spec"].name, "SwipeSettle.tla")
+        self.assertIn("StaleGenerationNeverDispatches", cfg["invariants"])
+        self.assertIn("NoUnboundedPendingQueue", cfg["invariants"])
+        self.assertIn("NoOvershootOrDriftOnCancel", cfg["invariants"])
+        self.assertIn("InFlightEventuallyClears", cfg["properties"])
+        self.assertIn("SettlingEventuallyIdle", cfg["properties"])
+        mutant_names = {name for name, _ in cfg["mutants"]}
+        self.assertTrue(
+            {
+                "stale_generation_dispatches",
+                "boundary_after_page_dispatch",
+                "keep_paging_on_workspace_switch",
+                "keep_paging_on_config_reload",
+                "unbounded_pending_queue",
+                "drop_touchdown_idle_timer",
+                "strand_pending_after_confirm",
+                "drop_awaiting_focus_timeout",
+                "wedge_dispatched_on_key_preempt",
+                "drop_held_fingers_timeout",
+                "wedge_settle_ease",
+                "keep_manual_offset_on_swipe",
+                "orphan_cover_swipe_on_cancel",
+                "keep_scrolling_on_keyboard_reposition",
+            }.issubset(mutant_names)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

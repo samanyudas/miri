@@ -317,7 +317,7 @@ struct MessagePackCodecTests {
         }
 
         // Exact bytes produced by `paneru_types::types::wire::MessagePack::encode` (`rmp_serde::to_vec_named`)
-        // on pinned engine revision `4c512278`.
+        // on pinned engine revision `1d1aa0c0` (including flattened `WindowPresence`).
         #expect(try PaneruWire.encodeRequest(.queryState).payload == hexData("81a55175657279a57374617465"))
         #expect(
             try PaneruWire.encodeRequest(.focusWindow(id: 42)).payload
@@ -345,9 +345,9 @@ struct MessagePackCodecTests {
                 + "a962756e646c655f6964b06f72672e6d6972692e66697874757265"
                 + "a86170705f6e616d65a746697874757265a57469746c65a557696e2031"
                 + "a4726f6c65a8415857696e646f77a7737562726f6c65b041585374616e6461726457696e646f77"
-                + "a7666f6375736564c3a8666c6f6174696e67c2aa646973706c61795f696402"
+                + "a7666f6375736564c3a776697369626c65c3a8666c6f6174696e67c2aa646973706c61795f696402"
                 + "a56672616d6584a178d088a17919a57769647468cd0320a6686569676874cd0258"
-                + "a776697369626c65c3a6636f6c756d6e00a3726f7700a6746162626564c2ab6175746f5f666c6f617473c2"
+                + "a6636f6c756d6e00a3726f7700a6746162626564c2ab6175746f5f666c6f617473c2"
         )
         let stateJSON = try PaneruWire.decodeQueryStateJSON(rustState)
         let decodedState = try EngineQueryState(json: stateJSON)
@@ -355,6 +355,8 @@ struct MessagePackCodecTests {
         #expect(decodedState.active.focusedWindowId == 55)
         let window = try #require(decodedState.virtualWorkspaces.first?.windows.first)
         #expect(window.windowId == 55)
+        #expect(window.focused == true)
+        #expect(window.visible == true)
         #expect(window.frame == EngineQueryState.Frame(x: -120, y: 25, width: 800, height: 600))
         #expect(window.autoFloats == false)
         #expect(window.manualOverride == nil)

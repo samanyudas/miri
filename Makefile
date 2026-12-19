@@ -4,7 +4,7 @@
 ENGINE := --manifest-path vendor/paneru/Cargo.toml --target-dir vendor/paneru/target --locked --no-default-features
 SHELL_SCRIPTS := $(shell git ls-files '*.sh' .githooks)
 
-.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat swift-invariants native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify verify-engine-lifecycle verify-license-manager verify-paneru-invariants
+.PHONY: setup pre-push check lint lint-doctor docs harness-tests shell actions compat swift-invariants native doctor swift-lint strings strings-update engine-format engine-lint build test swift-test engine-test e2e package format verify verify-engine-lifecycle verify-license-manager verify-paneru-invariants verify-kani
 
 setup:
 	git submodule update --init
@@ -104,6 +104,10 @@ verify-engine-lifecycle:
 verify-license-manager:
 	python3 scripts/verify-license-manager.py --mutants
 
-# Model-checks Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, and resize-cover morph invariants. .claude/skills/verify-paneru-invariants/SKILL.md says when and how to read it.
+# Model-checks Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, resize-cover morph, and swipe/paging/settling invariants. .claude/skills/verify-paneru-invariants/SKILL.md says when and how to read it.
 verify-paneru-invariants:
 	python3 scripts/verify-paneru-invariants.py
+
+# Runs bounded Kani/CBMC proofs for pure Paneru layout math (binpack_heights, ColumnSizing).
+verify-kani:
+	python3 scripts/verify-kani.py

@@ -1,12 +1,12 @@
 ---
 name: verify-paneru-invariants
-description: Model-check Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, and resize-cover morph invariants with TLA+ when changing vendor/paneru focus, drag/tiling, window_writer, capture, display, or strip_cover/resize code.
+description: Model-check Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, resize-cover morph, and swipe/paging/settling invariants with TLA+ when changing vendor/paneru focus, drag/tiling, window_writer, capture, display, strip_cover/resize, or scroll/input code.
 ---
 
 # Verify Paneru invariants
 
 Unit tests check the sequences of events someone wrote down.
-This check runs TLC over six TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, async window writes, Screen Recording capture access, multi-display reconciliation, and resize-cover morphing) and verifies every invariant, liveness property, and negative mutant.
+This check runs TLC over seven TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, async window writes, Screen Recording capture access, multi-display reconciliation, resize-cover morphing, and swipe/paging/settling) and verifies every invariant, liveness property, and negative mutant.
 
 ## Run it
 
@@ -28,7 +28,7 @@ python3 scripts/verify-paneru-invariants.py --traces
 
 The script's exit status:
 
-- `0`: every rule and mutant across all six models gives its expected result.
+- `0`: every rule and mutant across all seven models gives its expected result.
 - `1`: at least one rule or mutant gives an `UNEXPECTED` result.
   Read [Read the result](#read-the-result).
 - `2`: a tool or TLC run failed, or TLC ran longer than 120 seconds.
@@ -43,7 +43,8 @@ The script's exit status:
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 4,296 | 5 invariants | 9 |
 | `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
-| `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 17,265 | 5 invariants, 1 liveness property | 9 |
+| `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 47,939 | 5 invariants, 1 liveness property | 10 |
+| `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 5,846 | 3 invariants, 2 liveness properties | 14 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -151,6 +152,39 @@ flowchart LR
 
 Mutants: `unveil_before_width_fits` (`NeverUnveilWiderThanPresented`), `stale_turn_generation_installs` (`StaleAskNeverInstalls`), `keep_pending_on_retitle` (`StaleAskNeverInstalls`), `keep_pending_on_turn` (`StaleAskNeverInstalls`), `keep_pending_on_refusal` (`NoPendingWithoutAccess`), `ignore_refusing_wait` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `turn_waiting_from_target` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `wedge_on_refused_wait` (`CoverEventuallyDrops`), `drop_landing_timeout` (`CoverEventuallyDrops`), `orphan_cover_on_abort` (`CoverOverlayMatchesStage`).
 
+### `swipe-settle` (`SwipeSettle.tla`)
+
+Models trackpad gesture arming (`SwipeAccumulator`), `PageGestureState` (`PageInFlight::{Dispatched, AwaitingFocus}`, `PAGE_GESTURE_TIMEOUT`, `VERIFY_FOCUS_TIMEOUT`, bounded net-direction queue), Bevy's double-buffered `PageFocusRequest` preemption, `Scrolling` (`ScrollInput::{Gesture, Wheel}`, `RETOUCH_WINDOW`, `HELD_FINGERS_TIMEOUT`), `SettleEase`, `ManualStripOffset` clearing, `CoverSwipe` to `CoverSlide` handoff, and generation/epoch invalidation across workspace switches, config reloads, keyboard commands, and Mission Control.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Paging: Paging mode touches down or earns focus step
+    Paging --> Paging: Verified OS focus confirmed and next step pending
+    Paging --> Idle: All steps cleared, timeout, or boundary interrupt
+    Idle --> TrackingFingers: Continuous swipe commits or wheel tick
+    TrackingFingers --> TrackingFingers: Retouch within RETOUCH_WINDOW
+    TrackingFingers --> Coasting: Lift, idle pause, or HELD_FINGERS_TIMEOUT
+    TrackingFingers --> Settling: Lift directly to SettleEase
+    Coasting --> Settling: Enter SettleEase onto landing column
+    Coasting --> Idle: Inertia decays below threshold
+    Settling --> TrackingFingers: Fingers catch mid-settle
+    Settling --> Idle: SettleEase lands and cover lifts
+    TrackingFingers --> Idle: Keyboard command, Space switch, or Mission Control
+    Coasting --> Idle: Keyboard command, Space switch, or Mission Control
+    Settling --> Idle: Keyboard command, Space switch, or Mission Control
+```
+
+| Rule | It means |
+| --- | --- |
+| `StaleGenerationNeverDispatches` | A stale paging generation or a gesture from a prior workspace, Space, or config epoch never dispatches a step or mutates focus on the new strip, including on boundary frames. |
+| `NoUnboundedPendingQueue` | Pending paging steps stay bounded to one net-direction run up to `MaxPending` and never linger once paging is disabled or reset. |
+| `NoOvershootOrDriftOnCancel` | Interrupting or cancelling a swipe or settle never leaves an orphaned `ManualStripOffset` under active scrolling, a stale `CoverSwipe` without an active scroll, or uncovered `Scrolling` fighting a deliberate `RepositionMarker`. |
+| `InFlightEventuallyClears` | Every active paging gesture, queued step, or `PageInFlight` (`Dispatched` or `AwaitingFocus`) eventually dispatches or clears once inputs stop, even if fingers never lift, OS focus confirmation is dropped, or keyboard focus preempts the double-buffered `PageFocusRequest`. |
+| `SettlingEventuallyIdle` | Every active swipe, coasting phase, `SettleEase`, or `CoverSwipe`/`CoverSlide` handoff eventually settles or cancels back to idle with no cover left up, even if `TouchpadUp` is dropped. |
+
+Mutants: `stale_generation_dispatches` (`StaleGenerationNeverDispatches`), `boundary_after_page_dispatch` (`StaleGenerationNeverDispatches`), `keep_paging_on_workspace_switch` (`StaleGenerationNeverDispatches`), `keep_paging_on_config_reload` (`StaleGenerationNeverDispatches`), `unbounded_pending_queue` (`NoUnboundedPendingQueue`), `drop_touchdown_idle_timer` (`InFlightEventuallyClears`), `strand_pending_after_confirm` (`InFlightEventuallyClears`), `drop_awaiting_focus_timeout` (`InFlightEventuallyClears`), `wedge_dispatched_on_key_preempt` (`InFlightEventuallyClears`), `drop_held_fingers_timeout` (`SettlingEventuallyIdle`), `wedge_settle_ease` (`SettlingEventuallyIdle`), `keep_manual_offset_on_swipe` (`NoOvershootOrDriftOnCancel`), `orphan_cover_swipe_on_cancel` (`NoOvershootOrDriftOnCancel`), `keep_scrolling_on_keyboard_reposition` (`NoOvershootOrDriftOnCancel`).
+
 ## Read the result
 
 Run with `--traces` to inspect the full state transitions for any unexpected break, or pass any spec and its checked-in `.cfg` file to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
@@ -170,7 +204,7 @@ Find out why before proceeding.
 
 ## Keep the models in step
 
-When you change Paneru focus history, drag/tiling, async window-writer, capture-access, display-reconcile, or resize-cover morph state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
+When you change Paneru focus history, drag/tiling, async window-writer, capture-access, display-reconcile, resize-cover morph, or swipe/paging/settling state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
 
 1. Update the matching action or invariant in the corresponding `.tla` file under `verification/`.
 2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
@@ -179,16 +213,17 @@ When you change Paneru focus history, drag/tiling, async window-writer, capture-
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `04233c64a565176db10c399ae5d82d77ba67b000` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `1d1aa0c01719433293bdff7001f31395befd14d2` (`vendor/paneru`).
 
 ### Modeled code
 
 - `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
-- `drag-tiling`: `vendor/paneru/crates/paneru-engine/src/ecs/drag.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/drag/tiling.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
+- `drag-tiling`: `vendor/paneru/crates/paneru-engine/src/ecs/drag.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/drag/tiling.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/resize_verify.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/frame_update.rs`, and `vendor/paneru/crates/paneru-engine/src/commands/resize.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
 - `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
-- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs` (`SliceAccess`, `Access`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, and `keep_cover_photos`).
-- `display-reconcile`: `vendor/paneru/crates/paneru-engine/src/ecs/display.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
+- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs` (`SliceAccess`, `Access`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, `keep_cover_photos`, and `refresh_configuration_trigger`).
+- `display-reconcile`: `vendor/paneru/crates/paneru-engine/src/ecs/display.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/systems/frame_update.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
 - `cover-morph`: `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover/resize.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/maximize.rs` (`CoverMorph`, `Stage`, `cover_resizes`, `start_waiting_morphs`, `refresh_morph_pictures`, `apply_morph_replies`, `unveil_ready_pictures`, `lift_morphs`, `hold_frames`, and `undo_refused_maximize`).
+- `swipe-settle`: `vendor/paneru/crates/paneru-engine/src/ecs.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/commands.rs`, `vendor/paneru/crates/paneru-engine/src/commands/resize.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/animation.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs` (`SwipeAccumulator`, `PageGestureState`, `PageInFlight`, `PageFocusConfirmed`, `reset_paging_on_boundary_events`, `refresh_configuration_trigger`, `paging_gesture`, `swipe_gesture`, `swiping_timeout`, `land_unshown_strips`, `settle_strip`, `SettleEase`, `ManualStripOffset`, `CoverSwipe`, `complete_page_focus`, `apply_window_focus`, `command_move_focus`, schedule ordering, input demux, reposition completion, and layout ordering).
 
 ## What the check does not cover
 
@@ -198,5 +233,6 @@ Source revision last reviewed (`sync-commit`): `04233c64a565176db10c399ae5d82d77
 - `CaptureAccess.tla` abstracts queued slice captures to a small bounded count, tracks one in-flight slice capture and one in-flight cover capture at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
 - `DisplayReconcile.tla` bounds the topology to 3 displays (`D1` built-in plus `D2`/`D3` external), `MaxRetries = 2`, and 2 reconfiguration bursts.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
+- `SwipeSettle.tla` abstracts wall-clock timeouts (`PAGE_GESTURE_TIMEOUT`, `VERIFY_FOCUS_TIMEOUT`, `HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, bounds pending paging steps to `MaxPending = 2`, generations to `MaxGen = 3`, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.

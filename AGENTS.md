@@ -51,7 +51,8 @@ If your change contradicts an ADR, state it explicitly instead of overriding it.
 | `make verify` | Runs all TLA+ model checks (`verify-engine-lifecycle`, `verify-license-manager`, `verify-paneru-invariants`). |
 | `make verify-engine-lifecycle` | Model-checks engine start, stop, restart, and quit. |
 | `make verify-license-manager` | Model-checks LicenseManager async validation, activation caching, revocation cleanup, and offline lease gating. |
-| `make verify-paneru-invariants` | Model-checks Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, and resize-cover morph invariants. |
+| `make verify-paneru-invariants` | Model-checks Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, resize-cover morph, and swipe/paging/settling invariants (7 models). |
+| `make verify-kani` | Runs bounded Kani/CBMC pure-math proofs for `binpack_heights` and `ColumnSizing` in `vendor/paneru/crates/paneru-types/src/types/layout_math.rs`. |
 
 Run `cargo` from the repo root (including engine checks from `vendor/paneru/AGENTS.md`) so `rust-toolchain.toml` and `.cargo/config.toml` apply.
 Fix pre-push hook failures instead of skipping them.

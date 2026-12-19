@@ -26,8 +26,8 @@ MIRRORED_PARSER = {
 # Hashing the Rust wire-type files catches every serde rename, rename_all, tag, raw string, or Codec change
 # without maintaining a partial Rust parser in Python.
 MIRRORED_WIRE = {
-    "crates/paneru-types/src/types/wire.rs": "1e7daf563dcecee32d7620d20e0c87f582660ac19a0c5e2cd1d92cab82175f90",
-    "crates/paneru-types/src/types/state.rs": "463a0a49128edbe2e9b7d76e31d317fd36663e8e69de0c3c0e4e471c04b8c7ac",
+    "crates/paneru-types/src/types/wire.rs": "1dc463d1257022dca01e484b51e1cf8697509c9da5b53b98f16543bb67ab35b4",
+    "crates/paneru-types/src/types/state.rs": "26ae29525b05a366c6b1ee716e4e44978dd6af63bdd237fb93f03a08b13cae28",
     "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
@@ -76,11 +76,265 @@ def camel_to_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
 
 
-def rust_struct_fields(source: str, struct_name: str) -> set[str]:
+def _scan_rust_string_end(text: str, start: int) -> int:
+    """Given `start` at the beginning of a Rust string or raw string literal, return the index just past it."""
+    n = len(text)
+    if text[start] == '"':
+        pos = start + 1
+        while pos < n:
+            if text[pos] == "\\":
+                pos += 2
+                continue
+            if text[pos] == '"':
+                return pos + 1
+            pos += 1
+        return n
+    # Raw string literal: r"...", r#"..."#, br#"..."#, cr#"..."#
+    pos = start
+    if pos < n and text[pos] in ("b", "c"):
+        pos += 1
+    if pos < n and text[pos] == "r":
+        pos += 1
+        hashes = 0
+        while pos < n and text[pos] == "#":
+            hashes += 1
+            pos += 1
+        if pos < n and text[pos] == '"':
+            pos += 1
+            closing = '"' + ("#" * hashes)
+            end = text.find(closing, pos)
+            return n if end == -1 else end + len(closing)
+    return start + 1
+
+
+def _is_raw_string_start(text: str, pos: int) -> bool:
+    n = len(text)
+    if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] == "_"):
+        return False
+    cur = pos
+    if cur < n and text[cur] in ("b", "c") and cur + 1 < n and text[cur + 1] == "r":
+        cur += 1
+    if cur >= n or text[cur] != "r":
+        return False
+    cur += 1
+    while cur < n and text[cur] == "#":
+        cur += 1
+    return cur < n and text[cur] == '"'
+
+
+def _scan_rust_char_end(text: str, start: int) -> int:
+    """If `start` begins a Rust char/byte literal like `'"'` or `'\\''`, return index past closing `'`, else `start`."""
+    n = len(text)
+    pos = start
+    if (
+        pos < n
+        and text[pos] == "b"
+        and pos + 1 < n
+        and text[pos + 1] == "'"
+        and (pos == 0 or not (text[pos - 1].isalnum() or text[pos - 1] == "_"))
+    ):
+        pos += 1
+    if pos >= n or text[pos] != "'":
+        return start
+    cur = pos + 1
+    if cur >= n:
+        return start
+    if text[cur] == "\\":
+        cur += 2
+        if cur - 1 < n and text[cur - 1] == "x":
+            cur += 2
+        elif cur - 1 < n and text[cur - 1] == "u" and cur < n and text[cur] == "{":
+            close = text.find("}", cur + 1)
+            if close == -1:
+                return start
+            cur = close + 1
+    else:
+        cur += 1
+    return cur + 1 if cur < n and text[cur] == "'" else start
+
+
+def _strip_rust_comments(text: str) -> str:
+    """Strip Rust `//` line comments and nested `/* ... */` block comments outside string/char literals."""
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch == '"' or _is_raw_string_start(text, pos):
+            end = _scan_rust_string_end(text, pos)
+            out.append(text[pos:end])
+            pos = end
+            continue
+        char_end = _scan_rust_char_end(text, pos)
+        if char_end > pos:
+            out.append(text[pos:char_end])
+            pos = char_end
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "/":
+            nl = text.find("\n", pos + 2)
+            if nl == -1:
+                break
+            out.append("\n")
+            pos = nl + 1
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "*":
+            depth = 1
+            pos += 2
+            while pos < n and depth > 0:
+                if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "*":
+                    depth += 1
+                    pos += 2
+                elif text[pos] == "*" and pos + 1 < n and text[pos + 1] == "/":
+                    depth -= 1
+                    pos += 2
+                else:
+                    if text[pos] == "\n":
+                        out.append("\n")
+                    pos += 1
+            out.append(" ")
+            continue
+        out.append(ch)
+        pos += 1
+    return "".join(out)
+
+
+def _split_top_level_args(body: str) -> list[str]:
+    """Split comma-separated Rust attribute arguments at delimiter depth 0, respecting strings and chars."""
+    items: list[str] = []
+    pos = 0
+    n = len(body)
+    depth = 0
+    start = 0
+    while pos < n:
+        ch = body[pos]
+        if ch == '"' or _is_raw_string_start(body, pos):
+            pos = _scan_rust_string_end(body, pos)
+            continue
+        char_end = _scan_rust_char_end(body, pos)
+        if char_end > pos:
+            pos = char_end
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            items.append(body[start:pos].strip())
+            start = pos + 1
+        pos += 1
+    tail = body[start:].strip()
+    if tail:
+        items.append(tail)
+    return items
+
+
+def _serde_attr_has_flatten(attr: str) -> bool:
+    """Return True only when a comment-stripped `#[...]` attribute is `#[serde(... flatten ...)]`."""
+    stripped = attr.strip()
+    if not (stripped.startswith("#[") and stripped.endswith("]")):
+        return False
+    inner = stripped[2:-1].strip()
+    m_serde = re.match(r"^(?:::\s*)?serde\s*\((.*)\)\s*$", inner, re.S)
+    if not m_serde:
+        return False
+    return any(arg == "flatten" for arg in _split_top_level_args(m_serde.group(1)))
+
+
+def _scan_balanced_bracket_end(text: str, start: int) -> int:
+    """Given `start` at `[`, return index just past the matching `]`, respecting strings and chars."""
+    pos = start + 1
+    n = len(text)
+    depth = 1
+    while pos < n and depth > 0:
+        ch = text[pos]
+        if ch == '"' or _is_raw_string_start(text, pos):
+            pos = _scan_rust_string_end(text, pos)
+            continue
+        char_end = _scan_rust_char_end(text, pos)
+        if char_end > pos:
+            pos = char_end
+            continue
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+        pos += 1
+    return pos
+
+
+def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = frozenset()) -> set[str]:
+    if struct_name in _seen:
+        return set()
+    next_seen = _seen | {struct_name}
     match = re.search(rf"\bpub struct {struct_name}\s*\{{(.*?)\n\}}", source, re.S)
     if not match:
         return set()
-    return set(re.findall(r"^\s*pub\s+(\w+)\s*:", match.group(1), re.M))
+    fields: set[str] = set()
+    body = _strip_rust_comments(match.group(1))
+    pos = 0
+    n = len(body)
+    flatten_next = False
+    while pos < n:
+        while pos < n and body[pos].isspace():
+            pos += 1
+        if pos >= n:
+            break
+        if body.startswith("#[", pos):
+            end = _scan_balanced_bracket_end(body, pos + 1)
+            if _serde_attr_has_flatten(body[pos:end]):
+                flatten_next = True
+            pos = end
+            continue
+        # Scan one field declaration up to the next top-level comma.
+        # Keep `()[]{}` delimiter nesting separate from generic `<>` depth so expressions
+        # inside array lengths or const-generic braces (e.g. `[u8; 1 << 1]`) never pollute `<>`.
+        field_start = pos
+        group_stack: list[str] = []
+        angle_depth = 0
+        closing_for = {"(": ")", "[": "]", "{": "}"}
+        while pos < n:
+            ch = body[pos]
+            if ch == '"' or _is_raw_string_start(body, pos):
+                pos = _scan_rust_string_end(body, pos)
+                continue
+            char_end = _scan_rust_char_end(body, pos)
+            if char_end > pos:
+                pos = char_end
+                continue
+            if ch in closing_for:
+                group_stack.append(closing_for[ch])
+            elif ch in ")]}" and group_stack and group_stack[-1] == ch:
+                group_stack.pop()
+            elif not group_stack:
+                if ch == "-" and pos + 1 < n and body[pos + 1] == ">":
+                    pos += 2
+                    continue
+                if ch == "<":
+                    if pos + 1 < n and body[pos + 1] in ("<", "="):
+                        pos += 2
+                        continue
+                    angle_depth += 1
+                elif ch == ">":
+                    if pos + 1 < n and body[pos + 1] == "=":
+                        pos += 2
+                        continue
+                    if angle_depth > 0:
+                        angle_depth -= 1
+                elif ch == "," and angle_depth == 0:
+                    break
+            pos += 1
+        decl = body[field_start:pos].strip()
+        if pos < n and body[pos] == ",":
+            pos += 1
+        field = re.match(r"^pub\s+(\w+)\s*:\s*([A-Za-z_][A-Za-z0-9_:]*)", decl)
+        if field:
+            if flatten_next:
+                target_type = field.group(2).rsplit("::", 1)[-1]
+                fields.update(rust_struct_fields(source, target_type, next_seen))
+            else:
+                fields.add(field.group(1))
+        flatten_next = False
+    return fields
 
 
 def rust_enum_variants_snake(source: str, enum_name: str) -> set[str]:
@@ -159,11 +413,11 @@ def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = RO
     return problems
 
 
-# WindowRule matching/specificity functions in vendor/paneru/crates/paneru-engine/src/config.rs mirrored by Sources/MiriCore/WindowRules.swift.
+# WindowRule matching/specificity functions in vendor/paneru/crates/paneru-engine/src/config/schema.rs mirrored by Sources/MiriCore/WindowRules.swift.
 MIRRORED_WINDOW_RULE_FUNCTIONS = {
     "has_title_filter": "a2f2d40d5e48d3e1724e1f0d0219c31bc0b1dbd1f859d2e8f411057d23bbf06f",
     "targets_window_kind": "0dc0a8c7109b628d5346f3106729032e4c78c84288dd3c0aa9581f98970326a1",
-    "specificity": "903374047b8ac170bc2c91e2e149b0615261685b8d38b5869b42150561c707fc",
+    "specificity": "1bc2ae02d7c7bd991c1d954290c739796d44dcde943aacb82ae0a806573aac3a",
 }
 
 
@@ -205,14 +459,14 @@ def swift_toml_table_keys(source: str, table_path: tuple[str, ...]) -> set[str]:
 def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
     """Verify every engine TOML key read or written by Settings.swift exists in Paneru's config structs."""
     settings_swift = (repo_root / "Sources/MiriCore/Settings.swift").read_text(encoding="utf-8")
-    config_rs = (engine_root / "crates/paneru-engine/src/config.rs").read_text(encoding="utf-8")
+    schema_rs = (engine_root / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")
     padding_rs = (engine_root / "crates/paneru-engine/src/config/padding.rs").read_text(encoding="utf-8")
     swipe_rs = (engine_root / "crates/paneru-engine/src/config/swipe.rs").read_text(encoding="utf-8")
     decorations_rs = (engine_root / "crates/paneru-engine/src/config/decorations.rs").read_text(encoding="utf-8")
 
     problems: list[str] = []
     checks = [
-        (("options",), config_rs, "MainOptions", "vendor/paneru/crates/paneru-engine/src/config.rs"),
+        (("options",), schema_rs, "MainOptions", "vendor/paneru/crates/paneru-engine/src/config/schema.rs"),
         (("padding",), padding_rs, "PaddingOptions", "vendor/paneru/crates/paneru-engine/src/config/padding.rs"),
         (("swipe", "gesture"), swipe_rs, "GestureOptions", "vendor/paneru/crates/paneru-engine/src/config/swipe.rs"),
         (("swipe", "scroll"), swipe_rs, "ScrollOptions", "vendor/paneru/crates/paneru-engine/src/config/swipe.rs"),
@@ -262,18 +516,18 @@ def settings_options_parity_problems(engine_root: Path = ENGINE, repo_root: Path
                 f"{struct_name} in {rust_rel}; update Settings.swift or Paneru config to match"
             )
 
-    window_fields = rust_all_struct_fields(config_rs, "WindowParams")
+    window_fields = rust_all_struct_fields(schema_rs, "WindowParams")
     window_swift_keys = set(re.findall(r'\b(?:rule|floating)\s*,\s*(?:key:\s*)?"([a-z0-9_]+)"', settings_swift))
     if not window_fields or not window_swift_keys:
         problems.append(
             "cannot parse [windows.*] keys in Sources/MiriCore/Settings.swift or WindowParams in "
-            "vendor/paneru/crates/paneru-engine/src/config.rs"
+            "vendor/paneru/crates/paneru-engine/src/config/schema.rs"
         )
     else:
         for key in sorted(window_swift_keys - window_fields):
             problems.append(
                 f'Sources/MiriCore/Settings.swift uses [windows.*].{key}, which is missing from '
-                "WindowParams in vendor/paneru/crates/paneru-engine/src/config.rs"
+                "WindowParams in vendor/paneru/crates/paneru-engine/src/config/schema.rs"
             )
     return problems
 
@@ -431,13 +685,13 @@ def modeled_swift_sync_problems(repo_root: Path = ROOT) -> list[str]:
 
 
 def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
-    config_rs = (engine_root / "crates/paneru-engine/src/config.rs").read_text(encoding="utf-8")
+    schema_rs = (engine_root / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")
     problems: list[str] = []
     for fn_name, digest in MIRRORED_WINDOW_RULE_FUNCTIONS.items():
-        match = re.search(rf"(?:pub\(crate\)\s+)?fn {fn_name}\(&self\) -> (?:bool|u8) \{{.*?\n    \}}", config_rs, re.S)
+        match = re.search(rf"(?:pub(?:\([^)]*\))?\s+)?fn {fn_name}\(&self\) -> (?:bool|u8) \{{.*?\n    \}}", schema_rs, re.S)
         if not match or hashlib.sha256(match.group(0).encode("utf-8")).hexdigest() != digest:
             problems.append(
-                f"WindowParams::{fn_name} in vendor/paneru/crates/paneru-engine/src/config.rs changed; "
+                f"WindowParams::{fn_name} in vendor/paneru/crates/paneru-engine/src/config/schema.rs changed; "
                 "update Sources/MiriCore/WindowRules.swift to match, then update MIRRORED_WINDOW_RULE_FUNCTIONS in "
                 "scripts/check-compat.py"
             )
@@ -445,12 +699,12 @@ def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
 
 
 def key_name_problems() -> list[str]:
-    engine = (ENGINE / "crates/paneru-engine/src/config.rs").read_text()
+    engine = (ENGINE / "crates/paneru-engine/src/config/keymap.rs").read_text()
     swift = (ROOT / "Sources/MiriCore/EngineKey.swift").read_text()
     problems = []
     for engine_function, swift_list in [("virtual_keycode", "layoutKeys"), ("literal_keycode", "literalKeys"),
                                         ("parse_modifiers", "modifierNames")]:
-        body = re.search(rf"\nfn {engine_function}\(.*?\n}}\n", engine, re.S)
+        body = re.search(rf"\n(?:pub(?:\([^)]*\))?\s+)?fn {engine_function}\(.*?\n}}\n", engine, re.S)
         listed = re.search(rf"static let {swift_list}: [^=]+ = \[(.*?)\n    \]", swift, re.S)
         if not body or not listed:
             problems.append(f"cannot find {engine_function} in the engine or {swift_list} in EngineKey.swift")
@@ -467,7 +721,7 @@ def key_name_problems() -> list[str]:
         if not matches:
             problems.append(
                 f"EngineKey.{swift_list} no longer matches the engine's {engine_function} in "
-                "crates/paneru-engine/src/config.rs"
+                "crates/paneru-engine/src/config/keymap.rs"
             )
     return problems
 
@@ -518,9 +772,9 @@ def main() -> int:
         if git("merge-base", "--is-ancestor", pin, f"origin/{ENGINE_BRANCH}").returncode != 0:
             problems.append(f"engine pin {pin} is not published on the fork's {ENGINE_BRANCH} branch")
 
-    if "let argv = command.split('_')" not in (ENGINE / "crates/paneru-engine/src/config.rs").read_text():
+    if "let argv = command.split('_')" not in (ENGINE / "crates/paneru-engine/src/config/schema.rs").read_text():
         problems.append(
-            "the engine no longer splits [bindings] keys on '_' in crates/paneru-engine/src/config.rs; "
+            "the engine no longer splits [bindings] keys on '_' in crates/paneru-engine/src/config/schema.rs; "
             "update Sources/MiriCore/EngineCommand.swift to match"
         )
     for name, digest in MIRRORED_PARSER.items():
