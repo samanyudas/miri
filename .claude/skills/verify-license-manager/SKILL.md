@@ -30,7 +30,7 @@ Exit status:
 
 ## The rules
 
-Each rule is defined at the end of `verification/license-manager/LicenseManager.tla` and verified across 2,493 distinct states.
+Each rule is defined at the end of `verification/license-manager/LicenseManager.tla` and verified across 2,729 distinct states.
 
 | Rule | It means | The harm when it breaks |
 | --- | --- | --- |
@@ -41,6 +41,7 @@ Each rule is defined at the end of `verification/license-manager/LicenseManager.
 | `SilentValidationSurfacesStorageError` | Silent background validation surfaces local Keychain write failures instead of ignoring them. | Offline lease refresh silently fails until the user hits the 14-day wall. |
 | `GateMatchesEffectiveBlockWhenReconciled` | After every reconciliation, `gateState` agrees with storage, revocation, cleanup, and clock lease state. | The UI or engine gate disagrees with the real license state. |
 | `BlockedGateHasNoLeaseTimer` | Once reconciled into a blocked gate, no lease refresh timer remains armed. | A stale timer fires behind the license gate. |
+| `DueLeaseSchedulesRefreshRetry` | While an allowed license is due for refresh, `scheduleNextCheck()` keeps scheduling periodic refresh retries instead of jumping straight to the 14-day deadline. | A missed 12-hour refresh is never retried until the 14-day offline lease expires ([#710](https://github.com/samanyudas/miri/pull/710)). |
 
 ### Negative mutants
 
@@ -54,6 +55,7 @@ Each mutant replays a real past bug and must fail its rule:
 - `swallow_silent_save_error` breaks `SilentValidationSurfacesStorageError` (reachability check for silent validation hiding Keychain write failure, also covered by unit tests).
 - `skip_reconcile_on_clock` breaks `GateMatchesEffectiveBlockWhenReconciled` (stale gate after clock backdate or 14-day expiry, `#646`, `#649`).
 - `keep_timer_when_blocked` breaks `BlockedGateHasNoLeaseTimer` (timer staying armed after gate blocks).
+- `skip_refresh_retry_when_due` breaks `DueLeaseSchedulesRefreshRetry` (jumping directly to the 14-day offline deadline instead of scheduling a 12-hour refresh retry when a lease is already due, [#710](https://github.com/samanyudas/miri/pull/710)).
 
 ## Read the result
 
@@ -78,7 +80,7 @@ When you change `Sources/MiriCore/LicenseManager.swift` or `Sources/MiriCore/Kel
 2. Run `make verify-license-manager` and `make harness-tests`.
 3. Update the reviewed revision below after confirming the model matches the Swift code.
 
-Source revision last reviewed (`sync-commit`): `339de341`.
+Source revision last reviewed (`sync-commit`): `745f0c72`.
 
 ### Modeled code
 
@@ -88,6 +90,6 @@ Source revision last reviewed (`sync-commit`): `339de341`.
 ## What the check does not cover
 
 - Bounds: 2 license instances (`inst1`, `inst2`), `MaxGen = 2`, at most one in-flight background validation, and `enforcementActive = true`.
-- Interactive (`silentOnNetworkError: false`) validation shares the same `isBusy` exclusion and generation guard as `activate` and `deactivate`, so the model focuses on the concurrent silent validation race.
+- Interactive (`silentOnNetworkError: false`) validation and `retryCleanup()` share the same `isBusy` exclusion and generation guard as `activate` and `deactivate`, so the model focuses on the concurrent silent validation race.
 - Keychain encryption (`EncryptedFileLicenseStorage`) and HTTP JSON parsing (`KelviqLicenseClient`) are tested directly by `Tests/MiriCoreTests/KelviqLicenseTests.swift`.
 - A pass covers this model, not the Swift compiler or OS Keychain implementation.
