@@ -12,10 +12,10 @@ The engine scrolls the strip so the focused column shows, and macOS makes that w
   ⌃⌥⌘↑ and ⌃⌥⌘↓ (also ⌃⌥⌘K and ⌃⌥⌘J, ⌃⌥⌘W and ⌃⌥⌘S) focus the display above or below.
   Each lands on the display's last-focused managed window if it is currently visible, else the most-visible tiled window, else the desktop.
 - `focus-edge`: `Focus first column` and `Focus last column` are in Settings > Shortcuts with no default shortcut.
-  Since defaults version 6 (`7bba4777`), Settings no longer lists the old edge-focus actions (`window_focusedge_west` and `window_focusedge_east`).
+  Since defaults version 6 (`7bba4777`), Settings no longer lists the old edge-focus actions (`window_focusedge_west` and `window_focusedge_east`) as editable rows (any hand-kept binding still appears read-only under `Other engine bindings`).
 - `focus-number`: ⌃⌥1 to ⌃⌥9 (`Jump to column N`) focus a column by its position, on the window last focused in that column.
 - `bring-floating`: ⌃⌥⇧F (`Bring floating windows to front`, `window_raise_floating`, added in defaults version 7) raises visible floating windows on the active display and focuses the last-focused floating window (or the first visible float when none was focused).
-  `Focus tiled window` (`window_focus_managed`) is in Settings > Shortcuts with no default shortcut and returns focus to the active strip's last-focused tiled window (or the first column when none is recorded).
+  `Focus tiled window` (`window_focus_managed`) and `Focus floating window` (`window_focus_unmanaged`, focuses the last-focused or first visible float without raising other floats) are in Settings > Shortcuts with no default shortcut.
 - `focus-history-and-search`: `Focus previous window` (`window_focus_previous`), `Focus back` (`window_focus_back`), `Focus forward` (`window_focus_forward`), and `Find a window` (`[miri].find_window_shortcut`, also in the menu bar as `Find a Window…`) are listed in Settings > Shortcuts with no default shortcut.
 
 ## How to get to it (user POV)
@@ -42,7 +42,7 @@ Preconditions:
 - **Unstack.** Run `V key ctrl+alt+shift-rightbracket`. `fixture-2` returns to its own column on the right.
 - **Bring floating windows to front.** Open a floating fixture (`V fixture --fixed`, creating `fixture-3`), jump back to a tiled fixture (`V key ctrl+alt-<fixture-1 col+1>` and `V focused --wait-for fixture-1`), then press `V key ctrl+alt+shift-f`, `V focused --wait-for fixture-3`, and `V snapshot 4-raise-floating`. From `fixture-3`, `V key ctrl+alt-leftarrow` stays on `fixture-3` (when no other float sits to its left), and `V key ctrl+alt-<fixture-1 col+1>` returns to `fixture-1`.
 - **Focus back and forward (when bound in `config.toml`).** Press the configured `window_focus_back` and `window_focus_forward` chords with `V key` (such as `V key "ctrl+alt-;"` and `V key "ctrl+alt-'"`) and verify `V focused --wait-for` steps between `fixture-1` and `fixture-2`.
-- **Settings rows (run after the floating-window check, so floating Settings does not steal focus or act as an extra float).** Run `V settings`, `V ax test press Shortcuts`, and `V ax test dump | rg "Bring floating windows to front|Focus tiled window|Focus first column|Focus last column|Focus previous window|Focus back|Focus forward|Find a window|or monitor"`. It lists all eight focus rows (with `Remove ⌃⌥⇧F` on `Bring floating windows to front` when default) and no `or monitor` row.
+- **Settings rows (run after the floating-window check, so floating Settings does not steal focus or act as an extra float).** Run `V settings`, `V ax test press Shortcuts`, and `V ax test dump | rg "Bring floating windows to front|Focus tiled window|Focus floating window|Focus first column|Focus last column|Focus previous window|Focus back|Focus forward|Find a window|or monitor"`. It lists all nine focus rows (with `Remove ⌃⌥⇧F` on `Bring floating windows to front` when default) and no `or monitor` row.
 
 In the proof runs on 2026-11-05, 2026-12-05, and 2026-12-12, both views agreed about 0.2 s after each key press.
 

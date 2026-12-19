@@ -6,8 +6,8 @@ Five checks only warn internally: Window-snapping apps, Stage Manager, macOS win
 Settings > Setup and the Setup review badge show only the strip swipe check matching the active `strip_gesture` setting (so Recommended lists 3 checks when the swipe is off, or 4 when three or four fingers is chosen), while Diagnostics reports all 8 evaluated checks.
 While waiting for setup, the Setup review badge counts only `startBlockers.count`; otherwise it counts only `.problem` rows in the visible checks (excluding `.notChecked` and `.unableToVerify`).
 When Kelviq license enforcement is active and no valid license is present (`isLicenseBlockingStart`), license gating takes precedence over setup checks: `start()` and `restart()` abort early without entering `Waiting for setup` (and stop a running engine), `statusText` reads `License required` or `License check required`, and opening Settings or `V relaunch --initial-setup` redirects to `Activate Miri`.
-Otherwise, a check that blocks start keeps the engine stopped when Miri starts it, at launch, from `Start Window Management`, or from `Restart Engine` while the engine is stopped or failed, and Miri starts it once the problem is gone.
-A blocker that appears while the engine runs does not stop it, and `Restart Engine` while running restarts directly without re-checking blockers (unless `isLicenseBlockingStart` is true).
+Otherwise, a check that blocks start keeps the engine stopped at launch, from `Start Window Management`, or from `Restart Engine` (even while the engine is running, `restart()` refreshes setup, stops the engine, and enters `Waiting for setup`), and Miri starts it once the problem is gone.
+Mid-session Accessibility revocation also stops a running or restarting engine (`accessibilityPollInterval` 500 ms plus `com.apple.accessibility.api`, 1 s `revocationStopTimeout`) and enters `Waiting for setup`; other blockers (`Displays have separate Spaces` and `Other window managers`) leave a running engine alone until a restart or stop/start.
 
 ## Sub-features
 
@@ -17,8 +17,10 @@ A blocker that appears while the engine runs does not stop it, and `Restart Engi
   Miri finds each app by bundle ID only, so a stand-in process cannot trigger it. Open the real app, then press `Check Again`.
   To move a window without a key press, use `open -g "rectangle://execute-action?name=maximize"` or `open -g "loop://direction/maximize"`.
 - `check-again`: `Check Again` reruns every check. It only refreshes the rows, and does not stop an engine that already runs.
-  Whenever a strip swipe is selected (`strip_gesture != "off"`), Miri also refreshes setup every 5 s in the background (`gesturePollInterval`).
+  Whenever a strip swipe is selected (`strip_gesture != "off"`), Miri also polls macOS trackpad gesture preferences every 5 s in the background (`gesturePollInterval`, `refreshGestureSettings()`).
 - `auto-start`: Miri reruns the checks every 2 s while it waits, and starts the engine without a click when no check blocks start.
+  When waiting on Accessibility trust on macOS 27 (where an in-process `AXIsProcessTrusted()` cache can stay stale after re-grant), Miri probes trust out of process (`--accessibility-trust-probe`) and relaunches itself if trust is restored.
+- `unreadable-setup`: `Miri Developer` supports `-miriDevSimulateUnreadableSetup YES` (`V relaunch --unreadable-setup`) to simulate unreadable setup and gesture preferences without changing macOS settings.
 - `permissions`: the Accessibility row names the Privacy & Security pane for the running macOS version (`Accessibility` before macOS 27, `Device Control and Data Access` on 27.0 to 27.2, `System & App Protection Override` on 27.3+).
   Pressing `Open System Settings` for Accessibility invokes `SetupProbe.promptAccessibilityTrust()` only on macOS 27.3+ (`SettingsGuideContent.requiresAccessibilitySystemPrompt`) and skips the redundant system prompt on macOS before 27.3.
   Never change it: the command guard blocks `tccutil reset`, and the permission selftest covers it.
@@ -45,7 +47,8 @@ Preconditions:
 - **Clean state and active-gesture filtering.** Run `V ax test press Setup`, then `V ax test dump`. Verify the 3 required checks (`Accessibility permission`, `Displays have separate Spaces`, `Other window managers` as `Passed`) and that Recommended lists `Window-snapping apps`, `Stage Manager`, `macOS window tiling`, plus only the strip swipe check matching `strip_gesture` in `config.toml` (neither if `off`).
 - **Add a blocker.** Run `V standin yabai`, then `V ax test press "Check Again"`. The dump shows `Quit yabai before starting Miri. Miri leaves yabai's configuration untouched.` and `Blocks start`.
 - **Check Again leaves the engine running.** Run `V ax test press General`. `V ax test status` still prints `Managing windows`.
-- **Blocked start.** Run `V ax test press "Stop Window Management"`, wait until `V ax test status` prints `Stopped by you`, then run `V ax test press "Start Window Management"` in a separate call. `V ax test status` prints `Waiting for setup: Other window managers`, the General page shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), the Setup page shows its `Waiting for setup` banner, Diagnostics shows `Waiting for setup` in its `Engine` fact card, and `V doctor` reports no running engine (expected exit 1).
+- **Blocked start or restart.** Either press `Diagnostics` then `Restart Engine` directly while the stand-in runs, or run `V ax test press "Stop Window Management"`, wait until `V ax test status` prints `Stopped by you`, then run `V ax test press "Start Window Management"` in a separate call.
+  Either way, `V ax test status` on `General` prints `Waiting for setup: Other window managers`, the General page shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), the Setup page shows its `Waiting for setup` banner, Diagnostics shows `Waiting for setup` in its `Engine` fact card, and `V doctor` reports no running engine (expected exit 1).
 - **Auto-start.** Stop the stand-in by its process ID, which `log.txt` records. Within 4 s a new engine runs, and the status reads `Managing windows`. On 2026-11-25, 2026-12-05, and 2026-12-12 it took about 1 s.
 
 ## Gotchas
