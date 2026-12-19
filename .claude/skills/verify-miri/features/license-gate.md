@@ -23,15 +23,18 @@ Preconditions:
 
 - **Developer bypass mode (default `make build` without `.env.local` or with `MIRI_SKIP_LICENSE=1`).** Run `V settings`, then `V ax test press miri.page.license`.
   Confirm `V ax test dump` shows `SANDBOX` and either `Development mode (license check bypassed)` + `No license key is stored.` (when no `license.dat` is stored) or the active license card (`Copy`, `Verify`, `Deactivate…`, when a sandbox `license.dat` already exists), while `V query active` confirms window management is unblocked.
-- **License-enforced activation gate (only on a build compiled with `KelviqClientAPIKey` and no active local license).** Do not use `V begin` (which waits for an engine that the gate intentionally blocks); launch the enforced bundle directly after checking `V doctor`, then inspect its PID with `V ax <pid> dump`.
-  Run `V ax <pid> set-value "MIR-XXXX-XXXX-XXXX" "BAD-1234"` and confirm `V ax <pid> dump` displays `License keys start with MIR.` (`axdo dump` does not print `AXEnabled`, so verify the validation message rather than disabled state in `dump`).
-  Run `V ax <pid> set-value "MIR-XXXX-XXXX-XXXX" ""` to clear the field, then quit the enforced bundle cleanly.
+- **License-enforced activation gate (only on a build compiled with `KelviqClientAPIKey` and no active local license).** End any active run first with `V end --owner "<thread>"`; this step replaces the baseline `V begin`.
+  Run `V begin --owner "<thread>" --app <enforced-bundle>` and expect it to exit 1 with `started no engine within 15 s` (because the gate intentionally blocks engine startup).
+  `V begin` still holds the live-test lock, backs up Sam's state, quits Sam's build, and records `test_pid` before waiting for the engine, so inspect the gated `Activate Miri` window with `V ax test dump`.
+  Run `V ax test set-value "MIR-XXXX-XXXX-XXXX" "BAD-1234"` and confirm `V ax test dump` displays `License keys start with MIR.` (`axdo dump` does not print `AXEnabled`, so verify the validation message rather than disabled state in `dump`).
+  Run `V ax test set-value "MIR-XXXX-XXXX-XXXX" ""` to clear the field, then finish with `V end --owner "<thread>"` to quit the enforced bundle and restore Sam's build.
 - **Active license page (when a valid sandbox license is stored).** Press `miri.page.license` and confirm `V ax test dump` shows `Copy`, `Verify`, and `Deactivate…`.
   Press `Copy` and confirm transient feedback; press `Verify` and confirm the status notice updates without stopping the engine.
   Do not press `Deactivate` on Sam's real license without explicit approval.
 
 ## Gotchas
 
-- `V begin` fails if a license-enforced build has no valid license (because the engine intentionally does not start while gated). Use `V ax` against the gated process PID directly, and never commit `.env.local` or real license keys.
+- `V begin --app <enforced-bundle>` exits 1 with `started no engine within 15 s` when a license-enforced build has no valid license (because the gate intentionally prevents engine startup), but `launch_app(record=True)` saves `test_pid` and keeps the live-test lock active before waiting; continue with `V ax test` and always run `V end --owner "<thread>"` afterward.
+  Never launch an enforced build directly without `V begin`, and never commit `.env.local` or real license keys.
 - Never press `Deactivate` on a real production or Sam-owned sandbox seat unless explicitly testing deactivation with a disposable sandbox key.
 - Tier checkout buttons open external browser URLs (`kelviq.com`), so inspect their labels in `V ax test dump` rather than clicking them during automated runs.

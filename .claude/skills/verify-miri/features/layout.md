@@ -34,8 +34,8 @@ Below, `CFG` is `~/Library/Application Support/Miri Developer/config.toml`.
   Test inline error validation with `V ax test set-value "0.25, 0.5, 0.75" "bad"` and `V key return`, confirming `V ax test dump` reports the validation error and `config.toml` keeps `[0.3, 0.6]`.
 - **Toggle focus, border, and dimming controls.** Press `Always center` and verify `[options].auto_center = true` in `diff`.
   Press `Right` (the first `Right` on Layout is `When a window closes, focus`, before `Dock placement`) and verify `focus_on_close = "right"` in `diff`.
-  Press `Focused window border` and verify `[decorations.active.border]` `enabled = true` in `diff` while `V ax test dump` reveals `Border width` and color swatches.
-  Press `Dim unfocused windows` and verify `[miri].dim_inactive_windows = true` and `[decorations.inactive.dim].opacity` (for example `-0.25`) appear in `diff` while `V ax test dump` reveals `Dim amount` and `Dim floating and Picture-in-Picture windows`.
+  Note the starting values of `Focused window border` and `Dim unfocused windows` in `<run>/backup/config.toml` (or `V ax test dump`), then press `Focused window border` and verify `[decorations.active.border]` `enabled` flips to the opposite boolean in `diff` (when on, `V ax test dump` reveals `Border width` and color swatches).
+  Press `Dim unfocused windows` and verify `[miri].dim_inactive_windows` flips to the opposite boolean in `diff` (when on, `[decorations.inactive.dim].opacity`, such as `-0.25`, appears and `V ax test dump` reveals `Dim amount` and `Dim floating and Picture-in-Picture windows`).
 - **Check engine reload.** Count `Reloading configuration file` lines across `engine.1.log` and `engine.log` before and after edits to prove the engine consumed each change (even if `engine.log` rotates mid-test).
 - **Put it back.** Write `<run>/backup/config.toml` back over `$CFG` in place (`cat <run>/backup/config.toml > "$CFG"`) so the engine file watcher reloads it, and verify `diff` is empty.
 
