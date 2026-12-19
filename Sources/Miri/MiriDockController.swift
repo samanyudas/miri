@@ -9,6 +9,8 @@ import SwiftUI
 @Observable final class MiriDockController {
     private static let tooltipWarmupDelay: Duration = .milliseconds(350)
     private static let tooltipCooldownDelay: Duration = .milliseconds(250)
+    /// Minimum spacing between consecutive full state queries during continuous 60 Hz scroll streams; first events run at 0 ms.
+    private static let refreshMinInterval: Duration = .milliseconds(50)
     /// Above third-party bottom-edge HUDs (e.g. Wispr Flow at layer 1000) so middle dock slots never lose clicks.
     private static let dockWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
     private static let dockAuxiliaryWindowLevel = NSWindow.Level(
@@ -32,6 +34,7 @@ import SwiftUI
     @ObservationIgnored private var subscribeTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherRefresh = false
+    @ObservationIgnored private var lastRefreshCompletedAt: ContinuousClock.Instant?
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
     @ObservationIgnored private var dockFrameAnimationGeneration: UInt64 = 0
     @ObservationIgnored private var activeDockFrameAnimation: UInt64?
@@ -58,6 +61,10 @@ import SwiftUI
     /// Cached `(displayId, screen)` matched by display ID so high-rate mouse-move events never bridge `NSScreen.screens`.
     @ObservationIgnored private var cachedActiveScreen: (displayId: UInt32, screen: NSScreen)?
     @ObservationIgnored private var screenParamsObserver: NSObjectProtocol?
+    /// Full latest snapshot including `leadingFrameX` for peek detection without forcing SwiftUI redraws on pixel steps.
+    @ObservationIgnored private var latestSnapshot = MiriDockSnapshot.empty
+    /// Screen frame and placement last applied to `dockPanel` so repeated visible updates skip synchronous layout passes.
+    @ObservationIgnored private var lastPanelLayoutContext: MiriDockPanelLayoutContext?
 
     var placement: MiriDockPlacement { model?.settings.miriDockPlacement ?? .bottom }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -112,6 +119,7 @@ import SwiftUI
         hasLoadedSnapshot = false
         lastVisibilityMode = nil
         needsAnotherRefresh = false
+        lastRefreshCompletedAt = nil
         autoHideTask?.cancel()
         autoHideTask = nil
         dockFrameAnimationGeneration &+= 1
@@ -132,6 +140,7 @@ import SwiftUI
         closePicker(animated: false)
         dismissMagneticOverlay(animated: false)
         isVisible = false
+        lastPanelLayoutContext = nil
         dockPanel?.cancelPendingDismiss()
         dockPanel?.orderOut(nil)
         dockPanel?.alphaValue = 1.0
@@ -186,7 +195,7 @@ import SwiftUI
                 deltaX: deltaX, deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas, now: .now),
             let targetId = snapshot.scrollTargetWindowId(for: step)
         else { return }
-        snapshot = snapshot.updatingFocus(windowId: targetId)
+        applySnapshot(latestSnapshot.updatingFocus(windowId: targetId))
         focusWindow(id: targetId)
     }
 
@@ -274,7 +283,7 @@ import SwiftUI
 
     func focusWindow(id: Int32) {
         closePicker()
-        snapshot = snapshot.updatingFocus(windowId: id)
+        applySnapshot(latestSnapshot.updatingFocus(windowId: id))
         guard let model, model.engineState.isRunning else { return }
         let client = model.engineClient
         let log = model.log
@@ -487,21 +496,26 @@ import SwiftUI
         subscribeTask = nil
     }
 
+    private func applySnapshot(_ next: MiriDockSnapshot) {
+        latestSnapshot = next
+        if !next.hasSameVisualState(as: snapshot) {
+            snapshot = next
+        }
+    }
+
     private func handleEngineEvent(_ event: MiriDockEngineEvent) {
         switch event {
         case .windowFocused(let windowId):
             // Update the focused highlight immediately in 0 ms; a single keyboard focus tap never flashes a hidden dock open.
-            snapshot = snapshot.updatingFocus(windowId: windowId)
+            applySnapshot(latestSnapshot.updatingFocus(windowId: windowId))
             scheduleRefresh()
-        case .onScreenChanged(let visibleWindowIds, let focusedWindowId):
-            let previous = snapshot
-            let updated = snapshot.applyingOnScreen(
-                visibleWindowIds: visibleWindowIds, focusedWindowId: focusedWindowId)
-            if updated != previous {
-                snapshot = updated
-                if visibilityMode == .contextualPeek && updated.shouldRevealPeek(from: previous) {
-                    revealPeek()
-                }
+        case .onScreenChanged(_, let focusedWindowId):
+            // Paneru's on_screen_changed payload includes off-screen parked sliver windows without display-bound
+            // filtering; applying it directly would flip-flop column visibility against `MiriDockSnapshot.project`
+            // on every animation frame. Apply only the immediate focus highlight here and let the Mach `queryState`
+            // refresh compute authoritative visibility and peek state.
+            if let focusedWindowId {
+                applySnapshot(latestSnapshot.updatingFocus(windowId: focusedWindowId))
             }
             scheduleRefresh()
         case .layoutChanged:
@@ -518,6 +532,13 @@ import SwiftUI
         guard let client = model?.engineClient else { return }
         needsAnotherRefresh = false
         let bundleId = Bundle.main.bundleIdentifier
+        var cooldownDelay: Duration?
+        if let last = lastRefreshCompletedAt {
+            let elapsed = ContinuousClock.now - last
+            if elapsed < Self.refreshMinInterval {
+                cooldownDelay = Self.refreshMinInterval - elapsed
+            }
+        }
         refreshTask = Task { [weak self] in
             defer {
                 if let self {
@@ -528,6 +549,12 @@ import SwiftUI
                         self.scheduleRefresh()
                     }
                 }
+            }
+            if let cooldownDelay {
+                // Timer: coalesce 60 Hz mid-scroll engine events into <=20 Hz state queries while keeping idle-edge events at 0 ms.
+                try? await Task.sleep(for: cooldownDelay)
+                guard !Task.isCancelled else { return }
+                self?.needsAnotherRefresh = false
             }
             let state: EngineQueryState
             do {
@@ -544,15 +571,18 @@ import SwiftUI
                 return
             }
             guard !Task.isCancelled, let self else { return }
+            self.lastRefreshCompletedAt = .now
             let finalSnapshot = MiriDockSnapshot.project(
                 state: state, excludingBundle: bundleId,
                 displayBounds: self.cgDisplayBounds(for: state.active.displayId))
             self.hasLoadedSnapshot = true
             self.initialRetryTask?.cancel()
             self.initialRetryTask = nil
-            let previousSnapshot = self.snapshot
-            self.snapshot = finalSnapshot
-            if self.visibilityMode == .contextualPeek && finalSnapshot.shouldRevealPeek(from: previousSnapshot) {
+            let previousSnapshot = self.latestSnapshot
+            self.applySnapshot(finalSnapshot)
+            let revealedPeek =
+                self.visibilityMode == .contextualPeek && finalSnapshot.shouldRevealPeek(from: previousSnapshot)
+            if revealedPeek {
                 self.revealPeek()
             }
             if let openGroup = self.openPickerGroup {
@@ -566,10 +596,12 @@ import SwiftUI
                     self.closePicker()
                 }
             }
-            let shouldShow =
-                self.visibilityMode == .always
-                ? !finalSnapshot.columns.isEmpty : (self.isVisible && !finalSnapshot.columns.isEmpty)
-            self.updatePanelPresentation(show: shouldShow)
+            if !revealedPeek {
+                let shouldShow =
+                    self.visibilityMode == .always
+                    ? !finalSnapshot.columns.isEmpty : (self.isVisible && !finalSnapshot.columns.isEmpty)
+                self.updatePanelPresentation(show: shouldShow)
+            }
         }
     }
 
@@ -728,37 +760,48 @@ import SwiftUI
     private func updatePanelPresentation(show: Bool) {
         let panel = ensureDockPanel()
         let wasVisible = isVisible
-        isVisible = show
-        if show {
-            guard let screen = activeScreen(), let target = targetDockFrame(for: panel, on: screen) else { return }
-            if !wasVisible {
-                panel.cancelPendingDismiss()
-                dockFrameAnimationGeneration &+= 1
-                let token = dockFrameAnimationGeneration
-                activeDockFrameAnimation = token
-                let wasOrderedOut = !panel.isVisible || panel.alphaValue <= 0.02
-                if wasOrderedOut {
-                    let startOrigin = shouldAnimate ? hiddenDockOrigin(from: target) : target.origin
-                    panel.setFrame(CGRect(origin: startOrigin, size: target.size), display: false)
-                    panel.alphaValue = 0
-                }
-                panel.orderFrontRegardless()
-                NSAnimationContext.runAnimationGroup(
-                    { context in
-                        context.duration = shouldAnimate ? DockMotion.settleDuration : DockMotion.reducedFadeDuration
-                        context.timingFunction = currentTimingFunction
-                        panel.animator().setFrame(target, display: true)
-                        panel.animator().alphaValue = 1.0
-                    },
-                    completionHandler: { [weak self] in
-                        MainActor.assumeIsolated {
-                            self?.finishDockFrameAnimation(token: token, flushPendingReposition: true)
-                        }
-                    })
-            } else {
-                repositionDockPanel(animated: false)
+        if isVisible != show {
+            isVisible = show
+        }
+        let screen = show ? activeScreen() : nil
+        let currentLayout = screen.map {
+            MiriDockPanelLayoutContext(visibleFrame: $0.visibleFrame, placement: placement)
+        }
+        switch MiriDockPresentationAction.resolve(
+            show: show, wasVisible: wasVisible, lastLayout: lastPanelLayoutContext, currentLayout: currentLayout)
+        {
+        case .present:
+            guard let screen, let currentLayout, let target = targetDockFrame(for: panel, on: screen) else { return }
+            lastPanelLayoutContext = currentLayout
+            panel.cancelPendingDismiss()
+            dockFrameAnimationGeneration &+= 1
+            let token = dockFrameAnimationGeneration
+            activeDockFrameAnimation = token
+            let wasOrderedOut = !panel.isVisible || panel.alphaValue <= 0.02
+            if wasOrderedOut {
+                let startOrigin = shouldAnimate ? hiddenDockOrigin(from: target) : target.origin
+                panel.setFrame(CGRect(origin: startOrigin, size: target.size), display: false)
+                panel.alphaValue = 0
             }
-        } else if wasVisible {
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup(
+                { context in
+                    context.duration = shouldAnimate ? DockMotion.settleDuration : DockMotion.reducedFadeDuration
+                    context.timingFunction = currentTimingFunction
+                    panel.animator().setFrame(target, display: true)
+                    panel.animator().alphaValue = 1.0
+                },
+                completionHandler: { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.finishDockFrameAnimation(token: token, flushPendingReposition: true)
+                    }
+                })
+        case .reposition:
+            repositionDockPanel(animated: false)
+        case .keepCurrent:
+            break
+        case .dismiss:
+            lastPanelLayoutContext = nil
             hideTooltip()
             closePicker()
             dockFrameAnimationGeneration &+= 1
@@ -777,6 +820,10 @@ import SwiftUI
                 onComplete: { [weak self] in
                     self?.finishDockFrameAnimation(token: token, flushPendingReposition: false)
                 })
+        case .none:
+            if !show {
+                lastPanelLayoutContext = nil
+            }
         }
     }
 
@@ -796,6 +843,7 @@ import SwiftUI
             return
         }
         guard let target = targetDockFrame(for: panel, on: screen) else { return }
+        lastPanelLayoutContext = MiriDockPanelLayoutContext(visibleFrame: screen.visibleFrame, placement: placement)
         if !animated && panel.frame == target {
             return
         }

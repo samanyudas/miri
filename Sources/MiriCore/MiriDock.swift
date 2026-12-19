@@ -45,6 +45,16 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return false
     }
 
+    /// Whether this snapshot renders identically to `other` in the dock UI.
+    /// `leadingFrameX` only detects mid-swipe movement for contextual peek and is never rendered by the dock view.
+    public func hasSameVisualState(as other: MiriDockSnapshot) -> Bool {
+        displayId == other.displayId
+            && nativeWorkspaceId == other.nativeWorkspaceId
+            && focusedWindowId == other.focusedWindowId
+            && visibleColumnRange == other.visibleColumnRange
+            && columns == other.columns
+    }
+
     /// Returns a copy with only the focused window updated, for 0 ms keyboard focus highlights.
     public func updatingFocus(windowId: Int32?) -> MiriDockSnapshot {
         guard windowId != focusedWindowId else { return self }
@@ -663,5 +673,41 @@ public struct MiriDockScrollStepper: Equatable, Sendable {
         lastStepTime = now
         // Natural trackpad scroll: swiping left or up (delta < 0) advances forward (+1).
         return MiriDockScrollStep(axis: horizontal ? .horizontal : .vertical, step: delta < 0 ? 1 : -1)
+    }
+}
+
+/// Screen bounds and edge placement for which the dock panel's frame was last computed.
+public struct MiriDockPanelLayoutContext: Equatable, Sendable {
+    public let visibleFrame: CGRect
+    public let placement: MiriDockPlacement
+
+    public init(visibleFrame: CGRect, placement: MiriDockPlacement) {
+        self.visibleFrame = visibleFrame
+        self.placement = placement
+    }
+}
+
+/// Panel action needed when dock presentation state is re-evaluated.
+public enum MiriDockPresentationAction: Equatable, Sendable {
+    case present
+    case reposition
+    case keepCurrent
+    case dismiss
+    case none
+
+    public static func resolve(
+        show: Bool,
+        wasVisible: Bool,
+        lastLayout: MiriDockPanelLayoutContext?,
+        currentLayout: MiriDockPanelLayoutContext?
+    ) -> Self {
+        if show {
+            guard let currentLayout else { return .none }
+            if !wasVisible || lastLayout == nil {
+                return .present
+            }
+            return lastLayout == currentLayout ? .keepCurrent : .reposition
+        }
+        return wasVisible ? .dismiss : .none
     }
 }

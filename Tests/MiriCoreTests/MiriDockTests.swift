@@ -652,4 +652,76 @@ struct MiriDockTests {
             size: pickerSize, anchor: CGRect(x: 150, y: 60, width: 32, height: 32), placement: .bottom, in: tinyScreen)
         #expect(tinyOrigin == CGPoint(x: 108, y: 58))
     }
+
+    @Test("Visual snapshot equality ignores leadingFrameX while preserving peek detection")
+    func visualSnapshotEqualityIgnoresLeadingFrameX() throws {
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let base = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
+        let scrolled = MiriDockSnapshot(
+            displayId: base.displayId, nativeWorkspaceId: base.nativeWorkspaceId,
+            focusedWindowId: base.focusedWindowId, columns: base.columns,
+            visibleColumnRange: base.visibleColumnRange, leadingFrameX: (base.leadingFrameX ?? 0) - 48)
+
+        #expect(scrolled != base)
+        #expect(scrolled.hasSameVisualState(as: base))
+        #expect(scrolled.shouldRevealPeek(from: base))
+
+        let refocused = base.updatingFocus(windowId: 301)
+        #expect(!refocused.hasSameVisualState(as: base))
+
+        let otherDisplay = MiriDockSnapshot(
+            displayId: 2, nativeWorkspaceId: base.nativeWorkspaceId, focusedWindowId: base.focusedWindowId,
+            columns: base.columns, visibleColumnRange: base.visibleColumnRange, leadingFrameX: base.leadingFrameX)
+        #expect(!otherDisplay.hasSameVisualState(as: base))
+    }
+
+    @Test("Panel presentation skips layout when already visible on the same screen and placement")
+    func panelPresentationActionSkipsRedundantLayout() {
+        let screenA = MiriDockPanelLayoutContext(
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875), placement: .right)
+        let screenB = MiriDockPanelLayoutContext(
+            visibleFrame: CGRect(x: 1440, y: 0, width: 2560, height: 1415), placement: .right)
+        let bottomA = MiriDockPanelLayoutContext(visibleFrame: screenA.visibleFrame, placement: .bottom)
+
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: true, wasVisible: false, lastLayout: nil, currentLayout: screenA) == .present)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: true, wasVisible: true, lastLayout: nil, currentLayout: screenA) == .present)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: true, wasVisible: true, lastLayout: screenA, currentLayout: screenA) == .keepCurrent)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: true, wasVisible: true, lastLayout: screenA, currentLayout: screenB) == .reposition)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: true, wasVisible: true, lastLayout: screenA, currentLayout: bottomA) == .reposition)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: true, wasVisible: true, lastLayout: screenA, currentLayout: nil) == .none)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: false, wasVisible: true, lastLayout: screenA, currentLayout: nil) == .dismiss)
+        #expect(
+            MiriDockPresentationAction.resolve(
+                show: false, wasVisible: false, lastLayout: nil, currentLayout: nil) == .none)
+    }
+
+    @Test("Engine event parser decodes snake_case window_focused and on_screen_changed payloads")
+    func engineEventParserDecodesSnakeCasePayloads() {
+        let focusLine = Data(#"{"event":"window_focused","window_id":42}"#.utf8)
+        #expect(MiriDockEngineEvent.parse(line: focusLine) == .windowFocused(windowId: 42))
+
+        let onScreenLine = Data(
+            #"{"event":"on_screen_changed","windows":[{"window_id":10},{"window_id":20}],"active":{"focused_window_id":20}}"#
+                .utf8)
+        #expect(
+            MiriDockEngineEvent.parse(line: onScreenLine)
+                == .onScreenChanged(visibleWindowIds: [10, 20], focusedWindowId: 20))
+
+        let layoutLine = Data(#"{"event":"windows_changed"}"#.utf8)
+        #expect(MiriDockEngineEvent.parse(line: layoutLine) == .layoutChanged)
+    }
 }
