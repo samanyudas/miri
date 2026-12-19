@@ -632,39 +632,3 @@ public struct MiriDockScrollStepper: Equatable, Sendable {
         return MiriDockScrollStep(axis: horizontal ? .horizontal : .vertical, step: delta < 0 ? 1 : -1)
     }
 }
-
-/// Screen bounds and edge placement for which the dock panel's frame was last computed.
-public struct MiriDockPanelLayoutContext: Equatable, Sendable {
-    public let visibleFrame: CGRect
-    public let placement: MiriDockPlacement
-
-    public init(visibleFrame: CGRect, placement: MiriDockPlacement) {
-        self.visibleFrame = visibleFrame
-        self.placement = placement
-    }
-}
-
-/// Panel action needed when dock presentation state is re-evaluated.
-public enum MiriDockPresentationAction: Equatable, Sendable {
-    case present
-    case reposition
-    case keepCurrent
-    case dismiss
-    case none
-
-    public static func resolve(
-        show: Bool,
-        wasVisible: Bool,
-        lastLayout: MiriDockPanelLayoutContext?,
-        currentLayout: MiriDockPanelLayoutContext?
-    ) -> Self {
-        if show {
-            guard let currentLayout else { return .none }
-            if !wasVisible || lastLayout == nil {
-                return .present
-            }
-            return lastLayout == currentLayout ? .keepCurrent : .reposition
-        }
-        return wasVisible ? .dismiss : .none
-    }
-}

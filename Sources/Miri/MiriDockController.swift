@@ -67,7 +67,7 @@ import SwiftUI
     /// Full latest snapshot including `leadingFrameX` for peek detection without forcing SwiftUI redraws on pixel steps.
     @ObservationIgnored private var latestSnapshot = MiriDockSnapshot.empty
     /// Screen frame and placement last applied to `dockPanel` so repeated visible updates skip synchronous layout passes.
-    @ObservationIgnored private var lastPanelLayoutContext: MiriDockPanelLayoutContext?
+    @ObservationIgnored private var lastPanelLayout: (visibleFrame: CGRect, placement: MiriDockPlacement)?
 
     var placement: MiriDockPlacement { model?.settings.miriDockPlacement ?? .bottom }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -145,7 +145,7 @@ import SwiftUI
         closePicker(animated: false)
         dismissMagneticOverlay(animated: false)
         isVisible = false
-        lastPanelLayoutContext = nil
+        lastPanelLayout = nil
         dockPanel?.cancelPendingDismiss()
         dockPanel?.orderOut(nil)
         dockPanel?.alphaValue = 1.0
@@ -540,24 +540,16 @@ import SwiftUI
                 refreshTask = nil
                 isRefreshCoolingDown = false
             } else {
-                if let existing = pendingRefreshThrottle {
-                    pendingRefreshThrottle = existing && throttle
-                } else {
-                    pendingRefreshThrottle = throttle
-                }
+                pendingRefreshThrottle = (pendingRefreshThrottle ?? true) && throttle
                 return
             }
         }
         guard let client = model?.engineClient else { return }
         pendingRefreshThrottle = nil
         let bundleId = Bundle.main.bundleIdentifier
-        var cooldownDelay: Duration?
-        if throttle, let last = lastScrollRefreshCompletedAt {
-            let elapsed = ContinuousClock.now - last
-            if elapsed < Self.refreshMinInterval {
-                cooldownDelay = Self.refreshMinInterval - elapsed
-            }
-        }
+        let remaining =
+            throttle ? lastScrollRefreshCompletedAt.map { Self.refreshMinInterval - (ContinuousClock.now - $0) } : nil
+        let cooldownDelay = remaining.flatMap { $0 > .zero ? $0 : nil }
         refreshGeneration &+= 1
         let generation = refreshGeneration
         isRefreshCoolingDown = cooldownDelay != nil
@@ -576,11 +568,9 @@ import SwiftUI
             if let cooldownDelay {
                 // Timer: coalesce consecutive 60 Hz scroll events into <=20 Hz state queries while keeping first scroll and non-scroll refreshes at 0 ms.
                 try? await Task.sleep(for: cooldownDelay)
-                guard !Task.isCancelled else { return }
-                if let self, self.refreshGeneration == generation {
-                    self.isRefreshCoolingDown = false
-                    self.pendingRefreshThrottle = nil
-                }
+                guard !Task.isCancelled, let self, self.refreshGeneration == generation else { return }
+                self.isRefreshCoolingDown = false
+                self.pendingRefreshThrottle = nil
             }
             let state: EngineQueryState
             do {
@@ -791,66 +781,61 @@ import SwiftUI
         if isVisible != show {
             isVisible = show
         }
-        let screen = show ? activeScreen() : nil
-        let currentLayout = screen.map {
-            MiriDockPanelLayoutContext(visibleFrame: $0.visibleFrame, placement: placement)
-        }
-        switch MiriDockPresentationAction.resolve(
-            show: show, wasVisible: wasVisible, lastLayout: lastPanelLayoutContext, currentLayout: currentLayout)
-        {
-        case .present:
-            guard let screen, let currentLayout, let target = targetDockFrame(for: panel, on: screen) else { return }
-            lastPanelLayoutContext = currentLayout
-            panel.cancelPendingDismiss()
-            dockFrameAnimationGeneration &+= 1
-            let token = dockFrameAnimationGeneration
-            activeDockFrameAnimation = token
-            let wasOrderedOut = !panel.isVisible || panel.alphaValue <= 0.02
-            if wasOrderedOut {
-                let startOrigin = shouldAnimate ? hiddenDockOrigin(from: target) : target.origin
-                panel.setFrame(CGRect(origin: startOrigin, size: target.size), display: false)
-                panel.alphaValue = 0
+        if show {
+            guard let screen = activeScreen() else { return }
+            let layout = (visibleFrame: screen.visibleFrame, placement: placement)
+            if !wasVisible || lastPanelLayout == nil {
+                guard let target = targetDockFrame(for: panel, on: screen) else { return }
+                lastPanelLayout = layout
+                panel.cancelPendingDismiss()
+                dockFrameAnimationGeneration &+= 1
+                let token = dockFrameAnimationGeneration
+                activeDockFrameAnimation = token
+                let wasOrderedOut = !panel.isVisible || panel.alphaValue <= 0.02
+                if wasOrderedOut {
+                    let startOrigin = shouldAnimate ? hiddenDockOrigin(from: target) : target.origin
+                    panel.setFrame(CGRect(origin: startOrigin, size: target.size), display: false)
+                    panel.alphaValue = 0
+                }
+                panel.orderFrontRegardless()
+                NSAnimationContext.runAnimationGroup(
+                    { context in
+                        context.duration = shouldAnimate ? DockMotion.settleDuration : DockMotion.reducedFadeDuration
+                        context.timingFunction = currentTimingFunction
+                        panel.animator().setFrame(target, display: true)
+                        panel.animator().alphaValue = 1.0
+                    },
+                    completionHandler: { [weak self] in
+                        MainActor.assumeIsolated {
+                            self?.finishDockFrameAnimation(token: token, flushPendingReposition: true)
+                        }
+                    })
+            } else if lastPanelLayout?.visibleFrame != layout.visibleFrame
+                || lastPanelLayout?.placement != layout.placement
+            {
+                repositionDockPanel(animated: false)
             }
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup(
-                { context in
-                    context.duration = shouldAnimate ? DockMotion.settleDuration : DockMotion.reducedFadeDuration
-                    context.timingFunction = currentTimingFunction
-                    panel.animator().setFrame(target, display: true)
-                    panel.animator().alphaValue = 1.0
-                },
-                completionHandler: { [weak self] in
-                    MainActor.assumeIsolated {
-                        self?.finishDockFrameAnimation(token: token, flushPendingReposition: true)
-                    }
-                })
-        case .reposition:
-            repositionDockPanel(animated: false)
-        case .keepCurrent:
-            break
-        case .dismiss:
-            lastPanelLayoutContext = nil
-            hideTooltip()
-            closePicker()
-            dockFrameAnimationGeneration &+= 1
-            let token = dockFrameAnimationGeneration
-            activeDockFrameAnimation = token
-            let currentFrame = panel.frame
-            let exitFrame =
-                shouldAnimate
-                ? CGRect(origin: hiddenDockOrigin(from: currentFrame), size: currentFrame.size) : nil
-            panel.dismiss(
-                animated: true,
-                duration: shouldAnimate ? DockMotion.dockExitDuration : DockMotion.reducedFadeDuration,
-                timingFunction: currentTimingFunction,
-                targetFrame: exitFrame,
-                shouldOrderOut: { [weak self] in self?.isVisible == false },
-                onComplete: { [weak self] in
-                    self?.finishDockFrameAnimation(token: token, flushPendingReposition: false)
-                })
-        case .none:
-            if !show {
-                lastPanelLayoutContext = nil
+        } else {
+            lastPanelLayout = nil
+            if wasVisible {
+                hideTooltip()
+                closePicker()
+                dockFrameAnimationGeneration &+= 1
+                let token = dockFrameAnimationGeneration
+                activeDockFrameAnimation = token
+                let currentFrame = panel.frame
+                let exitFrame =
+                    shouldAnimate
+                    ? CGRect(origin: hiddenDockOrigin(from: currentFrame), size: currentFrame.size) : nil
+                panel.dismiss(
+                    animated: true,
+                    duration: shouldAnimate ? DockMotion.dockExitDuration : DockMotion.reducedFadeDuration,
+                    timingFunction: currentTimingFunction,
+                    targetFrame: exitFrame,
+                    shouldOrderOut: { [weak self] in self?.isVisible == false },
+                    onComplete: { [weak self] in
+                        self?.finishDockFrameAnimation(token: token, flushPendingReposition: false)
+                    })
             }
         }
     }
@@ -871,7 +856,7 @@ import SwiftUI
             return
         }
         guard let target = targetDockFrame(for: panel, on: screen) else { return }
-        lastPanelLayoutContext = MiriDockPanelLayoutContext(visibleFrame: screen.visibleFrame, placement: placement)
+        lastPanelLayout = (visibleFrame: screen.visibleFrame, placement: placement)
         if !animated && panel.frame == target {
             return
         }

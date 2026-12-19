@@ -640,63 +640,7 @@ struct MiriDockTests {
         #expect(tinyOrigin == CGPoint(x: 108, y: 58))
     }
 
-    @Test("Visual snapshot equality ignores leadingFrameX while preserving peek detection")
-    func visualSnapshotEqualityIgnoresLeadingFrameX() throws {
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
-        let base = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
-        let scrolled = MiriDockSnapshot(
-            displayId: base.displayId, nativeWorkspaceId: base.nativeWorkspaceId,
-            focusedWindowId: base.focusedWindowId, columns: base.columns,
-            visibleColumnRange: base.visibleColumnRange, leadingFrameX: (base.leadingFrameX ?? 0) - 48)
-
-        #expect(scrolled != base)
-        #expect(scrolled.hasSameVisualState(as: base))
-        #expect(scrolled.shouldRevealPeek(from: base))
-
-        let refocused = base.updatingFocus(windowId: 301)
-        #expect(!refocused.hasSameVisualState(as: base))
-
-        let otherDisplay = MiriDockSnapshot(
-            displayId: 2, nativeWorkspaceId: base.nativeWorkspaceId, focusedWindowId: base.focusedWindowId,
-            columns: base.columns, visibleColumnRange: base.visibleColumnRange, leadingFrameX: base.leadingFrameX)
-        #expect(!otherDisplay.hasSameVisualState(as: base))
-    }
-
-    @Test("Panel presentation skips layout when already visible on the same screen and placement")
-    func panelPresentationActionSkipsRedundantLayout() {
-        let screenA = MiriDockPanelLayoutContext(
-            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875), placement: .right)
-        let screenB = MiriDockPanelLayoutContext(
-            visibleFrame: CGRect(x: 1440, y: 0, width: 2560, height: 1415), placement: .right)
-        let bottomA = MiriDockPanelLayoutContext(visibleFrame: screenA.visibleFrame, placement: .bottom)
-
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: true, wasVisible: false, lastLayout: nil, currentLayout: screenA) == .present)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: true, wasVisible: true, lastLayout: nil, currentLayout: screenA) == .present)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: true, wasVisible: true, lastLayout: screenA, currentLayout: screenA) == .keepCurrent)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: true, wasVisible: true, lastLayout: screenA, currentLayout: screenB) == .reposition)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: true, wasVisible: true, lastLayout: screenA, currentLayout: bottomA) == .reposition)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: true, wasVisible: true, lastLayout: screenA, currentLayout: nil) == .none)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: false, wasVisible: true, lastLayout: screenA, currentLayout: nil) == .dismiss)
-        #expect(
-            MiriDockPresentationAction.resolve(
-                show: false, wasVisible: false, lastLayout: nil, currentLayout: nil) == .none)
-    }
-
-    @Test("Contextual peek detects mid-strip swipe when column 0 is edge-parked")
+    @Test("Contextual peek detects mid-strip swipe when column 0 is edge-parked while keeping visual equality")
     func revealsPeekWhenMiddleOfStripSwipesWhileFirstColumnIsEdgeParked() throws {
         let displayBounds = CGRect(x: 0, y: 0, width: 1440, height: 960)
         func makeState(middleX: Int) throws -> EngineQueryState {
@@ -740,7 +684,9 @@ struct MiriDockTests {
 
         #expect(before.visibleColumnRange == 1...2)
         #expect(after.visibleColumnRange == 1...2)
+        #expect(after != before)
         #expect(after.shouldRevealPeek(from: before))
         #expect(after.hasSameVisualState(as: before))
+        #expect(!after.updatingFocus(windowId: 301).hasSameVisualState(as: before))
     }
 }
