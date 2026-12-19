@@ -159,6 +159,35 @@ MODELS = {
             ("orphan_cover_on_abort", "breaks:CoverOverlayMatchesStage"),
         ],
     },
+    "swipe-settle": {
+        "spec": ROOT / "verification" / "swipe-settle" / "SwipeSettle.tla",
+        "invariants": [
+            "StaleGenerationNeverDispatches",
+            "NoUnboundedPendingQueue",
+            "NoOvershootOrDriftOnCancel",
+        ],
+        "properties": [
+            "InFlightEventuallyClears",
+            "SettlingEventuallyIdle",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("stale_generation_dispatches", "breaks:StaleGenerationNeverDispatches"),
+            ("boundary_after_page_dispatch", "breaks:StaleGenerationNeverDispatches"),
+            ("keep_paging_on_workspace_switch", "breaks:StaleGenerationNeverDispatches"),
+            ("keep_paging_on_config_reload", "breaks:StaleGenerationNeverDispatches"),
+            ("unbounded_pending_queue", "breaks:NoUnboundedPendingQueue"),
+            ("drop_touchdown_idle_timer", "breaks:InFlightEventuallyClears"),
+            ("strand_pending_after_confirm", "breaks:InFlightEventuallyClears"),
+            ("drop_awaiting_focus_timeout", "breaks:InFlightEventuallyClears"),
+            ("wedge_dispatched_on_key_preempt", "breaks:InFlightEventuallyClears"),
+            ("drop_held_fingers_timeout", "breaks:SettlingEventuallyIdle"),
+            ("wedge_settle_ease", "breaks:SettlingEventuallyIdle"),
+            ("keep_manual_offset_on_swipe", "breaks:NoOvershootOrDriftOnCancel"),
+            ("orphan_cover_swipe_on_cancel", "breaks:NoOvershootOrDriftOnCancel"),
+            ("keep_scrolling_on_keyboard_reposition", "breaks:NoOvershootOrDriftOnCancel"),
+        ],
+    },
 }
 
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")

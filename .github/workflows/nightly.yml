@@ -174,15 +174,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  kani-proofs:
+    name: Engine Kani pure-math proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Cache Kani archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/miri/kani/kani-0.68.0-*.tar.gz
+          key: v1-kani-archive-0.68.0-${{ runner.os }}-${{ runner.arch }}
+      - name: Run Kani layout math proofs
+        run: python3 scripts/verify-kani.py
+
   notify-failure:
     name: Track nightly failure
-    needs: [swift-deep-properties, engine-deep-properties, engine-libfuzzer, engine-mutants]
+    needs: [swift-deep-properties, engine-deep-properties, engine-libfuzzer, engine-mutants, kani-proofs]
     if: >-
       always() && (
         needs.swift-deep-properties.result == 'failure' ||
         needs.engine-deep-properties.result == 'failure' ||
         needs.engine-libfuzzer.result == 'failure' ||
-        needs.engine-mutants.result == 'failure'
+        needs.engine-mutants.result == 'failure' ||
+        needs.kani-proofs.result == 'failure'
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -198,6 +216,7 @@ jobs:
           PROP_RESULT: ${{ needs.engine-deep-properties.result }}
           FUZZ_RESULT: ${{ needs.engine-libfuzzer.result }}
           MUTANTS_RESULT: ${{ needs.engine-mutants.result }}
+          KANI_RESULT: ${{ needs.kani-proofs.result }}
           SHA: ${{ github.sha }}
         run: |
           title="Nightly verification failure"
@@ -209,6 +228,7 @@ jobs:
           - Engine deep properties: \`${PROP_RESULT}\`
           - Engine libFuzzer: \`${FUZZ_RESULT}\`
           - Engine mutation matrix: \`${MUTANTS_RESULT}\`
+          - Engine Kani proofs: \`${KANI_RESULT}\`
 
           Check the uploaded crash artifacts or mutation reports attached to the run.
           EOF
