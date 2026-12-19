@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import contextlib
 import datetime
 import fcntl
 import hashlib
@@ -703,7 +702,6 @@ def cmd_end(args) -> int:
     run = load_own_run(args.owner)
     problems = []
     folder = Path(run["dir"])
-    recording = [run["recording"]] if run.get("recording") else []
     for item in run.get("fixtures", []) + run.get("standins", []):
         pid = item["pid"]
         if alive(pid) and item["path"] in command_of(pid):
@@ -711,17 +709,26 @@ def cmd_end(args) -> int:
             if not wait(lambda: not alive(pid), 3):
                 os.kill(pid, signal.SIGKILL)
             log(run, f"stopped {item['name']} pid {pid}")
-    support = dock_guard_support_dir(run)
-    if recording or any((support / n).exists() for n in (DOCK_ALLOWLIST_FILE, DOCK_ACK_FILE, DOCK_TAINT_FILE)):
-        with dock_guard_lock(run):
-            for item in recording:
-                pid = item["pid"]
-                if alive(pid) and (item["path"] in command_of(pid) or str(TOOLS / "fixturecap") in command_of(pid)):
-                    os.kill(pid, signal.SIGTERM)
-                    if not wait(lambda: not alive(pid), 3):
-                        os.kill(pid, signal.SIGKILL)
-                    log(run, f"stopped {item['name']} pid {pid}")
-            remove_dock_render_guard(run, notify=False)
+    with dock_guard_lock(run):
+        latest = load_run(required=False) or run
+        if latest.get("owner") == run.get("owner"):
+            latest["ending"] = True
+            if CURRENT.exists() and Path(latest.get("dir", "")).exists():
+                save_run(latest)
+            run = latest
+        recording = [run["recording"]] if run.get("recording") else []
+        for item in recording:
+            pid = item["pid"]
+            if alive(pid) and (item["path"] in command_of(pid) or str(TOOLS / "fixturecap") in command_of(pid)):
+                os.kill(pid, signal.SIGTERM)
+                if not wait(lambda: not alive(pid), 3):
+                    os.kill(pid, signal.SIGKILL)
+                log(run, f"stopped {item['name']} pid {pid}")
+        if run.get("recording"):
+            run["recording"] = None
+            if CURRENT.exists() and Path(run.get("dir", "")).exists():
+                save_run(run)
+        remove_dock_render_guard(run, notify=False)
     hidden = [app for app in run.get("hidden_apps", []) if alive(app["pid"]) and not app.get("hidden_before")]
     if hidden:
         tool("axdo", "unhide", *(str(app["pid"]) for app in hidden), check=False)
@@ -1175,15 +1182,16 @@ def dock_guard_support_dir(run: dict) -> Path:
 
 
 class DockGuardLock:
-    """Serialize Dock render-guard ownership and cleanup across concurrent `verify-miri` commands."""
+    """Serialize recording lifecycle and Dock render-guard ownership across concurrent `verify-miri` commands."""
 
     def __init__(self, run: dict) -> None:
-        self._support = dock_guard_support_dir(run)
+        run_dir = Path(run["dir"]) if run.get("dir") else None
+        self._lock_dir = run_dir if (run_dir is not None and run_dir.exists()) else dock_guard_support_dir(run)
         self._file = None
 
     def __enter__(self) -> None:
-        self._support.mkdir(parents=True, exist_ok=True)
-        lock_path = self._support / DOCK_GUARD_LOCK_FILE
+        self._lock_dir.mkdir(parents=True, exist_ok=True)
+        lock_path = self._lock_dir / DOCK_GUARD_LOCK_FILE
         self._file = open(lock_path, "a+")
         fcntl.flock(self._file.fileno(), fcntl.LOCK_EX)
 
@@ -1198,15 +1206,6 @@ class DockGuardLock:
 
 def dock_guard_lock(run: dict) -> DockGuardLock:
     return DockGuardLock(run)
-
-
-def active_dock_recording(run: dict) -> dict | None:
-    """Re-read the latest run record (while holding `dock_guard_lock`) and return any live `--dock` recording."""
-    latest = load_run(required=False) or run
-    rec = latest.get("recording")
-    if rec and rec.get("dock") and alive(rec["pid"]):
-        return rec
-    return None
 
 
 def install_dock_render_guard(run: dict, allowed_wids: list[int]) -> tuple[Path, str]:
@@ -1386,13 +1385,16 @@ def cmd_capture(args) -> int:
     include_dock = bool(getattr(args, "dock", False))
     if include_dock:
         with dock_guard_lock(run):
-            active_rec = active_dock_recording(run)
-            if active_rec:
+            latest = load_run(required=False) or run
+            if latest.get("ending"):
+                raise Failure("Run is ending; refusing new --dock capture.")
+            active_rec = latest.get("recording")
+            if active_rec and active_rec.get("dock") and alive(active_rec["pid"]):
                 raise Failure(
                     f"A --dock recording already owns the Dock capture guard ({active_rec['path']}). "
                     "Run `record stop` before `capture --dock`."
                 )
-            run = load_run(required=False) or run
+            run = latest
             display, windows = capture_targets(run, args)
             disposable_ids = getattr(args, "disposable_window", None) or []
             state = query("state", run["test_pid"])
@@ -1423,9 +1425,10 @@ def cmd_record(args) -> int:
         dock_display: int | None = None
         disposable_ids = getattr(args, "disposable_window", None) or []
         include_dock = bool(getattr(args, "dock", False)) and not bool(args.menu_bar)
-        guard_ctx = dock_guard_lock(run) if include_dock else contextlib.nullcontext()
-        with guard_ctx:
+        with dock_guard_lock(run):
             latest = load_run(required=False) or run
+            if latest.get("ending"):
+                raise Failure("Run is ending; refusing new recording.")
             if latest.get("recording") and alive(latest["recording"]["pid"]):
                 raise Failure(f"A recording already runs: {latest['recording']['path']}. Run `record stop` first.")
             run = latest
@@ -1490,23 +1493,24 @@ def cmd_record(args) -> int:
         log(run, f"record start {movie.name}: {summary}, at most {args.max_seconds} s")
         print(f"recording {movie}; run `record stop` after the action")
         return 0
-    recording = run.get("recording")
-    if not recording:
-        raise Failure("No recording runs. Start one with `record start <label>`.")
-    stop_ctx = dock_guard_lock(run) if recording.get("dock") else contextlib.nullcontext()
-    with stop_ctx:
+    with dock_guard_lock(run):
+        latest = load_run(required=False) or run
+        recording = latest.get("recording")
+        if not recording:
+            raise Failure("No recording runs. Start one with `record start <label>`.")
         if alive(recording["pid"]):
             os.kill(recording["pid"], signal.SIGINT)
             if not wait(lambda: not alive(recording["pid"]), 15):
                 # Keep the Dock render guard intact while the recorder process is still alive.
                 raise Failure(f"fixturecap {recording['pid']} did not stop.")
         if recording.get("dock"):
-            remove_dock_render_guard(run)
+            remove_dock_render_guard(latest)
+        latest["recording"] = None
+        save_run(latest)
+        run = latest
     movie = Path(recording["path"])
     log_path = Path(recording.get("log_path") or movie.with_suffix(".log"))
     if not movie.exists():
-        run["recording"] = None
-        save_run(run)
         detail = log_path.read_text(errors="replace").strip() if log_path.exists() else "no output file produced"
         raise Failure(f"Recording was aborted before completion: {detail}")
     if recording.get("dock") and recording.get("dock_display") is not None:
@@ -1521,8 +1525,6 @@ def cmd_record(args) -> int:
             )
         except Failure:
             movie.unlink(missing_ok=True)
-            run["recording"] = None
-            save_run(run)
             raise
     video = movie.with_suffix(".mp4")
     # H.264 in MP4 plays inline on GitHub. 1600 points wide keeps a short clip under GitHub's 10 MB video limit.
@@ -1534,8 +1536,6 @@ def cmd_record(args) -> int:
     if result.returncode:
         raise Failure(f"ffmpeg could not convert {movie}: {result.stderr.strip()}")
     add_to_manifest(movie.parent, video, recording["windows"])
-    run["recording"] = None
-    save_run(run)
     size = video.stat().st_size
     log(run, f"record stop {video.name}: {size} bytes")
     print(video)

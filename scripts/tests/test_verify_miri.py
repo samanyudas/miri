@@ -978,6 +978,66 @@ class VerifyMiriTest(unittest.TestCase):
                 for n, v in saved.items():
                     setattr(vm, n, v)
 
+    def test_end_rereads_recording_under_lock_marks_ending_and_refuses_new_capture(self):
+        vm = self.vm
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run"
+            run_dir.mkdir()
+            support = Path(tmp) / "Miri Developer"
+            support.mkdir()
+            allowlist = support / vm.DOCK_ALLOWLIST_FILE
+            allowlist.write_text("token=late-rec\n10\n")
+            current = Path(tmp) / "current.json"
+            stale_run = {
+                "owner": "t",
+                "dir": str(run_dir),
+                "test_pid": None,
+                "fixtures": [],
+                "standins": [],
+                "hidden_apps": [],
+                "recording": None,
+            }
+            live_run = {
+                **stale_run,
+                "recording": {"name": "recording", "pid": 888, "path": str(run_dir / "r.mov"), "dock": True},
+            }
+            current.write_text(json.dumps(live_run))
+            killed = []
+            saved = {n: getattr(vm, n) for n in (
+                "CURRENT", "SUPPORT", "load_own_run", "alive", "command_of", "keep_test_build", "log"
+            )}
+            saved_kill = os.kill
+            vm.CURRENT = current
+            vm.SUPPORT = support
+            vm.load_own_run = lambda owner: stale_run
+            vm.alive = lambda pid: pid == 888 and not killed
+            vm.command_of = lambda pid: str(run_dir / "r.mov")
+            vm.keep_test_build = lambda r, pid: 0
+            vm.log = lambda r, msg: None
+            os.kill = lambda pid, sig: killed.append((pid, sig))
+            try:
+                rc = vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": True})())
+                self.assertEqual(rc, 0)
+                self.assertEqual(killed, [(888, vm.signal.SIGTERM)])
+                self.assertFalse(allowlist.exists())
+                saved_state = json.loads(current.read_text())
+                self.assertTrue(saved_state.get("ending"))
+                self.assertIsNone(saved_state.get("recording"))
+                args = type("Args", (), {
+                    "label": "shot",
+                    "menu_bar": False,
+                    "dock": True,
+                    "settings": False,
+                    "display": None,
+                    "disposable_window": [],
+                })()
+                with self.assertRaisesRegex(vm.Failure, "Run is ending"):
+                    vm.cmd_capture(args)
+            finally:
+                os.kill = saved_kill
+                for n, v in saved.items():
+                    setattr(vm, n, v)
+
 
 if __name__ == "__main__":
     unittest.main()
