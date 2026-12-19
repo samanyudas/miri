@@ -37,7 +37,7 @@ import SwiftUI
     @ObservationIgnored private var isRefreshCoolingDown = false
     /// Pending follow-up refresh mode while `refreshTask` is in flight: `nil` = none, `true` = throttled scroll, `false` = immediate.
     @ObservationIgnored private var pendingRefreshThrottle: Bool?
-    @ObservationIgnored private var lastScrollRefreshCompletedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var lastThrottledRefreshCompletedAt: ContinuousClock.Instant?
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
     @ObservationIgnored private var dockFrameAnimationGeneration: UInt64 = 0
     @ObservationIgnored private var activeDockFrameAnimation: UInt64?
@@ -66,8 +66,9 @@ import SwiftUI
     @ObservationIgnored private var screenParamsObserver: NSObjectProtocol?
     /// Full latest snapshot including `leadingFrameX` for peek detection without forcing SwiftUI redraws on pixel steps.
     @ObservationIgnored private var latestSnapshot = MiriDockSnapshot.empty
-    /// Screen frame and placement last applied to `dockPanel` so repeated visible updates skip synchronous layout passes.
-    @ObservationIgnored private var lastPanelLayout: (visibleFrame: CGRect, placement: MiriDockPlacement)?
+    /// Screen frame, placement, and target frame last applied to `dockPanel` so repeated visible updates skip synchronous layout passes while still correcting displaced panels.
+    @ObservationIgnored private var lastPanelLayout:
+        (visibleFrame: CGRect, placement: MiriDockPlacement, targetFrame: CGRect)?
 
     var placement: MiriDockPlacement { model?.settings.miriDockPlacement ?? .bottom }
     /// Live orientation preview during magnetic edge-drags: pre-morphs horizontal <-> vertical inside an edge zone.
@@ -124,7 +125,7 @@ import SwiftUI
         hasLoadedSnapshot = false
         lastVisibilityMode = nil
         pendingRefreshThrottle = nil
-        lastScrollRefreshCompletedAt = nil
+        lastThrottledRefreshCompletedAt = nil
         autoHideTask?.cancel()
         autoHideTask = nil
         dockFrameAnimationGeneration &+= 1
@@ -524,17 +525,17 @@ import SwiftUI
             }
             scheduleRefresh(throttle: true)
         case .layoutChanged:
-            scheduleRefresh()
+            scheduleRefresh(throttle: true)
         }
     }
 
     /// Coalesces rapid refreshes without cancelling an in-flight query, so rapid window switches stay instantaneous.
-    /// Continuous `on_screen_changed` scroll events pass `throttle: true` so consecutive scroll queries coalesce to
-    /// <= 20 Hz while the first scroll update after idle and all non-scroll refreshes run immediately.
+    /// High-frequency `on_screen_changed` and `layoutChanged` streams pass `throttle: true` so consecutive updates
+    /// coalesce to <= 20 Hz while the first event after idle and immediate focus/sync refreshes run at 0 ms.
     private func scheduleRefresh(throttle: Bool = false) {
         if refreshTask != nil {
             if !throttle && isRefreshCoolingDown {
-                // Cancel only a pending scroll cooldown sleep so immediate layout/focus refreshes run at 0 ms
+                // Cancel only a pending cooldown sleep so immediate focus/sync refreshes run at 0 ms
                 // while leaving any in-flight `queryState()` untouched.
                 refreshTask?.cancel()
                 refreshTask = nil
@@ -548,7 +549,8 @@ import SwiftUI
         pendingRefreshThrottle = nil
         let bundleId = Bundle.main.bundleIdentifier
         let remaining =
-            throttle ? lastScrollRefreshCompletedAt.map { Self.refreshMinInterval - (ContinuousClock.now - $0) } : nil
+            throttle
+            ? lastThrottledRefreshCompletedAt.map { Self.refreshMinInterval - (ContinuousClock.now - $0) } : nil
         let cooldownDelay = remaining.flatMap { $0 > .zero ? $0 : nil }
         refreshGeneration &+= 1
         let generation = refreshGeneration
@@ -566,7 +568,7 @@ import SwiftUI
                 }
             }
             if let cooldownDelay {
-                // Timer: coalesce consecutive 60 Hz scroll events into <=20 Hz state queries while keeping first scroll and non-scroll refreshes at 0 ms.
+                // Timer: coalesce consecutive 60 Hz scroll/drag events into <=20 Hz state queries while keeping first events and focus/sync refreshes at 0 ms.
                 try? await Task.sleep(for: cooldownDelay)
                 guard !Task.isCancelled, let self, self.refreshGeneration == generation else { return }
                 self.isRefreshCoolingDown = false
@@ -588,7 +590,7 @@ import SwiftUI
             }
             guard !Task.isCancelled, let self, self.refreshGeneration == generation else { return }
             if throttle {
-                self.lastScrollRefreshCompletedAt = .now
+                self.lastThrottledRefreshCompletedAt = .now
             }
             let finalSnapshot = MiriDockSnapshot.project(
                 state: state, excludingBundle: bundleId,
@@ -783,10 +785,9 @@ import SwiftUI
         }
         if show {
             guard let screen = activeScreen() else { return }
-            let layout = (visibleFrame: screen.visibleFrame, placement: placement)
             if !wasVisible || lastPanelLayout == nil {
                 guard let target = targetDockFrame(for: panel, on: screen) else { return }
-                lastPanelLayout = layout
+                lastPanelLayout = (visibleFrame: screen.visibleFrame, placement: placement, targetFrame: target)
                 panel.cancelPendingDismiss()
                 dockFrameAnimationGeneration &+= 1
                 let token = dockFrameAnimationGeneration
@@ -810,8 +811,9 @@ import SwiftUI
                             self?.finishDockFrameAnimation(token: token, flushPendingReposition: true)
                         }
                     })
-            } else if lastPanelLayout?.visibleFrame != layout.visibleFrame
-                || lastPanelLayout?.placement != layout.placement
+            } else if lastPanelLayout?.visibleFrame != screen.visibleFrame
+                || lastPanelLayout?.placement != placement
+                || (activeDockFrameAnimation == nil && !isDraggingDock && panel.frame != lastPanelLayout?.targetFrame)
             {
                 repositionDockPanel(animated: false)
             }
@@ -856,7 +858,7 @@ import SwiftUI
             return
         }
         guard let target = targetDockFrame(for: panel, on: screen) else { return }
-        lastPanelLayout = (visibleFrame: screen.visibleFrame, placement: placement)
+        lastPanelLayout = (visibleFrame: screen.visibleFrame, placement: placement, targetFrame: target)
         if !animated && panel.frame == target {
             return
         }
