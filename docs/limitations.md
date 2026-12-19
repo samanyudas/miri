@@ -8,7 +8,7 @@ Report a limitation that is missing here through [GitHub Issues](https://github.
 
 Unless an entry says otherwise, it applies to Miri Developer built from `main` at `cfce4860`, with the engine pinned at `c9ea707`.
 Entries that cite an older build say which one.
-Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.3`) are published with Kelviq sandbox licensing.
+Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.4`) are published with Kelviq sandbox licensing.
 The audit for [#91](https://github.com/samanyudas/miri/issues/91) checked each entry against the source and the evidence on 27 October 2026.
 Later the same day, the page was updated for `main` at `6882f8a`, with engine `7b180e6`, to drop the fixed [#120](https://github.com/samanyudas/miri/issues/120) and the verified [#72](https://github.com/samanyudas/miri/issues/72).
 On 24 November 2026 each entry was checked again against the source on `main` at `cfce4860`, its issue history, and one live run.
@@ -29,8 +29,8 @@ Working notes in PROGRESS.md and issue comments do not count as documentation.
 
 | Limitation | Kind | Trigger and impact | Workaround | Evidence and tracking |
 | --- | --- | --- | --- | --- |
-| Miri has no supported v1.0.0 release yet. Pre-launch builds (`v0.1.0`-`v0.1.3`) are publicly published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` as unsupported validation builds using Kelviq sandbox licensing, while the frozen production `v1.0.0` release remains pending. | Not built yet | Production `v1.0.0` installation and licensing cutover (`KELVIQ_ENV=production`). | Ignore the `v0.1.x` sandbox builds for daily use and build Miri Developer from source as the [README](../README.md#build-and-run) describes until `v1.0.0` ships. | [Signing, distribution, and updates](../decisions/release-scope.md#signing-distribution-and-updates), [release guide](release.md), [#82](https://github.com/samanyudas/miri/issues/82), [#395](https://github.com/samanyudas/miri/issues/395). |
-| No v1 acceptance check has passed. No release candidate is frozen, and 0 of 3 full runs have passed. | Unverified | Every behavior on this page and in the release scope still needs its recorded check. | None. | [Acceptance ledger](acceptance-ledger.md#release-candidate), [#83](https://github.com/samanyudas/miri/issues/83). |
+| Miri has no supported v1.0.0 release yet. Pre-launch builds (`v0.1.0`-`v0.1.4`) are publicly published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` as unsupported validation builds using Kelviq sandbox licensing, while the frozen production `v1.0.0` release remains pending. | Not built yet | Production `v1.0.0` installation and licensing cutover (`KELVIQ_ENV=production`). | Ignore the `v0.1.x` sandbox builds for daily use and build Miri Developer from source as the [README](../README.md#build-and-run) describes until `v1.0.0` ships. | [Signing, distribution, and updates](../decisions/release-scope.md#signing-distribution-and-updates), [release guide](release.md), [#82](https://github.com/samanyudas/miri/issues/82), [#395](https://github.com/samanyudas/miri/issues/395). |
+| No final `v1.0.0` release candidate is frozen yet, and 0 of 3 full runs on a single frozen `v1.0.0` candidate have passed. Pre-launch candidate `v0.1.4` (`c6bc8836`, engine `0315f4b8`) records 98 Pass, 0 Fail, 0 Pending, and 7 Skipped checks, including 28 hardware checks carried forward from `v0.1.3` and 8 post-`v0.1.4` checks. | Unverified | Checks carried forward from `v0.1.3` or verified on post-`v0.1.4` fixes still need a full re-run once the final `v1.0.0` candidate is frozen. | None. | [Acceptance ledger](acceptance-ledger.md#release-candidate), [#83](https://github.com/samanyudas/miri/issues/83). |
 | Many recent fixes were checked with synthetic keyboard and mouse input only. Sam's hand checks of drag into another stack passed on 31 October 2026, and of the pointer drop target on 1 November 2026. A physical check is still open for stack overflow and the stack limit. | Unverified | Real input can differ from synthetic events. | None. | [#43](https://github.com/samanyudas/miri/issues/43), closed, [#203](https://github.com/samanyudas/miri/issues/203), closed, checks S-5 to S-7 in the [acceptance ledger](acceptance-ledger.md). |
 
 ## Platforms and hardware
@@ -106,8 +106,8 @@ Each one has an open issue with the next investigation step.
 
 ## Deferred to v2
 
-V1 leaves out tabbed columns, the minimap, focus borders, display exclusions, fixed-pixel presets, animation tuning, five-finger gestures, and the guided shortcut tutorial.
-The optional Miri dock, portable display layouts, inactive-window dimming, and Settings > Window Rules are already implemented on `main`.
+V1 leaves out tabbed columns, the minimap, display exclusions, fixed-pixel presets, animation tuning, five-finger gestures, and the guided shortcut tutorial.
+The optional Miri dock, portable display layouts, inactive-window dimming, focused window borders, and Settings > Window Rules are already implemented on `main`.
 A deferral does not commit Miri to building the feature in v2.
 Miri does not offer virtual workspaces, which are extra strips within one macOS Space.
 Use macOS Spaces instead, because each Space has its own strip.

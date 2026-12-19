@@ -631,7 +631,7 @@ struct MiriCorePropertyTests {
             GestureState.evaluate(
                 preference: .three, reversed: false, verification: baseVerification,
                 environment: GestureEnvironment(macOSVersion: "15.1", gestureSettings: changedSettings),
-                conflict: .unableToVerify("u")) == .needsTest(.gestureSettingsChanged))
+                conflict: .unableToVerify("u")) == .needsTest(fingers: .three, reason: .gestureSettingsChanged))
 
         // StripMovement antisymmetry and resize immunity.
         func snapshot(windows: [(Int, Int, Int)]) throws -> EngineQueryState {

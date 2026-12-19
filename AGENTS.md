@@ -27,8 +27,8 @@ The developer's preferences should be able to override anything here.
 | Path | Role / gotcha |
 | --- | --- |
 | `Sources/AXFixture/` | Harmless window that selftests read and move. |
-| `vendor/paneru/` | Engine submodule pinned on `samanyudas/paneru` branch `miri/v0.5.3`. Start engine PRs from `miri/v0.5.3`, not from `testing` in `vendor/paneru/AGENTS.md`. |
-| `verification/` | TLA+ models checked via `.claude/skills/verify-engine-lifecycle/` and `.claude/skills/verify-paneru-invariants/`. |
+| `vendor/paneru/` | Engine submodule pinned on `samanyudas/paneru` branch `miri/v0.5.3`. Start fork PRs from `miri/v0.5.3` (`testing` in `vendor/paneru/AGENTS.md` is only for upstream `karinushka/paneru` PRs). |
+| `verification/` | TLA+ models checked via `.claude/skills/verify-engine-lifecycle/`, `.claude/skills/verify-license-manager/`, and `.claude/skills/verify-paneru-invariants/`. |
 | `docs/acceptance-ledger.md` | Recorded result of every v1 acceptance check. |
 | `docs/limitations.md` | Confirmed limitations with evidence; add when confirmed, remove when verified fixed. |
 | `GLOSSARY.md` | Domain vocabulary; use its terms. |
@@ -48,8 +48,10 @@ If your change contradicts an ADR, state it explicitly instead of overriding it.
 | `make check` | `make lint` + `make native` (gate before a PR). |
 | `make build`, `make test`, `make e2e`, `make package` | Individual `make native` stages (`make test` = `make swift-test` + `make engine-test`). |
 | `make format` | Formats Swift sources with `.swift-format`. |
+| `make verify` | Runs all TLA+ model checks (`verify-engine-lifecycle`, `verify-license-manager`, `verify-paneru-invariants`). |
 | `make verify-engine-lifecycle` | Model-checks engine start, stop, restart, and quit. |
-| `make verify-paneru-invariants` | Model-checks Paneru focus history, drag-drop tiling, and async window writer invariants. |
+| `make verify-license-manager` | Model-checks LicenseManager async validation, activation caching, revocation cleanup, and offline lease gating. |
+| `make verify-paneru-invariants` | Model-checks Paneru focus history, drag-drop tiling, async window writer, capture access, and display reconciliation invariants. |
 
 Run `cargo` from the repo root (including engine checks from `vendor/paneru/AGENTS.md`) so `rust-toolchain.toml` and `.cargo/config.toml` apply.
 Fix pre-push hook failures instead of skipping them.
@@ -68,9 +70,9 @@ Before any step that touches the real desktop (including `make e2e`), take the [
 
 ## Hard boundaries
 
-`.claude/hooks/guard-command.py` blocks these in Claude Code, and all other agents must honor them without workarounds:
+`.claude/hooks/guard-command.py` (Claude Code) and `.agents/hooks/guard-command.py` (Antigravity) block these, and all other agents must honor them without workarounds:
 
-- No pushing to or deleting `main`, force pushing, `--no-verify`, or pushing tags.
+- No pushing to or deleting `main`, force pushing (`--force`, `-f`, or `+refspec`; `--force-with-lease` is allowed on your own feature branch, never on `main` or shared branches), `--no-verify`, or pushing tags.
 - No `gh pr merge --admin`, release changes, or repository setting changes (Sam releases).
 - No `git reset --hard` or `git clean -f`.
 - No `tccutil reset` or `defaults write` (Miri never changes privacy permissions or macOS settings).

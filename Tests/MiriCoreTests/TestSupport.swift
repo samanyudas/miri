@@ -193,7 +193,7 @@ final class InMemoryLicenseStorage: LicenseStorage, @unchecked Sendable {
     }
 }
 
-final class InMemoryRevokedStore: RevokedLicenseStore, @unchecked Sendable {
+@MainActor final class InMemoryRevokedStore: RevokedLicenseStore {
     var revokedID: String?
 
     init(revokedID: String? = nil) {

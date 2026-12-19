@@ -1,7 +1,7 @@
 # Contributing to Miri
 
 Miri is licensed under AGPL-3.0-or-later, and contributions are accepted under the same license.
-Miri has no supported v1.0.0 release yet (pre-launch validation builds `v0.1.0`-`v0.1.3` use Kelviq sandbox licensing), so check [PROGRESS.md](PROGRESS.md) and the open issues before you start.
+Miri has no supported v1.0.0 release yet (pre-launch validation builds `v0.1.0`-`v0.1.4` use Kelviq sandbox licensing), so check [PROGRESS.md](PROGRESS.md) and the open issues before you start.
 
 ## Set up
 
@@ -163,7 +163,7 @@ The [triage labels](docs/agents/triage-labels.md) describe the next states.
 
 ## Releases
 
-Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.3`) are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
+Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.4`) are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
 The release path builds a Developer ID signed and notarized DMG with Sparkle 2 updates hosted on Cloudflare R2 and a Homebrew cask in `samanyudas/homebrew-tap`.
 See [the release guide](docs/release.md) for prerequisites, credential owners, workflow steps, and remaining acceptance gaps.
 Pushing a tag or publishing a release is Sam's decision, and the command guard blocks both for agents.

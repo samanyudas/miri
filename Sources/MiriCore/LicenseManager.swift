@@ -80,16 +80,16 @@ public struct LicenseConfiguration: Equatable, Sendable {
     }
 }
 
-public protocol RevokedLicenseStore: Sendable {
+@MainActor public protocol RevokedLicenseStore {
     func loadRevokedInstanceID() -> String?
     func saveRevokedInstanceID(_ instanceID: String?)
 }
 
-public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
+@MainActor public struct UserDefaultsRevokedLicenseStore: RevokedLicenseStore {
     public static let defaultKey = "revokedLicenseInstanceID"
 
     private let key: String
-    private nonisolated(unsafe) let defaults: UserDefaults
+    private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard, key: String = Self.defaultKey) {
         self.defaults = defaults

@@ -51,8 +51,36 @@ struct GestureStateTests {
     }
 
     @Test func anUntestedSwipeStaysOffWhenDetectionIsUnavailable() {
-        #expect(state(verification: nil) == .needsTest(.neverTested))
-        #expect(state(verification: nil, conflict: .notChecked("Miri could not check.")) == .needsTest(.neverTested))
+        #expect(state(verification: nil) == .needsTest(fingers: .four, reason: .neverTested))
+        #expect(
+            state(verification: nil, conflict: .notChecked("Miri could not check."))
+                == .needsTest(fingers: .four, reason: .neverTested))
+        #expect(state(.three, verification: nil) == .needsTest(fingers: .three, reason: .neverTested))
+    }
+
+    @Test func needsTestCarriesSelectedFingersForDirectVerificationTransition() {
+        let cases: [(StripGesture, GestureFingers, GestureVerification?, GestureState.TestReason)] = [
+            (.three, .three, nil, .neverTested),
+            (.four, .four, nil, .neverTested),
+            (.three, .three, Self.fourFingers, .fingersChanged),
+            (.four, .four, Self.fourFingers, .directionChanged),
+        ]
+        for (preference, expectedFingers, verification, expectedReason) in cases {
+            let evaluated = state(
+                preference, reversed: expectedReason == .directionChanged, verification: verification)
+            guard case .needsTest(let fingers, let reason) = evaluated else {
+                Issue.record("Expected .needsTest for \(preference), got \(evaluated)")
+                continue
+            }
+            #expect(fingers == expectedFingers)
+            #expect(reason == expectedReason)
+            let candidate = GestureVerification(
+                fingers: fingers, reversed: expectedReason == .directionChanged, environment: Self.environment,
+                date: Self.tested)
+            #expect(
+                state(preference, reversed: candidate.reversed, verification: candidate)
+                    == .enabled(verifiedAt: Self.tested))
+        }
     }
 
     @Test func aConfirmedConflictBlocksEvenAPassedUserTest() {
@@ -63,8 +91,8 @@ struct GestureStateTests {
     }
 
     @Test func changingTheFingerCountOrDirectionNeedsANewTest() {
-        #expect(state(.three) == .needsTest(.fingersChanged))
-        #expect(state(reversed: true) == .needsTest(.directionChanged))
+        #expect(state(.three) == .needsTest(fingers: .three, reason: .fingersChanged))
+        #expect(state(reversed: true) == .needsTest(fingers: .four, reason: .directionChanged))
         let reversed = GestureVerification(
             fingers: .four, reversed: true, environment: Self.environment, date: Self.tested)
         #expect(state(reversed: true, verification: reversed) == .enabled(verifiedAt: Self.tested))
@@ -73,7 +101,7 @@ struct GestureStateTests {
     @Test func upgradingMacOSNeedsANewTest() {
         #expect(
             state(environment: environment(macOS: "Version 27.1 (Build 27B50)"))
-                == .needsTest(.macOSChanged))
+                == .needsTest(fingers: .four, reason: .macOSChanged))
     }
 
     /// A test saved before the engine stopped counting recorded its engine revision. It still turns the swipe on.
@@ -91,10 +119,10 @@ struct GestureStateTests {
                 == .conflict("switches apps"))
         #expect(
             state(environment: environment { $0.threeFingerSwipe = 0 })
-                == .needsTest(.gestureSettingsChanged))
+                == .needsTest(fingers: .four, reason: .gestureSettingsChanged))
         #expect(
             state(environment: environment { $0.threeFingerDrag = true })
-                == .needsTest(.gestureSettingsChanged))
+                == .needsTest(fingers: .four, reason: .gestureSettingsChanged))
     }
 
     @Test func aSettingMiriCannotReadIsNotReportedAsChanged() {

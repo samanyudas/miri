@@ -127,17 +127,16 @@ extension AppModel {
         refreshSetup()
         if let blocker = gestureTestBlocker { throw GestureTestBlocked(message: blocker) }
         // The settings can become readable while the test sheet is open, so a Try Again checks the state again.
+        let fingers: GestureFingers
         switch gestureState {
-        case .needsTest: break
+        case .needsTest(let selectedFingers, _):
+            fingers = selectedFingers
         case .conflict(let message): throw GestureTestBlocked(message: message)
         case .enabled:
             throw GestureTestBlocked(
                 message: String(localized: "Miri checked your macOS trackpad gestures and found no conflict."))
         case .off:
             throw GestureTestBlocked(message: String(localized: "Choose three or four fingers to test the swipe."))
-        }
-        guard let fingers = settings.stripGesture.fingers else {
-            preconditionFailure("GestureState.needsTest requires a selected finger count")
         }
         gestureTestFingers = fingers
         applyGestureFingers()

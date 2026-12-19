@@ -98,6 +98,7 @@ class CheckSwiftInvariantsTest(unittest.TestCase):
             self.assertEqual(invariants.check_swift_invariants(root), [])
 
     def test_catches_unallowlisted_unchecked_sendable_process_and_silent_try_optional(self):
+        self.assertEqual(invariants.UNCHECKED_CONCURRENCY_ALLOWLIST, {})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "Sources/Miri/NewHelper.swift"
@@ -109,10 +110,17 @@ class CheckSwiftInvariantsTest(unittest.TestCase):
                 "try? payload.write(to: url, options: .atomic)\n",
                 encoding="utf-8",
             )
+            license_path = root / "Sources/MiriCore/LicenseManager.swift"
+            license_path.parent.mkdir(parents=True)
+            license_path.write_text(
+                "private nonisolated(unsafe) let defaults = UserDefaults.standard\n",
+                encoding="utf-8",
+            )
             problems = invariants.check_swift_invariants(root)
             joined = "\n".join(problems)
-            self.assertEqual(len(problems), 4, problems)
-            self.assertIn("allowlisted-unchecked-sendable", joined)
+            self.assertEqual(len(problems), 5, problems)
+            self.assertEqual(sum("allowlisted-unchecked-sendable" in p for p in problems), 2)
+            self.assertIn("Sources/MiriCore/LicenseManager.swift:1", joined)
             self.assertIn("allowlisted-process-spawn", joined)
             self.assertIn("no-silent-try-optional-command", joined)
 

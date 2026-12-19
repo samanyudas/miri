@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MiriCore
@@ -563,6 +564,82 @@ struct MachEngineTransportTests {
                 .windowFocused(windowId: 101),
                 .onScreenChanged(focusedWindowId: 101),
             ])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func surfacesMalformedEventDecodeFailuresWithoutLoggingCleanShutdown() async throws {
+        let server = try LocalMachServer()
+        let reported = Mutex<[EngineClientError]>([])
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort) { error in
+            reported.withLock { $0.append(error) }
+        }
+        let stream = transport.openEventStream()
+
+        let producer = Task.detached {
+            guard let req = server.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
+                Issue.record("Expected Subscribe request carrying subscriber send right")
+                return
+            }
+
+            let validBefore = MessagePack.encode(
+                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(10))]))]))
+            let invalidMsgPack = Data([0xC1])
+            let wrongShape = MessagePack.encode(.uint(42))
+            let nonStringTag = MessagePack.encode(.map([.init(.uint(1), .nil)]))
+            let validAfter = MessagePack.encode(
+                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(20))]))]))
+
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: validBefore) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: invalidMsgPack) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: wrongShape) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: nonStringTag) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: validAfter) == KERN_SUCCESS)
+            // Clean EOF via MACH_NOTIFY_NO_SENDERS must not emit a decode error.
+            mach_port_deallocate(mach_task_self_, subscriberPort)
+        }
+
+        var decoded: [MiriDockEngineEvent] = []
+        for await line in stream {
+            if let event = MiriDockEngineEvent.parse(line: line) {
+                decoded.append(event)
+            }
+        }
+        await producer.value
+
+        #expect(decoded == [.windowFocused(windowId: 10), .windowFocused(windowId: 20)])
+        let errors = reported.withLock { $0 }
+        #expect(
+            errors == [
+                .decodingFailed("Invalid MessagePack event: unsupportedFormat(193)"),
+                .decodingFailed("Unexpected StateEvent wire shape"),
+                .decodingFailed("Non-string StateEvent tag"),
+            ])
+
+        // A clean session ending on MACH_NOTIFY_NO_SENDERS reports zero decode failures.
+        let cleanServer = try LocalMachServer()
+        let cleanErrors = Mutex<[EngineClientError]>([])
+        let cleanTransport = MachEngineTransport(fixedServicePort: cleanServer.sendPort) { error in
+            cleanErrors.withLock { $0.append(error) }
+        }
+        let cleanStream = cleanTransport.openEventStream()
+        let cleanProducer = Task.detached {
+            guard let req = cleanServer.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
+                Issue.record("Expected Subscribe request carrying subscriber send right")
+                return
+            }
+            let valid = MessagePack.encode(
+                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(30))]))]))
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: valid) == KERN_SUCCESS)
+            mach_port_deallocate(mach_task_self_, subscriberPort)
+        }
+        var cleanDecoded: [MiriDockEngineEvent] = []
+        for await line in cleanStream {
+            if let event = MiriDockEngineEvent.parse(line: line) {
+                cleanDecoded.append(event)
+            }
+        }
+        await cleanProducer.value
+        #expect(cleanDecoded == [.windowFocused(windowId: 30)])
+        #expect(cleanErrors.withLock { $0 }.isEmpty)
     }
 
     @Test func reportsUnavailableBootstrapServiceCleanly() async {
