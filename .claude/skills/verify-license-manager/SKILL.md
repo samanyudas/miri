@@ -78,9 +78,9 @@ When you change `Sources/MiriCore/LicenseManager.swift` or `Sources/MiriCore/Kel
 
 1. Update the matching operator in `verification/license-manager/LicenseManager.tla`.
 2. Run `make verify-license-manager` and `make harness-tests`.
-3. Update the reviewed revision below after confirming the model matches the Swift code.
+3. Update the hashes in `MODELED_SWIFT_STATE_FILES` (`scripts/check-compat.py`) alongside the source change, and advance `sync-commit` below only to a commit already on `main` (never an unmerged feature-branch commit, which disappears after squash merge).
 
-Source revision last reviewed (`sync-commit`): `745f0c72`.
+Source revision last reviewed (`sync-commit`): `4d1321a1`.
 
 ### Modeled code
 

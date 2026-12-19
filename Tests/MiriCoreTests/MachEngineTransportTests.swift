@@ -284,6 +284,89 @@ struct MessagePackCodecTests {
         let eventJSON = try PaneruWire.decodeSubscribeEventJSON(eventBytes)
         #expect(MiriDockEngineEvent.parse(line: eventJSON) == .windowFocused(windowId: 12))
     }
+
+    @Test func paneruWireMatchesRustGoldenMessagePackBytes() throws {
+        func hexData(_ hex: String) -> Data {
+            let chars = Array(hex.utf8)
+            precondition(chars.count.isMultiple(of: 2))
+            var out = Data(capacity: chars.count / 2)
+            for idx in stride(from: 0, to: chars.count, by: 2) {
+                let pair = String(decoding: chars[idx..<(idx + 2)], as: UTF8.self)
+                out.append(UInt8(pair, radix: 16)!)
+            }
+            return out
+        }
+
+        // Exact bytes produced by `paneru_types::types::wire::MessagePack::encode` (`rmp_serde::to_vec_named`)
+        // on pinned engine revision `4c512278`.
+        #expect(try PaneruWire.encodeRequest(.queryState).payload == hexData("81a55175657279a57374617465"))
+        #expect(
+            try PaneruWire.encodeRequest(.focusWindow(id: 42)).payload
+                == hexData("81a7436f6d6d616e6481a677696e646f7781a8666f6375735f69642a"))
+        #expect(
+            try PaneruWire.encodeRequest(.floatWindow(id: 99)).payload
+                == hexData("81a7436f6d6d616e6481a677696e646f7781a8666c6f61745f696463"))
+        #expect(PaneruWire.subscribePayload == hexData("a9537562736372696265"))
+
+        let rustError = hexData("81a54572726f72ae6e6f20737563682077696e646f77")
+        #expect(throws: EngineClientError.transportFailed("no such window")) {
+            _ = try PaneruWire.decodeQueryStateJSON(rustError)
+        }
+
+        let rustState = hexData(
+            "81a5517565727981a5537461746584a776657273696f6e01a974696d657374616d70ce6553f100"
+                + "a661637469766587aa646973706c61795f696402b36e61746976655f776f726b73706163655f696409"
+                + "b87669727475616c5f776f726b73706163655f6e756d62657201b1666f63757365645f77696e646f775f696437"
+                + "b1666f63757365645f62756e646c655f6964b06f72672e6d6972692e66697874757265"
+                + "b0666f63757365645f6170705f6e616d65a746697874757265"
+                + "b4666f63757365645f77696e646f775f7469746c65a557696e2031"
+                + "b27669727475616c5f776f726b7370616365739185a66e756d62657201"
+                + "b36e61746976655f776f726b73706163655f696409a6616374697665c3a573686f776ec3"
+                + "a777696e646f7773918fa977696e646f775f696437"
+                + "a962756e646c655f6964b06f72672e6d6972692e66697874757265"
+                + "a86170705f6e616d65a746697874757265a57469746c65a557696e2031"
+                + "a4726f6c65a8415857696e646f77a7737562726f6c65b041585374616e6461726457696e646f77"
+                + "a7666f6375736564c3a8666c6f6174696e67c2aa646973706c61795f696402"
+                + "a56672616d6584a178d088a17919a57769647468cd0320a6686569676874cd0258"
+                + "a776697369626c65c3a6636f6c756d6e00a3726f7700a6746162626564c2ab6175746f5f666c6f617473c2"
+        )
+        let stateJSON = try PaneruWire.decodeQueryStateJSON(rustState)
+        let decodedState = try EngineQueryState(json: stateJSON)
+        #expect(decodedState.active.displayId == 2)
+        #expect(decodedState.active.focusedWindowId == 55)
+        let window = try #require(decodedState.virtualWorkspaces.first?.windows.first)
+        #expect(window.windowId == 55)
+        #expect(window.frame == EngineQueryState.Frame(x: -120, y: 25, width: 800, height: 600))
+        #expect(window.autoFloats == false)
+        #expect(window.manualOverride == nil)
+
+        let rustFocused = hexData(
+            "81ae77696e646f775f666f637573656484a977696e646f775f696437"
+                + "a962756e646c655f6964b06f72672e6d6972692e66697874757265"
+                + "a57469746c65a557696e2031b87669727475616c5f776f726b73706163655f6e756d62657201"
+        )
+        #expect(
+            MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(rustFocused))
+                == .windowFocused(windowId: 55))
+
+        let rustOnScreen = hexData(
+            "81b16f6e5f73637265656e5f6368616e67656482a777696e646f777390"
+                + "a661637469766587aa646973706c61795f696402b36e61746976655f776f726b73706163655f696409"
+                + "b87669727475616c5f776f726b73706163655f6e756d62657201b1666f63757365645f77696e646f775f696437"
+                + "b1666f63757365645f62756e646c655f6964c0b0666f63757365645f6170705f6e616d65c0"
+                + "b4666f63757365645f77696e646f775f7469746c65c0"
+        )
+        #expect(
+            MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(rustOnScreen))
+                == .onScreenChanged(focusedWindowId: 55))
+
+        let rustDisplay = hexData("81af646973706c61795f6368616e67656481aa646973706c61795f6964c0")
+        let displayJSON = try PaneruWire.decodeSubscribeEventJSON(rustDisplay)
+        let displayObject = try #require(try JSONSerialization.jsonObject(with: displayJSON) as? [String: Any])
+        #expect(displayObject["event"] as? String == "display_changed")
+        #expect(displayObject["display_id"] is NSNull)
+        #expect(MiriDockEngineEvent.parse(line: displayJSON) == .layoutChanged)
+    }
 }
 
 struct MachEngineTransportTests {

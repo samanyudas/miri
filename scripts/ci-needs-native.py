@@ -44,9 +44,37 @@ SWIFT_AND_STRINGS_FILES = {
 
 SWIFT_AND_APP_PREFIXES = ("Sources/", "Localization/")
 SWIFT_AND_APP_FILES = {"Package.swift", "scripts/fetch-sparkle.sh"}
+# Swift files modeled by verification/engine-lifecycle/EngineLifecycle.tla and
+# verification/license-manager/LicenseManager.tla. `scripts/check-compat.py` verifies
+# that every path listed under `### Modeled code` in those skills stays covered here.
+VERIFY_MODELED_SWIFT_FILES = {
+    "Sources/MiriCore/Engine.swift",
+    "Sources/MiriCore/EngineProcess.swift",
+    "Sources/MiriCore/AppLifecyclePolicy.swift",
+    "Sources/MiriCore/KelviqLicense.swift",
+    "Sources/MiriCore/LicenseManager.swift",
+    "Sources/MiriCore/SetupChecker.swift",
+    "Sources/Miri/SetupProbe.swift",
+    "Sources/Miri/AppModel.swift",
+    "Sources/Miri/AppModelConfiguration.swift",
+    "Sources/Miri/AppModelSetup.swift",
+    "Sources/Miri/AppPresentation.swift",
+    "Sources/Miri/App.swift",
+    "Sources/Miri/ApplicationShortcuts.swift",
+    "Sources/Miri/WindowPresenter.swift",
+    "Sources/Miri/LicenseSettings.swift",
+    "Sources/Miri/LicenseGateView.swift",
+    "Sources/Miri/Views.swift",
+    "Sources/Miri/SettingsWindow.swift",
+    "Sources/Miri/GeneralSettings.swift",
+    "Sources/Miri/DiagnosticsSettings.swift",
+    "Sources/Miri/InitialSetup.swift",
+}
 
-ENGINE_AND_APP_PREFIXES = ("vendor/paneru/", ".cargo/")
-ENGINE_AND_APP_FILES = {"vendor/paneru", "rust-toolchain.toml", ".gitmodules"}
+ENGINE_VERIFY_PREFIXES = ("vendor/paneru/",)
+ENGINE_VERIFY_FILES = {"vendor/paneru"}
+ENGINE_AND_APP_PREFIXES = (".cargo/",)
+ENGINE_AND_APP_FILES = {"rust-toolchain.toml", ".gitmodules"}
 
 APP_ONLY_PREFIXES = ("assets/",)
 APP_ONLY_FILES = {
@@ -70,8 +98,12 @@ def jobs_for_path(path: str) -> frozenset[str]:
         return frozenset({"swift"})
     if path in SWIFT_AND_STRINGS_FILES:
         return frozenset({"swift", "strings"})
+    if path in VERIFY_MODELED_SWIFT_FILES:
+        return frozenset({"swift", "strings", "app", "verify"})
     if path.startswith(SWIFT_AND_APP_PREFIXES) or path in SWIFT_AND_APP_FILES:
         return frozenset({"swift", "strings", "app"})
+    if path.startswith(ENGINE_VERIFY_PREFIXES) or path in ENGINE_VERIFY_FILES:
+        return frozenset({"engine", "app", "verify"})
     if path.startswith(ENGINE_AND_APP_PREFIXES) or path in ENGINE_AND_APP_FILES:
         return frozenset({"engine", "app"})
     if path.startswith(APP_ONLY_PREFIXES) or path in APP_ONLY_FILES:
