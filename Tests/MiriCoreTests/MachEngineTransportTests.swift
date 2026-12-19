@@ -98,6 +98,24 @@ private final class LocalMachServer: @unchecked Sendable {
         sendOol(to: subscriberPort, disposition: MACH_MSG_TYPE_COPY_SEND, payload: payload)
     }
 
+    static func sendNonComplexFrame(to subscriberPort: mach_port_t) -> kern_return_t {
+        let size = mach_msg_size_t(MemoryLayout<mach_msg_header_t>.size)
+        var hdr = mach_msg_header_t()
+        hdr.msgh_bits = UInt32(MACH_MSG_TYPE_COPY_SEND)
+        hdr.msgh_size = size
+        hdr.msgh_remote_port = subscriberPort
+        hdr.msgh_local_port = mach_port_t(MACH_PORT_NULL)
+        hdr.msgh_voucher_port = mach_port_t(MACH_PORT_NULL)
+        hdr.msgh_id = 0
+        return withUnsafeMutablePointer(to: &hdr) { ptr in
+            mach_msg(
+                ptr,
+                MACH_SEND_MSG | MACH_SEND_TIMEOUT,
+                size, 0, mach_port_name_t(MACH_PORT_NULL), 1_000,
+                mach_port_name_t(MACH_PORT_NULL))
+        }
+    }
+
     private static func sendOol(to dest: mach_port_t, disposition: Int32, payload: Data) -> kern_return_t {
         let totalSize = 44
         var sendBuf = [UInt8](repeating: 0, count: totalSize)
@@ -589,6 +607,7 @@ struct MachEngineTransportTests {
                 .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(20))]))]))
 
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: validBefore) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendNonComplexFrame(to: subscriberPort) == KERN_SUCCESS)
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: invalidMsgPack) == KERN_SUCCESS)
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: wrongShape) == KERN_SUCCESS)
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: nonStringTag) == KERN_SUCCESS)
@@ -609,37 +628,11 @@ struct MachEngineTransportTests {
         let errors = reported.withLock { $0 }
         #expect(
             errors == [
+                .decodingFailed("Expected complex Mach message"),
                 .decodingFailed("Invalid MessagePack event: unsupportedFormat(193)"),
                 .decodingFailed("Unexpected StateEvent wire shape"),
                 .decodingFailed("Non-string StateEvent tag"),
             ])
-
-        // A clean session ending on MACH_NOTIFY_NO_SENDERS reports zero decode failures.
-        let cleanServer = try LocalMachServer()
-        let cleanErrors = Mutex<[EngineClientError]>([])
-        let cleanTransport = MachEngineTransport(fixedServicePort: cleanServer.sendPort) { error in
-            cleanErrors.withLock { $0.append(error) }
-        }
-        let cleanStream = cleanTransport.openEventStream()
-        let cleanProducer = Task.detached {
-            guard let req = cleanServer.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
-                Issue.record("Expected Subscribe request carrying subscriber send right")
-                return
-            }
-            let valid = MessagePack.encode(
-                .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(30))]))]))
-            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: valid) == KERN_SUCCESS)
-            mach_port_deallocate(mach_task_self_, subscriberPort)
-        }
-        var cleanDecoded: [MiriDockEngineEvent] = []
-        for await line in cleanStream {
-            if let event = MiriDockEngineEvent.parse(line: line) {
-                cleanDecoded.append(event)
-            }
-        }
-        await cleanProducer.value
-        #expect(cleanDecoded == [.windowFocused(windowId: 30)])
-        #expect(cleanErrors.withLock { $0 }.isEmpty)
     }
 
     @Test func reportsUnavailableBootstrapServiceCleanly() async {

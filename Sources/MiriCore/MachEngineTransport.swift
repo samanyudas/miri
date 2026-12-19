@@ -32,13 +32,10 @@ final class MachEngineTransport: EngineTransport, Sendable {
     private let onEventDecodeFailure: (@Sendable (EngineClientError) -> Void)?
     private let cachedPort = Mutex<mach_port_t>(mach_port_t(MACH_PORT_NULL))
 
-    init(
-        serviceName: String,
-        onEventDecodeFailure: (@Sendable (EngineClientError) -> Void)? = nil
-    ) {
+    init(serviceName: String) {
         self.serviceName = serviceName
         self.fixedServicePort = nil
-        self.onEventDecodeFailure = onEventDecodeFailure
+        self.onEventDecodeFailure = nil
     }
 
     /// Internal seam for unit tests driving a real in-process Mach receive port without touching launchd's bootstrap namespace.
@@ -212,7 +209,12 @@ final class MachEngineTransport: EngineTransport, Sendable {
     }
 
     fileprivate func reportEventDecodeFailure(_ error: EngineClientError, payloadByteCount: Int? = nil) {
-        if let payloadByteCount {
+        if case .transportFailed = error {
+            // Not interface text
+            Self.logger.error(
+                "Failed to receive engine event: \(String(describing: error), privacy: .public)"
+            )
+        } else if let payloadByteCount {
             // Not interface text
             Self.logger.error(
                 "Dropped malformed engine event (\(payloadByteCount) bytes): \(String(describing: error), privacy: .public)"
