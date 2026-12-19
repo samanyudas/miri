@@ -37,12 +37,12 @@ MODELED_SWIFT_STATE_FILES = {
     "Sources/MiriCore/Engine.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",
         "make verify-engine-lifecycle",
-        "6906be1fcc3da9ac002149d05b0d9329cac233882175951dac33e62697c3e915",
+        "951a04c457208f2bbe710965102d79571b8df3eb06333d20dfc56d3ee2cd603f",
     ),
     "Sources/MiriCore/AppLifecyclePolicy.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",
         "make verify-engine-lifecycle",
-        "56478c632581cee8cbb7ee9e783379d681de3bcce19e8817004ef882bf985497",
+        "ca90b756112f55e4a3bd2fe9f98fad7696953a8802815030fbee35879cf980a3",
     ),
     "Sources/MiriCore/LicenseManager.swift": (
         "verification/license-manager/LicenseManager.tla",

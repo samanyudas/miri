@@ -331,6 +331,99 @@ import Testing
         #expect(sleeps.recorded == [.milliseconds(500)])
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func tighteningInFlightQuitStopOnRevocationKillsEarlyAndPreservesQuitCompletion() async {
+        final class FakeMonotonicClock: @unchecked Sendable {
+            private let lock = NSLock()
+            private var current = ContinuousClock.now
+            func now() -> ContinuousClock.Instant { lock.withLock { current } }
+            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
+        }
+        let clock = FakeMonotonicClock()
+        let sleeps = SleepRecorder()
+        let shortTimeout = EngineSupervisor.revocationStopTimeout
+        let releaseTightenedKill = AsyncStream<Void>.makeStream()
+        let engine = supervisor(
+            monotonicNow: { clock.now() },
+            sleep: { duration in
+                sleeps.record(duration)
+                if duration == shortTimeout {
+                    for await _ in releaseTightenedKill.stream { break }
+                } else {
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            })
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        var quitCompleted = false
+        engine.stop(timeout: EngineSupervisor.stopTimeout) { quitCompleted = true }
+        #expect(engine.isStopping)
+        #expect(!quitCompleted)
+
+        // Accessibility is revoked 200 ms into Quit: deadline tightens to 1 s without interrupting twice
+        // and without losing the pending Quit completion.
+        clock.advance(by: .milliseconds(200))
+        engine.stop(timeout: EngineSupervisor.revocationStopTimeout)
+        #expect(launcher.engines[0].interrupts == 1)
+        #expect(engine.isStopping)
+
+        releaseTightenedKill.continuation.yield()
+        releaseTightenedKill.continuation.finish()
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
+        #expect(launcher.engines[0].kills == 1)
+        #expect(quitCompleted)
+        #expect(!engine.isStopping)
+        #expect(sleeps.recorded.contains(EngineSupervisor.revocationStopTimeout))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func tighteningInFlightLicenseStopOnRevocationKeepsShortDeadlineWhenQuitJoins() async {
+        final class FakeMonotonicClock: @unchecked Sendable {
+            private let lock = NSLock()
+            private var current = ContinuousClock.now
+            func now() -> ContinuousClock.Instant { lock.withLock { current } }
+            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
+        }
+        let clock = FakeMonotonicClock()
+        let sleeps = SleepRecorder()
+        let releaseTightenedKill = AsyncStream<Void>.makeStream()
+        let engine = supervisor(
+            monotonicNow: { clock.now() },
+            sleep: { duration in
+                sleeps.record(duration)
+                if duration <= EngineSupervisor.revocationStopTimeout {
+                    for await _ in releaseTightenedKill.stream { break }
+                } else {
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            })
+        engine.start()
+        launcher.engines[0].exitsOnInterrupt = false
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        // License-gate stop begins with the default 3 s timeout.
+        engine.stop(timeout: EngineSupervisor.stopTimeout)
+        clock.advance(by: .milliseconds(200))
+        // Accessibility revocation tightens the in-flight stop to 1 s (t0 + 1.2 s).
+        engine.stop(timeout: EngineSupervisor.revocationStopTimeout)
+        clock.advance(by: .milliseconds(100))
+        // A later Quit stop with default 3 s timeout appends its completion without pushing back the 1 s deadline.
+        var quitCompleted = false
+        engine.stop(timeout: EngineSupervisor.stopTimeout) { quitCompleted = true }
+        #expect(launcher.engines[0].interrupts == 1)
+
+        releaseTightenedKill.continuation.yield()
+        releaseTightenedKill.continuation.finish()
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
+        #expect(launcher.engines[0].kills == 1)
+        #expect(quitCompleted)
+        #expect(sleeps.recorded.contains { $0 <= EngineSupervisor.revocationStopTimeout })
+    }
+
     @Test func onChangeCallbackCanTriggerManualRestartWithoutExclusivityTrap() {
         let engine = supervisor()
         engine.start()

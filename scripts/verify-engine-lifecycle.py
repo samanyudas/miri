@@ -32,8 +32,17 @@ INVARIANTS = [
     "StoppedMeansNoEngine",
     "WaitingIsShown",
     "StoppedNeedsReason",
+    "RecoveryPollBounded",
+    "RevocationStopProtected",
 ]
-PROPERTIES = ["QuitFinishes", "BlockedPollStops", "BlockedEngineStops", "BlockedPollResumes"]
+PROPERTIES = [
+    "QuitFinishes",
+    "BlockedPollStops",
+    "BlockedEngineStops",
+    "BlockedPollResumes",
+    "PendingRecoveryCompletes",
+    "RecoveryPollStops",
+]
 # Rules that the current code breaks. Each one is a reported finding, not a modeling error.
 KNOWN_FINDINGS: set[str] = set()
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
@@ -48,6 +57,9 @@ MUTANTS = {
     "no_trust_monitor": "BlockedEngineStops",
     "layout_ignores_quitting": "QuitLeavesNoEngine",
     "license_recovery_ignores_stopping": "StoppedNeedsReason",
+    "cancel_blocks_recovery_probe": "PendingRecoveryCompletes",
+    "quit_drops_trust_monitor": "RevocationStopProtected",
+    "license_stop_ignores_revocation": "RevocationStopProtected",
 }
 
 TLA2TOOLS = (
@@ -215,10 +227,15 @@ FIELDS = [
     "exitQueued",
     "stoppedByUser",
     "trustRevoked",
-    "otherSetupBlocked",
+    "trustStale",
+    "otherSetupBlocker",
     "blockersShown",
     "licenseBlocked",
     "leaseCheckPending",
+    "recoveryPending",
+    "monitorMode",
+    "stopDeadline",
+    "stopUntightened",
     "polling",
     "restartAfterStop",
     "completions",

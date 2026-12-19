@@ -48,10 +48,10 @@ public enum EngineState: Equatable, Sendable {
 
 /// Starts, stops, and restarts the engine, and recovers windows whenever it stops.
 @MainActor public final class EngineSupervisor {
-    public static let stopTimeout: Duration = .seconds(3)
+    public nonisolated static let stopTimeout: Duration = .seconds(3)
     /// Tighter kill fallback when stopping due to revoked Accessibility permission,
     /// where the engine cannot move windows and must release its event tap within 2 seconds.
-    public static let revocationStopTimeout: Duration = .seconds(1)
+    public nonisolated static let revocationStopTimeout: Duration = .seconds(1)
     /// Exit status returned by `miri-engine` when it exits due to revoked Accessibility permission (`EX_NOPERM`).
     static let permissionRevokedExitCode: Int32 = 77
     static let restartDelay: Duration = .seconds(1)
