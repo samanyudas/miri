@@ -217,6 +217,16 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn("Sources/MiriCore/EngineQueryState.swift", joined)
             self.assertIn('matches event "on_screen_changed"', joined)
 
+            # A serde rename containing the substring "flatten" must NOT be treated as `#[serde(flatten)]`.
+            nested_state_rs = state_rs.replace(
+                "#[serde(flatten)]",
+                '#[serde(rename = "flattened_presence")]',
+            )
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(nested_state_rs, encoding="utf-8")
+            nested_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
+            self.assertIn('decodes "focused"', nested_problems)
+            self.assertIn('decodes "visible"', nested_problems)
+
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):
         schema_rs = (compat.ENGINE / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")
         cases = [

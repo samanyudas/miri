@@ -76,6 +76,86 @@ def camel_to_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
 
 
+def _strip_rust_line_comment(line: str) -> str:
+    in_str = False
+    escaped = False
+    for idx, ch in enumerate(line):
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "/" and idx + 1 < len(line) and line[idx + 1] == "/":
+            return line[:idx]
+    return line
+
+
+def _serde_attr_has_flatten(attr: str) -> bool:
+    """Return True only when a Rust attribute contains a standalone `flatten` item inside `serde(...)`."""
+    idx = 0
+    while True:
+        match = re.search(r"\bserde\s*\(", attr[idx:])
+        if not match:
+            return False
+        start = idx + match.end()
+        depth = 1
+        in_str = False
+        escaped = False
+        item_start = start
+        pos = start
+        while pos < len(attr) and depth > 0:
+            ch = attr[pos]
+            if in_str:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    if attr[item_start:pos].strip() == "flatten":
+                        return True
+                    break
+            elif ch == "," and depth == 1:
+                if attr[item_start:pos].strip() == "flatten":
+                    return True
+                item_start = pos + 1
+            pos += 1
+        idx = pos + 1
+
+
+def _bracket_delta(text: str) -> int:
+    delta = 0
+    in_str = False
+    escaped = False
+    for ch in text:
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "[":
+            delta += 1
+        elif ch == "]":
+            delta -= 1
+    return delta
+
+
 def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = frozenset()) -> set[str]:
     if struct_name in _seen:
         return set()
@@ -85,23 +165,29 @@ def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = fr
         return set()
     fields: set[str] = set()
     flatten_next = False
-    in_serde_attr = False
-    for line in match.group(1).splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("//"):
+    attr_buf: list[str] = []
+    attr_depth = 0
+    for raw_line in match.group(1).splitlines():
+        stripped = _strip_rust_line_comment(raw_line).strip()
+        if not stripped:
             continue
-        if in_serde_attr:
-            if "flatten" in stripped:
-                flatten_next = True
-            if "]" in stripped:
-                in_serde_attr = False
+        if attr_depth > 0:
+            attr_buf.append(stripped)
+            attr_depth += _bracket_delta(stripped)
+            if attr_depth <= 0:
+                if _serde_attr_has_flatten(" ".join(attr_buf)):
+                    flatten_next = True
+                attr_buf = []
+                attr_depth = 0
             continue
         if stripped.startswith("#["):
-            if "serde(" in stripped:
-                if "flatten" in stripped:
+            attr_depth = _bracket_delta(stripped)
+            if attr_depth <= 0:
+                if _serde_attr_has_flatten(stripped):
                     flatten_next = True
-                if "]" not in stripped:
-                    in_serde_attr = True
+                attr_depth = 0
+            else:
+                attr_buf = [stripped]
             continue
         field = re.match(r"^pub\s+(\w+)\s*:\s*([A-Za-z_][A-Za-z0-9_:]*)", stripped)
         if field:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import importlib.util
 import io
@@ -225,18 +226,28 @@ Complete - 1 successfully verified harnesses, 0 failures, 1 total.
             (kani_dir / "bin" / "kani-driver").write_text("partial", encoding="utf-8")
 
             worker_errors: list[BaseException] = []
-            worker_entering_lock = threading.Event()
+            worker_saw_contention = threading.Event()
             worker_acquired_lock = threading.Event()
             real_cache_lock = verify_kani._cache_lock
             main_thread_id = threading.get_ident()
+            lock_path = root / f".kani-{verify_kani.KANI_VERSION}.lock"
 
             def instrumented_cache_lock(lock_root: Path):
-                if threading.get_ident() != main_thread_id:
-                    worker_entering_lock.set()
                 ctx = real_cache_lock(lock_root)
 
                 class _TrackedLock:
                     def __enter__(self_lock):
+                        if threading.get_ident() != main_thread_id:
+                            # Prove OS-level flock contention while main holds the lock;
+                            # a no-op lock would acquire LOCK_NB here instead of blocking.
+                            with lock_path.open("a+", encoding="utf-8") as probe:
+                                try:
+                                    fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                except BlockingIOError:
+                                    worker_saw_contention.set()
+                                else:
+                                    fcntl.flock(probe.fileno(), fcntl.LOCK_UN)
+                                    raise AssertionError("expected nonblocking flock contention while main holds lock")
                         res = ctx.__enter__()
                         if threading.get_ident() != main_thread_id:
                             worker_acquired_lock.set()
@@ -258,12 +269,16 @@ Complete - 1 successfully verified harnesses, 0 failures, 1 total.
                     worker = threading.Thread(target=second_repair)
                     worker.start()
                     self.assertTrue(
-                        worker_entering_lock.wait(timeout=5),
-                        "concurrent repair worker never attempted publication lock",
+                        worker_saw_contention.wait(timeout=5),
+                        "concurrent repair worker did not observe exclusive lock contention",
                     )
                     self.assertFalse(
                         worker_acquired_lock.is_set(),
                         "concurrent repair worker entered publication critical section while lock was held",
+                    )
+                    self.assertFalse(
+                        verify_kani.is_complete_bundle(kani_dir, sha256),
+                        "concurrent repair worker published bundle before acquiring lock",
                     )
                     verify_kani.extract_verified_bundle(
                         archive, sha256, root, kani_dir, _locked=True
