@@ -17,7 +17,7 @@ make verify-engine-lifecycle
 ```
 
 It runs `scripts/verify-engine-lifecycle.py --mutants` and takes about 3 seconds after the first run, which downloads the tools.
-It checks 750 distinct states.
+It checks 3,636 distinct states.
 The first run downloads TLC 1.7.4 and a Temurin 21 Java runtime, both pinned by SHA-256, into `~/.cache/miri/verification`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later and `tla2tools.jar` instead.
 
@@ -47,6 +47,7 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 | `OneEngine` | At most one engine process runs. | Two engines fight over windows and the Mach service. |
 | `StoppedMeansNoEngine` | When the status says stopped or failed, no engine runs. | The status hides an engine that still moves windows. |
 | `WaitingIsShown` | While Miri waits for setup to start the engine, the status says it is waiting. | Setup polling runs in the background while the status says failed or license required, with no Cancel Automatic Start button. |
+| `StoppedNeedsReason` | When Miri is open, you have not stopped it, and the license does not block start, a stopped engine is waiting on setup rather than stranded after an in-flight stop. | Recovering license or Accessibility trust while an earlier stop is still in flight leaves Miri stopped with no setup poll or restart ([#710](https://github.com/samanyudas/miri/pull/710)). |
 | `QuitFinishes` | A quit always finishes. | Quit hangs. |
 | `BlockedPollStops` | Setup polling does not stay stuck behind the license gate. | Setup polling keeps running forever after a 14-day offline lease expires until a license is activated or verified. |
 | `BlockedEngineStops` | When Accessibility or setup becomes blocked while the engine runs or restarts, Miri stops it. | The engine stays running with its event tap active after Accessibility permission is revoked mid-session ([#654](https://github.com/samanyudas/miri/issues/654)). |
@@ -97,6 +98,8 @@ When a new finding appears, list its rule there, so it prints as `finding` and d
    Fixed in `Sources/Miri/AppModel.swift`: `start()` now returns early when `engineState.isRunning` before `refreshSetup()` and `pollSetupUntilReady()`, so setup polling only starts when no engine is running.
 9. `TrustStands` and `BlockedEngineStops` (fixed, [#654](https://github.com/samanyudas/miri/issues/654)): while the engine was `.running` or `.restarting`, revoking Accessibility permission mid-session left the engine running indefinitely because `AppModel` had no active Accessibility trust monitor once `setupPoll` stopped, and `EngineSupervisor.shouldStart` / `exited(status:)` / `AppModel.restart()` / `keyboardLayoutChanged()` did not check live `AXIsProcessTrusted()`.
    Fixed in `Sources/MiriCore/Engine.swift` and `Sources/Miri/AppModel.swift`: `shouldStart` checks `SetupProbe.accessibilityTrusted` and `!isQuitting`, `EngineSupervisor.exited(status:)` handles `permissionRevokedExitCode` (`77`) and `!shouldStart()` cleanly without consuming a crash retry, `onStartBlocked` arms setup polling even when `state` stays `.stopped`, `AppModel` monitors Accessibility trust while running/restarting (500 ms check plus `com.apple.accessibility.api`), stops the engine with a 1 s revocation timeout into Waiting for setup, and resumes management automatically when trust returns.
+10. `StoppedNeedsReason` (fixed, [#710](https://github.com/samanyudas/miri/pull/710)): when license access or Accessibility trust recovered while an earlier engine stop was still in flight (`engineState.isRunning` remained `true` until the process exited), `handleLicenseGateChange(.allowed)`, `start()`, `handleAccessibilityTrustChange()`, and `pollSetupUntilReady()` skipped `start()` / `restartManually()`, leaving Miri stranded in `.stopped` with no active setup poll once the process exited.
+    Fixed in `Sources/MiriCore/Engine.swift` and `Sources/Miri/AppModel.swift`: `EngineSupervisor.isStopping` exposes an in-flight stop so those recovery paths call `start()` and schedule `restartAfterStop`, and `StoppedNeedsReason` holds.
 
 Findings 1 to 3 had one cause: for up to 3 seconds after a stop begins, `engineState` stays `.running`, and a restart in that time queued a `start` that no later Stop or Quit removed.
 When a fix lands, the rule it fixes prints `UNEXPECTED ... holds`.
@@ -140,17 +143,19 @@ For a maintenance review, diff the modeled code and its callers from the reviewe
 Update the reviewed revision after checking the diff and rerunning the model checker.
 This revision is a review record; the harness does not enforce it.
 
-Source revision last reviewed (`sync-commit`): `e25a65a0`.
+Source revision last reviewed (`sync-commit`): `745f0c72`.
 
 ### Modeled code
 
 The model describes these core lifecycle areas:
 
-- `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `start()`, `restartManually()`, `stop(completion:)`, and `exited(status:)`).
+- `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `isStopping`, `permissionRevokedExitCode`, `start()`, `restartManually()`, `stop(timeout:completion:)`, and `exited(status:)`).
 - `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` and `RunningEngine.kill()`.
+- `Sources/MiriCore/AppLifecyclePolicy.swift`: `EngineLifecycleDecision` (`shouldStartEngine`, `shouldRestartOnKeyboardLayoutChange`, `menuIconTarget`) and `AccessibilityTrustTracker`.
 - `Sources/MiriCore/KelviqLicense.swift` and `Sources/MiriCore/LicenseManager.swift`: `LicenseAccessState.isAllowedToRun`, 14-day offline lease evaluation, `reconcileGate()`, `checkLease()`, `activate(key:)`, `validate(silentOnNetworkError:)`, and `deactivate()`.
-- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `pollSetupUntilReady()`, and `cancelSetupPoll()`.
-- `Sources/Miri/App.swift`: `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
+- `Sources/MiriCore/SetupChecker.swift` and `Sources/Miri/SetupProbe.swift`: `AccessibilityRelaunchPolicy`, `SetupProbe.accessibilityTrusted`, `SetupProbe.hasCompetingManager`, `probeAccessibilityTrustOutOfProcess()`, and `relaunchCurrentApp()`.
+- `Sources/Miri/AppModel.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `handleAccessibilityTrustChange()`, `checkAccessibilityTrust()`, `enforceAccessibilityRevoked()`, `scheduleTrustResume()`, `pollSetupUntilReady()`, `probeAccessibilityRegrantOutOfProcess(trigger:)`, and `cancelSetupPoll()`.
+- `Sources/Miri/App.swift`: `MiriEntry.main()` (`--accessibility-trust-probe`), `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
 - `Sources/Miri/ApplicationShortcuts.swift`: the Carbon hot key handler that calls `stopFromShortcut()`.
 - `Sources/Miri/WindowPresenter.swift`, `Sources/Miri/LicenseSettings.swift`, `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/GeneralSettings.swift`, `Sources/Miri/DiagnosticsSettings.swift`, and `Sources/Miri/InitialSetup.swift`: status text, license-gate window redirection, and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
 
@@ -164,9 +169,10 @@ The model describes these core lifecycle areas:
 - The model assumes the kill timer can end the current engine process and that its exit callback eventually runs; it does not cover a failed `SIGKILL` or a lost exit callback.
 - Quit during the `--permission-observation` selftest takes a separate path in `App.swift` (`experiment.state == .checking`) that cancels the experiment and cancels app termination; `ExperimentView` was removed in `44fc57ec`, so `--permission-observation` and normal `AppModel.launch` are mutually exclusive process modes.
 - Per-shortcut app exclusions unregister the Stop shortcut while an excluded app is frontmost; because `YouPressStopShortcut` is optional, excluding it only narrows the set of user inputs.
-- Sparkle 2 updates (`Sources/Miri/AppUpdater.swift`) terminate the app through standard AppKit quit (`NSApp.terminate`) and do not call `EngineSupervisor` directly.
-- The model does not cover window recovery (including launch-time `windowRecoveryPending` recovery), the engine's own cleanup, `PANERU_PARENT_PID`, orphaned engines at launch, configuration loading, the Miri dock, the Settings guide panel, or the gesture test.
-- The three Paneru Rust state-machine models in `verification/` (`FocusLifecycle.tla`, `DragDropTiling.tla`, `WindowWriter.tla`) are covered separately by `.claude/skills/verify-paneru-invariants/SKILL.md` (`make verify-paneru-invariants`).
+- Sparkle 2 updates (`Sources/Miri/AppUpdater.swift`) and out-of-process Accessibility re-grant relaunches (`probeAccessibilityRegrantOutOfProcess`) terminate the app through standard AppKit quit (`NSApp.terminate`) and do not call `EngineSupervisor` directly.
+- `otherSetupBlocked` covers competing window managers only through `refreshSetup()`; the model omits the live `SetupProbe.hasCompetingManager` check inside `shouldStart()` (so the model allows starts that Swift refuses when a competing manager appears mid-flight) and omits the 200 ms `scheduleTrustResume()` debounce.
+- The model does not cover window recovery (including launch-time `windowRecoveryPending` recovery), the engine's own cleanup, `PANERU_PARENT_PID`, orphaned engines at launch, configuration loading, direct Mach IPC (`MachEngineTransport.swift`), the Miri dock, the Settings guide panel, or the gesture test.
+- `LicenseManager.tla` is covered separately by `.claude/skills/verify-license-manager/SKILL.md` (`make verify-license-manager`), and the five Paneru Rust state-machine models in `verification/` (`FocusLifecycle.tla`, `DragDropTiling.tla`, `WindowWriter.tla`, `CaptureAccess.tla`, `DisplayReconcile.tla`) are covered separately by `.claude/skills/verify-paneru-invariants/SKILL.md` (`make verify-paneru-invariants`).
 - A pass covers this model.
   It is not a test of the Swift code.
   Keep the model in step with the code, or the pass means nothing.
