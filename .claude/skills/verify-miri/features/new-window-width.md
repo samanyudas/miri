@@ -1,8 +1,9 @@
 # New window width
 
 A window that opens while Miri runs joins the strip for the Space where macOS placed it (falling back to the active display's strip when macOS has not reported a Space yet), unless a `[windows]` rule routes it to another display.
-Miri writes `new_window_width = 0.5` under `[options]` in `config.toml` whenever the key is missing, so by default a new column is half the display's tiling area ([#460](https://github.com/samanyudas/miri/issues/460)).
-When the key holds no ratio above 0 and up to 1, such as `0`, the window keeps the width it opens with.
+Miri writes `new_window_width = 0.5` under `[options]` in `config.toml` when both `[options].new_window_width` and `[miri].new_window_width` are absent, so by default a new column is half the display's tiling area ([#460](https://github.com/samanyudas/miri/issues/460)).
+Settings > Layout > `New window width` lets the user pick any width preset (`[options].new_window_width = <ratio>`) or `Keep app size` (which removes `[options].new_window_width` and sets `[miri].new_window_width = "app"` so the window keeps the width it opens with without triggering a configuration error).
+Note that while Paneru treats `[options].new_window_width = 0` as unset, Miri's `MiriSettings` validation rejects `0` as a `ConfigurationIssue`.
 Either way, layout continuously clamps every non-fullscreen, non-explicitly-oversized tiled column to the display's tiling width before applying any app-enforced minimum width (`WidthLimits.min`), so focusing an ordinary column shows the whole window ([#410](https://github.com/samanyudas/miri/issues/410), [#629](https://github.com/samanyudas/miri/pull/629)).
 A `[windows]` rule's `width` wins over `new_window_width` ([#464](https://github.com/samanyudas/miri/issues/464)) and is also clamped to the target viewport's tiling width, and a `[windows]` rule's `display` moves the new window to that display and sizes it against the target viewport.
 Widening a window past the display by dragging its edge (`adopt_native_size`) clears `OversizedWidth` and is clamped back to the tiling width on layout; a tiled column exceeds the tiling width only via explicit `> 1.0` width commands or presets (Miri's own `MiriSettings` caps presets at `1.0`) or when the app enforces a larger `WidthLimits.min`.
@@ -19,6 +20,7 @@ The tiling area is the display's visible width, which excludes a Dock on the lef
 ## How to get to it (user POV)
 
 - An app opens a new window, or relaunches and restores its window, while Miri runs.
+- Settings > Layout > `New window width` chooses a preset ratio or `Keep app size`.
 
 ## Driving it with verify-miri
 
@@ -39,9 +41,10 @@ Preconditions:
 - **Open a wide window with focus.** Run `V fixture --width 2560` and `V focused --wait-for` it. Its `frame.width` is half the tiling width, not 2560.
 - **Open a wide window in the background.** Run `V fixture --width 2560 --background`, then `V snapshot wide`. `V query state` lists the fixture in the active strip, at half the tiling width, and `V focused` still shows the fixture that had focus.
   With two displays, adding `--display <other display ID>` requests macOS to place the window on the other display's Space, so `home_strip` appends it to that display's strip (falling back to the active strip only if macOS has not reported its Space yet).
-- **The tiling-area limit.** Save a copy of `config.toml`, then change it to `new_window_width = 0` with an in-place write, such as Python's `open(path, "w")`, not with `sed -i`.
+- **The tiling-area limit (`Keep app size`).** Save a copy of `config.toml`, then remove `new_window_width` from `[options]` and set `new_window_width = "app"` under `[miri]` with an in-place write (such as Python's `open(path, "w")`, not `sed -i`), or choose `Keep app size` in Settings > Layout.
+  Do not write `[options].new_window_width = 0`, because Miri flags `0` as a `ConfigurationIssue`.
   Wait until `engine.log` has one more `Reloading configuration file` line, then run `V fixture --width 2560` and `V snapshot clamp`.
-  The fixture's `frame.width` is the whole tiling width (2042 points on the built-in display with 3-point padding), at the left `[padding]`.
+  The fixture's `frame.width` is the whole tiling width (for example 2042 points on the built-in display or 2554 points on a 2560-point display with 3-point padding), at the left `[padding]`.
   Write the copy back in place, such as with `cat copy.toml > config.toml`, wait for the next reload line, and check that `diff <run>/backup/config.toml config.toml` is empty.
 
 ## Gotchas
