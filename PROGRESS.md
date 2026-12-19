@@ -66,8 +66,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
-- **19 Dec 2026 (`perf/dock-layout-churn`, engine pin `b44caa0f`):** Verified `make pre-push` (140/140 harness tests, `check-docs: 0`, `check-compat: 0`, `check-swift-invariants: 0`), `make strings`, `make swift-test` (411/411), `make engine-lint`, `make engine-test`, `make build`, `make package`, and live ABBA release scrolling benchmarks (`verify-miri` `20261219-dock-speed`).
-  Skipped `make e2e` and the `#720` live capture benchmark (`shared_edge_slices = true`, `slide_window_pictures = true`) while a macOS Screen Recording permission prompt (`UserNotificationCenter`) awaits Sam's click on Display 1.
+- **19 Dec 2026 (`perf/dock-layout-churn`, engine pin `b44caa0f`):** Verified `make pre-push` (140/140 harness tests, `check-docs: 0`, `check-compat: 0`, `check-swift-invariants: 0`) and `make swift-test` (410/410) after review edits.
+  Earlier on `f000fb27`, verified `make strings`, `make engine-lint`, `make engine-test`, `make build`, `make package`, `make e2e` (`observed-granted`, `recovered`), and live ABBA release benchmarks (`verify-miri` `20261219-dock-speed` and `20261219-720-capture-speed`).
 - **19 Dec 2026 (`chore/pin-paneru-capture-perf`, engine pin `b44caa0f`):** Verified every `make check` stage (`make pre-push` 140/140 harness tests, `make verify` 7 TLA+ models + 50 mutants in `15.52 s` - `17.13 s`, `make swift-test` 408/408, `make engine-lint`, `make engine-test` 2,014/2,014, `make build` bundling `b44caa0f`, `make package` 27M DMG, `make e2e` with `observed-granted` and `recovered`) and live disposable-fixture focus verification (`verify-miri` `20261219-022326`, zero `miri-engine` child subprocesses).
 - **19 Dec 2026 (`chore/pin-paneru-partial-writes`, engine pin `e99c766e`):** Verified every `make check` stage (`make lint`, `make swift-lint`, `make strings`, `make engine-lint`, `make build`, `make swift-test` 399/399, `make engine-test` 2,011/2,011, `make e2e` with `observed-granted` and `recovered`, `make package`) and `make verify`.
   No live window check of the partial-write fix itself.

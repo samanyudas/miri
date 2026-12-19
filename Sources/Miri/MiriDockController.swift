@@ -33,8 +33,11 @@ import SwiftUI
     @ObservationIgnored private var overlayPanel: FloatingHUDPanel?
     @ObservationIgnored private var subscribeTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    @ObservationIgnored private var needsAnotherRefresh = false
-    @ObservationIgnored private var lastRefreshCompletedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var refreshGeneration: UInt64 = 0
+    @ObservationIgnored private var isRefreshCoolingDown = false
+    /// Pending follow-up refresh mode while `refreshTask` is in flight: `nil` = none, `true` = throttled scroll, `false` = immediate.
+    @ObservationIgnored private var pendingRefreshThrottle: Bool?
+    @ObservationIgnored private var lastScrollRefreshCompletedAt: ContinuousClock.Instant?
     @ObservationIgnored private var autoHideTask: Task<Void, Never>?
     @ObservationIgnored private var dockFrameAnimationGeneration: UInt64 = 0
     @ObservationIgnored private var activeDockFrameAnimation: UInt64?
@@ -114,12 +117,14 @@ import SwiftUI
         removeGlobalMonitors()
         refreshTask?.cancel()
         refreshTask = nil
+        refreshGeneration &+= 1
+        isRefreshCoolingDown = false
         initialRetryTask?.cancel()
         initialRetryTask = nil
         hasLoadedSnapshot = false
         lastVisibilityMode = nil
-        needsAnotherRefresh = false
-        lastRefreshCompletedAt = nil
+        pendingRefreshThrottle = nil
+        lastScrollRefreshCompletedAt = nil
         autoHideTask?.cancel()
         autoHideTask = nil
         dockFrameAnimationGeneration &+= 1
@@ -517,44 +522,65 @@ import SwiftUI
             if let focusedWindowId {
                 applySnapshot(latestSnapshot.updatingFocus(windowId: focusedWindowId))
             }
-            scheduleRefresh()
+            scheduleRefresh(throttle: true)
         case .layoutChanged:
             scheduleRefresh()
         }
     }
 
     /// Coalesces rapid refreshes without cancelling an in-flight query, so rapid window switches stay instantaneous.
-    private func scheduleRefresh() {
+    /// Continuous `on_screen_changed` scroll events pass `throttle: true` so consecutive scroll queries coalesce to
+    /// <= 20 Hz while the first scroll update after idle and all non-scroll refreshes run immediately.
+    private func scheduleRefresh(throttle: Bool = false) {
         if refreshTask != nil {
-            needsAnotherRefresh = true
-            return
+            if !throttle && isRefreshCoolingDown {
+                // Cancel only a pending scroll cooldown sleep so immediate layout/focus refreshes run at 0 ms
+                // while leaving any in-flight `queryState()` untouched.
+                refreshTask?.cancel()
+                refreshTask = nil
+                isRefreshCoolingDown = false
+            } else {
+                if let existing = pendingRefreshThrottle {
+                    pendingRefreshThrottle = existing && throttle
+                } else {
+                    pendingRefreshThrottle = throttle
+                }
+                return
+            }
         }
         guard let client = model?.engineClient else { return }
-        needsAnotherRefresh = false
+        pendingRefreshThrottle = nil
         let bundleId = Bundle.main.bundleIdentifier
         var cooldownDelay: Duration?
-        if let last = lastRefreshCompletedAt {
+        if throttle, let last = lastScrollRefreshCompletedAt {
             let elapsed = ContinuousClock.now - last
             if elapsed < Self.refreshMinInterval {
                 cooldownDelay = Self.refreshMinInterval - elapsed
             }
         }
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
+        isRefreshCoolingDown = cooldownDelay != nil
         refreshTask = Task { [weak self] in
             defer {
-                if let self {
+                if let self, self.refreshGeneration == generation {
                     self.refreshTask = nil
-                    if self.needsAnotherRefresh, let model = self.model,
+                    self.isRefreshCoolingDown = false
+                    if let nextThrottle = self.pendingRefreshThrottle, let model = self.model,
                         model.settings.miriDock, model.engineState.isRunning
                     {
-                        self.scheduleRefresh()
+                        self.scheduleRefresh(throttle: nextThrottle)
                     }
                 }
             }
             if let cooldownDelay {
-                // Timer: coalesce 60 Hz mid-scroll engine events into <=20 Hz state queries while keeping idle-edge events at 0 ms.
+                // Timer: coalesce consecutive 60 Hz scroll events into <=20 Hz state queries while keeping first scroll and non-scroll refreshes at 0 ms.
                 try? await Task.sleep(for: cooldownDelay)
                 guard !Task.isCancelled else { return }
-                self?.needsAnotherRefresh = false
+                if let self, self.refreshGeneration == generation {
+                    self.isRefreshCoolingDown = false
+                    self.pendingRefreshThrottle = nil
+                }
             }
             let state: EngineQueryState
             do {
@@ -570,8 +596,10 @@ import SwiftUI
                 }
                 return
             }
-            guard !Task.isCancelled, let self else { return }
-            self.lastRefreshCompletedAt = .now
+            guard !Task.isCancelled, let self, self.refreshGeneration == generation else { return }
+            if throttle {
+                self.lastScrollRefreshCompletedAt = .now
+            }
             let finalSnapshot = MiriDockSnapshot.project(
                 state: state, excludingBundle: bundleId,
                 displayBounds: self.cgDisplayBounds(for: state.active.displayId))
