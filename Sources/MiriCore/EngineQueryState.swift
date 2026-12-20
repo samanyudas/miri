@@ -250,3 +250,229 @@ public enum MiriDockEngineEvent: Equatable, Sendable {
         }
     }
 }
+
+// MARK: - Direct single-pass MessagePack decoding
+
+extension EngineQueryState {
+    static func decode(from reader: inout MessagePackReader, depth: Int) throws -> EngineQueryState {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        var active = Active()
+        var virtualWorkspaces: [Workspace]?
+
+        for _ in 0..<count {
+            let key = try reader.readMapKeySlice(depth: fieldDepth)
+            switch key.count {
+            case 6 where MessagePackReader.equalsASCII(key, "active"):
+                active = try reader.consumeNilIfPresent() ? Active() : Active.decode(from: &reader, depth: fieldDepth)
+            case 18 where MessagePackReader.equalsASCII(key, "virtual_workspaces"):
+                let wsCount = try reader.readArrayCount(depth: fieldDepth)
+                var workspaces: [Workspace] = []
+                workspaces.reserveCapacity(min(wsCount, 64))
+                for _ in 0..<wsCount {
+                    workspaces.append(try Workspace.decode(from: &reader, depth: fieldDepth + 1))
+                }
+                virtualWorkspaces = workspaces
+            default:
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+        }
+
+        guard let virtualWorkspaces else {
+            throw MessagePackDecodeError.missingField("virtual_workspaces")
+        }
+        return EngineQueryState(active: active, virtualWorkspaces: virtualWorkspaces)
+    }
+}
+
+extension EngineQueryState.Active {
+    static func decode(from reader: inout MessagePackReader, depth: Int) throws -> EngineQueryState.Active {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        var active = EngineQueryState.Active()
+
+        for _ in 0..<count {
+            let key = try reader.readMapKeySlice(depth: fieldDepth)
+            switch key.count {
+            case 10 where MessagePackReader.equalsASCII(key, "display_id"):
+                active.displayId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
+            case 17 where MessagePackReader.equalsASCII(key, "focused_window_id"):
+                active.focusedWindowId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(Int32.self)
+            case 19 where MessagePackReader.equalsASCII(key, "native_workspace_id"):
+                active.nativeWorkspaceId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt64.self)
+            case 24 where MessagePackReader.equalsASCII(key, "virtual_workspace_number"):
+                active.virtualWorkspaceNumber =
+                    try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
+            default:
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+        }
+
+        return active
+    }
+}
+
+extension EngineQueryState.Workspace {
+    static func decode(from reader: inout MessagePackReader, depth: Int) throws -> EngineQueryState.Workspace {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        var number: UInt32 = 0
+        var nativeWorkspaceId: UInt64 = 0
+        var active = false
+        var shown = false
+        var windows: [EngineQueryState.Window]?
+
+        for _ in 0..<count {
+            let key = try reader.readMapKeySlice(depth: fieldDepth)
+            switch key.count {
+            case 5 where MessagePackReader.equalsASCII(key, "shown"):
+                shown = try reader.consumeNilIfPresent() ? false : reader.readBool()
+            case 6 where MessagePackReader.equalsASCII(key, "number"):
+                number = try reader.consumeNilIfPresent() ? 0 : reader.readInteger(UInt32.self)
+            case 6 where MessagePackReader.equalsASCII(key, "active"):
+                active = try reader.consumeNilIfPresent() ? false : reader.readBool()
+            case 7 where MessagePackReader.equalsASCII(key, "windows"):
+                let windowCount = try reader.readArrayCount(depth: fieldDepth)
+                var decodedWindows: [EngineQueryState.Window] = []
+                decodedWindows.reserveCapacity(min(windowCount, 256))
+                for _ in 0..<windowCount {
+                    decodedWindows.append(
+                        try EngineQueryState.Window.decode(from: &reader, depth: fieldDepth + 1))
+                }
+                windows = decodedWindows
+            case 19 where MessagePackReader.equalsASCII(key, "native_workspace_id"):
+                nativeWorkspaceId = try reader.consumeNilIfPresent() ? 0 : reader.readInteger(UInt64.self)
+            default:
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+        }
+
+        guard let windows else {
+            throw MessagePackDecodeError.missingField("windows")
+        }
+        return EngineQueryState.Workspace(
+            number: number,
+            nativeWorkspaceId: nativeWorkspaceId,
+            active: active,
+            shown: shown,
+            windows: windows)
+    }
+}
+
+extension EngineQueryState.Window {
+    static func decode(from reader: inout MessagePackReader, depth: Int) throws -> EngineQueryState.Window {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        var windowId: Int32?
+        var bundleId = ""
+        var appName = ""
+        var title = ""
+        var role: String?
+        var subrole: String?
+        var focused = false
+        var floating = false
+        var visible = false
+        var column: UInt32?
+        var row: UInt32?
+        var frame: EngineQueryState.Frame?
+        var autoFloats: Bool?
+        var manualOverride: Bool?
+
+        for _ in 0..<count {
+            let key = try reader.readMapKeySlice(depth: fieldDepth)
+            switch key.count {
+            case 3 where MessagePackReader.equalsASCII(key, "row"):
+                row = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
+            case 4 where MessagePackReader.equalsASCII(key, "role"):
+                role = try reader.consumeNilIfPresent() ? nil : reader.readString()
+            case 5 where MessagePackReader.equalsASCII(key, "title"):
+                title = try reader.consumeNilIfPresent() ? "" : reader.readString()
+            case 5 where MessagePackReader.equalsASCII(key, "frame"):
+                frame =
+                    try reader.consumeNilIfPresent()
+                    ? nil : EngineQueryState.Frame.decode(from: &reader, depth: fieldDepth)
+            case 6 where MessagePackReader.equalsASCII(key, "column"):
+                column = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
+            case 7 where MessagePackReader.equalsASCII(key, "focused"):
+                focused = try reader.consumeNilIfPresent() ? false : reader.readBool()
+            case 7 where MessagePackReader.equalsASCII(key, "visible"):
+                visible = try reader.consumeNilIfPresent() ? false : reader.readBool()
+            case 7 where MessagePackReader.equalsASCII(key, "subrole"):
+                subrole = try reader.consumeNilIfPresent() ? nil : reader.readString()
+            case 8 where MessagePackReader.equalsASCII(key, "app_name"):
+                appName = try reader.consumeNilIfPresent() ? "" : reader.readString()
+            case 8 where MessagePackReader.equalsASCII(key, "floating"):
+                floating = try reader.consumeNilIfPresent() ? false : reader.readBool()
+            case 9 where MessagePackReader.equalsASCII(key, "window_id"):
+                windowId = try reader.readInteger(Int32.self)
+            case 9 where MessagePackReader.equalsASCII(key, "bundle_id"):
+                bundleId = try reader.consumeNilIfPresent() ? "" : reader.readString()
+            case 11 where MessagePackReader.equalsASCII(key, "auto_floats"):
+                autoFloats = try reader.consumeNilIfPresent() ? nil : reader.readBool()
+            case 15 where MessagePackReader.equalsASCII(key, "manual_override"):
+                manualOverride = try reader.consumeNilIfPresent() ? nil : reader.readBool()
+            default:
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+        }
+
+        guard let windowId else {
+            throw MessagePackDecodeError.missingField("window_id")
+        }
+        return EngineQueryState.Window(
+            windowId: windowId,
+            bundleId: bundleId,
+            appName: appName,
+            title: title,
+            role: role,
+            subrole: subrole,
+            focused: focused,
+            floating: floating,
+            visible: visible,
+            column: column,
+            row: row,
+            frame: frame,
+            autoFloats: autoFloats,
+            manualOverride: manualOverride)
+    }
+}
+
+extension EngineQueryState.Frame {
+    static func decode(from reader: inout MessagePackReader, depth: Int) throws -> EngineQueryState.Frame {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        var x: Int?
+        var y = 0
+        var width: Int?
+        var height = 0
+
+        for _ in 0..<count {
+            let key = try reader.readMapKeySlice(depth: fieldDepth)
+            switch key.count {
+            case 1 where MessagePackReader.equalsASCII(key, "x"):
+                x = try reader.readInteger(Int.self)
+            case 1 where MessagePackReader.equalsASCII(key, "y"):
+                y = try reader.consumeNilIfPresent() ? 0 : reader.readInteger(Int.self)
+            case 5 where MessagePackReader.equalsASCII(key, "width"):
+                width = try reader.readInteger(Int.self)
+            case 6 where MessagePackReader.equalsASCII(key, "height"):
+                height = try reader.consumeNilIfPresent() ? 0 : reader.readInteger(Int.self)
+            default:
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+        }
+
+        guard let x else {
+            throw MessagePackDecodeError.missingField("x")
+        }
+        guard let width else {
+            throw MessagePackDecodeError.missingField("width")
+        }
+        return EngineQueryState.Frame(x: x, y: y, width: width, height: height)
+    }
+}

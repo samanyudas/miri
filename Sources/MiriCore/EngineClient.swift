@@ -13,8 +13,9 @@ enum EngineRequest: Equatable, Sendable {
 }
 
 protocol EngineTransport: Sendable {
-    func send(_ request: EngineRequest, timeout: Duration) async throws -> Data
-    func openEventStream() -> AsyncStream<Data>
+    func queryState(timeout: Duration) async throws -> EngineQueryState
+    func send(_ request: EngineRequest, timeout: Duration) async throws
+    func openEventStream() -> AsyncStream<MiriDockEngineEvent>
 }
 
 /// Typed client for `miri-engine` IPC queries, window commands, and event subscriptions.
@@ -53,16 +54,11 @@ public struct EngineClient: Sendable {
     }
 
     public func queryState() async throws -> EngineQueryState {
-        let data = try await transport.send(.queryState, timeout: requestTimeout)
-        do {
-            return try EngineQueryState(json: data)
-        } catch {
-            throw EngineClientError.decodingFailed(String(describing: error))
-        }
+        try await transport.queryState(timeout: requestTimeout)
     }
 
     public func focusWindow(id: Int32) async throws {
-        _ = try await transport.send(.focusWindow(id: id), timeout: requestTimeout)
+        try await transport.send(.focusWindow(id: id), timeout: requestTimeout)
     }
 
     public func floatWindow(id: UInt32) async throws {
@@ -70,7 +66,7 @@ public struct EngineClient: Sendable {
             // Not interface text
             throw EngineClientError.transportFailed("Invalid window id: \(id)")
         }
-        _ = try await transport.send(.floatWindow(id: targetId), timeout: requestTimeout)
+        try await transport.send(.floatWindow(id: targetId), timeout: requestTimeout)
     }
 
     /// Streams decoded engine state events, reconnecting with bounded exponential backoff until cancelled.
@@ -86,18 +82,16 @@ public struct EngineClient: Sendable {
                 var backoff = initialBackoff
                 while !Task.isCancelled {
                     let openedAt = now()
-                    var receivedLine = false
-                    let lines = transport.openEventStream()
-                    for await line in lines {
+                    var receivedEvent = false
+                    let events = transport.openEventStream()
+                    for await event in events {
                         if Task.isCancelled { break }
-                        receivedLine = true
+                        receivedEvent = true
                         backoff = initialBackoff
-                        if let event = MiriDockEngineEvent.parse(line: line) {
-                            continuation.yield(event)
-                        }
+                        continuation.yield(event)
                     }
                     if Task.isCancelled { break }
-                    let stayedHealthy = receivedLine || (now() - openedAt) >= healthyDuration
+                    let stayedHealthy = receivedEvent || (now() - openedAt) >= healthyDuration
                     if stayedHealthy {
                         backoff = initialBackoff
                         await sleep(initialBackoff)

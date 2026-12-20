@@ -331,6 +331,9 @@ struct MessagePackCodecTests {
         #expect(throws: EngineClientError.transportFailed("no such window")) {
             _ = try PaneruWire.decodeQueryStateJSON(rustError)
         }
+        #expect(throws: EngineClientError.transportFailed("no such window")) {
+            _ = try PaneruWire.decodeQueryState(rustError)
+        }
 
         let rustState = hexData(
             "81a5517565727981a5537461746584a776657273696f6e01a974696d657374616d70ce6553f100"
@@ -351,9 +354,11 @@ struct MessagePackCodecTests {
         )
         let stateJSON = try PaneruWire.decodeQueryStateJSON(rustState)
         let decodedState = try EngineQueryState(json: stateJSON)
-        #expect(decodedState.active.displayId == 2)
-        #expect(decodedState.active.focusedWindowId == 55)
-        let window = try #require(decodedState.virtualWorkspaces.first?.windows.first)
+        let directState = try PaneruWire.decodeQueryState(rustState)
+        #expect(directState == decodedState)
+        #expect(directState.active.displayId == 2)
+        #expect(directState.active.focusedWindowId == 55)
+        let window = try #require(directState.virtualWorkspaces.first?.windows.first)
         #expect(window.windowId == 55)
         #expect(window.focused == true)
         #expect(window.visible == true)
@@ -369,6 +374,7 @@ struct MessagePackCodecTests {
         #expect(
             MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(rustFocused))
                 == .windowFocused(windowId: 55))
+        #expect(try PaneruWire.decodeSubscribeEvent(rustFocused) == .windowFocused(windowId: 55))
 
         let rustOnScreen = hexData(
             "81b16f6e5f73637265656e5f6368616e67656482a777696e646f777390"
@@ -380,6 +386,7 @@ struct MessagePackCodecTests {
         #expect(
             MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(rustOnScreen))
                 == .onScreenChanged(focusedWindowId: 55))
+        #expect(try PaneruWire.decodeSubscribeEvent(rustOnScreen) == .onScreenChanged(focusedWindowId: 55))
 
         let rustDisplay = hexData("81af646973706c61795f6368616e67656481aa646973706c61795f6964c0")
         let displayJSON = try PaneruWire.decodeSubscribeEventJSON(rustDisplay)
@@ -387,6 +394,7 @@ struct MessagePackCodecTests {
         #expect(displayObject["event"] as? String == "display_changed")
         #expect(displayObject["display_id"] is NSNull)
         #expect(MiriDockEngineEvent.parse(line: displayJSON) == .layoutChanged)
+        #expect(try PaneruWire.decodeSubscribeEvent(rustDisplay) == .layoutChanged)
     }
 }
 
@@ -573,10 +581,8 @@ struct MachEngineTransportTests {
         }
 
         var decoded: [MiriDockEngineEvent] = []
-        for await line in stream {
-            if let event = MiriDockEngineEvent.parse(line: line) {
-                decoded.append(event)
-            }
+        for await event in stream {
+            decoded.append(event)
         }
         await producer.value
         #expect(
@@ -619,10 +625,8 @@ struct MachEngineTransportTests {
         }
 
         var decoded: [MiriDockEngineEvent] = []
-        for await line in stream {
-            if let event = MiriDockEngineEvent.parse(line: line) {
-                decoded.append(event)
-            }
+        for await event in stream {
+            decoded.append(event)
         }
         await producer.value
 
