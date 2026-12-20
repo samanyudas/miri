@@ -242,26 +242,16 @@ private struct DisplayTargetPicker: View {
     let displays: [ConnectedDisplay]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Display")
-                    .font(.rowTitle)
-                Spacer()
-                Picker("Display", selection: $selection) {
-                    Text("Any display").tag(WindowRule.DisplayTarget?.none)
-                    ForEach(Self.options(saved: selection, displays: displays), id: \.target) { option in
-                        Text(option.label).tag(Optional(option.target))
-                    }
+        SettingsRow(title: String(localized: "Display")) {
+            Picker("Display", selection: $selection) {
+                Text("Any display").tag(WindowRule.DisplayTarget?.none)
+                ForEach(Self.options(saved: selection, displays: displays), id: \.target) { option in
+                    Text(option.label).tag(Optional(option.target))
                 }
-                .labelsHidden()
-                .fixedSize()
             }
-            Text(
-                "Matching windows open on this display when it is connected. With Apply Window Rules, they also move there when displays change."
-            )
-            .font(.small)
-            .foregroundStyle(Palette.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("miri.rules.display")
         }
     }
 
@@ -293,43 +283,22 @@ private struct InitialWidthPicker: View {
     @Binding var selection: WindowRule.InitialWidth?
     let preserved: WindowRule.InitialWidth?
     let presets: [Double]
-    let isDisabled: Bool
 
     var body: some View {
-        let effectiveSelection = Binding<WindowRule.InitialWidth?>(
-            get: { isDisabled ? nil : selection },
-            set: { selection = $0 })
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Initial width")
-                    .font(.rowTitle)
-                    .foregroundStyle(isDisabled ? Palette.secondaryText : Palette.primaryText)
-                Spacer()
-                Picker("Initial width", selection: effectiveSelection) {
-                    Text("Default width").tag(WindowRule.InitialWidth?.none)
-                    ForEach(
-                        WindowRule.InitialWidth.offeredOptions(
-                            presets: presets, preserving: preserved, selected: selection),
-                        id: \.self
-                    ) { option in
-                        Text(Self.label(for: option)).tag(Optional(option))
-                    }
+        SettingsRow(title: String(localized: "Initial width")) {
+            Picker("Initial width", selection: $selection) {
+                Text("Default width").tag(WindowRule.InitialWidth?.none)
+                ForEach(
+                    WindowRule.InitialWidth.offeredOptions(
+                        presets: presets, preserving: preserved, selected: selection),
+                    id: \.self
+                ) { option in
+                    Text(Self.label(for: option)).tag(Optional(option))
                 }
-                .labelsHidden()
-                .fixedSize()
-                .disabled(isDisabled)
             }
-            Text(
-                isDisabled
-                    ? String(localized: "Switch Placement to Keep tiled or No change to set an initial width.")
-                    : String(
-                        localized:
-                            "Applies when matching tiled windows open. Fill remaining space uses the width left beside the focused window."
-                    )
-            )
-            .font(.small)
-            .foregroundStyle(Palette.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("miri.rules.initial_width")
         }
     }
 
@@ -353,7 +322,7 @@ private struct InitialWidthPicker: View {
     }
 }
 
-private enum PlacementChoice {
+private enum PlacementChoice: CaseIterable {
     case float
     case keepTiled
     case unchanged
@@ -373,6 +342,202 @@ private enum PlacementChoice {
         case .unchanged: nil
         }
     }
+
+    var title: String {
+        switch self {
+        case .float: String(localized: "Float")
+        case .keepTiled: String(localized: "Keep tiled")
+        case .unchanged: String(localized: "No change")
+        }
+    }
+
+    var accessibilityID: String {
+        switch self {
+        case .float: "miri.rules.placement.float"
+        case .keepTiled: "miri.rules.placement.keep_tiled"
+        case .unchanged: "miri.rules.placement.unchanged"
+        }
+    }
+}
+
+private struct PlacementCardsSection: View {
+    @Binding var selection: PlacementChoice
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionLabel(String(localized: "Placement"))
+            HStack(spacing: 8) {
+                ForEach(PlacementChoice.allCases, id: \.self) { choice in
+                    card(for: choice)
+                }
+            }
+            .onMoveCommand(perform: move)
+        }
+    }
+
+    private func card(for choice: PlacementChoice) -> some View {
+        let selected = selection == choice
+        return Button {
+            selection = choice
+        } label: {
+            VStack(spacing: 7) {
+                glyph(for: choice)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .accessibilityHidden(true)
+                Text(choice.title)
+                    .font(.detail.weight(.semibold))
+                    .foregroundStyle(Palette.primaryText)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(selected ? Palette.accentTint : Palette.group, in: .rect(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(
+                        selected ? Palette.accent : Palette.groupRing,
+                        lineWidth: selected ? (contrast == .increased ? 2 : 1.5) : 1
+                    )
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
+        .accessibilityLabel(choice.title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier(choice.accessibilityID)
+    }
+
+    private func glyph(for choice: PlacementChoice) -> some View {
+        ZStack {
+            HStack(spacing: 3) {
+                switch choice {
+                case .float:
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                case .keepTiled:
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.accent)
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                case .unchanged:
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 2).fill(Palette.gray.opacity(0.35))
+                }
+            }
+            .padding(4)
+            if choice == .float {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Palette.accent)
+                    .frame(width: 24, height: 15)
+                    .shadow(color: .black.opacity(0.22), radius: 2.5, y: 1)
+            }
+        }
+        .frame(width: 52, height: 30)
+        .background(Palette.track, in: .rect(cornerRadius: 5))
+    }
+
+    private func move(_ direction: MoveCommandDirection) {
+        let cases = PlacementChoice.allCases
+        guard let index = cases.firstIndex(of: selection) else { return }
+        switch direction {
+        case .left where index > 0: selection = cases[index - 1]
+        case .right where index < cases.count - 1: selection = cases[index + 1]
+        default: break
+        }
+    }
+}
+
+private struct MoreOptionsCard: View {
+    @Binding var isExpanded: Bool
+    @Binding var openInBackground: Bool
+    @Binding var display: WindowRule.DisplayTarget?
+    @Binding var initialWidth: WindowRule.InitialWidth?
+    let placement: PlacementChoice
+    let preservedInitialWidth: WindowRule.InitialWidth?
+    let displays: [ConnectedDisplay]
+    let widthPresets: [Double]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        SettingsGroup {
+            Button {
+                if reduceMotion {
+                    isExpanded.toggle()
+                } else {
+                    withAnimation(.easeOut(duration: 0.16)) { isExpanded.toggle() }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("More options")
+                        .font(.rowTitle.weight(.medium))
+                        .foregroundStyle(Palette.primaryText)
+                    Spacer(minLength: 8)
+                    if !isExpanded {
+                        collapsedSummary
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.secondaryText)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(minHeight: 42)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("miri.rules.more_options")
+            .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+
+            if isExpanded {
+                SettingsRow(title: String(localized: "Open in background")) {
+                    RowSwitch(label: String(localized: "Open in background"), isOn: $openInBackground)
+                        .accessibilityIdentifier("miri.rules.open_in_background")
+                }
+                DisplayTargetPicker(selection: $display, displays: displays)
+                if placement != .float {
+                    InitialWidthPicker(
+                        selection: $initialWidth,
+                        preserved: preservedInitialWidth,
+                        presets: widthPresets)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var collapsedSummary: some View {
+        let badges = activeBadges
+        if badges.isEmpty {
+            Text(
+                placement == .float
+                    ? String(localized: "Display, background")
+                    : String(localized: "Display, background, width")
+            )
+            .font(.detail)
+            .foregroundStyle(Palette.secondaryText)
+            .lineLimit(1)
+        } else {
+            HStack(spacing: 5) {
+                ForEach(badges, id: \.self) { badge in
+                    RuleStatusPill(text: badge, emphasized: true)
+                }
+            }
+        }
+    }
+
+    private var activeBadges: [String] {
+        var result: [String] = []
+        if openInBackground { result.append(String(localized: "Background")) }
+        if let display { result.append(DisplayTargetPicker.label(for: display, displays: displays)) }
+        if placement != .float, let initialWidth {
+            result.append(InitialWidthPicker.label(for: initialWidth))
+        }
+        return result
+    }
 }
 
 private struct RuleActionSection: View {
@@ -380,48 +545,50 @@ private struct RuleActionSection: View {
     @Binding var openInBackground: Bool
     @Binding var display: WindowRule.DisplayTarget?
     @Binding var initialWidth: WindowRule.InitialWidth?
+    @Binding var showMoreOptions: Bool
     var preservedInitialWidth: WindowRule.InitialWidth?
     let displays: [ConnectedDisplay]
     let widthPresets: [Double]
     let candidate: WindowRule?
+    var emptyPreviewPrompt: String?
     var replacingRuleID: String?
     let existingRules: [WindowRule]
     let openWindows: [OpenWindowSnapshot]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Placement")
-                        .font(.rowTitle)
-                    Spacer()
-                    Picker("Placement", selection: $placement) {
-                        Text("Float").tag(PlacementChoice.float)
-                        Text("Keep tiled").tag(PlacementChoice.keepTiled)
-                        Text("No change").tag(PlacementChoice.unchanged)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 260)
-                }
-                Toggle("Open in background", isOn: $openInBackground)
-                    .toggleStyle(.switch)
-                DisplayTargetPicker(selection: $display, displays: displays)
-                InitialWidthPicker(
-                    selection: $initialWidth,
-                    preserved: preservedInitialWidth,
-                    presets: widthPresets,
-                    isDisabled: placement == .float)
-            }
-            if let candidate {
-                RulePreviewList(
-                    items: WindowRules.preview(
-                        saving: candidate,
-                        replacing: replacingRuleID,
-                        in: existingRules,
-                        openWindows: openWindows))
-            }
+            PlacementCardsSection(selection: $placement)
+            MoreOptionsCard(
+                isExpanded: $showMoreOptions,
+                openInBackground: $openInBackground,
+                display: $display,
+                initialWidth: $initialWidth,
+                placement: placement,
+                preservedInitialWidth: preservedInitialWidth,
+                displays: displays,
+                widthPresets: widthPresets)
+            RulePreviewList(
+                items: previewItems,
+                emptyMessage: emptyPreviewMessage)
         }
+    }
+
+    private var previewItems: [WindowRulePreviewItem] {
+        guard let candidate else { return [] }
+        return WindowRules.preview(
+            saving: candidate,
+            replacing: replacingRuleID,
+            in: existingRules,
+            openWindows: openWindows)
+    }
+
+    private var emptyPreviewMessage: String {
+        if candidate == nil, let emptyPreviewPrompt {
+            return emptyPreviewPrompt
+        }
+        return String(
+            localized: "No currently open windows match this rule. It will apply when matching windows open."
+        )
     }
 }
 
@@ -435,6 +602,95 @@ private struct RuleBadge: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(Palette.chip, in: .rect(cornerRadius: 5))
+    }
+}
+
+private struct RuleStatusPill: View {
+    let text: String
+    var emphasized = false
+
+    var body: some View {
+        Text(text)
+            .font(.small.weight(.medium))
+            .foregroundStyle(emphasized ? Palette.accentText : Palette.secondaryText)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(emphasized ? Palette.accentTint : Palette.chip, in: .rect(cornerRadius: 5))
+    }
+}
+
+private struct WindowAppIcon: View {
+    let bundleID: String
+    var size: CGFloat = 18
+
+    var body: some View {
+        if let icon = InstalledApp.resolve(bundleID: bundleID).icon {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "macwindow")
+                .font(.system(size: size * 0.65, weight: .medium))
+                .foregroundStyle(Palette.secondaryText)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct PickedWindowPill: View {
+    let window: OpenWindowSnapshot
+
+    var body: some View {
+        let app = InstalledApp.resolve(bundleID: window.bundleID)
+        let appName = app.name.isEmpty ? window.appName : app.name
+        let title = window.title.isEmpty ? appName : window.title
+        HStack(spacing: 7) {
+            WindowAppIcon(bundleID: window.bundleID, size: 16)
+            Text(title)
+                .font(.small.weight(.medium))
+                .foregroundStyle(Palette.primaryText)
+                .lineLimit(1)
+            if title != appName {
+                Text(verbatim: "·")
+                    .font(.small)
+                    .foregroundStyle(Palette.tertiaryText)
+                    .accessibilityHidden(true)
+                Text(appName)
+                    .font(.small)
+                    .foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Palette.chip, in: .rect(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.groupRing, lineWidth: 1))
+    }
+}
+
+private struct SheetFooterBar<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Palette.divider).frame(height: 1)
+            ButtonRow(leading: { leading }, content: { trailing })
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Palette.content)
+        }
+    }
+}
+
+extension SheetFooterBar where Leading == EmptyView {
+    init(@ViewBuilder trailing: () -> Trailing) {
+        self.init(leading: { EmptyView() }, trailing: trailing)
     }
 }
 
@@ -460,49 +716,53 @@ private struct PickOpenWindowSheet: View {
     @State private var openInBackground = false
     @State private var display: WindowRule.DisplayTarget?
     @State private var initialWidth: WindowRule.InitialWidth?
+    @State private var showMoreOptions = false
+    @FocusState private var titleFieldFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(picked == nil ? String(localized: "Pick an Open Window") : String(localized: "New Rule from Window"))
-                .font(.heroTitle)
-                .foregroundStyle(Palette.primaryText)
-
+        Group {
             if let window = picked {
                 configureView(for: window)
             } else {
                 windowListView
             }
         }
-        .padding(22)
-        .frame(width: 540, height: 500)
         .background(Palette.content)
     }
 
     private var windowListView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Choose an open window as an example. Miri will suggest a rule for that kind of window.")
-                .font(.detail)
-                .foregroundStyle(Palette.secondaryText)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Pick an Open Window")
+                    .font(.heroTitle)
+                    .foregroundStyle(Palette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Choose an open window as an example. Miri will suggest a rule for that kind of window.")
+                    .font(.detail)
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 14)
+
             if openWindows.isEmpty {
                 Text("No open windows from other apps were found.")
                     .font(.rowTitle)
                     .foregroundStyle(Palette.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 20)
             } else {
                 ScrollView {
-                    VStack(spacing: 4) {
+                    SettingsGroup {
                         ForEach(Array(openWindows.enumerated()), id: \.offset) { _, window in
                             let app = InstalledApp.resolve(bundleID: window.bundleID)
                             Button {
                                 select(window)
                             } label: {
                                 HStack(spacing: 10) {
-                                    if let icon = app.icon {
-                                        Image(nsImage: icon)
-                                            .resizable()
-                                            .frame(width: 22, height: 22)
-                                    }
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    WindowAppIcon(bundleID: window.bundleID, size: 22)
+                                    VStack(alignment: .leading, spacing: 1) {
                                         Text(window.title.isEmpty ? app.name : window.title)
                                             .font(.rowTitle.weight(.medium))
                                             .foregroundStyle(Palette.primaryText)
@@ -510,65 +770,93 @@ private struct PickOpenWindowSheet: View {
                                         Text(app.name)
                                             .font(.small)
                                             .foregroundStyle(Palette.secondaryText)
+                                            .lineLimit(1)
                                     }
-                                    Spacer()
+                                    Spacer(minLength: 8)
                                     if window.isFloating {
-                                        RuleBadge(text: String(localized: "Floating"))
+                                        RuleStatusPill(text: String(localized: "Floating"))
                                     }
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Palette.tertiaryText)
+                                        .accessibilityHidden(true)
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(Palette.chip.opacity(0.6), in: .rect(cornerRadius: 7))
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 9)
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(window.title.isEmpty ? app.name : window.title)
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 16)
                 }
             }
-            HStack {
-                Spacer()
+
+            SheetFooterBar {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
             }
         }
+        .frame(width: 504, height: 460)
     }
 
     @ViewBuilder
     private func configureView(for window: OpenWindowSnapshot) -> some View {
         let suggestion = WindowRuleSuggestion.suggest(for: window, among: openWindows)
         let candidate = candidateRule(for: window, suggestion: suggestion)
-        ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("New Rule from Window")
+                    .font(.heroTitle)
+                    .foregroundStyle(Palette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                PickedWindowPill(window: window)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 14)
+
             VStack(alignment: .leading, spacing: 14) {
                 switch suggestion {
                 case .reliable(let matcher):
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Suggested match")
-                            .font(.small.weight(.semibold))
-                            .foregroundStyle(Palette.secondaryText)
-                        Text(WindowRulesSettings.matcherSummary(matcher))
-                            .font(.rowTitle.weight(.medium))
-                            .foregroundStyle(Palette.primaryText)
+                    SettingsGroup {
+                        SettingsRow(
+                            title: WindowRulesSettings.matcherSummary(matcher),
+                            detail: String(localized: "Suggested match")
+                        ) {
+                            EmptyView()
+                        }
                     }
                 case .unreliable:
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(
-                            "Miri could not find a reliable identifier, window type, or static title for this window. Choose how to proceed:"
+                    SettingsGroup {
+                        NoticeRow(
+                            kind: .info,
+                            text: String(
+                                localized:
+                                    "Miri could not find a reliable identifier, window type, or static title for this window. Choose how to proceed:"
+                            )
                         )
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        Picker("Match choice", selection: $fallbackChoice) {
-                            Text("All windows of this app").tag(FallbackChoice.allWindows)
-                            Text("Title contains").tag(FallbackChoice.titleContains)
-                            Text("Float once").tag(FallbackChoice.floatOnce)
+                        SettingsRow(title: String(localized: "Match")) {
+                            Picker("Match", selection: $fallbackChoice) {
+                                Text("All windows of this app").tag(FallbackChoice.allWindows)
+                                Text("Title contains").tag(FallbackChoice.titleContains)
+                                Text("Float once").tag(FallbackChoice.floatOnce)
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            .accessibilityIdentifier("miri.rules.scope")
                         }
-                        .pickerStyle(.radioGroup)
-                        .labelsHidden()
                         if fallbackChoice == .titleContains {
-                            TextField("Title contains", text: $titleContainsText)
-                                .textFieldStyle(.roundedBorder)
+                            TextField("Title contains", text: $titleContainsText, prompt: Text("Title contains"))
+                                .labelsHidden()
+                                .textFieldStyle(.plain)
+                                .font(.rowTitle)
+                                .fieldBox(focused: titleFieldFocused)
+                                .focused($titleFieldFocused)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
                         }
                     }
                 }
@@ -579,36 +867,46 @@ private struct PickOpenWindowSheet: View {
                         openInBackground: $openInBackground,
                         display: $display,
                         initialWidth: $initialWidth,
+                        showMoreOptions: $showMoreOptions,
                         displays: displays,
                         widthPresets: widthPresets,
                         candidate: candidate,
                         existingRules: existingRules,
                         openWindows: openWindows)
                 } else {
-                    Text("Floats this open window now without creating a saved rule.")
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
+                    SettingsGroup {
+                        NoticeRow(
+                            kind: .info,
+                            text: String(localized: "Floats this open window now without creating a saved rule.")
+                        )
+                    }
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+
+            SheetFooterBar(
+                leading: {
+                    Button("Back") { picked = nil }
+                },
+                trailing: {
+                    Button("Cancel", action: onCancel)
+                        .keyboardShortcut(.cancelAction)
+                    if suggestion == .unreliable && fallbackChoice == .floatOnce {
+                        Button("Float Once") { onFloatOnce(window) }
+                            .prominentButton()
+                            .keyboardShortcut(.defaultAction)
+                    } else {
+                        Button("Save Rule") {
+                            if let candidate { onSave(candidate) }
+                        }
+                        .prominentButton()
+                        .disabled(candidate?.isValidToSave != true)
+                        .keyboardShortcut(.defaultAction)
+                    }
+                })
         }
-        HStack {
-            Button("Back") { picked = nil }
-            Spacer()
-            Button("Cancel", action: onCancel)
-                .keyboardShortcut(.cancelAction)
-            if suggestion == .unreliable && fallbackChoice == .floatOnce {
-                Button("Float Once") { onFloatOnce(window) }
-                    .prominentButton()
-                    .keyboardShortcut(.defaultAction)
-            } else {
-                Button("Save Rule") {
-                    if let candidate { onSave(candidate) }
-                }
-                .prominentButton()
-                .disabled(candidate?.isValidToSave != true)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
+        .frame(width: 504)
     }
 
     private func select(_ window: OpenWindowSnapshot) {
@@ -619,6 +917,7 @@ private struct PickOpenWindowSheet: View {
         openInBackground = false
         display = nil
         initialWidth = nil
+        showMoreOptions = false
     }
 
     private func candidateRule(for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion) -> WindowRule? {
@@ -669,6 +968,8 @@ private struct WindowRuleEditorSheet: View {
     @State private var openInBackground: Bool
     @State private var display: WindowRule.DisplayTarget?
     @State private var initialWidth: WindowRule.InitialWidth?
+    @State private var showMoreOptions: Bool
+    @FocusState private var matchFieldFocused: Bool
 
     init(
         initialRule: WindowRule?,
@@ -705,26 +1006,33 @@ private struct WindowRuleEditorSheet: View {
             _matcherKind = State(initialValue: .titleContains)
             _matcherValue = State(initialValue: needle)
         }
-        _placementSelection = State(
-            initialValue: PlacementChoice(placement: initialRule?.placement, defaultForNew: initialRule == nil))
-        _openInBackground = State(initialValue: initialRule?.openInBackground ?? false)
-        _display = State(initialValue: initialRule?.display)
-        _initialWidth = State(initialValue: initialRule?.initialWidth)
+        let placement = PlacementChoice(placement: initialRule?.placement, defaultForNew: initialRule == nil)
+        let bg = initialRule?.openInBackground ?? false
+        let savedDisplay = initialRule?.display
+        let savedWidth = initialRule?.initialWidth
+        _placementSelection = State(initialValue: placement)
+        _openInBackground = State(initialValue: bg)
+        _display = State(initialValue: savedDisplay)
+        _initialWidth = State(initialValue: savedWidth)
+        _showMoreOptions = State(
+            initialValue: bg || savedDisplay != nil || (placement != .float && savedWidth != nil))
     }
 
     var body: some View {
         let candidate = currentRule
-        VStack(alignment: .leading, spacing: 16) {
+        let needsAppSelection = bundleID.isEmpty && initialRule?.bundleFilter != .any
+        VStack(alignment: .leading, spacing: 0) {
             Text(initialRule == nil ? String(localized: "Add App Rule") : String(localized: "Edit Window Rule"))
                 .font(.heroTitle)
                 .foregroundStyle(Palette.primaryText)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 14)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Application")
-                            .font(.small.weight(.semibold))
-                            .foregroundStyle(Palette.secondaryText)
+            VStack(alignment: .leading, spacing: 14) {
+                SettingsGroup {
+                    SettingsRow(title: String(localized: "Application")) {
                         Picker("Application", selection: $bundleID) {
                             Text("Choose an app…").tag("")
                             ForEach(installedApps) { app in
@@ -735,12 +1043,10 @@ private struct WindowRuleEditorSheet: View {
                             }
                         }
                         .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("miri.rules.application")
                     }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Match")
-                            .font(.small.weight(.semibold))
-                            .foregroundStyle(Palette.secondaryText)
+                    SettingsRow(title: String(localized: "Match")) {
                         Picker("Match", selection: $matcherKind) {
                             Text("All windows of this app").tag(MatcherKind.allWindows)
                             Text("Title contains").tag(MatcherKind.titleContains)
@@ -749,29 +1055,40 @@ private struct WindowRuleEditorSheet: View {
                             Text("Window type").tag(MatcherKind.subrole)
                         }
                         .labelsHidden()
-                        if matcherKind != .allWindows {
-                            TextField("Match value", text: $matcherValue)
-                                .textFieldStyle(.roundedBorder)
-                        }
+                        .fixedSize()
+                        .accessibilityIdentifier("miri.rules.match")
                     }
-
-                    RuleActionSection(
-                        placement: $placementSelection,
-                        openInBackground: $openInBackground,
-                        display: $display,
-                        initialWidth: $initialWidth,
-                        preservedInitialWidth: initialRule?.initialWidth,
-                        displays: displays,
-                        widthPresets: widthPresets,
-                        candidate: candidate,
-                        replacingRuleID: initialRule?.id,
-                        existingRules: existingRules,
-                        openWindows: openWindows)
+                    if matcherKind != .allWindows {
+                        TextField("Match value", text: $matcherValue, prompt: Text("Match value"))
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                            .font(.rowTitle)
+                            .fieldBox(focused: matchFieldFocused)
+                            .focused($matchFieldFocused)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                    }
                 }
-            }
 
-            HStack {
-                Spacer()
+                RuleActionSection(
+                    placement: $placementSelection,
+                    openInBackground: $openInBackground,
+                    display: $display,
+                    initialWidth: $initialWidth,
+                    showMoreOptions: $showMoreOptions,
+                    preservedInitialWidth: initialRule?.initialWidth,
+                    displays: displays,
+                    widthPresets: widthPresets,
+                    candidate: needsAppSelection ? nil : candidate,
+                    emptyPreviewPrompt: String(localized: "Choose an app to preview matching open windows."),
+                    replacingRuleID: initialRule?.id,
+                    existingRules: existingRules,
+                    openWindows: openWindows)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+
+            SheetFooterBar {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Button("Save Rule") { onSave(candidate) }
@@ -780,8 +1097,7 @@ private struct WindowRuleEditorSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22)
-        .frame(width: 540, height: 500)
+        .frame(width: 504)
         .background(Palette.content)
         .onAppear {
             if installedApps.isEmpty { installedApps = InstalledApp.allInstalled() }
@@ -810,37 +1126,98 @@ private struct WindowRuleEditorSheet: View {
 }
 
 private struct RulePreviewList: View {
+    private static let collapsedLimit = 3
+
     let items: [WindowRulePreviewItem]
+    let emptyMessage: String
+    @State private var showAll = false
 
     var body: some View {
+        let hiddenCount = max(0, items.count - Self.collapsedLimit)
+        let visibleItems = showAll ? items : Array(items.prefix(Self.collapsedLimit))
+        let changingCount = items.filter(\.willChange).count
+
         VStack(alignment: .leading, spacing: 6) {
-            Text(String(localized: "Matching open windows (\(items.count))"))
-                .font(.small.weight(.semibold))
-                .foregroundStyle(Palette.secondaryText)
-            if items.isEmpty {
-                Text("No currently open windows match this rule. It will apply when matching windows open.")
-                    .font(.detail)
-                    .foregroundStyle(Palette.secondaryText)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        HStack(spacing: 8) {
-                            Text(item.window.title.isEmpty ? item.window.appName : item.window.title)
-                                .font(.detail.weight(.medium))
-                                .foregroundStyle(Palette.primaryText)
-                                .lineLimit(1)
-                            Spacer()
-                            Text(statusText(for: item))
-                                .font(.small)
-                                .foregroundStyle(item.willChange ? Palette.accentText : Palette.secondaryText)
+            SectionLabel(title: String(localized: "Matching open windows")) {
+                if !items.isEmpty {
+                    RuleStatusPill(
+                        text: changingCount > 0
+                            ? String(localized: "\(changingCount) of \(items.count) change")
+                            : String(localized: "\(items.count) open"),
+                        emphasized: changingCount > 0)
+                }
+            }
+            SettingsGroup {
+                if items.isEmpty {
+                    Text(emptyMessage)
+                        .font(.detail)
+                        .foregroundStyle(Palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    if showAll && items.count > Self.collapsedLimit {
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                ForEach(Array(visibleItems.enumerated()), id: \.offset) { index, item in
+                                    if index > 0 { Rectangle().fill(Palette.divider).frame(height: 1) }
+                                    previewRow(for: item)
+                                }
+                            }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Palette.chip.opacity(0.6), in: .rect(cornerRadius: 6))
+                        .frame(height: min(CGFloat(items.count) * 48, 192))
+                    } else {
+                        ForEach(Array(visibleItems.enumerated()), id: \.offset) { _, item in
+                            previewRow(for: item)
+                        }
+                    }
+                    if hiddenCount > 0 {
+                        Button {
+                            showAll.toggle()
+                        } label: {
+                            Text(
+                                showAll
+                                    ? String(localized: "Show fewer")
+                                    : String(localized: "Show \(hiddenCount) more")
+                            )
+                            .font(.small.weight(.medium))
+                            .foregroundStyle(Palette.accentText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("miri.rules.preview_toggle")
                     }
                 }
             }
         }
+        .onChange(of: items.count) {
+            if items.count <= Self.collapsedLimit { showAll = false }
+        }
+    }
+
+    private func previewRow(for item: WindowRulePreviewItem) -> some View {
+        let app = InstalledApp.resolve(bundleID: item.window.bundleID)
+        let appName = app.name.isEmpty ? item.window.appName : app.name
+        let title = item.window.title.isEmpty ? appName : item.window.title
+        return HStack(spacing: 10) {
+            WindowAppIcon(bundleID: item.window.bundleID, size: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.detail.weight(.medium))
+                    .foregroundStyle(Palette.primaryText)
+                    .lineLimit(1)
+                Text(appName)
+                    .font(.small)
+                    .foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            RuleStatusPill(text: statusText(for: item), emphasized: item.willChange)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 8)
     }
 
     private func statusText(for item: WindowRulePreviewItem) -> String {

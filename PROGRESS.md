@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-20 on branch `fix/pin-engine-4e4ee49b`
+Updated: 2026-12-20 on branch `feat/window-rules-sheet-redesign`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **20 Dec 2026 (Window Rules sheet Paper redesign, `feat/window-rules-sheet-redesign`):** Redesigned `PickOpenWindowSheet` and `WindowRuleEditorSheet` in `Sources/Miri/WindowRulesSettings.swift` to match Miri's Paper design system with right-aligned `SettingsGroup` / `SettingsRow` controls, visual Placement cards (`Float`, `Keep tiled`, `No change`), progressive `More options` disclosure (`Open in background`, `Display`, conditional `Initial width`), a picked-window header pill, and an always-visible bounded `Matching open windows` card (with empty-app preview gating and 22-language translations in `Localization/Localizable.xcstrings`).
 - **20 Dec 2026 (CoverMorph shifted-edge unveil rounding fix and engine pin `4e4ee49b`, [#736](https://github.com/samanyudas/miri/issues/736), [engine PR #259](https://github.com/samanyudas/paneru/pull/259)):** Fixed nightly `CoverMorph` `NeverUnveilWiderThanPresented` failure (seed 175) by gating `unveil_ready_pictures` on continuous `Reframe::size_at(share)` instead of independently rounded edges from `Reframe::at(share)` ([engine PR #259](https://github.com/samanyudas/paneru/pull/259), `4e4ee49b`).
   Pinned `vendor/paneru` to `4e4ee49b` and updated `verify-paneru-invariants` `sync-commit`.
 - **20 Dec 2026 (Idle scheduling, hotkey diff, hidden Dock deferral, and engine pin `8698f86a`, [#738](https://github.com/samanyudas/miri/pull/738), [engine PR #258](https://github.com/samanyudas/paneru/pull/258)):** Merged Carbon hotkey binding diffing and hidden Miri Dock SwiftUI deferral ([#738](https://github.com/samanyudas/miri/pull/738), `c27fd5db`) and [engine PR #258](https://github.com/samanyudas/paneru/pull/258) (`8698f86a`: removed unused `RunFixedMainLoop` and `SpawnScene` schedules from `MainScheduleOrder` while setting `MessageRegistry::should_update = ShouldUpdateMessages::Always` to preserve per-frame message rotation).
@@ -48,6 +49,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **20 Dec 2026 (`feat/window-rules-sheet-redesign`):** Verified `make pre-push`, `make strings` (0 missing/broken across 22 languages), `make swift-test` (410/410), `make build`, and live `verify-miri` run `20261220-183501` (`cutoff`: 0 cut off across 8 pages at 880x640, interactive AX verification of Placement cards, `More options` disclosure, `Open in background` switch, and before/after ScreenCaptureKit captures with disposable `AXFixture` windows).
 - **20 Dec 2026 (`fix/pin-engine-4e4ee49b`, engine pin `4e4ee49b`):** Verified `make pre-push`, `make verify-paneru-invariants` (all 7 TLA+ specs + 57 mutants), `PANERU_PROP_MULTIPLIER=10` and `25` (500 seeds) `prop_cover_morph_lifecycle_unveil_and_stale_generation_invariants`, minimized shifted-edge unveil regression test, full `vendor/paneru` workspace tests, and `opus-loop` approval (1 round, Claude Opus 5.5 on high).
 - **20 Dec 2026 (`perf/pin-engine-8698f86a`, engine pin `8698f86a`):** Verified `make pre-push`, `make verify-paneru-invariants` (all 7 TLA+ specs + 57 mutants), `make swift-test` (410/410), full `vendor/paneru` workspace tests (including 5/5 `lifecycle_and_invariants`), `opus-loop` approval (2 rounds, Claude Opus 5.5 on high), and live `verify-miri` run `20261220-164241` (`bench-scroll`: 20 cycles in 16.65 s; `soak`: 60.2 s pass, RSS 82.6->72.4 MB, FDs 28->28, `tccd=662` at 11.0/s, `emfile=0`, `prompts=0`).
 - **20 Dec 2026 (`perf/pin-engine-c17596a0`, engine pin `c17596a0`):** Verified `make check` (`make lint` with 172/172 harness tests and 0 `check-compat` problems, `make swift-lint`, `make strings`, `make engine-lint`, `make build`, `make swift-test`, `make engine-test`, `make e2e` observed-granted and window recovery, `make package`), `make verify-paneru-invariants` (all 7 TLA+ specs + mutants), and live `verify-miri` run `20261220-144207` (`bench-scroll`: 20 cycles in 16.52 s, combined 30.16% CPU / 559.98M instr/cycle; `soak`: 60.2 s pass, RSS 81.4->74.1 MB, FDs 28->28, `tccd=602` at 10.0/s, `emfile=0`, `prompts=0`).
