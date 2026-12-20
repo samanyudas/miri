@@ -390,3 +390,16 @@ public struct Shortcuts: Sendable {
         }
     }
 }
+
+/// Resolved Carbon hot-key identity for an application shortcut (`Stop` or `Find a Window`),
+/// used to skip redundant `UnregisterEventHotKey` / `RegisterEventHotKey` calls when bindings stay unchanged.
+public struct ApplicationShortcutRegistration: Equatable, Sendable {
+    public let keyCode: UInt32
+    public let modifiers: Set<ChordModifier>
+
+    public init?(chord: Chord, layout: KeyLayout) {
+        guard !chord.modifiers.contains(.function), let keyCode = layout.keyCode(for: chord.key) else { return nil }
+        self.keyCode = UInt32(keyCode)
+        self.modifiers = chord.modifiers
+    }
+}

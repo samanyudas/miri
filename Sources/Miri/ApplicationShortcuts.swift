@@ -4,35 +4,54 @@ import MiriCore
 /// Global shortcuts that Miri handles, rather than sending directly to the engine.
 final class ApplicationShortcuts {
     private static let signature = OSType(0x4D_69_72_69)  // ASCII "Miri"
+    private struct RegisteredHotKey {
+        let registration: ApplicationShortcutRegistration
+        let id: UInt32
+        let hotKey: EventHotKeyRef
+    }
+
     private var actions: [UInt32: () -> Void] = [:]
     private var nextID: UInt32 = 1
-    private var hotKeys: [EventHotKeyRef] = []
+    private var registered: [RegisteredHotKey] = []
     private var handler: EventHandlerRef?
 
     isolated deinit {
-        for hotKey in hotKeys { UnregisterEventHotKey(hotKey) }
+        for entry in registered { UnregisterEventHotKey(entry.hotKey) }
         if let handler { RemoveEventHandler(handler) }
     }
 
-    /// Replaces the registered shortcuts. A chord with fn, or with a key the layout cannot place, is skipped, because
-    /// Carbon hot keys have no fn modifier.
+    /// Replaces the registered shortcuts only when the resolved Carbon hotkey bindings change.
+    /// A chord with fn, or with a key the layout cannot place, is skipped, because Carbon hot keys have no fn modifier.
     func register(_ shortcuts: [(chord: Chord, action: () -> Void)], layout: KeyLayout) {
-        for hotKey in hotKeys { UnregisterEventHotKey(hotKey) }
-        hotKeys = []
+        let resolved: [(registration: ApplicationShortcutRegistration, action: () -> Void)] = shortcuts.compactMap {
+            guard let registration = ApplicationShortcutRegistration(chord: $0.chord, layout: layout) else {
+                return nil
+            }
+            return (registration, $0.action)
+        }
+        if resolved.count == registered.count
+            && zip(resolved, registered).allSatisfy({ $0.registration == $1.registration })
+        {
+            for (desired, existing) in zip(resolved, registered) {
+                actions[existing.id] = desired.action
+            }
+            return
+        }
+        for entry in registered { UnregisterEventHotKey(entry.hotKey) }
+        registered = []
         actions = [:]
-        guard !shortcuts.isEmpty, installHandler() else { return }
-        for shortcut in shortcuts {
-            let chord = shortcut.chord
-            guard !chord.modifiers.contains(.function), let keyCode = layout.keyCode(for: chord.key) else { continue }
+        guard !resolved.isEmpty, installHandler() else { return }
+        for entry in resolved {
             let identifier = EventHotKeyID(signature: Self.signature, id: nextID)
             nextID &+= 1
             var hotKey: EventHotKeyRef?
             if RegisterEventHotKey(
-                UInt32(keyCode), Self.carbonModifiers(chord.modifiers), identifier, GetEventDispatcherTarget(), 0,
-                &hotKey) == noErr, let hotKey
+                entry.registration.keyCode, Self.carbonModifiers(entry.registration.modifiers), identifier,
+                GetEventDispatcherTarget(), 0, &hotKey) == noErr, let hotKey
             {
-                hotKeys.append(hotKey)
-                actions[identifier.id] = shortcut.action
+                registered.append(
+                    RegisteredHotKey(registration: entry.registration, id: identifier.id, hotKey: hotKey))
+                actions[identifier.id] = entry.action
             }
         }
     }
