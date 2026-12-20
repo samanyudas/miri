@@ -373,7 +373,6 @@ private struct PlacementCardsSection: View {
                     card(for: choice)
                 }
             }
-            .onMoveCommand(perform: move)
         }
     }
 
@@ -437,16 +436,6 @@ private struct PlacementCardsSection: View {
         }
         .frame(width: 52, height: 30)
         .background(Palette.track, in: .rect(cornerRadius: 5))
-    }
-
-    private func move(_ direction: MoveCommandDirection) {
-        let cases = PlacementChoice.allCases
-        guard let index = cases.firstIndex(of: selection) else { return }
-        switch direction {
-        case .left where index > 0: selection = cases[index - 1]
-        case .right where index < cases.count - 1: selection = cases[index + 1]
-        default: break
-        }
     }
 }
 
@@ -818,72 +807,75 @@ private struct PickOpenWindowSheet: View {
             .padding(.top, 20)
             .padding(.bottom, 14)
 
-            VStack(alignment: .leading, spacing: 14) {
-                switch suggestion {
-                case .reliable(let matcher):
-                    SettingsGroup {
-                        SettingsRow(
-                            title: WindowRulesSettings.matcherSummary(matcher),
-                            detail: String(localized: "Suggested match")
-                        ) {
-                            EmptyView()
-                        }
-                    }
-                case .unreliable:
-                    SettingsGroup {
-                        NoticeRow(
-                            kind: .info,
-                            text: String(
-                                localized:
-                                    "Miri could not find a reliable identifier, window type, or static title for this window. Choose how to proceed:"
-                            )
-                        )
-                        SettingsRow(title: String(localized: "Match")) {
-                            Picker("Match", selection: $fallbackChoice) {
-                                Text("All windows of this app").tag(FallbackChoice.allWindows)
-                                Text("Title contains").tag(FallbackChoice.titleContains)
-                                Text("Float once").tag(FallbackChoice.floatOnce)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch suggestion {
+                    case .reliable(let matcher):
+                        SettingsGroup {
+                            SettingsRow(
+                                title: WindowRulesSettings.matcherSummary(matcher),
+                                detail: String(localized: "Suggested match")
+                            ) {
+                                EmptyView()
                             }
-                            .labelsHidden()
-                            .fixedSize()
-                            .accessibilityIdentifier("miri.rules.scope")
                         }
-                        if fallbackChoice == .titleContains {
-                            TextField("Title contains", text: $titleContainsText, prompt: Text("Title contains"))
+                    case .unreliable:
+                        SettingsGroup {
+                            NoticeRow(
+                                kind: .info,
+                                text: String(
+                                    localized:
+                                        "Miri could not find a reliable identifier, window type, or static title for this window. Choose how to proceed:"
+                                )
+                            )
+                            SettingsRow(title: String(localized: "Match")) {
+                                Picker("Match", selection: $fallbackChoice) {
+                                    Text("All windows of this app").tag(FallbackChoice.allWindows)
+                                    Text("Title contains").tag(FallbackChoice.titleContains)
+                                    Text("Float once").tag(FallbackChoice.floatOnce)
+                                }
                                 .labelsHidden()
-                                .textFieldStyle(.plain)
-                                .font(.rowTitle)
-                                .fieldBox(focused: titleFieldFocused)
-                                .focused($titleFieldFocused)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
+                                .fixedSize()
+                                .accessibilityIdentifier("miri.rules.scope")
+                            }
+                            if fallbackChoice == .titleContains {
+                                TextField("Title contains", text: $titleContainsText, prompt: Text("Title contains"))
+                                    .labelsHidden()
+                                    .textFieldStyle(.plain)
+                                    .font(.rowTitle)
+                                    .fieldBox(focused: titleFieldFocused)
+                                    .focused($titleFieldFocused)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                            }
+                        }
+                    }
+
+                    if suggestion != .unreliable || fallbackChoice != .floatOnce {
+                        RuleActionSection(
+                            placement: $placementSelection,
+                            openInBackground: $openInBackground,
+                            display: $display,
+                            initialWidth: $initialWidth,
+                            showMoreOptions: $showMoreOptions,
+                            displays: displays,
+                            widthPresets: widthPresets,
+                            candidate: candidate,
+                            existingRules: existingRules,
+                            openWindows: openWindows)
+                    } else {
+                        SettingsGroup {
+                            NoticeRow(
+                                kind: .info,
+                                text: String(localized: "Floats this open window now without creating a saved rule.")
+                            )
                         }
                     }
                 }
-
-                if suggestion != .unreliable || fallbackChoice != .floatOnce {
-                    RuleActionSection(
-                        placement: $placementSelection,
-                        openInBackground: $openInBackground,
-                        display: $display,
-                        initialWidth: $initialWidth,
-                        showMoreOptions: $showMoreOptions,
-                        displays: displays,
-                        widthPresets: widthPresets,
-                        candidate: candidate,
-                        existingRules: existingRules,
-                        openWindows: openWindows)
-                } else {
-                    SettingsGroup {
-                        NoticeRow(
-                            kind: .info,
-                            text: String(localized: "Floats this open window now without creating a saved rule.")
-                        )
-                    }
-                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 18)
+            .scrollBounceBehavior(.basedOnSize)
 
             SheetFooterBar(
                 leading: {
@@ -906,7 +898,7 @@ private struct PickOpenWindowSheet: View {
                     }
                 })
         }
-        .frame(width: 504)
+        .frame(width: 504, height: 560)
     }
 
     private func select(_ window: OpenWindowSnapshot) {
@@ -1030,63 +1022,68 @@ private struct WindowRuleEditorSheet: View {
                 .padding(.top, 20)
                 .padding(.bottom, 14)
 
-            VStack(alignment: .leading, spacing: 14) {
-                SettingsGroup {
-                    SettingsRow(title: String(localized: "Application")) {
-                        Picker("Application", selection: $bundleID) {
-                            Text("Choose an app…").tag("")
-                            ForEach(installedApps) { app in
-                                Text(app.name).tag(app.bundleID)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    SettingsGroup {
+                        SettingsRow(title: String(localized: "Application")) {
+                            Picker("Application", selection: $bundleID) {
+                                Text("Choose an app…").tag("")
+                                ForEach(installedApps) { app in
+                                    Text(app.name).tag(app.bundleID)
+                                }
+                                if !bundleID.isEmpty && !installedApps.contains(where: { $0.bundleID == bundleID }) {
+                                    Text(bundleID)
+                                        .truncationMode(.middle)
+                                        .tag(bundleID)
+                                }
                             }
-                            if !bundleID.isEmpty && !installedApps.contains(where: { $0.bundleID == bundleID }) {
-                                Text(bundleID).tag(bundleID)
-                            }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        .accessibilityIdentifier("miri.rules.application")
-                    }
-                    SettingsRow(title: String(localized: "Match")) {
-                        Picker("Match", selection: $matcherKind) {
-                            Text("All windows of this app").tag(MatcherKind.allWindows)
-                            Text("Title contains").tag(MatcherKind.titleContains)
-                            Text("Exact title").tag(MatcherKind.exactTitle)
-                            Text("Accessibility identifier").tag(MatcherKind.identifier)
-                            Text("Window type").tag(MatcherKind.subrole)
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        .accessibilityIdentifier("miri.rules.match")
-                    }
-                    if matcherKind != .allWindows {
-                        TextField("Match value", text: $matcherValue, prompt: Text("Match value"))
                             .labelsHidden()
-                            .textFieldStyle(.plain)
-                            .font(.rowTitle)
-                            .fieldBox(focused: matchFieldFocused)
-                            .focused($matchFieldFocused)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
+                            .frame(maxWidth: 260, alignment: .trailing)
+                            .accessibilityIdentifier("miri.rules.application")
+                        }
+                        SettingsRow(title: String(localized: "Match")) {
+                            Picker("Match", selection: $matcherKind) {
+                                Text("All windows of this app").tag(MatcherKind.allWindows)
+                                Text("Title contains").tag(MatcherKind.titleContains)
+                                Text("Exact title").tag(MatcherKind.exactTitle)
+                                Text("Accessibility identifier").tag(MatcherKind.identifier)
+                                Text("Window type").tag(MatcherKind.subrole)
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            .accessibilityIdentifier("miri.rules.match")
+                        }
+                        if matcherKind != .allWindows {
+                            TextField("Match value", text: $matcherValue, prompt: Text("Match value"))
+                                .labelsHidden()
+                                .textFieldStyle(.plain)
+                                .font(.rowTitle)
+                                .fieldBox(focused: matchFieldFocused)
+                                .focused($matchFieldFocused)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                        }
                     }
-                }
 
-                RuleActionSection(
-                    placement: $placementSelection,
-                    openInBackground: $openInBackground,
-                    display: $display,
-                    initialWidth: $initialWidth,
-                    showMoreOptions: $showMoreOptions,
-                    preservedInitialWidth: initialRule?.initialWidth,
-                    displays: displays,
-                    widthPresets: widthPresets,
-                    candidate: needsAppSelection ? nil : candidate,
-                    emptyPreviewPrompt: String(localized: "Choose an app to preview matching open windows."),
-                    replacingRuleID: initialRule?.id,
-                    existingRules: existingRules,
-                    openWindows: openWindows)
+                    RuleActionSection(
+                        placement: $placementSelection,
+                        openInBackground: $openInBackground,
+                        display: $display,
+                        initialWidth: $initialWidth,
+                        showMoreOptions: $showMoreOptions,
+                        preservedInitialWidth: initialRule?.initialWidth,
+                        displays: displays,
+                        widthPresets: widthPresets,
+                        candidate: needsAppSelection ? nil : candidate,
+                        emptyPreviewPrompt: String(localized: "Choose an app to preview matching open windows."),
+                        replacingRuleID: initialRule?.id,
+                        existingRules: existingRules,
+                        openWindows: openWindows)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 18)
+            .scrollBounceBehavior(.basedOnSize)
 
             SheetFooterBar {
                 Button("Cancel", action: onCancel)
@@ -1097,7 +1094,7 @@ private struct WindowRuleEditorSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .frame(width: 504)
+        .frame(width: 504, height: 560)
         .background(Palette.content)
         .onAppear {
             if installedApps.isEmpty { installedApps = InstalledApp.allInstalled() }
@@ -1156,20 +1153,8 @@ private struct RulePreviewList: View {
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    if showAll && items.count > Self.collapsedLimit {
-                        ScrollView {
-                            VStack(spacing: 0) {
-                                ForEach(Array(visibleItems.enumerated()), id: \.offset) { index, item in
-                                    if index > 0 { Rectangle().fill(Palette.divider).frame(height: 1) }
-                                    previewRow(for: item)
-                                }
-                            }
-                        }
-                        .frame(height: min(CGFloat(items.count) * 48, 192))
-                    } else {
-                        ForEach(Array(visibleItems.enumerated()), id: \.offset) { _, item in
-                            previewRow(for: item)
-                        }
+                    ForEach(Array(visibleItems.enumerated()), id: \.offset) { _, item in
+                        previewRow(for: item)
                     }
                     if hiddenCount > 0 {
                         Button {
