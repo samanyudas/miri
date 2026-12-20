@@ -6,59 +6,47 @@ All notable changes to Miri are generated here from published GitHub Releases.
 
 ## [v0.1.5](https://github.com/samanyudas/miri/releases/tag/v0.1.5) - 2026-12-20
 
-### Added
-
-- **Added: Add Dock capture, pointer, scroll benchmark, Layout AX IDs, and AXFixture modes** ([#729](https://github.com/samanyudas/miri/pull/729))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Added: Add CoverMorph TLA+ model, nightly mutants, and pin engine 04233c64** ([#730](https://github.com/samanyudas/miri/pull/730))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Added: Add SwipeSettle TLA+, Kani layout proofs, and pin engine 1d1aa0c0** ([#732](https://github.com/samanyudas/miri/pull/732))
-  TODO: describe this user-visible change in one sentence before publishing.
-
 ### Fixed
 
-- **Fixed: Raise Sparkle update dialogs above floating Settings** ([#699](https://github.com/samanyudas/miri/pull/699))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Fixed: Pin Paneru 6dfe93e with native fullscreen display unplug fix** ([#700](https://github.com/samanyudas/miri/pull/700))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Fixed: Preserve reversed gesture verification across launch and verify unavailable setup states** ([#704](https://github.com/samanyudas/miri/pull/704))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Fixed: Hand off focus when minimizing floating windows and skip dead closing tabs** ([#709](https://github.com/samanyudas/miri/pull/709))
+- **Sparkle update dialogs hidden behind floating Settings** ([#699](https://github.com/samanyudas/miri/pull/699))
+  Check for Updates dialogs and "You're up to date!" alerts now open above the floating Settings window instead of behind it.
+- **Native fullscreen display unplug recovery** ([#700](https://github.com/samanyudas/miri/pull/700))
+  Fixed windows becoming jittery, unreachable, or detached after unplugging and reconnecting an external display showing a native macOS fullscreen window.
+- **Reversed trackpad gesture verification across launch** ([#704](https://github.com/samanyudas/miri/pull/704))
+  Relaunching Miri with Reverse swipe enabled no longer clears your confirmed trackpad gesture verification on startup.
+- **Focus handoff when minimizing floating windows and closing tabs** ([#709](https://github.com/samanyudas/miri/pull/709))
   Fixes focus handoff when minimizing a floating window and prevents toggling float from re-tiling a minimized window or a closing off-screen window from pulling focus off a maximized window.
-- **Fixed: Retry missed license refreshes, resume after in-flight stops, and harden engine gating** ([#710](https://github.com/samanyudas/miri/pull/710))
+- **License refresh retries and engine lifecycle recovery** ([#710](https://github.com/samanyudas/miri/pull/710))
   Fixes license refresh retries after transient offline periods, prevents window management from getting stuck stopped or restarting over a competing window manager, and prevents engine exit stalls when child processes inherit output pipes.
-- **Fixed: Fix bracket window rules with a linear-time regex NFA, CRLF TOML edits, and symlink writes** ([#711](https://github.com/samanyudas/miri/pull/711))
+- **Bracket window rules, regex safety, and config file saving** ([#711](https://github.com/samanyudas/miri/pull/711))
   Fixes window rules for titles containing `]`, eliminates UI freezes from complex hand-written title regexes, fixes CRLF and implicit-table TOML edits, and preserves symlinked `config.toml` files when saving settings.
-- **Fixed: Detect dock column swaps, sort stacked displays top-to-bottom, and recover off-top windows** ([#712](https://github.com/samanyudas/miri/pull/712))
+- **Miri Dock column swaps, stacked display order, and off-top recovery** ([#712](https://github.com/samanyudas/miri/pull/712))
   Fixes Miri Dock contextual peek on column swaps, aligns stacked display numbering with the engine, and ensures window recovery rescues windows stranded above the top edge or on mirrored displays.
-- **Fixed: Align parser and editor with Paneru's TOML 1.1 support** ([#713](https://github.com/samanyudas/miri/pull/713))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Fixed: Keep a leading byte order mark when loading and saving config.toml** ([#715](https://github.com/samanyudas/miri/pull/715))
-  Miri keeps a leading UTF-8 byte order mark in `config.toml`.
-- **Fixed: Check formatting across the whole engine workspace** ([#717](https://github.com/samanyudas/miri/pull/717))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Fixed: Latch Screen Recording refusals across false preflight and recheck queued renewals** ([#722](https://github.com/samanyudas/miri/pull/722))
+- **TOML 1.1 configuration compatibility** ([#713](https://github.com/samanyudas/miri/pull/713))
+  Settings now reads and preserves TOML 1.1 syntax accepted by Paneru, including `\xHH` escapes, multiline inline tables, and times without seconds.
+- **UTF-8 byte order mark preservation in `config.toml`** ([#715](https://github.com/samanyudas/miri/pull/715))
+  Miri keeps a leading UTF-8 byte order mark when loading and saving `config.toml`.
+- **Screen Recording refusal latching and stale edge-slice renewals** ([#722](https://github.com/samanyudas/miri/pull/722))
   Fixes a Screen Recording refusal edge case where a transient preflight failure could resume repeated capture prompts, and skips stale queued edge-slice renewals after Space or tab switches.
-- **Fixed: Enforce Swift concurrency and state invariants and update stale docs** ([#728](https://github.com/samanyudas/miri/pull/728))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Fixed: Recover pending windows after Cancel Automatic Start and tighten revocation shutdown** ([#731](https://github.com/samanyudas/miri/pull/731))
-  TODO: describe this user-visible change in one sentence before publishing.
+- **Window recovery after Cancel Automatic Start and revocation shutdown** ([#731](https://github.com/samanyudas/miri/pull/731))
+  Recovers pending stranded windows when Accessibility permission is re-granted after clicking Cancel Automatic Start, and stops the engine cleanly on Accessibility revocation or quit.
+- **Swipe paging boundary resets and native tab-group focus** ([#732](https://github.com/samanyudas/miri/pull/732))
+  Fixes swipe-paging focus verification at strip boundaries and confirms focus accurately across native macOS tab groups.
 
 ### Improved
 
-- **Improved: Talk directly to miri-engine over Mach ports in EngineClient** ([#718](https://github.com/samanyudas/miri/pull/718))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Improved: Batch baseline TLA+ rules and tune parallel TLC JVMs** ([#719](https://github.com/samanyudas/miri/pull/719))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Improved: Cut Miri Dock scrolling CPU by eliminating layout churn and sliver flip-flops** ([#721](https://github.com/samanyudas/miri/pull/721))
-  TODO: describe this user-visible change in one sentence before publishing.
-- **Improved: Pin paneru c17596a0 to cut capture readback, tccd rate, focus sleep, and scroll spin** ([#737](https://github.com/samanyudas/miri/pull/737))
-  Pins the bundled Paneru engine to `c17596a0`, reducing background capture CPU and `tccd` traffic, removing blocking focus sleeps and resolver spin waits, and pacing active animations to 120 Hz.
-
-### Changed
-
-- **Changed: Untangle MiriCore, Miri app, and test suite** ([#726](https://github.com/samanyudas/miri/pull/726))
-  TODO: describe this user-visible change in one sentence before publishing.
+- **Direct Mach port engine communication** ([#718](https://github.com/samanyudas/miri/pull/718))
+  Miri now communicates directly with `miri-engine` over macOS Mach ports instead of spawning helper subprocesses, reducing IPC latency and CPU overhead.
+- **Direct MessagePack IPC decoding** ([#734](https://github.com/samanyudas/miri/pull/734))
+  Decodes engine state updates directly from MessagePack without an intermediate JSON round-trip, lowering per-update app CPU and allocations.
+- **Lower Miri Dock CPU during scrolling** ([#721](https://github.com/samanyudas/miri/pull/721))
+  Cuts Miri Dock scrolling CPU by eliminating redundant layout passes and sliver visibility flip-flops.
+- **Lower app overhead for shortcuts and hidden Miri Dock updates** ([#738](https://github.com/samanyudas/miri/pull/738))
+  Defers hidden Miri Dock view updates until reveal and skips global shortcut re-registration when resolved key bindings have not changed.
+- **Lower background capture CPU, `tccd` traffic, and smoother scrolling** ([#737](https://github.com/samanyudas/miri/pull/737))
+  Updates the bundled Paneru engine to cut edge-slice capture readback CPU and `tccd` permission traffic, remove blocking focus sleeps and resolver spin waits, and pace active animations to 120 Hz.
+- **Lower idle engine wakeups and power** ([#739](https://github.com/samanyudas/miri/pull/739))
+  Removes unused fixed-timestep engine loops so `miri-engine` wakes less often and uses less power while idle.
 
 ## [v0.1.4](https://github.com/samanyudas/miri/releases/tag/v0.1.4) - 2026-12-16
 
