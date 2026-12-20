@@ -59,27 +59,10 @@ final class MachEngineTransport: EngineTransport, Sendable {
         }
     }
 
-    func send(_ request: EngineRequest, timeout: Duration) async throws -> Data {
-        let encoded = try PaneruWire.encodeRequest(request)
+    func queryState(timeout: Duration) async throws -> EngineQueryState {
         let timeoutMs = machTimeoutMilliseconds(from: timeout)
-
-        if !encoded.expectsReply {
-            try Task.checkCancellation()
-            return try await withCheckedThrowingContinuation { continuation in
-                machEngineRequestQueue.async {
-                    do {
-                        try self.sendWithRetry(
-                            payload: encoded.payload, replyPort: nil, carryPort: nil, timeoutMs: timeoutMs)
-                        continuation.resume(returning: Data())
-                    } catch {
-                        continuation.resume(throwing: error)
-                    }
-                }
-            }
-        }
-
         let runner = MachRequestRunner(
-            transport: self, payload: encoded.payload, timeout: timeout, timeoutMs: timeoutMs)
+            transport: self, payload: PaneruWire.queryStatePayload, timeout: timeout, timeoutMs: timeoutMs)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 runner.start(continuation: continuation)
@@ -89,7 +72,28 @@ final class MachEngineTransport: EngineTransport, Sendable {
         }
     }
 
-    func openEventStream() -> AsyncStream<Data> {
+    func send(_ request: EngineRequest, timeout: Duration) async throws {
+        let encoded = try PaneruWire.encodeRequest(request)
+        if encoded.expectsReply {
+            _ = try await queryState(timeout: timeout)
+            return
+        }
+        let timeoutMs = machTimeoutMilliseconds(from: timeout)
+        try Task.checkCancellation()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            machEngineRequestQueue.async {
+                do {
+                    try self.sendWithRetry(
+                        payload: encoded.payload, replyPort: nil, carryPort: nil, timeoutMs: timeoutMs)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func openEventStream() -> AsyncStream<MiriDockEngineEvent> {
         return AsyncStream { continuation in
             let session = MachSubscriptionSession(transport: self, continuation: continuation)
             continuation.onTermination = { _ in
@@ -239,11 +243,11 @@ private let machOolMsgSize = machHeaderSize + machBodySize + machOolSize  // 44
 private let machOolPortMsgSize = machOolMsgSize + machPortDescSize  // 56
 private let machRecvBufferBytes = 256
 
-private enum MachReceiveResult {
-    case message(Data)
+private enum MachReceiveResult<Value> {
+    case message(Value)
     case wouldBlock
     case peerGone
-    case failed(EngineClientError)
+    case failed(EngineClientError, payloadByteCount: Int?)
 }
 
 private func machTimeoutMilliseconds(from duration: Duration) -> mach_msg_timeout_t {
@@ -327,12 +331,15 @@ private func machSendOolMessage(
     }
 }
 
-private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiveResult {
+private func machTryReceiveOolMessage<Value>(
+    from port: mach_port_name_t,
+    decode: (UnsafeRawBufferPointer) throws -> Value
+) -> MachReceiveResult<Value> {
     var recvBuffer = [UInt64](repeating: 0, count: machRecvBufferBytes / MemoryLayout<UInt64>.size)
     return recvBuffer.withUnsafeMutableBytes { buf in
         guard let base = buf.baseAddress else {
             // Not interface text
-            return .failed(.transportFailed("Failed to allocate Mach receive buffer"))
+            return .failed(.transportFailed("Failed to allocate Mach receive buffer"), payloadByteCount: nil)
         }
         let headerPtr = base.assumingMemoryBound(to: mach_msg_header_t.self)
         let rc = mach_msg(
@@ -351,7 +358,7 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
         }
         guard rc == KERN_SUCCESS else {
             // Not interface text
-            return .failed(.transportFailed("Mach receive failed (\(rc))"))
+            return .failed(.transportFailed("Mach receive failed (\(rc))"), payloadByteCount: nil)
         }
 
         let header = buf.load(fromByteOffset: 0, as: mach_msg_header_t.self)
@@ -363,14 +370,16 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
                 mach_port_deallocate(mach_task_self_, header.msgh_remote_port)
             }
             // Not interface text
-            return .failed(.decodingFailed("Expected complex Mach message"))
+            return .failed(.decodingFailed("Expected complex Mach message"), payloadByteCount: nil)
         }
 
         let body = buf.load(fromByteOffset: machHeaderSize, as: mach_msg_body_t.self)
         guard body.msgh_descriptor_count == 1 else {
             mach_msg_destroy(headerPtr)
             // Not interface text
-            return .failed(.decodingFailed("Unexpected Mach descriptor count \(body.msgh_descriptor_count)"))
+            return .failed(
+                .decodingFailed("Unexpected Mach descriptor count \(body.msgh_descriptor_count)"),
+                payloadByteCount: nil)
         }
 
         var ool = mach_msg_ool_descriptor_t()
@@ -382,24 +391,30 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
         guard ool.type == mach_msg_descriptor_type_t(MACH_MSG_OOL_DESCRIPTOR) else {
             mach_msg_destroy(headerPtr)
             // Not interface text
-            return .failed(.decodingFailed("Expected OOL payload descriptor"))
+            return .failed(.decodingFailed("Expected OOL payload descriptor"), payloadByteCount: nil)
         }
 
         if header.msgh_remote_port != mach_port_t(MACH_PORT_NULL) {
             mach_port_deallocate(mach_task_self_, header.msgh_remote_port)
         }
 
-        let data: Data
-        if let address = ool.address, ool.size > 0 {
-            data = Data(bytes: address, count: Int(ool.size))
-            mach_vm_deallocate(
-                mach_task_self_,
-                mach_vm_address_t(UInt(bitPattern: address)),
-                mach_vm_size_t(ool.size))
-        } else {
-            data = Data()
+        let byteCount = Int(ool.size)
+        let buffer = UnsafeRawBufferPointer(start: ool.address, count: byteCount)
+        defer {
+            if let address = ool.address, ool.size > 0 {
+                mach_vm_deallocate(
+                    mach_task_self_,
+                    mach_vm_address_t(UInt(bitPattern: address)),
+                    mach_vm_size_t(ool.size))
+            }
         }
-        return .message(data)
+        do {
+            return .message(try decode(buffer))
+        } catch let error as EngineClientError {
+            return .failed(error, payloadByteCount: byteCount)
+        } catch {
+            return .failed(.decodingFailed(String(describing: error)), payloadByteCount: byteCount)
+        }
     }
 }
 
@@ -407,7 +422,7 @@ private func machTryReceiveOolMessage(from port: mach_port_name_t) -> MachReceiv
 
 private final class MachRequestRunner: Sendable {
     private struct State {
-        var continuation: CheckedContinuation<Data, any Error>?
+        var continuation: CheckedContinuation<EngineQueryState, any Error>?
         var source: (any DispatchSourceMachReceive)?
         var timer: (any DispatchSourceTimer)?
         var cancelled = false
@@ -427,7 +442,7 @@ private final class MachRequestRunner: Sendable {
         self.timeoutMs = timeoutMs
     }
 
-    func start(continuation: CheckedContinuation<Data, any Error>) {
+    func start(continuation: CheckedContinuation<EngineQueryState, any Error>) {
         let alreadyCancelled = state.withLock { current -> Bool in
             if current.cancelled {
                 current.finished = true
@@ -447,7 +462,7 @@ private final class MachRequestRunner: Sendable {
     }
 
     func cancel() {
-        let continuation = state.withLock { current -> CheckedContinuation<Data, any Error>? in
+        let continuation = state.withLock { current -> CheckedContinuation<EngineQueryState, any Error>? in
             current.cancelled = true
             guard !current.finished else { return nil }
             current.finished = true
@@ -515,26 +530,21 @@ private final class MachRequestRunner: Sendable {
     }
 
     private func handleReceive(port: mach_port_name_t) {
-        switch machTryReceiveOolMessage(from: port) {
+        switch machTryReceiveOolMessage(from: port, decode: PaneruWire.decodeQueryState) {
         case .wouldBlock:
             return
         case .peerGone:
             // Not interface text
             finish(with: .failure(EngineClientError.transportFailed("Engine exited before answering Mach request")))
-        case .failed(let error):
+        case .failed(let error, _):
             finish(with: .failure(error))
-        case .message(let payload):
-            do {
-                let json = try PaneruWire.decodeQueryStateJSON(payload)
-                finish(with: .success(json))
-            } catch {
-                finish(with: .failure(error))
-            }
+        case .message(let state):
+            finish(with: .success(state))
         }
     }
 
-    private func finish(with result: Result<Data, any Error>) {
-        let continuation = state.withLock { current -> CheckedContinuation<Data, any Error>? in
+    private func finish(with result: Result<EngineQueryState, any Error>) {
+        let continuation = state.withLock { current -> CheckedContinuation<EngineQueryState, any Error>? in
             guard !current.finished else { return nil }
             current.finished = true
             let cont = current.continuation
@@ -558,11 +568,11 @@ private final class MachSubscriptionSession: Sendable {
     }
 
     private let transport: MachEngineTransport
-    private let continuation: AsyncStream<Data>.Continuation
+    private let continuation: AsyncStream<MiriDockEngineEvent>.Continuation
     private let queue = DispatchQueue(label: "io.github.samanyudas.miri.mach-subscribe", qos: .userInitiated)
     private let state = Mutex(State())
 
-    init(transport: MachEngineTransport, continuation: AsyncStream<Data>.Continuation) {
+    init(transport: MachEngineTransport, continuation: AsyncStream<MiriDockEngineEvent>.Continuation) {
         self.transport = transport
         self.continuation = continuation
     }
@@ -653,35 +663,23 @@ private final class MachSubscriptionSession: Sendable {
 
     private func drainEvents(port: mach_port_name_t) {
         while !state.withLock({ $0.stopped }) {
-            switch machTryReceiveOolMessage(from: port) {
+            switch machTryReceiveOolMessage(from: port, decode: PaneruWire.decodeSubscribeEvent) {
             case .wouldBlock:
                 return
             case .peerGone:
                 stop()
                 return
-            case .failed(let error):
+            case .failed(let error, let payloadByteCount):
                 if !state.withLock({ $0.stopped }) {
                     // Surface malformed packet errors while keeping the subscription live.
-                    transport.reportEventDecodeFailure(error)
+                    transport.reportEventDecodeFailure(error, payloadByteCount: payloadByteCount)
                 }
                 if case .transportFailed = error {
                     return
                 }
                 continue
-            case .message(let payload):
-                do {
-                    let json = try PaneruWire.decodeSubscribeEventJSON(payload)
-                    continuation.yield(json)
-                } catch let error as EngineClientError {
-                    if !state.withLock({ $0.stopped }) {
-                        transport.reportEventDecodeFailure(error, payloadByteCount: payload.count)
-                    }
-                } catch {
-                    if !state.withLock({ $0.stopped }) {
-                        transport.reportEventDecodeFailure(
-                            .decodingFailed(String(describing: error)), payloadByteCount: payload.count)
-                    }
-                }
+            case .message(let event):
+                continuation.yield(event)
             }
         }
     }
@@ -695,17 +693,24 @@ enum PaneruWire {
     private static let stateTag = "State"  // Not interface text
     private static let errorTag = "Error"  // Not interface text
 
+    private enum SubscribeEventTag {
+        case windowFocused
+        case onScreenChanged
+        case other
+    }
+
     struct EncodedRequest: Equatable, Sendable {
         let payload: Data
         let expectsReply: Bool
     }
 
+    static let queryStatePayload: Data = MessagePack.encode(.map([.init(.string(queryTag), .string("state"))]))
+    static let subscribePayload: Data = MessagePack.encode(.string(subscribeTag))
+
     static func encodeRequest(_ request: EngineRequest) throws -> EncodedRequest {
         switch request {
         case .queryState:
-            return EncodedRequest(
-                payload: MessagePack.encode(.map([.init(.string(queryTag), .string("state"))])),
-                expectsReply: true)
+            return EncodedRequest(payload: queryStatePayload, expectsReply: true)
         case .focusWindow(let id):
             return try encodeWindowCommand(operationKey: "focus_id", id: id)
         case .floatWindow(let id):
@@ -728,7 +733,249 @@ enum PaneruWire {
         return EncodedRequest(payload: payload, expectsReply: false)
     }
 
-    static let subscribePayload: Data = MessagePack.encode(.string(subscribeTag))
+    static func decodeQueryState(_ payload: Data) throws -> EngineQueryState {
+        try payload.withUnsafeBytes { try decodeQueryState($0) }
+    }
+
+    static func decodeQueryState(_ buffer: UnsafeRawBufferPointer) throws -> EngineQueryState {
+        do {
+            var reader = MessagePackReader(buffer)
+            let marker = try reader.peekByte()
+            guard MessagePackReader.isMapMarker(marker) else {
+                try reader.skipValue(depth: 0, requireJSONCompatible: false)
+                if reader.remaining > 0 {
+                    throw MessagePackError.trailingBytes(reader.remaining)
+                }
+                // Not interface text
+                throw EngineClientError.decodingFailed("Unexpected Mach response payload")
+            }
+
+            let rootCount = try reader.readMapCount(depth: 0)
+            var errorMessage: String?
+            var decodedState: EngineQueryState?
+
+            for _ in 0..<rootCount {
+                guard let key = try reader.readOptionalStringKeySlice(depth: 1) else {
+                    try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                    continue
+                }
+                // Not interface text
+                if key.count == 5, MessagePackReader.equalsASCII(key, "Error") {
+                    if errorMessage == nil, MessagePackReader.isStringMarker(try reader.peekByte()) {
+                        errorMessage = try reader.readString()
+                    } else {
+                        try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                    }
+                    // Not interface text
+                } else if key.count == 5, MessagePackReader.equalsASCII(key, "Query"),
+                    decodedState == nil, errorMessage == nil
+                {
+                    if MessagePackReader.isMapMarker(try reader.peekByte()) {
+                        let queryCount = try reader.readMapCount(depth: 1)
+                        for _ in 0..<queryCount {
+                            guard let queryKey = try reader.readOptionalStringKeySlice(depth: 2) else {
+                                try reader.skipValue(depth: 2, requireJSONCompatible: false)
+                                continue
+                            }
+                            // Not interface text
+                            if queryKey.count == 5, MessagePackReader.equalsASCII(queryKey, "State"),
+                                decodedState == nil
+                            {
+                                decodedState = try EngineQueryState.decode(from: &reader, depth: 2)
+                            } else {
+                                guard MessagePackReader.isValidUTF8(queryKey) else {
+                                    throw MessagePackError.invalidUTF8
+                                }
+                                try reader.skipValue(depth: 2, requireJSONCompatible: false)
+                            }
+                        }
+                    } else {
+                        try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                    }
+                } else {
+                    guard MessagePackReader.isValidUTF8(key) else {
+                        throw MessagePackError.invalidUTF8
+                    }
+                    try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                }
+            }
+
+            if reader.remaining > 0 {
+                throw MessagePackError.trailingBytes(reader.remaining)
+            }
+            if let errorMessage {
+                throw EngineClientError.transportFailed(errorMessage)
+            }
+            guard let decodedState else {
+                // Not interface text
+                throw EngineClientError.decodingFailed("Unexpected Mach response payload")
+            }
+            return decodedState
+        } catch let error as EngineClientError {
+            throw error
+        } catch let error as MessagePackError {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
+        } catch {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Failed to decode state payload: \(error)")
+        }
+    }
+
+    static func decodeSubscribeEvent(_ payload: Data) throws -> MiriDockEngineEvent {
+        try payload.withUnsafeBytes { try decodeSubscribeEvent($0) }
+    }
+
+    static func decodeSubscribeEvent(_ buffer: UnsafeRawBufferPointer) throws -> MiriDockEngineEvent {
+        do {
+            var reader = MessagePackReader(buffer)
+            let marker = try reader.peekByte()
+            let event: MiriDockEngineEvent
+
+            if MessagePackReader.isStringMarker(marker) {
+                let tag = try reader.readStringSlice()
+                if tag.count == 14, MessagePackReader.equalsASCII(tag, "window_focused") {
+                    event = .windowFocused(windowId: nil)
+                } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
+                    event = .onScreenChanged(focusedWindowId: nil)
+                } else {
+                    guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
+                    event = .layoutChanged
+                }
+            } else if MessagePackReader.isMapMarker(marker) {
+                let count = try reader.readMapCount(depth: 0)
+                guard count == 1 else {
+                    for _ in 0..<count {
+                        try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                        try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                    }
+                    if reader.remaining > 0 {
+                        throw MessagePackError.trailingBytes(reader.remaining)
+                    }
+                    // Not interface text
+                    throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
+                }
+
+                let keyMarker = try reader.peekByte()
+                guard MessagePackReader.isStringMarker(keyMarker) else {
+                    try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                    try reader.skipValue(depth: 1, requireJSONCompatible: false)
+                    if reader.remaining > 0 {
+                        throw MessagePackError.trailingBytes(reader.remaining)
+                    }
+                    // Not interface text
+                    throw EngineClientError.decodingFailed("Non-string StateEvent tag")
+                }
+
+                let tag = try reader.readStringSlice()
+                let tagKind: SubscribeEventTag
+                if tag.count == 14, MessagePackReader.equalsASCII(tag, "window_focused") {
+                    tagKind = .windowFocused
+                } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
+                    tagKind = .onScreenChanged
+                } else {
+                    guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
+                    tagKind = .other
+                }
+
+                let valueMarker = try reader.peekByte()
+                if MessagePackReader.isMapMarker(valueMarker) {
+                    event = try decodeSubscribeEventFields(tag: tagKind, reader: &reader, depth: 1)
+                } else {
+                    try reader.skipValue(depth: 1, requireJSONCompatible: true)
+                    event =
+                        switch tagKind {
+                        case .windowFocused: .windowFocused(windowId: nil)
+                        case .onScreenChanged: .onScreenChanged(focusedWindowId: nil)
+                        case .other: .layoutChanged
+                        }
+                }
+            } else {
+                try reader.skipValue(depth: 0, requireJSONCompatible: false)
+                if reader.remaining > 0 {
+                    throw MessagePackError.trailingBytes(reader.remaining)
+                }
+                // Not interface text
+                throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
+            }
+
+            if reader.remaining > 0 {
+                throw MessagePackError.trailingBytes(reader.remaining)
+            }
+            return event
+        } catch let error as EngineClientError {
+            throw error
+        } catch let error as MessagePackError {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
+        } catch {
+            // Not interface text
+            throw EngineClientError.decodingFailed("Failed to decode StateEvent payload: \(error)")
+        }
+    }
+
+    private static func decodeSubscribeEventFields(
+        tag: SubscribeEventTag,
+        reader: inout MessagePackReader,
+        depth: Int
+    ) throws -> MiriDockEngineEvent {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        switch tag {
+        case .windowFocused:
+            var windowId: Int32?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                if key.count == 9, MessagePackReader.equalsASCII(key, "window_id") {
+                    windowId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(Int32.self)
+                } else {
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            return .windowFocused(windowId: windowId)
+        case .onScreenChanged:
+            var focusedWindowId: Int32?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                if key.count == 6, MessagePackReader.equalsASCII(key, "active") {
+                    focusedWindowId =
+                        try reader.consumeNilIfPresent()
+                        ? nil : decodeActiveFocusedWindowId(reader: &reader, depth: fieldDepth)
+                } else {
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            return .onScreenChanged(focusedWindowId: focusedWindowId)
+        case .other:
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+            return .layoutChanged
+        }
+    }
+
+    private static func decodeActiveFocusedWindowId(
+        reader: inout MessagePackReader,
+        depth: Int
+    ) throws -> Int32? {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        var focusedWindowId: Int32?
+        for _ in 0..<count {
+            let key = try reader.readMapKeySlice(depth: fieldDepth)
+            if key.count == 17, MessagePackReader.equalsASCII(key, "focused_window_id") {
+                focusedWindowId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(Int32.self)
+            } else {
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+        }
+        return focusedWindowId
+    }
 
     static func decodeQueryStateJSON(_ payload: Data) throws -> Data {
         let root: MessagePackValue

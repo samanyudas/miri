@@ -799,12 +799,22 @@ private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
     var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
     let terminations = AsyncStream<Int>.makeStream()
 
-    func send(_ request: EngineRequest, timeout: Duration) async throws -> Data {
-        lock.withLock { _requests.append(request) }
-        return try await requestHandler(request, timeout)
+    func queryState(timeout: Duration) async throws -> EngineQueryState {
+        lock.withLock { _requests.append(.queryState) }
+        let data = try await requestHandler(.queryState, timeout)
+        do {
+            return try EngineQueryState(json: data)
+        } catch {
+            throw EngineClientError.decodingFailed(String(describing: error))
+        }
     }
 
-    func openEventStream() -> AsyncStream<Data> {
+    func send(_ request: EngineRequest, timeout: Duration) async throws {
+        lock.withLock { _requests.append(request) }
+        _ = try await requestHandler(request, timeout)
+    }
+
+    func openEventStream() -> AsyncStream<MiriDockEngineEvent> {
         let script: (lines: [Data], keepOpen: Bool, onOpen: (@Sendable () -> Void)?) = lock.withLock {
             streamScripts.isEmpty ? ([], false, nil) : streamScripts.removeFirst()
         }
@@ -819,7 +829,9 @@ private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
             }
             script.onOpen?()
             for line in script.lines {
-                continuation.yield(line)
+                if let event = MiriDockEngineEvent.parse(line: line) {
+                    continuation.yield(event)
+                }
             }
             if !script.keepOpen {
                 continuation.finish()
