@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-20 on branch `perf/pin-engine-8698f86a`
+Updated: 2026-12-20 on branch `fix/pin-engine-4e4ee49b`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **20 Dec 2026 (CoverMorph shifted-edge unveil rounding fix and engine pin `4e4ee49b`, [#736](https://github.com/samanyudas/miri/issues/736), [engine PR #259](https://github.com/samanyudas/paneru/pull/259)):** Fixed nightly `CoverMorph` `NeverUnveilWiderThanPresented` failure (seed 175) by gating `unveil_ready_pictures` on continuous `Reframe::size_at(share)` instead of independently rounded edges from `Reframe::at(share)` ([engine PR #259](https://github.com/samanyudas/paneru/pull/259), `4e4ee49b`).
+  Pinned `vendor/paneru` to `4e4ee49b` and updated `verify-paneru-invariants` `sync-commit`.
 - **20 Dec 2026 (Idle scheduling, hotkey diff, hidden Dock deferral, and engine pin `8698f86a`, [#738](https://github.com/samanyudas/miri/pull/738), [engine PR #258](https://github.com/samanyudas/paneru/pull/258)):** Merged Carbon hotkey binding diffing and hidden Miri Dock SwiftUI deferral ([#738](https://github.com/samanyudas/miri/pull/738), `c27fd5db`) and [engine PR #258](https://github.com/samanyudas/paneru/pull/258) (`8698f86a`: removed unused `RunFixedMainLoop` and `SpawnScene` schedules from `MainScheduleOrder` while setting `MessageRegistry::should_update = ShouldUpdateMessages::Always` to preserve per-frame message rotation).
   Pinned `vendor/paneru` to `8698f86a` and updated `verify-paneru-invariants` `sync-commit`.
 - **20 Dec 2026 (Runtime performance wave and engine pin `c17596a0`, [#734](https://github.com/samanyudas/miri/pull/734), [#735](https://github.com/samanyudas/miri/pull/735), [#737](https://github.com/samanyudas/miri/pull/737), [engine PR #257](https://github.com/samanyudas/paneru/pull/257)):** Merged direct Mach MessagePack IPC decoding ([#734](https://github.com/samanyudas/miri/pull/734), `01aa566f`), `fast-release` incremental dev engine builds with aligned CI caches ([#735](https://github.com/samanyudas/miri/pull/735), `7addf555`), and [engine PR #257](https://github.com/samanyudas/paneru/pull/257) (`c17596a0`: monotonic capture `Digest`, `ShareableCache` epoch coalescing, async `focus_without_raise`, zero-spin `WindowResolver`, 120 Hz active animation pacing, and synchronous cached refresh with background edge photos up to about 36 s old).
@@ -46,6 +48,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **20 Dec 2026 (`fix/pin-engine-4e4ee49b`, engine pin `4e4ee49b`):** Verified `make pre-push`, `make verify-paneru-invariants` (all 7 TLA+ specs + 57 mutants), `PANERU_PROP_MULTIPLIER=10` and `25` (500 seeds) `prop_cover_morph_lifecycle_unveil_and_stale_generation_invariants`, minimized shifted-edge unveil regression test, full `vendor/paneru` workspace tests, and `opus-loop` approval (1 round, Claude Opus 5.5 on high).
 - **20 Dec 2026 (`perf/pin-engine-8698f86a`, engine pin `8698f86a`):** Verified `make pre-push`, `make verify-paneru-invariants` (all 7 TLA+ specs + 57 mutants), `make swift-test` (410/410), full `vendor/paneru` workspace tests (including 5/5 `lifecycle_and_invariants`), `opus-loop` approval (2 rounds, Claude Opus 5.5 on high), and live `verify-miri` run `20261220-164241` (`bench-scroll`: 20 cycles in 16.65 s; `soak`: 60.2 s pass, RSS 82.6->72.4 MB, FDs 28->28, `tccd=662` at 11.0/s, `emfile=0`, `prompts=0`).
 - **20 Dec 2026 (`perf/pin-engine-c17596a0`, engine pin `c17596a0`):** Verified `make check` (`make lint` with 172/172 harness tests and 0 `check-compat` problems, `make swift-lint`, `make strings`, `make engine-lint`, `make build`, `make swift-test`, `make engine-test`, `make e2e` observed-granted and window recovery, `make package`), `make verify-paneru-invariants` (all 7 TLA+ specs + mutants), and live `verify-miri` run `20261220-144207` (`bench-scroll`: 20 cycles in 16.52 s, combined 30.16% CPU / 559.98M instr/cycle; `soak`: 60.2 s pass, RSS 81.4->74.1 MB, FDs 28->28, `tccd=602` at 10.0/s, `emfile=0`, `prompts=0`).
 - **19 Dec 2026 (`feat/wave2-swipe-settle-kani-engine-pin`, engine pin `1d1aa0c0`):** Verified `make check` (`make lint` with 168/168 harness tests and 0 `check-compat` problems, `make swift-lint`, `make strings`, `make engine-lint`, `make build`, `make swift-test` 403/403, `make engine-test` 2,068/2,068, `make e2e`, `make package`), `make verify` (all 9 TLA+ specs including `SwipeSettle.tla` 5,846 distinct states / 5 rules / 14 mutants), and `make verify-kani` (18/18 Kani/CBMC proofs verified, 0 failed).
