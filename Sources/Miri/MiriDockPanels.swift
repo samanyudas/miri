@@ -86,12 +86,13 @@ extension MiriDockController {
     }
 
     func updatePanelPresentation(show: Bool) {
-        let panel = ensureDockPanel()
         let wasVisible = isVisible
         if isVisible != show {
             isVisible = show
         }
         if show {
+            commitLatestSnapshotToView()
+            let panel = ensureDockPanel()
             guard let screen = activeScreen() else { return }
             if !wasVisible || lastPanelLayout == nil {
                 guard let target = targetDockFrame(for: panel, on: screen) else { return }
@@ -128,7 +129,7 @@ extension MiriDockController {
             }
         } else {
             lastPanelLayout = nil
-            if wasVisible {
+            if wasVisible, let panel = dockPanel {
                 hideTooltip()
                 closePicker()
                 dockFrameAnimationGeneration &+= 1
@@ -330,7 +331,7 @@ extension MiriDockController {
     }
 
     func activeScreen() -> NSScreen? {
-        if let displayId = state.snapshot.displayId {
+        if let displayId = latestSnapshot.displayId {
             if let cached = cachedActiveScreen, cached.displayId == displayId {
                 return cached.screen
             }

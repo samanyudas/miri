@@ -67,8 +67,8 @@ final class MiriDockController {
     var pressedPickerWindowId: Int32?
     /// Cached `(displayId, screen)` matched by display ID so high-rate mouse-move events never bridge `NSScreen.screens`.
     var cachedActiveScreen: (displayId: UInt32, screen: NSScreen)?
-    /// Full latest snapshot including `leadingFrameX` for peek detection without forcing SwiftUI redraws on pixel steps.
-    private var latestSnapshot = MiriDockSnapshot.empty
+    /// Full latest snapshot including `leadingFrameX` for peek detection without forcing SwiftUI redraws on pixel steps or while hidden.
+    var latestSnapshot = MiriDockSnapshot.empty
     /// Screen frame, placement, and target frame last applied to `dockPanel` so repeated visible updates skip synchronous layout passes while still correcting displaced panels.
     var lastPanelLayout: (visibleFrame: CGRect, placement: MiriDockPlacement, targetFrame: CGRect)?
 
@@ -128,7 +128,8 @@ final class MiriDockController {
         if !excluded.isEmpty {
             hideTooltip()
             closePicker(animated: false)
-            applySnapshot(filtered)
+            latestSnapshot = filtered
+            commitLatestSnapshotToView()
             if filtered.columns.isEmpty {
                 updatePanelPresentation(show: false)
             }
@@ -215,11 +216,11 @@ final class MiriDockController {
         if visibilityMode == .always {
             autoHideTask?.cancel()
             autoHideTask = nil
-            updatePanelPresentation(show: !state.snapshot.columns.isEmpty)
+            updatePanelPresentation(show: !latestSnapshot.columns.isEmpty)
         } else if enteredContextualPeek {
-            updatePanelPresentation(show: isVisible && isDockActive && !state.snapshot.columns.isEmpty)
+            updatePanelPresentation(show: isVisible && isDockActive && !latestSnapshot.columns.isEmpty)
         } else {
-            updatePanelPresentation(show: isVisible && !state.snapshot.columns.isEmpty)
+            updatePanelPresentation(show: isVisible && !latestSnapshot.columns.isEmpty)
         }
         scheduleRefresh()
     }
@@ -599,8 +600,13 @@ final class MiriDockController {
 
     private func applySnapshot(_ next: MiriDockSnapshot) {
         latestSnapshot = next
-        if !next.hasSameVisualState(as: state.snapshot) {
-            state.snapshot = next
+        guard isVisible else { return }
+        commitLatestSnapshotToView()
+    }
+
+    func commitLatestSnapshotToView() {
+        if !latestSnapshot.hasSameVisualState(as: state.snapshot) {
+            state.snapshot = latestSnapshot
             syncViewState()
         }
     }
@@ -773,7 +779,7 @@ final class MiriDockController {
     }
 
     private func handlePointerMoved(_ location: CGPoint) {
-        guard visibilityMode == .contextualPeek, !state.snapshot.columns.isEmpty else { return }
+        guard visibilityMode == .contextualPeek, !latestSnapshot.columns.isEmpty else { return }
         if let screen = activeScreen(),
             MiriDockGeometry.isPointerInHoverBand(
                 location, in: screen.visibleFrame, screenFrame: screen.frame, placement: placement)
@@ -783,12 +789,12 @@ final class MiriDockController {
     }
 
     private func handleDragActivity() {
-        guard visibilityMode == .contextualPeek, !state.snapshot.columns.isEmpty else { return }
+        guard visibilityMode == .contextualPeek, !latestSnapshot.columns.isEmpty else { return }
         revealPeek()
     }
 
     private func revealPeek() {
-        guard !state.snapshot.columns.isEmpty else { return }
+        guard !latestSnapshot.columns.isEmpty else { return }
         updatePanelPresentation(show: true)
         if !isDockActive {
             scheduleAutoHide()

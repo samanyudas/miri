@@ -615,4 +615,18 @@ import Testing
         // ⌘Q on AZERTY is the key at the US A position.
         #expect(system.conflict(for: Chord([.command], "q"))?.keyCode == 0)
     }
+
+    @Test func applicationShortcutRegistrationsSkipFunctionAndMatchUnchangedBindings() {
+        let regular = Chord([.control, .option], "return")
+        let withFn = Chord([.control, .function], "return")
+        let other = Chord([.control, .option], "q")
+
+        let first = ApplicationShortcutRegistration.resolve([regular, withFn], layout: KeyLayout.positional)
+        let repeated = ApplicationShortcutRegistration.resolve([regular, withFn], layout: KeyLayout.positional)
+        let changed = ApplicationShortcutRegistration.resolve([regular, other], layout: KeyLayout.positional)
+
+        #expect(first.count == 1)
+        #expect(first == repeated)
+        #expect(first != changed)
+    }
 }
