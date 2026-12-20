@@ -92,10 +92,15 @@ else
     # codegen-units = 256) so Miri Developer runs without unoptimized Rust precondition overhead.
     # Default to line-tables-only for profiler/backtrace symbols with a small disk footprint, while
     # honoring explicit CARGO_PROFILE_FAST_RELEASE_DEBUG or legacy CARGO_PROFILE_DEV_DEBUG overrides.
+    # fast-release inherits release (where Cargo defaults incremental = false), so re-enable incremental
+    # compilation for local rebuilds; CARGO_INCREMENTAL=0 still overrides it in CI and low-disk runs.
     dev_engine_debug="${CARGO_PROFILE_FAST_RELEASE_DEBUG:-${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}}"
+    dev_engine_incremental="${CARGO_PROFILE_FAST_RELEASE_INCREMENTAL:-true}"
     swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
-    env -u CARGO_BUILD_TARGET CARGO_PROFILE_FAST_RELEASE_DEBUG="$dev_engine_debug" \
+    env -u CARGO_BUILD_TARGET \
+        CARGO_PROFILE_FAST_RELEASE_DEBUG="$dev_engine_debug" \
+        CARGO_PROFILE_FAST_RELEASE_INCREMENTAL="$dev_engine_incremental" \
         cargo build --profile fast-release --manifest-path vendor/paneru/Cargo.toml \
         --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
     cargo_pid=$!

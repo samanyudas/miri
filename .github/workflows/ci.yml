@@ -13,27 +13,6 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-env:
-  # Shared artifact paths for the exact-pin Paneru crate overlay restored on top of Swatinem/rust-cache.
-  # Cargo writes the library as deps/libpaneru.rlib with no hash suffix, so its glob must not require a dash.
-  PANERU_CRATE_CACHE_PATHS: |
-    vendor/paneru/target/debug/paneru
-    vendor/paneru/target/debug/paneru.d
-    vendor/paneru/target/debug/libpaneru*
-    vendor/paneru/target/debug/deps/paneru-*
-    vendor/paneru/target/debug/deps/paneru_*
-    vendor/paneru/target/debug/deps/libpaneru*
-    vendor/paneru/target/debug/deps/displays_and_spaces-*
-    vendor/paneru/target/debug/deps/drag_and_stacks-*
-    vendor/paneru/target/debug/deps/interaction_and_input-*
-    vendor/paneru/target/debug/deps/layout_and_tiling-*
-    vendor/paneru/target/debug/deps/lifecycle_and_invariants-*
-    vendor/paneru/target/debug/deps/strip_cover_and_slices-*
-    vendor/paneru/target/debug/.fingerprint/paneru-*
-    vendor/paneru/target/debug/.fingerprint/paneru_*
-    vendor/paneru/target/debug/build/paneru-*
-    vendor/paneru/target/debug/build/paneru_*
-
 jobs:
   lint:
     name: Docs, harness, and compatibility
@@ -190,6 +169,25 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      # Exact-pin Paneru crate overlay restored on top of Swatinem/rust-cache for debug clippy/test builds.
+      # Cargo writes the library as deps/libpaneru.rlib with no hash suffix, so its glob must not require a dash.
+      PANERU_CRATE_CACHE_PATHS: |
+        vendor/paneru/target/debug/paneru
+        vendor/paneru/target/debug/paneru.d
+        vendor/paneru/target/debug/libpaneru*
+        vendor/paneru/target/debug/deps/paneru-*
+        vendor/paneru/target/debug/deps/paneru_*
+        vendor/paneru/target/debug/deps/libpaneru*
+        vendor/paneru/target/debug/deps/displays_and_spaces-*
+        vendor/paneru/target/debug/deps/drag_and_stacks-*
+        vendor/paneru/target/debug/deps/interaction_and_input-*
+        vendor/paneru/target/debug/deps/layout_and_tiling-*
+        vendor/paneru/target/debug/deps/lifecycle_and_invariants-*
+        vendor/paneru/target/debug/deps/strip_cover_and_slices-*
+        vendor/paneru/target/debug/.fingerprint/paneru-*
+        vendor/paneru/target/debug/.fingerprint/paneru_*
+        vendor/paneru/target/debug/build/paneru-*
+        vendor/paneru/target/debug/build/paneru_*
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,7 +263,20 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_FAST_RELEASE_DEBUG: line-tables-only
+      # Exact-pin Paneru crate overlay restored on top of Swatinem/rust-cache for the fast-release app build.
+      # Cargo writes the library as deps/libpaneru.rlib with no hash suffix, so its glob must not require a dash.
+      PANERU_CRATE_CACHE_PATHS: |
+        vendor/paneru/target/fast-release/paneru
+        vendor/paneru/target/fast-release/paneru.d
+        vendor/paneru/target/fast-release/libpaneru*
+        vendor/paneru/target/fast-release/deps/paneru-*
+        vendor/paneru/target/fast-release/deps/paneru_*
+        vendor/paneru/target/fast-release/deps/libpaneru*
+        vendor/paneru/target/fast-release/.fingerprint/paneru-*
+        vendor/paneru/target/fast-release/.fingerprint/paneru_*
+        vendor/paneru/target/fast-release/build/paneru-*
+        vendor/paneru/target/fast-release/build/paneru_*
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -332,7 +343,7 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
-          key: line-tables
+          key: fast-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin matches so Cargo checks freshness and skips unchanged rebuilds.
       - name: Restore Paneru crate cache
@@ -340,7 +351,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
-          key: v2-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          key: v3-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Check prerequisites
         run: make doctor
       - name: Set up sccache (Cloudflare R2)
