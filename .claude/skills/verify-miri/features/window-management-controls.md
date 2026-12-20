@@ -23,9 +23,9 @@ The status line says what the engine does, and Miri remembers a Stop across laun
 - Settings > General: the banner buttons while management is paused, waiting for setup, or failed, plus the `Updates` section (`Developer build` in `Miri Developer`, Sparkle 2 controls in direct release builds, or Homebrew upgrade command in Cask installs).
 - Settings > Diagnostics: `Restart Engine` while the engine runs or restarts (disabled while restarting), in the failure banner after it failed, and `Show Logs in Finder` in the `Engine log` header at all times.
 - Set Up Miri (`InitialSetupView`): `Start Window Management` when stopped with no blockers, or `Restart Engine` when failed.
-- The menu bar menu, which Sam's bar manager hides on this Mac.
-  When licensed (or with enforcement bypassed), it shows the same status and buttons, disables `Find a Window…` when the engine is not running, shows `Check for Updates…` only on Sparkle-configured direct release builds, and shows `Configuration error on line N: …` for TOML syntax errors or `Configuration error: …` for other configuration issues.
-  When `isLicenseBlockingStart` is true, it collapses to `statusText`, `Activate Miri…`, and `Quit Miri`.
+- The menu bar popover, which Sam's bar manager hides on this Mac.
+  When licensed (or with enforcement bypassed), it shows the app logo, live status, a master `Window management` switch (`miri.menu.toggle`), contextual warning/failure cards (a configuration-error card showing `Configuration error on line N: …` or `Configuration error: …` with `Settings…`, plus failure, start-blocker, and setup-review cards with `Restart Engine`, `Show Logs in Finder`, `Open Setup`, or `Cancel Automatic Start`), `Find a Window…` (`miri.menu.find_window`, disabled when the engine is not running), `Settings…` (`miri.menu.settings`), a `More options` menu (`miri.menu.more`, holding `Restart Engine`, `Setup Checker…`, `Copy Diagnostics…`, Sparkle `Check for Updates…` on direct release builds, and `Send Feedback…`), and `Quit Miri` (`miri.menu.quit`).
+  When `isLicenseBlockingStart` is true, it collapses to `statusText`, `Activate Miri…` (`miri.menu.activate`), and `Quit Miri` (`miri.menu.quit`).
 - The Stop shortcut, ⌃⌥Q unless `[miri].stop_shortcut` sets another chord or `[]`, unregistered while an excluded app is frontmost.
 
 ## Driving it with verify-miri
@@ -60,4 +60,5 @@ Preconditions:
   Report any of the old results as a regression.
 - Every engine restart re-applies the window session and can move Sam's windows. Keep these rounds short.
 - The guard blocks `defaults write`. Clear a saved Stop with `Start Window Management` before `V end`. Never end a run while stopped when the previous build shares the same bundle ID: the previous build reads the same saved Stop and starts no engine, so Sam's windows stay unmanaged. When swapping from `/Applications/Miri.app` (`io.github.samanyudas.miri`) to `Miri Developer.app` (`io.github.samanyudas.miri.dev`), each bundle has its own `managementStopped` default.
-- The menu bar menu opens through System Events as `menu bar item 1 of menu bar 2` of the test app's process, even while the bar manager hides it. A System Events click on a menu item lets no app take the front, not even `Settings…`. To check which app comes to the front, open the menu that way, read the item's `position` and `size`, and click its center with a mouse event posted at the HID event tap.
+- The menu bar popover opens through System Events as `menu bar item 1 of menu bar 2` of the test app's process, even while the bar manager hides it, and exposes `miri.menu.toggle`, `miri.menu.find_window`, `miri.menu.settings`, `miri.menu.more`, `miri.menu.quit`, `miri.menu.restart`, `miri.menu.setup`, and `miri.menu.activate` to `V ax test`.
+  A System Events click on a popover control does not always activate Miri in front of another app; to check frontmost activation, click its center with a mouse event posted at the HID event tap.

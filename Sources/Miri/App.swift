@@ -40,6 +40,7 @@ struct MiriApp: App {
             delegate.model.menuIcon
                 .accessibilityLabel("Miri")
         }
+        .menuBarExtraStyle(.window)
     }
 }
 
