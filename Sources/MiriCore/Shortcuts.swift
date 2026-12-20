@@ -402,8 +402,4 @@ public struct ApplicationShortcutRegistration: Equatable, Sendable {
         self.keyCode = UInt32(keyCode)
         self.modifiers = chord.modifiers
     }
-
-    public static func resolve(_ chords: [Chord], layout: KeyLayout) -> [Self] {
-        chords.compactMap { Self(chord: $0, layout: layout) }
-    }
 }

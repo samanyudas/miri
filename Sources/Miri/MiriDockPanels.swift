@@ -92,6 +92,9 @@ extension MiriDockController {
         }
         if show {
             commitLatestSnapshotToView()
+            if !wasVisible {
+                syncViewState()
+            }
             let panel = ensureDockPanel()
             guard let screen = activeScreen() else { return }
             if !wasVisible || lastPanelLayout == nil {

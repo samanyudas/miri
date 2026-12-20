@@ -129,7 +129,6 @@ final class MiriDockController {
             hideTooltip()
             closePicker(animated: false)
             latestSnapshot = filtered
-            commitLatestSnapshotToView()
             if filtered.columns.isEmpty {
                 updatePanelPresentation(show: false)
             }
@@ -137,6 +136,7 @@ final class MiriDockController {
             recordCaptureTaint(
                 "non-fixture window(s) were in Dock state: \(excluded.prefix(3).joined(separator: ", "))")
         }
+        commitLatestSnapshotToView()
         if let openGroup = state.openPickerGroup,
             openGroup.windows.contains(where: { !guardConfig.allowedWindowIds.contains($0.id) })
         {
@@ -186,7 +186,7 @@ final class MiriDockController {
             })
     }
 
-    private func syncViewState() {
+    func syncViewState() {
         let nextPlacement = placement
         if state.placement != nextPlacement { state.placement = nextPlacement }
         let nextAnimate = shouldAnimate

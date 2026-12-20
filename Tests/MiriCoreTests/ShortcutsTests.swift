@@ -621,11 +621,13 @@ import Testing
         let withFn = Chord([.control, .function], "return")
         let other = Chord([.control, .option], "q")
 
-        let first = ApplicationShortcutRegistration.resolve([regular, withFn], layout: KeyLayout.positional)
-        let repeated = ApplicationShortcutRegistration.resolve([regular, withFn], layout: KeyLayout.positional)
-        let changed = ApplicationShortcutRegistration.resolve([regular, other], layout: KeyLayout.positional)
+        let first = ApplicationShortcutRegistration(chord: regular, layout: KeyLayout.positional)
+        let repeated = ApplicationShortcutRegistration(chord: regular, layout: KeyLayout.positional)
+        let skipped = ApplicationShortcutRegistration(chord: withFn, layout: KeyLayout.positional)
+        let changed = ApplicationShortcutRegistration(chord: other, layout: KeyLayout.positional)
 
-        #expect(first.count == 1)
+        #expect(first != nil)
+        #expect(skipped == nil)
         #expect(first == repeated)
         #expect(first != changed)
     }
