@@ -317,7 +317,7 @@ struct MessagePackCodecTests {
         }
 
         // Exact bytes produced by `paneru_types::types::wire::MessagePack::encode` (`rmp_serde::to_vec_named`)
-        // on pinned engine revision `1d1aa0c0` (including flattened `WindowPresence`).
+        // generated at engine revision `1d1aa0c0` (including flattened `WindowPresence`).
         #expect(try PaneruWire.encodeRequest(.queryState).payload == hexData("81a55175657279a57374617465"))
         #expect(
             try PaneruWire.encodeRequest(.focusWindow(id: 42)).payload
