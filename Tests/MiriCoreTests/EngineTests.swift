@@ -733,6 +733,7 @@ struct EngineQueryStateTests {
                       "subrole": "AXStandardWindow",
                       "focused": true,
                       "floating": false,
+                      "minimized": false,
                       "visible": true,
                       "column": 0,
                       "row": 0,
@@ -765,6 +766,7 @@ struct EngineQueryStateTests {
         #expect(window.subrole == "AXStandardWindow")
         #expect(window.focused)
         #expect(!window.floating)
+        #expect(!window.minimized)
         #expect(window.visible)
         #expect(window.column == 0)
         #expect(window.row == 0)

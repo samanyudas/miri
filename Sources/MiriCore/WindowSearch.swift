@@ -8,8 +8,9 @@ public struct WindowSearch: Sendable {
         public let title: String
         public let focused: Bool
         public let floating: Bool
+        public let minimized: Bool
         public let visible: Bool
-        /// 1-based column position on its strip, or `nil` when floating.
+        /// 1-based column position on its strip, or `nil` when floating or minimized.
         public let column: Int?
         /// 1-based position inside a stacked column when `stackCount > 1`, otherwise `nil`.
         public let stackRow: Int?
@@ -51,12 +52,12 @@ public struct WindowSearch: Sendable {
 
         for workspace in state.virtualWorkspaces {
             for window in workspace.windows {
-                guard window.column != nil || window.floating,
+                guard window.column != nil || window.floating || window.minimized,
                     window.bundleId != bundleId,
                     seen.insert(window.id).inserted
                 else { continue }
                 entries.append((workspace, window))
-                if let col = window.column, !window.floating {
+                if let col = window.column, !window.floating, !window.minimized {
                     let key = ColumnKey(
                         nativeWorkspaceId: workspace.nativeWorkspaceId,
                         workspaceNumber: workspace.number,
@@ -73,6 +74,7 @@ public struct WindowSearch: Sendable {
             entries
             .sorted { lhs, rhs in
                 if lhs.window.focused != rhs.window.focused { return lhs.window.focused }
+                if lhs.window.minimized != rhs.window.minimized { return !lhs.window.minimized }
                 let appOrder = lhs.window.appName.localizedStandardCompare(rhs.window.appName)
                 if appOrder != .orderedSame { return appOrder == .orderedAscending }
                 let lhsTitle = EngineQueryState.normalizedTitle(lhs.window.title)
@@ -85,7 +87,8 @@ public struct WindowSearch: Sendable {
                 let window = entry.window
                 let workspace = entry.workspace
                 let isFloating = window.floating
-                let colZero = isFloating ? nil : window.column
+                let isMinimized = window.minimized
+                let colZero = (isFloating || isMinimized) ? nil : window.column
                 let count: Int
                 if let colZero {
                     let key = ColumnKey(
@@ -116,6 +119,7 @@ public struct WindowSearch: Sendable {
                     title: EngineQueryState.normalizedTitle(window.title),
                     focused: window.focused,
                     floating: isFloating,
+                    minimized: isMinimized,
                     visible: window.visible,
                     column: colZero.map { Int($0) + 1 },
                     stackRow: stackRow,

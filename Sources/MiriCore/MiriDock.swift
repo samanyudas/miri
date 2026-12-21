@@ -197,7 +197,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
 
         let tiled = workspace.windows.filter { window in
-            window.column != nil && !window.floating && window.bundleId != bundleId
+            window.column != nil && !window.floating && !window.minimized && window.bundleId != bundleId
                 && (allowedWindowIds?.contains(window.windowId) ?? true)
         }
         guard !tiled.isEmpty else {

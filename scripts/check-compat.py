@@ -27,7 +27,7 @@ MIRRORED_PARSER = {
 # without maintaining a partial Rust parser in Python.
 MIRRORED_WIRE = {
     "crates/paneru-types/src/types/wire.rs": "1dc463d1257022dca01e484b51e1cf8697509c9da5b53b98f16543bb67ab35b4",
-    "crates/paneru-types/src/types/state.rs": "26ae29525b05a366c6b1ee716e4e44978dd6af63bdd237fb93f03a08b13cae28",
+    "crates/paneru-types/src/types/state.rs": "e45c3848d58e32cd4dffe68e1191c08264943aff69508c8b8083aabc1ae25496",
     "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"

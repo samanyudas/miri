@@ -183,7 +183,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     private var windows: [FixtureWindow] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let style: NSWindow.StyleMask = options.resizable ? [.titled, .closable, .resizable] : [.titled, .closable]
+        let style: NSWindow.StyleMask =
+            options.resizable
+            ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable, .miniaturizable]
         let requestedWidth = options.width ?? 380
         let initialWidth = options.maxWidth.map { min(requestedWidth, $0) } ?? requestedWidth
         let baseSuffix = options.label.map { " - \($0)" } ?? ""
