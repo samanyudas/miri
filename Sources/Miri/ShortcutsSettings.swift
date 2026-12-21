@@ -7,6 +7,7 @@ struct ShortcutsSettings: View {
     private struct Notice: Equatable {
         let action: ShortcutAction
         let text: String
+        var spoken: String? = nil
     }
 
     private struct PendingConflict {
@@ -33,14 +34,7 @@ struct ShortcutsSettings: View {
     @AccessibilityFocusState private var voiceOverAction: ShortcutAction?
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "Shortcuts"),
-            subtitle:
-                String(
-                    localized:
-                        "Press + to add a shortcut. Miri blocks keys another action uses, and warns about macOS clashes."
-                )
-        ) {
+        SettingsPage(title: String(localized: "Shortcuts")) {
             ConfigurationIssueNotice(model: model)
             if let shortcuts = model.shortcuts {
                 HStack(spacing: 10) {
@@ -86,12 +80,10 @@ struct ShortcutsSettings: View {
                             .padding(.bottom, 8)
                             .background(Palette.content)
                         }
-                        Text(
-                            "Click a shortcut to exclude apps. Point at a shortcut to remove it. Press Escape to cancel recording. Stop window manager works even while the engine is stopped."
-                        )
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .padding(.horizontal, 2)
+                        Text("Click a shortcut to exclude apps. Point at it to remove it.")
+                            .font(.detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .padding(.horizontal, 2)
                     }
                 }
                 if !others.isEmpty {
@@ -123,7 +115,9 @@ struct ShortcutsSettings: View {
         .onDisappear(perform: stopRecording)
         .onChange(of: focusedAction) { if let focusedAction { previewed = focusedAction } }
         .onChange(of: voiceOverAction) { if let voiceOverAction { previewed = voiceOverAction } }
-        .onChange(of: notice) { if let notice { AccessibilityNotification.Announcement(notice.text).post() } }
+        .onChange(of: notice) {
+            if let notice { AccessibilityNotification.Announcement(notice.spoken ?? notice.text).post() }
+        }
         .alert(
             conflictTitle,
             isPresented: Binding(get: { pendingConflict != nil }, set: { if !$0 { pendingConflict = nil } }),
@@ -232,6 +226,7 @@ struct ShortcutsSettings: View {
                         .font(.detail)
                         .foregroundStyle(Palette.errorText)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(notice.spoken ?? notice.text)
                 }
             }
         }
@@ -354,8 +349,8 @@ struct ShortcutsSettings: View {
             case .cancelled:
                 notice = nil
                 stopRecording()
-            case .invalid(let message):
-                notice = Notice(action: action, text: message)
+            case .invalid(let message, let spoken):
+                notice = Notice(action: action, text: message, spoken: spoken)
             case .chord(let chord):
                 stopRecording()
                 add(chord, to: action, allowingSystemConflict: false)

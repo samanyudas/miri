@@ -7,11 +7,7 @@ struct GestureSettings: View {
     @State private var testing = false
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "Gestures"),
-            subtitle:
-                String(localized: "Scroll the strip with a swipe on the trackpad.")
-        ) {
+        SettingsPage(title: String(localized: "Gestures")) {
             ConfigurationIssueNotice(model: model)
             hero
             SettingsSection(String(localized: "Strip swipe")) {
@@ -32,8 +28,10 @@ struct GestureSettings: View {
                 SettingsRow(
                     title: String(localized: "Scroll by"),
                     detail: String(
-                        localized:
-                            "Window by window lets each swipe follow your fingers, then land on one window. The trackpad clicks when the window it would land on changes. Each Option-scroll step moves one window."
+                        localized: "Window by window snaps each swipe and ⌥-scroll to one window."
+                    ),
+                    spokenDetail: String(
+                        localized: "Window by window snaps each swipe and Option-scroll to one window."
                     )
                 ) {
                     SegmentedChoice(
@@ -45,10 +43,8 @@ struct GestureSettings: View {
                 }
                 SettingsRow(
                     title: String(localized: "Swipe moves"),
-                    detail: String(
-                        localized:
-                            "Under pointer moves the strip on the display the pointer is on. Focused window moves the strip of the window you are using, wherever the pointer is. This also applies to Option-scroll."
-                    )
+                    detail: String(localized: "Also applies to ⌥-scroll."),
+                    spokenDetail: String(localized: "Also applies to Option-scroll.")
                 ) {
                     SegmentedChoice(
                         label: String(localized: "Swipe moves"), selection: model.setting(\.swipeTarget),
@@ -58,9 +54,6 @@ struct GestureSettings: View {
                         ])
                 }
             }
-            Text("Keyboard shortcuts work whether the swipe is on or off. Miri never changes macOS settings.")
-                .font(.detail)
-                .foregroundStyle(Palette.secondaryText)
         }
         .onAppear { model.refreshSetup() }
         .sheet(isPresented: $testing) { GestureTestSheet(model: model) }
@@ -102,10 +95,10 @@ struct GestureSettings: View {
         }
     }
 
-    private var heroDetail: String {
+    private var heroDetail: String? {
         switch model.gestureState {
-        case .off:
-            String(localized: "Choose three or four fingers below to use the swipe.")
+        case .off, .conflict:
+            nil
         case .enabled(let date?):
             String(
                 localized:
@@ -115,11 +108,8 @@ struct GestureSettings: View {
         case .needsTest(_, let reason):
             [
                 reason.sentence, String(localized: "Test it to turn it on."),
-                String(localized: "Miri can't read your macOS gesture settings, so the test is the only check."),
                 model.gestureTestBlocker,
             ].compactMap(\.self).joined(separator: " ")
-        case .conflict:
-            String(localized: "Change the macOS setting below to turn the swipe on.")
         }
     }
 }
@@ -274,12 +264,14 @@ struct GestureTestSheet: View {
                 .foregroundStyle(Palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 6)
-            Text(detail)
-                .font(.detail)
-                .foregroundStyle(Palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 18)
+                .padding(.bottom, detail == nil ? 16 : 6)
+            if let detail {
+                Text(detail)
+                    .font(.detail)
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 18)
+            }
             switch test.phase {
             case .failed, .inconclusive:
                 // The title already says what went wrong, so a status box would only repeat it.
@@ -324,14 +316,11 @@ struct GestureTestSheet: View {
         }
     }
 
-    private var detail: String {
+    private var detail: String? {
         switch test.phase {
         case .idle, .watching: String(localized: "Keep at least two windows on this display so the strip can move.")
-        case .passedAwaitingConfirmation:
-            String(
-                localized: "Miri saw the strip move both ways and no macOS action. Only your answer turns the swipe on."
-            )
-        case .failed, .inconclusive: String(localized: "The swipe stays off. Keyboard shortcuts keep working.")
+        case .passedAwaitingConfirmation: nil
+        case .failed, .inconclusive: String(localized: "The swipe stays off.")
         }
     }
 
@@ -363,7 +352,7 @@ struct GestureTestSheet: View {
         case .idle, .watching(movementSeen: false): title
         case .watching(movementSeen: true): String(localized: "The strip moved. Keep swiping left and right.")
         case .passedAwaitingConfirmation: String(localized: "The strip moved both ways. Did it follow your fingers?")
-        case .failed, .inconclusive: "\(title) \(detail)"
+        case .failed, .inconclusive: detail.map { "\(title) \($0)" } ?? title
         }
     }
 
@@ -378,7 +367,7 @@ struct GestureTestSheet: View {
         case .passedAwaitingConfirmation:
             Button("Cancel", role: .cancel) { dismiss() }
             Button("No") { test.deny() }
-            Button("Yes") {
+            Button("Yes, Enable Swipe") {
                 test.confirm()
                 dismiss()
             }

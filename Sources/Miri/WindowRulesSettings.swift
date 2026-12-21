@@ -23,10 +23,7 @@ struct WindowRulesSettings: View {
     var body: some View {
         SettingsPage(
             title: String(localized: "Window Rules"),
-            subtitle: String(
-                localized:
-                    "Float or keep tiled every window of an app, or only one kind of window. Narrower rules win; order below breaks ties."
-            ),
+            subtitle: String(localized: "Narrower rules win; order breaks ties."),
             trailing: {
                 HStack(spacing: 8) {
                     Button("Pick Window…") {
@@ -57,12 +54,10 @@ struct WindowRulesSettings: View {
                         Text("No window rules yet")
                             .font(.rowTitle.weight(.semibold))
                             .foregroundStyle(Palette.primaryText)
-                        Text(
-                            "Pick an open window to let Miri suggest a rule for that kind of window, or add a rule for an entire app."
-                        )
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text("Pick an open window or add an app rule.")
+                            .font(.detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -74,7 +69,7 @@ struct WindowRulesSettings: View {
                     }
                 }
                 Text(
-                    "Changes apply to open matching windows right away. A manual Float or Tile choice on an open window takes priority until you cancel it or close the window."
+                    "Changing rules can move, float, or tile open windows immediately. Manual float or tile choices override rules until cleared."
                 )
                 .font(.detail)
                 .foregroundStyle(Palette.secondaryText)
@@ -575,9 +570,7 @@ private struct RuleActionSection: View {
         if candidate == nil, let emptyPreviewPrompt {
             return emptyPreviewPrompt
         }
-        return String(
-            localized: "No currently open windows match this rule. It will apply when matching windows open."
-        )
+        return String(localized: "No open windows match right now.")
     }
 }
 
@@ -726,7 +719,7 @@ private struct PickOpenWindowSheet: View {
                     .font(.heroTitle)
                     .foregroundStyle(Palette.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                Text("Choose an open window as an example. Miri will suggest a rule for that kind of window.")
+                Text("Miri suggests a rule for the window you pick.")
                     .font(.detail)
                     .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -823,10 +816,7 @@ private struct PickOpenWindowSheet: View {
                         SettingsGroup {
                             NoticeRow(
                                 kind: .info,
-                                text: String(
-                                    localized:
-                                        "Miri could not find a reliable identifier, window type, or static title for this window. Choose how to proceed:"
-                                )
+                                text: String(localized: "No reliable match found for this window.")
                             )
                             SettingsRow(title: String(localized: "Match")) {
                                 Picker("Match", selection: $fallbackChoice) {

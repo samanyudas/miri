@@ -12,10 +12,7 @@ struct LayoutSettings: View {
     @State private var initialNewWindowWidth: NewWindowWidth?
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "Layout"),
-            subtitle: String(localized: "How columns sit on the strip. Changes apply right away.")
-        ) {
+        SettingsPage(title: String(localized: "Layout")) {
             ConfigurationIssueNotice(model: model)
             SettingsSection(String(localized: "Gaps")) {
                 gapRow(String(localized: "Between windows"), \.innerGap, accessibilityID: "miri.layout.inner_gap")
@@ -41,13 +38,7 @@ struct LayoutSettings: View {
                 if let presetsError {
                     NoticeRow(kind: .error, text: presetsError)
                 }
-                SettingsRow(
-                    title: String(localized: "New window width"),
-                    detail: String(
-                        localized:
-                            "Share of the display width for windows that open while Miri runs. Windows already open keep their widths."
-                    )
-                ) {
+                SettingsRow(title: String(localized: "New window width")) {
                     Picker("New window width", selection: model.setting(\.newWindowWidth)) {
                         ForEach(
                             NewWindowWidth.offeredOptions(
@@ -71,11 +62,9 @@ struct LayoutSettings: View {
                 if model.settings.animations && !reduceMotion {
                     SettingsRow(
                         title: String(localized: "Slide pictures of windows"),
-                        detail:
-                            String(
-                                localized:
-                                    "A keyboard move or a swipe slides pictures of the windows, then moves the windows once, so a slow app cannot make the motion stutter. Needs Screen Recording permission."
-                            )
+                        detail: String(
+                            localized: "Keeps motion smooth with slow apps. Needs Screen Recording permission."
+                        )
                     ) {
                         RowSwitch(
                             label: String(localized: "Slide pictures of windows"),
@@ -89,13 +78,7 @@ struct LayoutSettings: View {
                 }
             }
             SettingsSection(String(localized: "Focus")) {
-                SettingsRow(
-                    title: String(localized: "When focusing a column"),
-                    detail: String(
-                        localized:
-                            "Reveal on screen scrolls only when needed. Always center moves every focused column to the middle."
-                    )
-                ) {
+                SettingsRow(title: String(localized: "When focusing a column")) {
                     SegmentedChoice(
                         label: String(localized: "When focusing a column"),
                         selection: model.setting(\.autoCenter),
@@ -105,24 +88,17 @@ struct LayoutSettings: View {
                             (String(localized: "Always center"), true, "always_center"),
                         ])
                 }
-                SettingsRow(
-                    title: String(localized: "When a window closes, focus"),
-                    detail: String(localized: "Falls back to the other side at the end of a strip.")
-                ) {
+                SettingsRow(title: String(localized: "When a window closes, focus")) {
                     SegmentedChoice(
                         label: String(localized: "When a window closes, focus"),
                         selection: model.setting(\.focusOnClose),
                         accessibilityID: "miri.layout.focus_on_close",
                         options: [
-                            (String(localized: "Left"), .left, FocusOnClose.left.rawValue),
-                            (String(localized: "Right"), .right, FocusOnClose.right.rawValue),
+                            (String(localized: "Prefer left"), .left, FocusOnClose.left.rawValue),
+                            (String(localized: "Prefer right"), .right, FocusOnClose.right.rawValue),
                         ])
                 }
-                SettingsRow(
-                    title: String(localized: "Focused window border"),
-                    detail: String(
-                        localized: "Draws a rounded border around the focused window, matching its corner radius.")
-                ) {
+                SettingsRow(title: String(localized: "Focused window border")) {
                     RowSwitch(
                         label: String(localized: "Focused window border"),
                         isOn: model.setting(\.focusBorder)
@@ -135,17 +111,12 @@ struct LayoutSettings: View {
                     }
                     NumericStepperRow(
                         title: String(localized: "Border width"),
-                        detail: String(localized: "Thickness of the border in points."),
                         value: model.setting(\.focusBorderWidth),
                         in: MiriSettings.focusBorderWidthRange,
                         formattedValue: String(localized: "\(formattedFocusBorderWidth) pt"),
                         accessibilityID: "miri.layout.focus_border.width")
                 }
-                SettingsRow(
-                    title: String(localized: "Dim unfocused windows"),
-                    detail: String(
-                        localized: "Darkens unfocused windows across all displays so the focused window stands out.")
-                ) {
+                SettingsRow(title: String(localized: "Dim unfocused windows")) {
                     RowSwitch(
                         label: String(localized: "Dim unfocused windows"),
                         isOn: model.setting(\.dimInactiveWindows)
@@ -155,19 +126,12 @@ struct LayoutSettings: View {
                 if model.settings.dimInactiveWindows {
                     NumericStepperRow(
                         title: String(localized: "Dim amount"),
-                        detail: String(localized: "How much to darken unfocused windows."),
                         value: model.setting(\.dimInactivePercent),
                         in: MiriSettings.dimInactivePercentRange,
                         step: 5,
                         formattedValue: String(localized: "\(model.settings.dimInactivePercent)%"),
                         accessibilityID: "miri.layout.dim_inactive.amount")
-                    SettingsRow(
-                        title: String(localized: "Dim floating and Picture-in-Picture windows"),
-                        detail: String(
-                            localized:
-                                "Off keeps floating windows, Miri Settings, and Picture-in-Picture at full brightness."
-                        )
-                    ) {
+                    SettingsRow(title: String(localized: "Dim floating and Picture-in-Picture windows")) {
                         RowSwitch(
                             label: String(localized: "Dim floating and Picture-in-Picture windows"),
                             isOn: model.setting(\.dimFloatingWindows)
@@ -179,11 +143,7 @@ struct LayoutSettings: View {
             SettingsSection(String(localized: "Stacks")) {
                 SettingsRow(
                     title: String(localized: "Windows per stack"),
-                    detail:
-                        String(
-                            localized:
-                                "Up to \(mainDisplayFit) fit on the main display at the minimum height of \(StackLimit.minimumWindowHeight) points. A full stack sends the next window to a new column."
-                        )
+                    detail: String(localized: "Up to \(mainDisplayFit) fit on the main display.")
                 ) {
                     Picker("Windows per stack", selection: model.setting(\.stackLimit)) {
                         Text("Fit the display").tag(StackLimit.fit)
@@ -198,10 +158,7 @@ struct LayoutSettings: View {
                     .fixedSize()
                     .accessibilityIdentifier("miri.layout.stack_limit")
                 }
-                SettingsRow(
-                    title: String(localized: "Maximized stacked window opens"),
-                    detail: String(localized: "Restoring it returns it to the stack if there is room.")
-                ) {
+                SettingsRow(title: String(localized: "Maximized stacked window opens")) {
                     SegmentedChoice(
                         label: String(localized: "Maximized stacked window opens"),
                         selection: model.setting(\.maximizedWindowSide),
@@ -216,8 +173,7 @@ struct LayoutSettings: View {
                 SettingsRow(
                     title: String(localized: "Show Miri dock"),
                     detail: String(
-                        localized:
-                            "Shows the active monitor's columns, stacks, and off-screen windows without Screen Recording."
+                        localized: "Shows the active display's columns, stacks, and off-screen windows."
                     )
                 ) {
                     RowSwitch(label: String(localized: "Show Miri dock"), isOn: model.setting(\.miriDock))
@@ -261,18 +217,13 @@ struct LayoutSettings: View {
                     if model.settings.miriDockVisibility == .contextualPeek {
                         NumericStepperRow(
                             title: String(localized: "Hide delay"),
-                            detail: String(localized: "How long the dock stays visible after a peek."),
                             value: model.setting(\.miriDockHideDelayMs),
                             in: MiriSettings.dockHideDelayMsRange,
                             step: 100,
                             formattedValue: formattedDockHideDelay,
                             accessibilityID: "miri.layout.dock.hide_delay")
                     }
-                    SettingsRow(
-                        title: String(localized: "Dim dock when inactive"),
-                        detail: String(
-                            localized: "Dims the Miri dock chrome separately from off-screen column slots.")
-                    ) {
+                    SettingsRow(title: String(localized: "Dim dock when inactive")) {
                         RowSwitch(
                             label: String(localized: "Dim dock when inactive"),
                             isOn: model.setting(\.miriDockDimInactive)
@@ -282,7 +233,7 @@ struct LayoutSettings: View {
                 }
             }
             SettingsSection(String(localized: "Display changes")) {
-                SettingsRow(title: String(localized: "When displays change"), detail: displayLayoutPolicyDetail) {
+                SettingsRow(title: String(localized: "When displays change")) {
                     Picker("When displays change", selection: model.setting(\.displayLayoutPolicy)) {
                         Text("Restore previous layout").tag(DisplayLayoutPolicy.restore)
                         Text("Follow macOS").tag(DisplayLayoutPolicy.keep)
@@ -311,11 +262,7 @@ struct LayoutSettings: View {
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
                     title: String(localized: "Show window contents on edges next to another display"),
-                    detail:
-                        String(
-                            localized:
-                                "A column waiting past an edge next to another display shows a photo of its window. Needs Screen Recording permission."
-                        )
+                    detail: String(localized: "Needs Screen Recording permission.")
                 ) {
                     RowSwitch(
                         label: String(localized: "Show window contents on edges next to another display"),
@@ -339,17 +286,6 @@ struct LayoutSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) {
             _ in
             mainDisplayHeight = Self.currentMainDisplayHeight()
-        }
-    }
-
-    private var displayLayoutPolicyDetail: String {
-        switch model.settings.displayLayoutPolicy {
-        case .restore:
-            String(localized: "Puts windows back in their columns and stacks when a display reconnects.")
-        case .keep:
-            String(localized: "Leaves windows where macOS places them without moving them back.")
-        case .rules:
-            String(localized: "Places open windows using your Window Rules when displays change.")
         }
     }
 
@@ -383,10 +319,8 @@ struct LayoutSettings: View {
         }
     }
 
-    private var motionDetail: String {
-        reduceMotion
-            ? String(localized: "Reduce Motion is on in System Settings, so windows move instantly.")
-            : String(localized: "Movement is always instant when macOS Reduce Motion is on.")
+    private var motionDetail: String? {
+        reduceMotion ? String(localized: "Reduce Motion is on in System Settings, so windows move instantly.") : nil
     }
 
     /// Names the shortcuts bound to cycling the presets, which the user can change in Shortcuts.

@@ -111,7 +111,7 @@ extension EnvironmentValues {
 
 struct SettingsPage<Trailing: View, Content: View>: View {
     let title: String
-    let subtitle: String
+    var subtitle: String?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @Environment(\.titleBarHeight) private var titleBarHeight
@@ -125,7 +125,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
                             .font(.pageTitle)
                             .foregroundStyle(Palette.primaryText)
                             .accessibilityAddTraits(.isHeader)
-                        if !subtitle.isEmpty {
+                        if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.rowTitle)
                                 .foregroundStyle(Palette.secondaryText)
@@ -151,7 +151,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
 }
 
 extension SettingsPage where Trailing == EmptyView {
-    init(title: String, subtitle: String, @ViewBuilder content: () -> Content) {
+    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
         self.init(title: title, subtitle: subtitle, trailing: { EmptyView() }, content: content)
     }
 }
@@ -217,6 +217,7 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsRow<Control: View>: View {
     let title: String
     var detail: String?
+    var spokenDetail: String?
     var monospacedTitle = false
     var monospacedDetail = false
     @ViewBuilder var control: Control
@@ -228,10 +229,18 @@ struct SettingsRow<Control: View>: View {
                     .font(monospacedTitle ? .mono : .rowTitle)
                     .foregroundStyle(Palette.primaryText)
                 if let detail {
-                    Text(detail)
-                        .font(monospacedDetail ? .mono : .detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let spokenDetail {
+                        Text(detail)
+                            .font(monospacedDetail ? .mono : .detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(spokenDetail)
+                    } else {
+                        Text(detail)
+                            .font(monospacedDetail ? .mono : .detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,7 +256,7 @@ struct HeroCard<Illustration: View, Trailing: View>: View {
     let eyebrow: String
     let eyebrowColor: Color
     let title: String
-    let detail: String
+    var detail: String?
     let statusValue: String
     let tint: Color
     var spacing: CGFloat = 26
@@ -264,10 +273,12 @@ struct HeroCard<Illustration: View, Trailing: View>: View {
                     .font(.heroTitle)
                     .foregroundStyle(Palette.primaryText)
                     .modifier(StatusValue(value: statusValue))
-                Text(detail)
-                    .font(.detail)
-                    .foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.detail)
+                        .foregroundStyle(Palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
@@ -279,7 +290,7 @@ struct HeroCard<Illustration: View, Trailing: View>: View {
 
 extension HeroCard where Trailing == EmptyView {
     init(
-        eyebrow: String, eyebrowColor: Color, title: String, detail: String, statusValue: String, tint: Color,
+        eyebrow: String, eyebrowColor: Color, title: String, detail: String? = nil, statusValue: String, tint: Color,
         spacing: CGFloat = 26, @ViewBuilder illustration: () -> Illustration
     ) {
         self.init(
@@ -691,6 +702,8 @@ struct SegmentedChoice<Value: Hashable>: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             .optionalAccessibilityIdentifier(groupAccessibilityIdentifier)
         }
     }
