@@ -39650,6 +39650,266 @@
         }
       }
     },
+    "Keyboard shortcuts work now.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تعمل اختصارات لوحة المفاتيح الآن."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tastaturkurzbefehle funktionieren jetzt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Los atajos de teclado ya funcionan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les raccourcis clavier fonctionnent maintenant."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "कीबोर्ड शॉर्टकट अब काम करते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pintasan papan ketik kini berfungsi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le scorciatoie da tastiera ora funzionano."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "キーボードショートカットが使えるようになりました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이제 키보드 단축키가 작동합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Toetscombinaties werken nu."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Skróty klawiszowe już działają."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Os atalhos de teclado já funcionam."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Os atalhos de teclado já funcionam."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Сочетания клавиш уже работают."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kortkommandon fungerar nu."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปุ่มลัดแป้นพิมพ์ใช้งานได้แล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Klavye kestirmeleri artık çalışıyor."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Скорочення вже працюють."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Phím tắt hiện đã hoạt động."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "键盘快捷键现已可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "鍵盤快速鍵現已可用。"
+          }
+        }
+      }
+    },
+    "Keyboard shortcuts work once Miri starts.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تعمل اختصارات لوحة المفاتيح بعد بدء Miri."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tastaturkurzbefehle funktionieren, sobald Miri startet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Los atajos de teclado funcionan cuando Miri se inicia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les raccourcis clavier fonctionnent dès que Miri démarre."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri शुरू होने पर कीबोर्ड शॉर्टकट काम करते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pintasan papan ketik berfungsi setelah Miri dimulai."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le scorciatoie da tastiera funzionano quando Miri si avvia."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miriが起動するとキーボードショートカットが使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri가 시작되면 키보드 단축키가 작동합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Toetscombinaties werken zodra Miri start."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Skróty klawiszowe zaczną działać po uruchomieniu Miri."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Os atalhos de teclado funcionam quando o Miri iniciar."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Os atalhos de teclado funcionam quando o Miri iniciar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Сочетания клавиш заработают после запуска Miri."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kortkommandon fungerar när Miri har startat."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปุ่มลัดแป้นพิมพ์จะใช้งานได้เมื่อ Miri เริ่มทำงาน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Klavye kestirmeleri Miri başladığında çalışır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Скорочення запрацюють після запуску Miri."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Phím tắt sẽ hoạt động khi Miri khởi động."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri 启动后即可使用键盘快捷键。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri啟動後即可使用鍵盤快速鍵。"
+          }
+        }
+      }
+    },
     "Keypad ": {
       "localizations": {
         "ar": {
@@ -74919,6 +75179,136 @@
         }
       }
     },
+    "The engine is restarting. Keyboard shortcuts resume when it is ready.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تتم إعادة تشغيل المحرك. ستعمل اختصارات لوحة المفاتيح مجددًا عندما يصبح جاهزًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Engine startet neu. Tastaturkurzbefehle funktionieren wieder, sobald sie bereit ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "El motor se está reiniciando. Los atajos de teclado vuelven a funcionar cuando esté listo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Le moteur redémarre. Les raccourcis clavier reprennent dès qu’il est prêt."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "इंजन रीस्टार्ट हो रहा है। इंजन तैयार होने पर कीबोर्ड शॉर्टकट फिर से काम करेंगे।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mesin sedang dimulai ulang. Pintasan papan ketik berfungsi lagi saat mesin siap."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Il motore si sta riavviando. Le scorciatoie da tastiera riprendono quando è pronto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "エンジンを再起動しています。準備ができると、キーボードショートカットが再び使えるようになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "엔진이 재시작 중입니다. 준비되면 키보드 단축키가 다시 작동합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "De engine herstart. Toetscombinaties werken weer zodra hij klaar is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Silnik uruchamia się ponownie. Skróty klawiszowe zaczną działać, gdy będzie gotowy."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O motor está reiniciando. Os atalhos de teclado voltam a funcionar quando ele estiver pronto."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "O motor está a reiniciar. Os atalhos de teclado voltam a funcionar quando estiver pronto."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Движок перезапускается. Сочетания клавиш снова заработают, когда он будет готов."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Motorn startar om. Kortkommandon fungerar igen när den är klar."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เอนจินกำลังเริ่มใหม่ ปุ่มลัดแป้นพิมพ์จะทำงานต่อเมื่อเอนจินพร้อม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Motor yeniden başlatılıyor. Klavye kestirmeleri motor hazır olduğunda yeniden çalışır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Рушій перезапускається. Скорочення знову запрацюють, коли він буде готовий."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bộ máy đang khởi động lại. Phím tắt sẽ hoạt động lại khi bộ máy sẵn sàng."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "引擎正在重新启动。准备就绪后，键盘快捷键会恢复可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "引擎正在重新啟動。準備就緒後，鍵盤快速鍵會恢復運作。"
+          }
+        }
+      }
+    },
     "The engine response exceeds the size limit.": {
       "localizations": {
         "ar": {
@@ -90299,6 +90689,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "是，啟用滑動"
+          }
+        }
+      }
+    },
+    "You can change all of this later in Settings.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يمكنك تغيير كل هذا لاحقًا في الإعدادات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Du kannst all das später in den Einstellungen ändern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Puedes cambiar todo esto más adelante en Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vous pourrez modifier tout cela plus tard dans les Réglages."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "आप यह सब बाद में सेटिंग में बदल सकते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Anda dapat mengubah semua ini nanti di Pengaturan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Puoi modificare tutto questo più tardi in Impostazioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "これらはすべて後で「設定」で変更できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "나중에 설정에서 모두 변경할 수 있습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Je kunt dit allemaal later wijzigen in Instellingen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wszystko to możesz później zmienić w Ustawieniach."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Você pode alterar tudo isso depois em Ajustes."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pode alterar tudo isto mais tarde em Definições."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Все это можно изменить позже в настройках."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Du kan ändra allt detta senare i Inställningar."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "คุณเปลี่ยนทั้งหมดนี้ได้ภายหลังในการตั้งค่า"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bunların hepsini daha sonra Ayarlar’da değiştirebilirsiniz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Усе це можна змінити пізніше в параметрах."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bạn có thể thay đổi tất cả những điều này sau trong Cài đặt."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "你稍后可以在“设置”中更改所有这些内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "你之後可以在「設定」中更改這些項目。"
           }
         }
       }

@@ -62,12 +62,10 @@ struct InitialSetupView: View {
                     .accessibilityLabel(stateKind.spokenPrefix + statusTitle)
                     .foregroundStyle(Palette.primaryText)
                     .modifier(StatusValue(value: model.statusText))
-                if let statusDetail {
-                    Text(statusDetail)
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(statusDetail)
+                    .font(.detail)
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if canStart {
@@ -108,13 +106,14 @@ struct InitialSetupView: View {
         return canStart
     }
 
-    private var statusDetail: String? {
+    private var statusDetail: String {
         switch model.engineState {
-        case .running, .restarting: nil
+        case .running: String(localized: "Keyboard shortcuts work now.")
+        case .restarting: String(localized: "The engine is restarting. Keyboard shortcuts resume when it is ready.")
         case .failed:
             String(localized: "Restart the engine to manage windows again. Settings > Diagnostics has the log.")
         case .stopped where !model.startBlockers.isEmpty: AppModel.startsWhenReadySentence
-        case .stopped: nil
+        case .stopped: String(localized: "Keyboard shortcuts work once Miri starts.")
         }
     }
 
@@ -137,7 +136,10 @@ struct InitialSetupView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Spacer(minLength: 0)
+            Text("You can change all of this later in Settings.")
+                .font(.detail)
+                .foregroundStyle(Palette.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if statusHasMainAction {
                 Button("Done") { presenter?.close(.initialSetup) }
             } else {
