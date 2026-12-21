@@ -6,8 +6,9 @@
 
 - `open-picker`: opens from the global shortcut (`[miri].find_window_shortcut`, listed as `Find a window` in Settings > Shortcuts; `[bindings]` and `[miri].stop_shortcut` take precedence) or the menu bar `Find a Window…` item.
   Pressing the shortcut again while the picker is open toggles it closed.
-- `fuzzy-filter`: typing into `Search window titles or app names` narrows results by title or app name across displays and Spaces.
-- `keyboard-jump`: pressing Return focuses the highlighted window via `EngineClient.focusWindow(id:)` and closes the picker.
+- `fuzzy-filter`: typing into `Search windows…` (`miri.picker.search`) narrows results by title or app name across displays and Spaces with inline match highlights, and `Tab` toggles between `List` (`miri.picker.mode.list`) and `By App` (`miri.picker.mode.grouped`).
+- `live-preview`: the right pane shows a live window thumbnail when Screen Recording is already granted (or a spatial strip preview without prompting), plus `Focus` (`↵`, `miri.picker.focus`) and `Float` (`⌥↵`, `miri.picker.float`) for tiled windows.
+- `keyboard-jump`: pressing Return (or `⌘1`-`⌘9`) focuses the highlighted window via `EngineClient.focusWindow(id:)` and closes the picker.
 - `escape-cancel`: pressing Escape dismisses the picker without changing focus.
 
 ## How to get to it (user POV)
@@ -25,7 +26,7 @@ Preconditions:
   Confirm `fixture-2` is focused with `V focused --wait-for fixture-2`.
 - **Test Escape cancel.** Run `V key "<find_window_shortcut>"` and confirm `V ax test windows` includes `Find a Window`.
   Run `V key escape` and confirm `Find a Window` closes while `V focused --wait-for fixture-2` still holds.
-- **Reopen and filter for `fixture-1`.** Run `V key "<find_window_shortcut>"`, then `V ax test set-value "Search window titles or app names" "fixture 1"`.
+- **Reopen and filter for `fixture-1`.** Run `V key "<find_window_shortcut>"`, then `V ax test set-value "miri.picker.search" "fixture 1"`.
   Confirm `V ax test dump` narrows the fixture entries solely to `fixture-1`.
 - **Jump focus.** Press Return with `V key return`, record `V snapshot after-picker`, and confirm `V focused --wait-for fixture-1` succeeds (both engine and macOS agree) and `Find a Window` is no longer in `V ax test windows`.
 
