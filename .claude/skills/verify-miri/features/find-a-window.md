@@ -7,7 +7,7 @@
 - `open-picker`: opens from the global shortcut (`[miri].find_window_shortcut`, listed as `Find a window` in Settings > Shortcuts; `[bindings]` and `[miri].stop_shortcut` take precedence) or the menu bar `Find a Window…` item.
   Pressing the shortcut again while the picker is open toggles it closed.
 - `fuzzy-filter`: typing into `Search windows…` (`miri.picker.search`) narrows results by title or app name across displays and Spaces with inline match highlights, and `Tab` toggles between `List` (`miri.picker.mode.list`) and `By App` (`miri.picker.mode.grouped`).
-- `live-preview`: the right pane shows a live window thumbnail when Screen Recording is already granted (or a spatial strip preview without prompting), plus `Focus` (`↵`, `miri.picker.focus`) and `Float` (`⌥↵`, `miri.picker.float`) for tiled windows.
+- `live-preview`: the right pane shows a live window thumbnail when Screen Recording is already granted (or a spatial strip preview without prompting), plus `Focus` (`↵`, `miri.picker.focus`) and `Float` (`⌥↵`, `miri.picker.float`) for tiled windows (floating also focuses the window and closes the picker).
 - `keyboard-jump`: pressing Return (or `⌘1`-`⌘9`) focuses the highlighted window via `EngineClient.focusWindow(id:)` and closes the picker.
 - `escape-cancel`: pressing Escape dismisses the picker without changing focus.
 

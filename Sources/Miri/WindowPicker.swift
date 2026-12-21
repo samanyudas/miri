@@ -167,13 +167,16 @@ final class WindowPicker: NSObject, NSWindowDelegate {
     }
 
     private func floatWindow(_ window: WindowSearch.Window, enginePid: Int32) {
-        guard !window.floating, window.id > 0, model.engineState == .running(pid: enginePid) else { return }
+        guard !window.floating, window.id > 0 else { return }
+        close()
+        guard model.engineState == .running(pid: enginePid) else { return }
         let client = model.engineClient
         let log = model.log
         let targetId = UInt32(window.id)
         Task {
             do {
                 try await client.floatWindow(id: targetId)
+                try await client.focusWindow(id: window.id)
             } catch {
                 let detail = error.localizedDescription
                 // Not interface text
@@ -325,7 +328,7 @@ private enum PickerListMode: Equatable {
         self.displayBounds = Self.resolveDisplays()
     }
 
-    func load(preservingSelection preferredId: Int32? = nil) async {
+    func load() async {
         do {
             let state = try await client.queryState()
             guard !Task.isCancelled else { return }
@@ -342,7 +345,7 @@ private enum PickerListMode: Equatable {
             failed = true
         }
         loading = false
-        recomputeResults(resetSelection: preferredId == nil, preferredId: preferredId)
+        recomputeResults(resetSelection: true)
     }
 
     func toggleGrouping() {
@@ -373,13 +376,6 @@ private enum PickerListMode: Equatable {
     func floatSelected() {
         guard let selectedWindow, !selectedWindow.floating else { return }
         onFloat(selectedWindow)
-        let selectedId = selectedWindow.id
-        thumbnailCache.removeValue(forKey: selectedId)
-        Task {
-            // Delay: give the engine one frame to apply the float command before refreshing the badge.
-            try? await Task.sleep(for: .milliseconds(90))
-            await load(preservingSelection: selectedId)
-        }
     }
 
     func quickJump(toIndex index: Int) {
@@ -421,8 +417,8 @@ private enum PickerListMode: Equatable {
         }
     }
 
-    private func recomputeResults(resetSelection: Bool, preferredId: Int32? = nil) {
-        let previousId = preferredId ?? (resetSelection ? nil : selectedWindow?.id)
+    private func recomputeResults(resetSelection: Bool) {
+        let previousId = resetSelection ? nil : selectedWindow?.id
         results = search?.matching(query) ?? []
         groups = WindowSearch.groupedByApp(results)
         recomputeDisplayedOrder(preserving: previousId)
