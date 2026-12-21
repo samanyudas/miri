@@ -8,7 +8,7 @@
   Pressing the shortcut again while the picker is open toggles it closed.
 - `fuzzy-filter`: typing into `Search windows…` (`miri.picker.search`) narrows results by title or app name across displays and Spaces with inline match highlights, and `Tab` toggles between `List` (`miri.picker.mode.list`) and `By App` (`miri.picker.mode.grouped`).
 - `live-preview`: the right pane shows a live window thumbnail when Screen Recording is already granted (or a spatial strip preview without prompting), plus `Focus` (`↵`, `miri.picker.focus`) and `Float` (`⌥↵`, `miri.picker.float`) for tiled windows (floating also focuses the window and closes the picker).
-- `keyboard-jump`: pressing Return (or `⌘1`-`⌘9`) focuses the highlighted window via `EngineClient.focusWindow(id:)` and closes the picker.
+- `keyboard-jump`: pressing Return (or `⌘1`-`⌘9`) focuses the highlighted window via `EngineClient.focusWindow(id:)` and closes the picker, unminimizing and restoring a minimized window to its previous strip column or floating slot first.
 - `escape-cancel`: pressing Escape dismisses the picker without changing focus.
 
 ## How to get to it (user POV)
@@ -29,6 +29,7 @@ Preconditions:
 - **Reopen and filter for `fixture-1`.** Run `V key "<find_window_shortcut>"`, then `V ax test set-value "miri.picker.search" "fixture 1"`.
   Confirm `V ax test dump` narrows the fixture entries solely to `fixture-1`.
 - **Jump focus.** Press Return with `V key return`, record `V snapshot after-picker`, and confirm `V focused --wait-for fixture-1` succeeds (both engine and macOS agree) and `Find a Window` is no longer in `V ax test windows`.
+- **Minimized window restore.** Minimize `fixture-1` with `V key "cmd-m"`, open Find a Window, filter `"fixture 1"`, confirm `fixture-1` appears with the `Minimized` badge and no `Float` button, press Return, and confirm `V focused --wait-for fixture-1` succeeds with `fixture-1` restored to the strip.
 
 ## Gotchas
 

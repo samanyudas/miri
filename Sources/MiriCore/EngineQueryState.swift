@@ -59,6 +59,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
         public var subrole: String?
         public var focused: Bool
         public var floating: Bool
+        public var minimized: Bool
         public var visible: Bool
         public var column: UInt32?
         public var row: UInt32?
@@ -77,6 +78,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             subrole: String? = nil,
             focused: Bool = false,
             floating: Bool = false,
+            minimized: Bool = false,
             visible: Bool = false,
             column: UInt32? = nil,
             row: UInt32? = nil,
@@ -92,6 +94,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             self.subrole = subrole
             self.focused = focused
             self.floating = floating
+            self.minimized = minimized
             self.visible = visible
             self.column = column
             self.row = row
@@ -109,6 +112,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             case subrole
             case focused
             case floating
+            case minimized
             case visible
             case column
             case row
@@ -127,6 +131,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             subrole = try container.decodeIfPresent(String.self, forKey: .subrole)
             focused = try container.decodeIfPresent(Bool.self, forKey: .focused) ?? false
             floating = try container.decodeIfPresent(Bool.self, forKey: .floating) ?? false
+            minimized = try container.decodeIfPresent(Bool.self, forKey: .minimized) ?? false
             visible = try container.decodeIfPresent(Bool.self, forKey: .visible) ?? false
             column = try container.decodeIfPresent(UInt32.self, forKey: .column)
             row = try container.decodeIfPresent(UInt32.self, forKey: .row)
@@ -374,6 +379,7 @@ extension EngineQueryState.Window {
         var subrole: String?
         var focused = false
         var floating = false
+        var minimized = false
         var visible = false
         var column: UInt32?
         var row: UInt32?
@@ -410,6 +416,8 @@ extension EngineQueryState.Window {
                 windowId = try reader.readInteger(Int32.self)
             case 9 where MessagePackReader.equalsASCII(key, "bundle_id"):
                 bundleId = try reader.consumeNilIfPresent() ? "" : reader.readString()
+            case 9 where MessagePackReader.equalsASCII(key, "minimized"):
+                minimized = try reader.consumeNilIfPresent() ? false : reader.readBool()
             case 11 where MessagePackReader.equalsASCII(key, "auto_floats"):
                 autoFloats = try reader.consumeNilIfPresent() ? nil : reader.readBool()
             case 15 where MessagePackReader.equalsASCII(key, "manual_override"):
@@ -432,6 +440,7 @@ extension EngineQueryState.Window {
             subrole: subrole,
             focused: focused,
             floating: floating,
+            minimized: minimized,
             visible: visible,
             column: column,
             row: row,

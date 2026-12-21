@@ -189,4 +189,27 @@ struct WindowSearchTests {
         #expect(WindowSearch.highlightRanges(in: title, for: "").isEmpty)
         #expect(WindowSearch.highlightRanges(in: title, for: "zzz").isEmpty)
     }
+
+    @Test func includesMinimizedWindowsAfterActiveWindowsAndMatchesBySearch() throws {
+        let json = """
+            {"virtual_workspaces":[{"active":true,"shown":true,"windows":[
+              {"window_id":1,"bundle_id":"org.example.notes","app_name":"Notes","title":"Scratchpad","focused":false,"floating":false,"minimized":true,"visible":false},
+              {"window_id":2,"bundle_id":"org.example.term","app_name":"Terminal","title":"Shell","focused":true,"floating":false,"minimized":false,"visible":true,"column":0},
+              {"window_id":3,"bundle_id":"org.example.web","app_name":"Browser","title":"Docs","focused":false,"floating":false,"minimized":false,"visible":true,"column":1}
+            ]}]}
+            """
+        let state = try EngineQueryState(json: Data(json.utf8))
+        let search = WindowSearch(state: state, excludingBundle: nil)
+
+        let all = search.matching("")
+        #expect(all.map(\.id) == [2, 3, 1])
+        let minimized = try #require(all.last)
+        #expect(minimized.minimized)
+        #expect(!minimized.floating)
+        #expect(minimized.column == nil)
+        #expect(minimized.stackCount == 0)
+
+        #expect(search.matching("scratch").map(\.id) == [1])
+        #expect(search.matching("notes").map(\.id) == [1])
+    }
 }

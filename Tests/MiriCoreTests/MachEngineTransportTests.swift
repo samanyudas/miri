@@ -361,6 +361,7 @@ struct MessagePackCodecTests {
         let window = try #require(directState.virtualWorkspaces.first?.windows.first)
         #expect(window.windowId == 55)
         #expect(window.focused == true)
+        #expect(window.minimized == false)
         #expect(window.visible == true)
         #expect(window.frame == EngineQueryState.Frame(x: -120, y: 25, width: 800, height: 600))
         #expect(window.autoFloats == false)

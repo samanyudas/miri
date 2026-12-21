@@ -167,7 +167,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
     }
 
     private func floatWindow(_ window: WindowSearch.Window, enginePid: Int32) {
-        guard !window.floating, window.id > 0 else { return }
+        guard !window.floating, !window.minimized, window.id > 0 else { return }
         close()
         guard model.engineState == .running(pid: enginePid) else { return }
         let client = model.engineClient
@@ -374,7 +374,7 @@ private enum PickerListMode: Equatable {
     }
 
     func floatSelected() {
-        guard let selectedWindow, !selectedWindow.floating else { return }
+        guard let selectedWindow, !selectedWindow.floating, !selectedWindow.minimized else { return }
         onFloat(selectedWindow)
     }
 
@@ -410,7 +410,7 @@ private enum PickerListMode: Equatable {
     func peerColumns(for window: WindowSearch.Window) -> [[WindowSearch.Window]] {
         let all = search?.matching("") ?? []
         let targetDisplay = displayName(for: window)
-        let tiledPeers = all.filter { !$0.floating && displayName(for: $0) == targetDisplay }
+        let tiledPeers = all.filter { !$0.floating && !$0.minimized && displayName(for: $0) == targetDisplay }
         let grouped = Dictionary(grouping: tiledPeers) { $0.column ?? 0 }
         return grouped.keys.sorted().compactMap { col in
             grouped[col]?.sorted { ($0.stackRow ?? 0) < ($1.stackRow ?? 0) }
@@ -779,7 +779,18 @@ private struct WindowPickerView: View {
     }
 
     @ViewBuilder private func locationPill(for window: WindowSearch.Window) -> some View {
-        if window.floating {
+        if window.minimized {
+            Text("Minimized")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Palette.secondaryText)
+                .padding(.horizontal, 6)
+                .frame(height: 19)
+                .background(Palette.chip, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Palette.groupRing, lineWidth: 0.5)
+                )
+        } else if window.floating {
             Text("Float")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(Palette.orange)
@@ -851,7 +862,7 @@ private struct WindowPickerView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("miri.picker.focus")
 
-                if !window.floating {
+                if !window.floating && !window.minimized {
                     Button {
                         session.floatSelected()
                     } label: {
@@ -912,7 +923,34 @@ private struct WindowPickerView: View {
         let columns = session.peerColumns(for: window)
         return ZStack {
             Palette.sidebar
-            if window.floating {
+            if window.minimized {
+                VStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Palette.groupRing.opacity(0.42))
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Palette.groupRing.opacity(0.42))
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Palette.groupRing.opacity(0.42))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 10)
+
+                    HStack(spacing: 6) {
+                        appIconView(bundleId: window.bundleId, size: 22)
+                        Image(systemName: "arrow.down.to.line.compact")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Palette.secondaryText)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Palette.group, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.groupRing, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.1), radius: 4, y: 2)
+                    .padding(.bottom, 10)
+                }
+            } else if window.floating {
                 HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(Palette.groupRing.opacity(0.55))
@@ -994,7 +1032,9 @@ private struct WindowPickerView: View {
         if let display = session.displayName(for: window) {
             parts.append(display)
         }
-        if window.floating {
+        if window.minimized {
+            parts.append(String(localized: "Minimized"))
+        } else if window.floating {
             parts.append(String(localized: "Floating"))
         } else if let column = window.column {
             if let stackRow = window.stackRow, window.stackCount > 1 {

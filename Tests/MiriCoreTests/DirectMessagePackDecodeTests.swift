@@ -62,6 +62,7 @@ private func makeRealisticWindowValue(index: Int, focused: Bool) -> MessagePackV
         .init(.string("focused"), .bool(focused)),
         .init(.string("visible"), .bool(index < 6)),
         .init(.string("floating"), .bool(index == 29)),
+        .init(.string("minimized"), .bool(index == 28)),
         .init(.string("display_id"), .uint(index < 20 ? 1 : 2)),
         .init(
             .string("frame"),
@@ -267,6 +268,7 @@ struct DirectMessagePackDecodeTests {
             maybeAddOptional(&entries, key: "subrole") { .string(randomString()) }
             maybeAddOptional(&entries, key: "focused") { .bool(rng.nextBool()) }
             maybeAddOptional(&entries, key: "floating") { .bool(rng.nextBool()) }
+            maybeAddOptional(&entries, key: "minimized") { .bool(rng.nextBool()) }
             maybeAddOptional(&entries, key: "visible") { .bool(rng.nextBool()) }
             maybeAddOptional(&entries, key: "column", value: randomUInt32)
             maybeAddOptional(&entries, key: "row", value: randomUInt32)
