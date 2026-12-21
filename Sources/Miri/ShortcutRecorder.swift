@@ -25,7 +25,7 @@ final class ShortcutRecorder {
         func resolve(in layout: KeyLayout) -> Resolution {
             if keyCode == kVK_Escape, modifiers.isEmpty { return .cancelled }
             guard !modifiers.isDisjoint(with: [.control, .option, .command]) else {
-                return .invalid(String(localized: "Include Control, Option, or Command."))
+                return .invalid(String(localized: "Include ⌃, ⌥, or ⌘."))
             }
             guard let name = layout.name(for: keyCode) else {
                 return .invalid(String(localized: "Miri cannot use this key in a shortcut."))

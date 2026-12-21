@@ -6,17 +6,11 @@ struct GeneralSettings: View {
     let model: AppModel
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "General"),
-            subtitle: String(localized: "Closing this window keeps Miri in the menu bar.")
-        ) {
+        SettingsPage(title: String(localized: "General")) {
             ConfigurationIssueNotice(model: model)
             status
             SettingsSection(String(localized: "Startup")) {
-                SettingsRow(
-                    title: String(localized: "Launch at login"),
-                    detail: String(localized: "If you stopped Miri before logging out, it stays stopped.")
-                ) {
+                SettingsRow(title: String(localized: "Launch at login")) {
                     RowSwitch(
                         label: String(localized: "Launch at login"),
                         isOn: Binding(get: { model.settings.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
@@ -41,25 +35,14 @@ struct GeneralSettings: View {
             }
             UpdatesSettingsSection(updater: model.updater)
             SettingsSection(String(localized: "Pointer")) {
-                SettingsRow(
-                    title: String(localized: "Focus window under pointer"),
-                    detail:
-                        String(
-                            localized:
-                                "Moving the pointer onto a window gives it keyboard focus without scrolling the strip."
-                        )
-                ) {
+                SettingsRow(title: String(localized: "Focus window under pointer")) {
                     RowSwitch(
                         label: String(localized: "Focus window under pointer"),
                         isOn: model.setting(\.focusFollowsMouse))
                 }
                 SettingsRow(
                     title: String(localized: "Move the pointer to windows that Miri focuses"),
-                    detail:
-                        String(
-                            localized:
-                                "Focus shortcuts, display focus, and workspace switches move it to the window's centre. Clicks and Cmd-Tab leave it in place."
-                        )
+                    detail: String(localized: "Applies to focus shortcuts, display focus, and Space switches.")
                 ) {
                     RowSwitch(
                         label: String(localized: "Move the pointer to windows that Miri focuses"),
@@ -69,8 +52,6 @@ struct GeneralSettings: View {
             SettingsSection(String(localized: "Configuration file")) {
                 SettingsRow(
                     title: (model.paths.configuration.path as NSString).abbreviatingWithTildeInPath,
-                    detail: String(
-                        localized: "Changes here apply right away. Settings from other tools are not touched."),
                     monospacedTitle: true
                 ) {
                     Button("Show in Finder") {
@@ -204,20 +185,14 @@ private struct UpdatesSettingsSection: View {
             switch updater.installChannel {
             case .direct:
                 if updater.isSparkleConfigured {
-                    SettingsRow(
-                        title: String(localized: "Check for updates automatically"),
-                        detail: String(localized: "Checks daily for new versions of Miri.")
-                    ) {
+                    SettingsRow(title: String(localized: "Check for updates automatically")) {
                         RowSwitch(
                             label: String(localized: "Check for updates automatically"),
                             isOn: Binding(
                                 get: { updater.automaticallyChecksForUpdates },
                                 set: { updater.setAutomaticallyChecksForUpdates($0) }))
                     }
-                    SettingsRow(
-                        title: String(localized: "Install updates automatically"),
-                        detail: String(localized: "Downloads and installs updates silently in the background.")
-                    ) {
+                    SettingsRow(title: String(localized: "Install updates automatically")) {
                         RowSwitch(
                             label: String(localized: "Install updates automatically"),
                             isOn: Binding(
@@ -226,10 +201,7 @@ private struct UpdatesSettingsSection: View {
                         )
                         .disabled(!updater.automaticallyChecksForUpdates)
                     }
-                    SettingsRow(
-                        title: String(localized: "Software updates"),
-                        detail: String(localized: "Manually check if a newer release is available.")
-                    ) {
+                    SettingsRow(title: String(localized: "Software updates")) {
                         Button("Check for Updates…") {
                             updater.checkForUpdates()
                         }
@@ -247,9 +219,8 @@ private struct UpdatesSettingsSection: View {
             case .homebrew(let command):
                 SettingsRow(
                     title: String(localized: "Managed by Homebrew"),
-                    detail: String(
-                        localized: "Update Miri with Homebrew so your installation stays in sync."
-                    )
+                    detail: command,
+                    monospacedDetail: true
                 ) {
                     Button(copiedCommand ? String(localized: "Copied") : String(localized: "Copy Command")) {
                         updater.copyHomebrewUpgradeCommand()
@@ -263,19 +234,10 @@ private struct UpdatesSettingsSection: View {
                     }
                     .fixedSize()
                 }
-                SettingsRow(
-                    title: command,
-                    detail: String(localized: "Run this command in Terminal to upgrade."),
-                    monospacedTitle: true
-                ) {
-                    EmptyView()
-                }
             case .developer:
                 SettingsRow(
                     title: String(localized: "Developer build"),
-                    detail: String(
-                        localized: "Automatic updates stay off in Miri Developer so it never replaces Miri."
-                    )
+                    detail: String(localized: "Automatic updates are off.")
                 ) {
                     EmptyView()
                 }

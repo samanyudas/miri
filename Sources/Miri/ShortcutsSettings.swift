@@ -33,14 +33,7 @@ struct ShortcutsSettings: View {
     @AccessibilityFocusState private var voiceOverAction: ShortcutAction?
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "Shortcuts"),
-            subtitle:
-                String(
-                    localized:
-                        "Press + to add a shortcut. Miri blocks keys another action uses, and warns about macOS clashes."
-                )
-        ) {
+        SettingsPage(title: String(localized: "Shortcuts")) {
             ConfigurationIssueNotice(model: model)
             if let shortcuts = model.shortcuts {
                 HStack(spacing: 10) {
@@ -86,12 +79,10 @@ struct ShortcutsSettings: View {
                             .padding(.bottom, 8)
                             .background(Palette.content)
                         }
-                        Text(
-                            "Click a shortcut to exclude apps. Point at a shortcut to remove it. Press Escape to cancel recording. Stop window manager works even while the engine is stopped."
-                        )
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .padding(.horizontal, 2)
+                        Text("Click a shortcut to exclude apps.")
+                            .font(.detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .padding(.horizontal, 2)
                     }
                 }
                 if !others.isEmpty {

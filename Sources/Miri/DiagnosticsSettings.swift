@@ -13,10 +13,7 @@ struct DiagnosticsSettings: View {
     @State private var logTail: [LogEntry] = []
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "Diagnostics"),
-            subtitle: String(localized: "Engine health and local logs.")
-        ) {
+        SettingsPage(title: String(localized: "Diagnostics")) {
             if case .failed(let reason) = model.engineState {
                 Banner(kind: .error, title: model.statusText, detail: reason) {
                     Button("Restart Engine") { model.restart() }
@@ -61,7 +58,7 @@ struct DiagnosticsSettings: View {
             SettingsSection(String(localized: "Feedback")) {
                 SettingsRow(
                     title: String(localized: "Send feedback"),
-                    detail: String(localized: "Opens your email app addressed to support@miriwm.app.")
+                    detail: AppIdentity.supportEmail
                 ) {
                     Button("Send Feedback…") { NSWorkspace.shared.open(Feedback.email) }
                         // A long translated title stays whole, and the row's text wraps instead.

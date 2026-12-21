@@ -7,14 +7,7 @@ struct SetupSettings: View {
     @State private var resetChecked: Task<Void, Never>?
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "Setup"),
-            subtitle:
-                String(
-                    localized:
-                        "Miri checks your Mac for anything that blocks window management. It never changes your settings for you."
-                )
-        ) {
+        SettingsPage(title: String(localized: "Setup")) {
             Button(checked ? "Checked" : "Check Again", systemImage: checked ? "checkmark" : "arrow.clockwise") {
                 model.refreshSetup()
                 let count = model.setupReviewCount

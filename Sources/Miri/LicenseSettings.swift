@@ -12,10 +12,7 @@ struct LicenseSettings: View {
     private var macName: String { Host.current().localizedName ?? String(localized: "This Mac") }
 
     var body: some View {
-        SettingsPage(
-            title: String(localized: "License"),
-            subtitle: ""
-        ) {
+        SettingsPage(title: String(localized: "License")) {
             if license.storedLicense?.environment == .sandbox || license.environment == .sandbox {
                 SandboxPill()
                     .padding(.top, 4)

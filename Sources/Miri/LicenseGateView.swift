@@ -48,19 +48,10 @@ struct LicenseGateView: View {
                 VStack(spacing: 10) {
                     MiriAppIcon(size: 64)
 
-                    VStack(spacing: 4) {
-                        Text(headerTitle)
-                            .font(.pageTitle)
-                            .foregroundStyle(Palette.primaryText)
-                            .multilineTextAlignment(.center)
-                        if let headerSubtitle {
-                            Text(headerSubtitle)
-                                .font(.rowTitle)
-                                .foregroundStyle(Palette.secondaryText)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    Text(headerTitle)
+                        .font(.pageTitle)
+                        .foregroundStyle(Palette.primaryText)
+                        .multilineTextAlignment(.center)
                 }
 
                 if let notice = license.notice {
@@ -259,13 +250,6 @@ struct LicenseGateView: View {
             return String(localized: "Verify your Miri license")
         }
         return String(localized: "Activate Miri")
-    }
-
-    private var headerSubtitle: String? {
-        if case .leaseExpired = license.accessState {
-            return String(localized: "Reconnect to the internet to verify your license.")
-        }
-        return nil
     }
 
     private func openCheckout(_ plan: MiriLicensePlan) {
