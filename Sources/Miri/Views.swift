@@ -214,12 +214,17 @@ struct MenuContent: View {
         }
     }
 
+    private var findWindowShortcutLabel: String? {
+        guard let chord = model.shortcuts?.chords(for: .findWindow).first else { return nil }
+        return model.keyLayout.label(for: chord)
+    }
+
     private var actionRows: some View {
         VStack(spacing: 2) {
             PopoverActionRow(
                 title: String(localized: "Find a Window…"),
                 systemImage: "magnifyingglass",
-                shortcut: nil,
+                shortcut: findWindowShortcutLabel,
                 accessibilityID: "miri.menu.find_window",
                 reduceMotion: model.reduceMotion
             ) {
@@ -391,11 +396,13 @@ private struct PopoverActionRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     if let shortcut {
-                        Text(shortcut)
+                        Text(KeyLayout.isolated(shortcut))
                             .font(.detail)
                             .monospacedDigit()
                             .foregroundStyle(Palette.tertiaryText)
-                            .frame(minWidth: 22, alignment: .leading)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(minWidth: 22, alignment: .trailing)
                     }
                 }
             }
