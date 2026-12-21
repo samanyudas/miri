@@ -133,16 +133,6 @@ public struct WindowSearch: Sendable {
         FuzzyTextSearch.rank(windows, query: query) { [$0.title, $0.appName, "\($0.appName) \($0.title)"] }
     }
 
-    /// Pre-selects the first non-focused window when the query is empty so pressing Return switches windows instead of
-    /// focusing the one already in front.
-    public static func defaultSelectionIndex(in results: [Window], query: String) -> Int {
-        guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            results.count > 1,
-            results[0].focused
-        else { return 0 }
-        return 1
-    }
-
     /// Groups `windows` by app in order of first appearance so search ranking stays intact across groups.
     public static func groupedByApp(_ windows: [Window]) -> [AppGroup] {
         var order: [String] = []

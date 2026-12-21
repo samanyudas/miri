@@ -41,7 +41,6 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
@@ -72,12 +71,9 @@ final class WindowPicker: NSObject, NSWindowDelegate {
             panelHeight: Self.panelHeight,
             cornerRadius: Self.cornerRadius,
             onSearchFieldReady: { [weak self, weak panel] field in
-                self?.searchField = field
-                guard let panel else { return }
-                panel.initialFirstResponder = field
-                if panel.isVisible, panel.firstResponder !== field.currentEditor() {
-                    panel.makeFirstResponder(field)
-                }
+                guard let self, let panel else { return }
+                self.searchField = field
+                self.focusSearchFieldIfReady(in: panel)
             }
         )
         let bounds = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight)
@@ -120,13 +116,26 @@ final class WindowPicker: NSObject, NSWindowDelegate {
                 panel.animator().alphaValue = 1
             }
         }
-        if let field = searchField {
-            panel.makeFirstResponder(field)
-        }
+        focusSearchFieldIfReady(in: panel)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard let panel = notification.object as? PickerPanel else { return }
+        focusSearchFieldIfReady(in: panel)
     }
 
     func windowDidResignKey(_ notification: Notification) {
         if notification.object as? NSWindow === panel { close() }
+    }
+
+    private func focusSearchFieldIfReady(in panel: PickerPanel) {
+        guard panel === self.panel, let field = searchField, field.window === panel else { return }
+        panel.initialFirstResponder = field
+        guard panel.isKeyWindow || panel.isVisible else { return }
+        if let editor = field.currentEditor(), panel.firstResponder === editor {
+            return
+        }
+        panel.makeFirstResponder(field)
     }
 
     func close() {
@@ -306,6 +315,7 @@ private enum PickerListMode: Equatable {
     private var displayBounds: [(name: String, frame: CGRect, isMain: Bool)] = []
     private var thumbnailCache: [Int32: NSImage] = [:]
     private var thumbnailTask: Task<Void, Never>?
+    private var hoverBaselineLocation: NSPoint? = NSEvent.mouseLocation
 
     var selectedWindow: WindowSearch.Window? {
         displayedWindows.indices.contains(selection) ? displayedWindows[selection] : nil
@@ -354,12 +364,18 @@ private enum PickerListMode: Equatable {
 
     func moveSelection(by step: Int) {
         guard !displayedWindows.isEmpty else { return }
+        hoverBaselineLocation = NSEvent.mouseLocation
         let count = displayedWindows.count
         selection = (selection + step % count + count) % count
         updatePreviewForSelection()
     }
 
-    func selectWindow(id: Int32) {
+    func selectWindowFromHover(id: Int32) {
+        if let baseline = hoverBaselineLocation {
+            let location = NSEvent.mouseLocation
+            guard hypot(location.x - baseline.x, location.y - baseline.y) >= 2 else { return }
+            hoverBaselineLocation = nil
+        }
         guard let index = displayedWindows.firstIndex(where: { $0.id == id }), index != selection else { return }
         selection = index
         updatePreviewForSelection()
@@ -418,6 +434,9 @@ private enum PickerListMode: Equatable {
     }
 
     private func recomputeResults(resetSelection: Bool) {
+        if resetSelection {
+            hoverBaselineLocation = NSEvent.mouseLocation
+        }
         let previousId = resetSelection ? nil : selectedWindow?.id
         results = search?.matching(query) ?? []
         groups = WindowSearch.groupedByApp(results)
@@ -433,7 +452,7 @@ private enum PickerListMode: Equatable {
         if let preferredId, let matchIndex = displayedWindows.firstIndex(where: { $0.id == preferredId }) {
             selection = matchIndex
         } else {
-            selection = WindowSearch.defaultSelectionIndex(in: displayedWindows, query: query)
+            selection = 0
         }
         updatePreviewForSelection()
     }
@@ -771,7 +790,7 @@ private struct WindowPickerView: View {
         .id(window.id)
         .onHover { hovering in
             if hovering {
-                session.selectWindow(id: window.id)
+                session.selectWindowFromHover(id: window.id)
             }
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1097,8 +1116,8 @@ private struct PickerSearchField: NSViewRepresentable {
         Coordinator(text: $text)
     }
 
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(string: text)
+    func makeNSView(context: Context) -> SearchTextField {
+        let field = SearchTextField(string: text)
         field.placeholderString = placeholder
         field.setAccessibilityLabel(placeholder)
         field.setAccessibilityIdentifier("miri.picker.search")
@@ -1112,18 +1131,29 @@ private struct PickerSearchField: NSViewRepresentable {
         field.cell?.usesSingleLineMode = true
         field.cell?.sendsActionOnEndEditing = false
         field.delegate = context.coordinator
-        onFieldReady(field)
+        field.onWindowAttached = onFieldReady
         return field
     }
 
-    func updateNSView(_ field: NSTextField, context: Context) {
+    func updateNSView(_ field: SearchTextField, context: Context) {
         context.coordinator.text = $text
+        field.onWindowAttached = onFieldReady
         if field.stringValue != text {
             field.stringValue = text
         }
         if field.placeholderString != placeholder {
             field.placeholderString = placeholder
             field.setAccessibilityLabel(placeholder)
+        }
+    }
+
+    final class SearchTextField: NSTextField {
+        var onWindowAttached: ((NSTextField) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            onWindowAttached?(self)
         }
     }
 

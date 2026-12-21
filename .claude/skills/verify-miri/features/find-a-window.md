@@ -26,8 +26,8 @@ Preconditions:
   Confirm `fixture-2` is focused with `V focused --wait-for fixture-2`.
 - **Test Escape cancel.** Run `V key "<find_window_shortcut>"` and confirm `V ax test windows` includes `Find a Window`.
   Run `V key escape` and confirm `Find a Window` closes while `V focused --wait-for fixture-2` still holds.
-- **Reopen and filter for `fixture-1`.** Run `V key "<find_window_shortcut>"`, then `V ax test set-value "miri.picker.search" "fixture 1"`.
-  Confirm `V ax test dump` narrows the fixture entries solely to `fixture-1`.
+- **Reopen and filter for `fixture-1` by typing directly.** Run `V key "<find_window_shortcut>"`, then press letter keys directly with `V key` (without calling `ax test set-value`, which forces Accessibility focus) to type `fixture 1` into `miri.picker.search`.
+  Confirm `miri.picker.search` receives the typed query immediately and `V ax test dump` narrows the fixture entries solely to `fixture-1`.
 - **Jump focus.** Press Return with `V key return`, record `V snapshot after-picker`, and confirm `V focused --wait-for fixture-1` succeeds (both engine and macOS agree) and `Find a Window` is no longer in `V ax test windows`.
 - **Minimized window restore.** Minimize `fixture-1` with `V key "cmd-m"`, open Find a Window, filter `"fixture 1"`, confirm `fixture-1` appears with the `Minimized` badge and no `Float` button, press Return, and confirm `V focused --wait-for fixture-1` succeeds with `fixture-1` restored to the strip.
 
