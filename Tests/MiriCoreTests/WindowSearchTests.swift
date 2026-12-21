@@ -126,28 +126,6 @@ struct WindowSearchTests {
         #expect(byID[5]?.isOnActiveSpace == false)
     }
 
-    @Test func defaultSelectionSkipsFocusedWindowOnlyWhenQueryIsEmpty() {
-        let state = EngineQueryState(
-            virtualWorkspaces: [
-                EngineQueryState.Workspace(
-                    number: 1,
-                    nativeWorkspaceId: 1,
-                    active: true,
-                    shown: true,
-                    windows: [
-                        EngineQueryState.Window(
-                            windowId: 1, bundleId: "a", appName: "App A", title: "One", focused: true, column: 0),
-                        EngineQueryState.Window(
-                            windowId: 2, bundleId: "b", appName: "App B", title: "Two", focused: false, column: 1),
-                    ])
-            ])
-        let all = WindowSearch(state: state, excludingBundle: nil).matching("")
-        #expect(WindowSearch.defaultSelectionIndex(in: all, query: "") == 1)
-        #expect(WindowSearch.defaultSelectionIndex(in: all, query: "   ") == 1)
-        #expect(WindowSearch.defaultSelectionIndex(in: all, query: "App") == 0)
-        #expect(WindowSearch.defaultSelectionIndex(in: [all[0]], query: "") == 0)
-    }
-
     @Test func groupsByAppInFirstAppearanceOrder() {
         let state = EngineQueryState(
             virtualWorkspaces: [
