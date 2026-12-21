@@ -217,6 +217,7 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsRow<Control: View>: View {
     let title: String
     var detail: String?
+    var spokenDetail: String?
     var monospacedTitle = false
     var monospacedDetail = false
     @ViewBuilder var control: Control
@@ -228,10 +229,18 @@ struct SettingsRow<Control: View>: View {
                     .font(monospacedTitle ? .mono : .rowTitle)
                     .foregroundStyle(Palette.primaryText)
                 if let detail {
-                    Text(detail)
-                        .font(monospacedDetail ? .mono : .detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let spokenDetail {
+                        Text(detail)
+                            .font(monospacedDetail ? .mono : .detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(spokenDetail)
+                    } else {
+                        Text(detail)
+                            .font(monospacedDetail ? .mono : .detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

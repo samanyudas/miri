@@ -8160,6 +8160,136 @@
         }
       }
     },
+    "Also applies to Option-scroll.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ينطبق هذا أيضًا على التمرير مع Option."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gilt auch für das Scrollen mit Option."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "También se aplica al desplazamiento con Option."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "S’applique aussi au défilement avec Option."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "यह Option-स्क्रॉल पर भी लागू होता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Juga berlaku untuk gulir dengan Option."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vale anche per lo scorrimento con Opzione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Optionを押したスクロールにも適用されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Option 스크롤에도 적용됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Geldt ook voor scrollen met Option."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dotyczy też przewijania z klawiszem Option."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Também vale para a rolagem com Option."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Também se aplica ao deslocamento com Option."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Также относится к прокрутке с Option."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gäller även rullning med Alternativ."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ใช้กับการเลื่อนแบบกด Option ด้วย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Option ile kaydırma için de geçerlidir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Стосується і прокручування з Option."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cũng áp dụng cho cuộn bằng Option."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按住 Option 滚动时同样适用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按住 Option 捲動時同樣適用。"
+          }
+        }
+      }
+    },
     "Also applies to ⌥-scroll.": {
       "localizations": {
         "ar": {
@@ -9460,132 +9590,132 @@
         }
       }
     },
-    "Applies to focus shortcuts, display focus, and Space switches.": {
+    "Applies when a Miri command focuses a tiled window or switches displays.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ينطبق على اختصارات التركيز وتركيز شاشة العرض والتبديل بين المساحات."
+            "value": "ينطبق عندما يركّز أحد أوامر Miri على نافذة متجانبة أو يبدّل شاشات العرض."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Gilt für Fokus-Kurzbefehle, Display-Fokus und Space-Wechsel."
+            "value": "Gilt, wenn ein Miri-Befehl ein eingeordnetes Fenster fokussiert oder das Display wechselt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Se aplica a los atajos de activación, la activación de pantallas y los cambios de Space."
+            "value": "Se aplica cuando un comando de Miri activa una ventana en mosaico o cambia de pantalla."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "S’applique aux raccourcis d’activation, à l’activation d’un moniteur et aux changements de Space."
+            "value": "S’applique lorsqu’une commande Miri active une fenêtre en mosaïque ou change de moniteur."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "फ़ोकस शॉर्टकट, डिस्प्ले फ़ोकस और Space बदलने पर लागू होता है।"
+            "value": "जब कोई Miri कमांड किसी टाइल विंडो पर फ़ोकस करता है या डिस्प्ले बदलता है तब लागू होता है।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Berlaku untuk pintasan fokus, fokus layar, dan peralihan Space."
+            "value": "Berlaku saat perintah Miri memfokuskan jendela berkotak atau berpindah layar."
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Si applica alle scorciatoie di attivazione, all’attivazione dello schermo e ai cambi di spazio."
+            "value": "Si applica quando un comando di Miri attiva una finestra a mosaico o cambia schermo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "フォーカスのショートカット、ディスプレイへのフォーカス、操作スペースの切り替えに適用されます。"
+            "value": "Miriのコマンドでタイル表示のウインドウにフォーカスするかディスプレイを切り替えたときに適用されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "초점 단축키, 디스플레이 초점 이동 및 Space 전환에 적용됩니다."
+            "value": "Miri 명령으로 타일 윈도우에 초점을 맞추거나 디스플레이를 전환할 때 적용됩니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Geldt voor focustoetscombinaties, beeldschermfocus en wisselen van space."
+            "value": "Geldt wanneer een Miri-commando een getegeld venster focust of van beeldscherm wisselt."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Dotyczy skrótów zmiany aktywnego okna, zmiany wyświetlacza i zmiany przestrzeni."
+            "value": "Dotyczy sytuacji, gdy polecenie Miri aktywuje zadokowane okno lub przełącza wyświetlacz."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Vale para atalhos de foco, foco de tela e trocas de Space."
+            "value": "Vale quando um comando do Miri foca uma janela em mosaico ou troca de tela."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Aplica-se a atalhos de foco, foco de monitor e mudanças de Space."
+            "value": "Aplica-se quando um comando do Miri foca uma janela em mosaico ou muda de monitor."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Действует для сочетаний клавиш фокуса, фокуса на дисплей и переключения пространств."
+            "value": "Действует, когда команда Miri переводит фокус на плиточное окно или переключает дисплей."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Gäller fokuskortkommandon, bildskärmsfokus och byten av Space."
+            "value": "Gäller när ett Miri-kommando fokuserar ett kaklat fönster eller byter bildskärm."
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ใช้กับปุ่มลัดโฟกัส การโฟกัสจอภาพ และการสลับ Space"
+            "value": "ใช้เมื่อคำสั่งของ Miri โฟกัสหน้าต่างที่จัดเรียงไว้หรือสลับจอภาพ"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Odak kestirmeleri, ekran odağı ve Spaces alanı geçişleri için geçerlidir."
+            "value": "Bir Miri komutu döşeli bir pencereye odaklandığında veya ekran değiştirdiğinde geçerlidir."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Діє для скорочень фокуса, фокуса на дисплей і перемикання просторів."
+            "value": "Діє, коли команда Miri переводить фокус на закріплене вікно або перемикає дисплей."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Áp dụng cho phím tắt tiêu điểm, chuyển tiêu điểm màn hình và chuyển Space."
+            "value": "Áp dụng khi một lệnh Miri đặt tiêu điểm vào cửa sổ xếp cạnh nhau hoặc chuyển màn hình."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "适用于焦点快捷键、聚焦显示器和切换空间。"
+            "value": "在 Miri 命令聚焦平铺窗口或切换显示器时生效。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "適用於焦點快速鍵、聚焦顯示器和切換空間。"
+            "value": "在 Miri 指令聚焦並排視窗或切換顯示器時套用。"
           }
         }
       }
@@ -12966,6 +13096,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "置中欄"
+          }
+        }
+      }
+    },
+    "Changing rules can move, float, or tile open windows immediately. Manual float or tile choices override rules until cleared.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يمكن لتغيير القواعد نقل النوافذ المفتوحة أو تعويمها أو تجانبها فورًا. وتتجاوز اختيارات التعويم أو التجانب اليدوية القواعدَ حتى تُلغى."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Regeländerungen können offene Fenster sofort verschieben, schweben lassen oder einordnen. Manuelles Schweben oder Einordnen hat Vorrang vor Regeln, bis es aufgehoben wird."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cambiar las reglas puede mover, hacer flotantes o colocar en mosaico ventanas abiertas de inmediato. Las elecciones manuales de flotante o en mosaico prevalecen sobre las reglas hasta que se borren."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Modifier les règles peut immédiatement déplacer, rendre flottantes ou placer en mosaïque les fenêtres ouvertes. Un choix manuel Flottante ou En mosaïque prévaut sur les règles jusqu’à son annulation."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "नियम बदलने से खुली विंडो तुरंत स्थानांतरित, फ़्लोट या टाइल हो सकती हैं। मैन्युअल फ़्लोट या टाइल विकल्प हटाए जाने तक नियमों से ऊपर रहते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mengubah aturan dapat langsung memindahkan, mengambangkan, atau mengotakkan jendela terbuka. Pilihan manual mengambang atau kotakkan mengesampingkan aturan hingga dihapus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Modificare le regole può spostare, rendere fluttuanti o disporre a mosaico le finestre aperte subito. Le scelte manuali di finestra fluttuante o a mosaico prevalgono sulle regole finché non vengono annullate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ルールを変更すると、開いているウインドウがすぐに移動、フロート、またはタイル表示されることがあります。手動のフロートまたはタイル指定は解除するまでルールより優先されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "규칙을 변경하면 열려 있는 윈도우가 즉시 이동, 띄우기 또는 타일 배치될 수 있습니다. 수동 띄우기 또는 타일 배치는 해제할 때까지 규칙보다 우선합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Regels wijzigen kan open vensters direct verplaatsen, laten zweven of tegelen. Handmatige keuzes voor zweven of tegelen gaan vóór regels totdat ze worden gewist."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zmiana reguł może od razu przenieść, zadokować lub zmienić otwarte okna w pływające. Ręczny wybór okna pływającego lub zadokowanego ma pierwszeństwo przed regułami do czasu cofnięcia."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Alterar regras pode mover, fazer flutuar ou organizar em mosaico janelas abertas imediatamente. Escolhas manuais de flutuar ou mosaico prevalecem sobre as regras até serem limpas."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Alterar regras pode mover, fazer flutuar ou dispor em mosaico janelas abertas de imediato. Escolhas manuais de flutuar ou mosaico prevalecem sobre as regras até serem limpas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Изменение правил может сразу переместить открытые окна, сделать их плавающими или плиточными. Ручной выбор плавающего или плиточного режима имеет приоритет над правилами до отмены."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Att ändra regler kan direkt flytta, låta flyta eller kakla öppna fönster. Manuella val av flytande eller kaklat gäller före regler tills de rensas."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การเปลี่ยนกฎอาจย้าย ลอย หรือจัดเรียงหน้าต่างที่เปิดอยู่ทันที การเลือกให้ลอยหรือจัดเรียงด้วยตนเองจะสำคัญกว่ากฎจนกว่าจะล้างออก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kuralları değiştirmek açık pencereleri hemen taşıyabilir, yüzdürebilir veya döşeyebilir. Elle yüzdürme veya döşeme seçimleri temizlenene kadar kuralların önüne geçer."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Зміна правил може одразу перемістити відкриті вікна, зробити їх плаваючими або закріпленими. Ручний вибір плаваючого чи закріпленого режиму має пріоритет над правилами до скасування."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Thay đổi quy tắc có thể di chuyển, thả nổi hoặc xếp cạnh nhau ngay các cửa sổ đang mở. Lựa chọn thả nổi hoặc xếp cạnh nhau thủ công sẽ ưu tiên hơn quy tắc cho đến khi xóa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更改规则可能会立即移动、浮动或平铺已打开的窗口。手动浮动或平铺选择会优先于规则，直到清除为止。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "變更規則可能會立即移動、浮動或並排已開啟的視窗。手動浮動或並排選擇會優先於規則，直到清除為止。"
           }
         }
       }
@@ -43296,136 +43556,6 @@
         }
       }
     },
-    "Manual float or tile choices on open windows override rules until cleared.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "تتجاوز اختيارات التعويم أو التجانب اليدوية على النوافذ المفتوحة القواعدَ حتى تُلغى."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Manuelles Schweben oder Einordnen bei offenen Fenstern hat Vorrang vor Regeln, bis es aufgehoben wird."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Las elecciones manuales de flotante o en mosaico en ventanas abiertas prevalecen sobre las reglas hasta que se borren."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Un choix manuel Flottante ou En mosaïque sur une fenêtre ouverte prévaut sur les règles jusqu’à son annulation."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "खुली विंडो पर मैन्युअल फ़्लोट या टाइल विकल्प तब तक नियमों से ऊपर रहते हैं जब तक उन्हें हटाया न जाए।"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Pilihan manual mengambang atau kotakkan pada jendela terbuka mengesampingkan aturan hingga dihapus."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Le scelte manuali di finestra fluttuante o a mosaico sulle finestre aperte prevalgono sulle regole finché non vengono annullate."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "開いているウインドウでの手動のフロートまたはタイル指定は、解除するまでルールより優先されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "열려 있는 윈도우에서 수동으로 선택한 띄우기 또는 타일 배치는 해제할 때까지 규칙보다 우선합니다."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Handmatige keuzes voor zweven of tegelen op open vensters gaan vóór regels totdat ze worden gewist."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Ręczny wybór okna pływającego lub zadokowanego na otwartym oknie ma pierwszeństwo przed regułami do czasu cofnięcia."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Escolhas manuais de flutuar ou mosaico em janelas abertas prevalecem sobre as regras até serem limpas."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Escolhas manuais de flutuar ou mosaico em janelas abertas prevalecem sobre as regras até serem limpas."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Ручной выбор плавающего или плиточного режима для открытых окон имеет приоритет над правилами до отмены."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Manuella val av flytande eller kaklat på öppna fönster gäller före regler tills de rensas."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "การเลือกให้ลอยหรือจัดเรียงด้วยตนเองบนหน้าต่างที่เปิดอยู่จะสำคัญกว่ากฎจนกว่าจะล้างออก"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Açık pencerelerdeki elle yüzdürme veya döşeme seçimleri temizlenene kadar kuralların önüne geçer."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Ручний вибір плаваючого чи закріпленого режиму для відкритих вікон має пріоритет над правилами до скасування."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Lựa chọn thả nổi hoặc xếp cạnh nhau thủ công trên cửa sổ đang mở sẽ ưu tiên hơn quy tắc cho đến khi xóa."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "已打开窗口上的手动浮动或平铺选择会优先于规则，直到清除为止。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "已開啟視窗上的手動浮動或並排選擇會優先於規則，直到清除為止。"
-          }
-        }
-      }
-    },
     "Match": {
       "localizations": {
         "ar": {
@@ -59332,6 +59462,266 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "將焦點視窗移出至右側"
+          }
+        }
+      }
+    },
+    "Prefer left": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تفضيل اليسار"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Links bevorzugen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferir izquierda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Préférer à gauche"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "बाईं ओर प्राथमिकता"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Utamakan kiri"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferisci a sinistra"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "左を優先"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "왼쪽 우선"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Voorkeur links"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferuj lewą"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferir esquerda"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferir esquerda"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Предпочитать левое"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Föredra vänster"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เน้นด้านซ้าย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Solu tercih et"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Переважно ліворуч"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ưu tiên bên trái"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "优先左侧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "優先左側"
+          }
+        }
+      }
+    },
+    "Prefer right": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "تفضيل اليمين"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Rechts bevorzugen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferir derecha"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Préférer à droite"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "दाईं ओर प्राथमिकता"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Utamakan kanan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferisci a destra"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "右を優先"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "오른쪽 우선"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Voorkeur rechts"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferuj prawą"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferir direita"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Preferir direita"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Предпочитать правое"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Föredra höger"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เน้นด้านขวา"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sağı tercih et"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Переважно праворуч"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ưu tiên bên phải"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "优先右侧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "優先右側"
           }
         }
       }
@@ -88483,6 +88873,136 @@
         }
       }
     },
+    "Window by window snaps each swipe and Option-scroll to one window.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "مع \"نافذة تلو الأخرى\" يستقر كل تمرير سريع وتمرير مع Option على نافذة واحدة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„Fenster für Fenster“ rastet jedes Streichen und Scrollen mit Option auf einem Fenster ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "«Ventana a ventana» ajusta cada deslizamiento y desplazamiento con Option a una ventana."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "« Fenêtre par fenêtre » cale chaque balayage et défilement avec Option sur une fenêtre."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"एक-एक विंडो\" हर स्वाइप और Option-स्क्रॉल को एक विंडो पर रोकता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"Jendela demi jendela\" mengunci setiap usapan dan gulir dengan Option ke satu jendela."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "«Finestra per finestra» aggancia ogni scorrimento e scorrimento con Opzione a una finestra."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「ウインドウごと」はスワイプとOptionスクロールを1つのウインドウに合わせます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "'윈도우별'은 스와이프와 Option 스크롤을 윈도우 하나에 맞춥니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "‘Venster voor venster’ zet elke veegbeweging en scroll met Option vast op één venster."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„Okno po oknie” dopasowuje każde przesunięcie i przewijanie z Option do jednego okna."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"Janela por janela\" alinha cada gesto e rolagem com Option a uma janela."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"Janela a janela\" alinha cada gesto e deslocamento com Option a uma janela."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Режим «По окнам» фиксирует каждое смахивание и прокрутку с Option на одном окне."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "”Fönster för fönster” fäster varje svep och rullning med Alternativ vid ett fönster."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"ทีละหน้าต่าง\" จะจัดให้การปัดและการเลื่อนพร้อม Option หยุดที่หน้าต่างเดียว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"Pencere pencere\", her kaydırmayı ve Option ile kaydırmayı tek bir pencereye hizalar."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Режим «По вікнах» фіксує кожне змахування й прокручування з Option на одному вікні."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "\"Từng cửa sổ\" khớp mỗi lần vuốt và cuộn bằng Option vào một cửa sổ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "“逐个窗口”会让每次轻扫和按住 Option 滚动停靠到一个窗口。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「逐一視窗」會讓每次滑動和按住 Option 捲動停靠到一個視窗。"
+          }
+        }
+      }
+    },
     "Window by window snaps each swipe and ⌥-scroll to one window.": {
       "localizations": {
         "ar": {
@@ -89653,132 +90173,132 @@
         }
       }
     },
-    "Yes": {
+    "Yes, Enable Swipe": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "نعم"
+            "value": "نعم، تفعيل التمرير السريع"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ja"
+            "value": "Ja, Streichen aktivieren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Sí"
+            "value": "Sí, activar deslizamiento"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Oui"
+            "value": "Oui, activer le balayage"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "हाँ"
+            "value": "हाँ, स्वाइप चालू करें"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ya"
+            "value": "Ya, Aktifkan Gesekan"
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Sì"
+            "value": "Sì, attiva lo scorrimento"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "はい"
+            "value": "はい、スワイプを有効にする"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "예"
+            "value": "예, 쓸어넘기기 켜기"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ja"
+            "value": "Ja, vegen inschakelen"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Tak"
+            "value": "Tak, włącz przesuwanie"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Sim"
+            "value": "Sim, ativar gesto"
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Sim"
+            "value": "Sim, ativar gesto"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Да"
+            "value": "Да, включить смахивание"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ja"
+            "value": "Ja, aktivera svep"
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ใช่"
+            "value": "ใช่ เปิดใช้การปัด"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Evet"
+            "value": "Evet, Kaydırmayı Etkinleştir"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Так"
+            "value": "Так, увімкнути змахування"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Có"
+            "value": "Có, bật thao tác vuốt"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "是"
+            "value": "是，启用轻扫"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "是"
+            "value": "是，啟用滑動"
           }
         }
       }

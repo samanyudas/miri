@@ -29,6 +29,9 @@ struct GestureSettings: View {
                     title: String(localized: "Scroll by"),
                     detail: String(
                         localized: "Window by window snaps each swipe and ⌥-scroll to one window."
+                    ),
+                    spokenDetail: String(
+                        localized: "Window by window snaps each swipe and Option-scroll to one window."
                     )
                 ) {
                     SegmentedChoice(
@@ -40,7 +43,8 @@ struct GestureSettings: View {
                 }
                 SettingsRow(
                     title: String(localized: "Swipe moves"),
-                    detail: String(localized: "Also applies to ⌥-scroll.")
+                    detail: String(localized: "Also applies to ⌥-scroll."),
+                    spokenDetail: String(localized: "Also applies to Option-scroll.")
                 ) {
                     SegmentedChoice(
                         label: String(localized: "Swipe moves"), selection: model.setting(\.swipeTarget),
@@ -363,7 +367,7 @@ struct GestureTestSheet: View {
         case .passedAwaitingConfirmation:
             Button("Cancel", role: .cancel) { dismiss() }
             Button("No") { test.deny() }
-            Button("Yes") {
+            Button("Yes, Enable Swipe") {
                 test.confirm()
                 dismiss()
             }

@@ -45,7 +45,8 @@ struct GeneralSettings: View {
                 }
                 SettingsRow(
                     title: String(localized: "Move the pointer to windows that Miri focuses"),
-                    detail: String(localized: "Applies to focus shortcuts, display focus, and Space switches.")
+                    detail: String(
+                        localized: "Applies when a Miri command focuses a tiled window or switches displays.")
                 ) {
                     RowSwitch(
                         label: String(localized: "Move the pointer to windows that Miri focuses"),

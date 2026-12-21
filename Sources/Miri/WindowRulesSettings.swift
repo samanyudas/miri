@@ -68,10 +68,12 @@ struct WindowRulesSettings: View {
                         ruleRow(rule, index: index, count: rules.count)
                     }
                 }
-                Text("Manual float or tile choices on open windows override rules until cleared.")
-                    .font(.detail)
-                    .foregroundStyle(Palette.secondaryText)
-                    .padding(.horizontal, 2)
+                Text(
+                    "Changing rules can move, float, or tile open windows immediately. Manual float or tile choices override rules until cleared."
+                )
+                .font(.detail)
+                .foregroundStyle(Palette.secondaryText)
+                .padding(.horizontal, 2)
             }
         }
         .sheet(item: $activeSheet) { sheet in

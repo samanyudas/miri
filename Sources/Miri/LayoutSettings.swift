@@ -94,8 +94,8 @@ struct LayoutSettings: View {
                         selection: model.setting(\.focusOnClose),
                         accessibilityID: "miri.layout.focus_on_close",
                         options: [
-                            (String(localized: "Left"), .left, FocusOnClose.left.rawValue),
-                            (String(localized: "Right"), .right, FocusOnClose.right.rawValue),
+                            (String(localized: "Prefer left"), .left, FocusOnClose.left.rawValue),
+                            (String(localized: "Prefer right"), .right, FocusOnClose.right.rawValue),
                         ])
                 }
                 SettingsRow(title: String(localized: "Focused window border")) {
