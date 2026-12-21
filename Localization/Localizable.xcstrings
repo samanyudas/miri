@@ -14790,132 +14790,132 @@
         }
       }
     },
-    "Click a shortcut to exclude apps.": {
+    "Click a shortcut to exclude apps. Point at it to remove it.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "انقر على اختصار لاستبعاد التطبيقات."
+            "value": "انقر على اختصار لاستبعاد التطبيقات. أشر إليه لإزالته."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Klicke auf einen Kurzbefehl, um Apps auszuschließen."
+            "value": "Klicke auf einen Kurzbefehl, um Apps auszuschließen. Zeige darauf, um ihn zu entfernen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Haz clic en un atajo para excluir apps."
+            "value": "Haz clic en un atajo para excluir apps. Señálalo para quitarlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Cliquez sur un raccourci pour exclure des apps."
+            "value": "Cliquez sur un raccourci pour exclure des apps. Pointez dessus pour le supprimer."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ऐप्स को बाहर रखने के लिए शॉर्टकट पर क्लिक करें।"
+            "value": "ऐप्स को बाहर रखने के लिए शॉर्टकट पर क्लिक करें। हटाने के लिए उस पर पॉइंटर ले जाएँ।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Klik pintasan untuk mengecualikan app."
+            "value": "Klik pintasan untuk mengecualikan app. Arahkan ke pintasan untuk menghapusnya."
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Fai clic su una scorciatoia per escludere delle app."
+            "value": "Fai clic su una scorciatoia per escludere delle app. Passaci sopra il puntatore per rimuoverla."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ショートカットをクリックすると除外するアプリを設定できます。"
+            "value": "ショートカットをクリックすると除外するアプリを設定できます。ポインタを合わせると削除できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "단축키를 클릭해 앱을 제외할 수 있습니다."
+            "value": "단축키를 클릭해 앱을 제외할 수 있습니다. 포인터를 올리면 제거할 수 있습니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Klik op een toetscombinatie om apps uit te sluiten."
+            "value": "Klik op een toetscombinatie om apps uit te sluiten. Wijs ernaar om deze te verwijderen."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Kliknij skrót, aby wykluczyć aplikacje."
+            "value": "Kliknij skrót, aby wykluczyć aplikacje. Najedź na niego, aby go usunąć."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Clique em um atalho para excluir apps."
+            "value": "Clique em um atalho para excluir apps. Aponte para ele para removê-lo."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Clique num atalho para excluir aplicações."
+            "value": "Clique num atalho para excluir aplicações. Aponte para ele para o remover."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Нажмите на сочетание клавиш, чтобы исключить приложения."
+            "value": "Нажмите на сочетание клавиш, чтобы исключить приложения. Наведите указатель, чтобы удалить его."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Klicka på ett kortkommando för att undanta appar."
+            "value": "Klicka på ett kortkommando för att undanta appar. Peka på det för att ta bort det."
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "คลิกปุ่มลัดเพื่อยกเว้นแอป"
+            "value": "คลิกปุ่มลัดเพื่อยกเว้นแอป ชี้ที่ปุ่มลัดเพื่อลบ"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Uygulamaları hariç tutmak için bir kestirmeye tıklayın."
+            "value": "Uygulamaları hariç tutmak için bir kestirmeye tıklayın. Kaldırmak için üzerine gelin."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Клацніть скорочення, щоб виключити програми."
+            "value": "Клацніть скорочення, щоб виключити програми. Наведіть на нього, щоб видалити."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nhấp vào phím tắt để loại trừ ứng dụng."
+            "value": "Nhấp vào phím tắt để loại trừ ứng dụng. Trỏ vào phím tắt để xóa."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "点按快捷键以排除应用。"
+            "value": "点按快捷键以排除应用。将指针移到上面可移除。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "按一下快速鍵以排除 App。"
+            "value": "按一下快速鍵以排除 App。將指標移到上面可移除。"
           }
         }
       }
@@ -37044,6 +37044,136 @@
         }
       }
     },
+    "If you stopped Miri before logging out, it stays stopped.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "إذا أوقفت Miri قبل تسجيل الخروج، فسيبقى متوقفًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wenn du Miri vor dem Abmelden gestoppt hast, bleibt es gestoppt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Si detuviste Miri antes de cerrar sesión, sigue detenido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Si vous avez arrêté Miri avant de vous déconnecter, il reste arrêté."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "अगर आपने लॉग आउट करने से पहले Miri को रोका था, तो वह रुका रहता है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Jika Anda menghentikan Miri sebelum keluar, Miri tetap berhenti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se hai interrotto Miri prima di uscire dalla sessione, resta interrotto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ログアウト前にMiriを停止していた場合は、停止したままになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "로그아웃하기 전에 Miri를 중지했다면 중지된 상태로 유지됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Als je Miri hebt gestopt voordat je afmeldde, blijft het gestopt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Jeśli zatrzymasz Miri przed wylogowaniem, po zalogowaniu pozostanie zatrzymane."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se você parou o Miri antes de encerrar a sessão, ele continua parado."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Se parou o Miri antes de terminar a sessão, este continua parado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Если вы остановили Miri перед выходом из системы, она останется остановленной."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Om du stoppade Miri innan du loggade ut förblir det stoppat."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ถ้าคุณหยุด Miri ก่อนออกจากระบบ Miri จะยังคงหยุดอยู่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oturumu kapatmadan önce Miri’yi durdurduysanız durmuş olarak kalır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Якщо ви зупинили Miri перед виходом із системи, вона залишиться зупиненою."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nếu bạn dừng Miri trước khi đăng xuất, Miri sẽ vẫn dừng."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "如果你在退出登录前停止了 Miri，它会保持停止状态。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "如果你在登出前停止了Miri，它會保持停止。"
+          }
+        }
+      }
+    },
     "If you use it anyway, one of the two shortcuts may stop working.": {
       "localizations": {
         "ar": {
@@ -37170,6 +37300,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "如果仍要使用，這兩個快速鍵其中之一可能會失效。"
+          }
+        }
+      }
+    },
+    "Include Control, Option, or Command.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "أضف Control أو Option أو Command."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Verwende Control, Option oder Befehl."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Incluye Control, Opción o Comando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Incluez Contrôle, Option ou Commande."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Control, Option या Command शामिल करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sertakan Control, Option, atau Command."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Includi Control, Opzione o Comando."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Control、Option、Commandのいずれかを含めてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Control, Option 또는 Command를 포함하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gebruik Control, Option of Command."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dodaj Control, Option lub Command."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Inclua Control, Option ou Command."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Inclua Controlo, Opção ou Comando."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Добавьте Control, Option или Command."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Använd Kontroll, Alternativ eller Kommando."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ใส่ Control, Option หรือ Command ด้วย"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Control, Option veya Command tuşunu ekleyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Додайте Control, Option або Command."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hãy dùng kèm Control, Option hoặc Command."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "请包含 Control、Option 或 Command。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請包含Control、Option或Command。"
           }
         }
       }

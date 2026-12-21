@@ -10,7 +10,10 @@ struct GeneralSettings: View {
             ConfigurationIssueNotice(model: model)
             status
             SettingsSection(String(localized: "Startup")) {
-                SettingsRow(title: String(localized: "Launch at login")) {
+                SettingsRow(
+                    title: String(localized: "Launch at login"),
+                    detail: String(localized: "If you stopped Miri before logging out, it stays stopped.")
+                ) {
                     RowSwitch(
                         label: String(localized: "Launch at login"),
                         isOn: Binding(get: { model.settings.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
