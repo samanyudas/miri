@@ -636,7 +636,7 @@ An accepted deferral does not commit every candidate to a future implementation.
   The v2 display-count discussion does not establish a v1 eight-display guarantee.
 - Five-finger strip gestures and other gesture controls beyond the accepted v1 selections, target choice, and direction reversal.
 - Fixed-pixel width presets and animation duration or damping controls.
-- An automatic-centering control for `never` (Settings > Layout offers reveal-on-screen and always-center).
+- An automatic-centering control for `never` (Settings > Layout offers Reveal on screen, Wide displays only, and Always center).
 - The guided shortcut tutorial, its taught-shortcut selection, and other deferred first-run teaching.
 - A public Miri CLI, URL scheme, and Raycast automation commands.
   The engine's internal command-line integration remains part of the accepted helper design.

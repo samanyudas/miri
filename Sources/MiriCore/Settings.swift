@@ -27,8 +27,8 @@ public struct MiriSettings: Equatable, Sendable {
     public var stackLimit = StackLimit.count(5)
     public var maximizedWindowSide = MaximizedWindowSide.right
     public var focusOnClose = FocusOnClose.left
-    /// Centers the focused column whenever focus moves. Off scrolls only as far as needed to show the column.
-    public var autoCenter = false
+    /// When focusing a column automatically centers it on its display.
+    public var autoCenter = AutoCenterMode.off
     /// Draws a rounded border around the focused window.
     public var focusBorder = false
     /// Hex color (`#RRGGBB`) for the focused window border.
@@ -147,7 +147,14 @@ public struct MiriSettings: Equatable, Sendable {
         try Self.readEnum(
             ["options", "focus_on_close"], from: document, into: &focusOnClose,
             message: String(localized: "options.focus_on_close must be \"left\" or \"right\"."))
-        try Self.readBool(["options", "auto_center"], from: document, into: &autoCenter)
+        if let value = document.value(at: ["options", "auto_center"]) {
+            switch value {
+            case .boolean(false): autoCenter = .off
+            case .boolean(true): autoCenter = .always
+            case .string("wide"): autoCenter = .wide
+            default: throw Self.autoCenterIssue
+            }
+        }
         if document.value(at: ["decorations", "active", "border", "enabled"]) != nil {
             try Self.readBool(["decorations", "active", "border", "enabled"], from: document, into: &focusBorder)
         } else if document.value(at: ["options", "border_active_window"]) != nil {
@@ -281,7 +288,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(stackLimit.tomlValue, ["options"], "stack_limit")
         try set(.string(maximizedWindowSide.rawValue), ["options"], "maximized_window_side")
         try set(.string(focusOnClose.rawValue), ["options"], "focus_on_close")
-        try set(.boolean(autoCenter), ["options"], "auto_center")
+        try set(autoCenter.tomlValue, ["options"], "auto_center")
         let normalizedBorderColor = Self.normalizedHexColor(focusBorderColor) ?? Self.defaultFocusBorderColor
         let wasBorderEnabled = result.value(at: ["decorations", "active", "border", "enabled"]) == .boolean(true)
         let hasLegacyBorderEnabled = result.value(at: ["options", "border_active_window"]) == .boolean(true)
@@ -457,6 +464,11 @@ public struct MiriSettings: Equatable, Sendable {
             )
     )
 
+    private static let autoCenterIssue = ConfigurationIssue.invalidValue(
+        key: "options.auto_center",
+        message: String(localized: "options.auto_center must be false, true, or \"wide\".")
+    )
+
     private static let stackLimitIssue = ConfigurationIssue.invalidValue(
         key: "options.stack_limit",
         message: String(localized: "options.stack_limit must be a whole number from 1 or \"fit\".")
@@ -546,6 +558,24 @@ public enum SwipeTarget: String, Sendable {
 /// `[options].maximized_window_side`.
 public enum MaximizedWindowSide: String, Sendable {
     case left, right
+}
+
+/// When focusing a column automatically centers it on its display, stored in `[options].auto_center`.
+public enum AutoCenterMode: Hashable, Sendable {
+    /// Scrolls only far enough to reveal the focused column (`false`).
+    case off
+    /// Centers automatically on wide displays (aspect ratio 2:1 or wider) and reveals on narrower displays (`"wide"`).
+    case wide
+    /// Centers automatically on every display (`true`).
+    case always
+
+    var tomlValue: TOMLValue {
+        switch self {
+        case .off: .boolean(false)
+        case .wide: .string("wide")
+        case .always: .boolean(true)
+        }
+    }
 }
 
 /// The adjacent column that receives focus when the focused window closes or its app quits. The raw value is the

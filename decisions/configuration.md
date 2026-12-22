@@ -35,6 +35,7 @@ The initial default installation also backs up the file before adding its versio
 | Outer gap | `8` points | `[miri].outer_gap`. Miri writes it minus the per-window padding to each `[padding]` side. |
 | Stack limit | `5` windows | `[options].stack_limit`, a number from 1 or `"fit"`. The engine caps it at what fits on each display. |
 | Maximized stacked window opens | Right of its stack | `[options].maximized_window_side`, `"left"` or `"right"`. |
+| When focusing a column | Reveal on screen | `[options].auto_center`: `false` (Reveal on screen), `"wide"` (Wide displays only, aspect ratio 2:1 or wider), or `true` (Always center). |
 | When a window closes, focus | Left | `[options].focus_on_close`, `"left"` or `"right"`. Falls back to the opposite side at the end of a strip. |
 | Show window contents on edges next to another display | Off | `[options].shared_edge_slices`, `true` or `false`. Absent means off. |
 | New window width | `0.5` of the display's tiling area | `[options].new_window_width`, a ratio above 0 and up to 1, of the width inside the display padding, as the width presets use. Miri writes it when the key is absent. A `[windows]` rule's `width` wins. |
@@ -70,7 +71,11 @@ The switch **Show window contents on edges next to another display** writes `[op
 Turning it on asks for Screen Recording permission, and the switch stays off without it.
 If Miri finds the permission gone when it rechecks its setup, it turns the switch off and says why.
 With it on, the engine shows a photo of each hidden window's slice on an edge next to another display, and a click or drag on that photo reaches the window.
-Alternative centering modes, `never` and `always`, remain proposals rather than accepted v1 controls.
+Settings > Layout exposes **When focusing a column** (`[options].auto_center`) with **Reveal on screen** (`false`, default), **Wide displays only** (`"wide"`), and **Always center** (`true`) ([#586](https://github.com/samanyudas/miri/issues/586)).
+In **Wide displays only**, a display qualifies when its display bounds below the menu bar have an aspect ratio of at least 2:1 (`width >= 2 * height`, invariant to display scaling, Dock, and outer padding), so 21:9 and 32:9 ultrawides center automatically while 16:10 built-in and 16:9 standard displays keep normal reveal.
+On a display where automatic centering is active (`true`, or `"wide"` on a qualifying display), strip ends can center, oversized columns clamp to cover the viewport without empty space, continuous swipes snap magnetically, and window-by-window swipes land one column at a time centered ([#748](https://github.com/samanyudas/miri/pull/748)).
+On non-qualifying displays, normal reveal and swipe settling apply, and manual **Centre column** (`⌃⌥C`) remains available in every mode.
+Existing TOML files with `auto_center = false` or `auto_center = true` keep their behavior.
 The allowed gap range remains unresolved.
 Fixed-pixel width presets are deferred to v2.
 Confirm each additional key against the pinned engine before adding it to Miri's schema.
