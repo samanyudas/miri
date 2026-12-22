@@ -135,6 +135,10 @@ jobs:
       fail-fast: false
       matrix:
         worker: [0, 1]
+    # Each mutant needs a rebuild, so incremental builds without debug symbols decide how many fit in the hour.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,17 +164,20 @@ jobs:
           if ! command -v cargo-mutants >/dev/null 2>&1; then
             cargo install --locked cargo-mutants
           fi
+      # cargo-mutants tests the unmutated code only in the mutated package, but judges each mutant by the whole workspace.
+      # A test that already fails there would make every mutant look caught, so all of them must pass first.
+      # rust-cache turns incremental builds off, and these two steps turn them on again.
+      - name: Test the unmutated engine
+        env:
+          CARGO_INCREMENTAL: "1"
+        run: env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml --workspace --no-default-features
       # The engine code lives in workspace crates, and cargo-mutants finds nothing there without --workspace.
       # --in-place keeps the build below .cargo/config.toml, whose optimized dependencies keep the tests fast.
-      # Each mutant needs a rebuild, so incremental builds without debug symbols decide how many fit in the hour.
-      # rust-cache turns incremental builds off, and this step turns them on again.
       # Exit codes 2 and 3 mean that mutants survived or timed out, which the report step lists.
       - name: Run this night's share of the mutants
         env:
           CARGO_INCREMENTAL: "1"
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_PROFILE_TEST_DEBUG: "0"
-          SHARDS: 72
+          SHARDS: 96
           WORKER: ${{ matrix.worker }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -188,6 +195,7 @@ jobs:
             --test-workspace=true \
             --no-default-features \
             --in-place \
+            --baseline skip \
             --timeout 300 \
             --output mutants.out || status=$?
           case $status in 0 | 2 | 3) ;; *) exit "$status" ;; esac
