@@ -51,18 +51,24 @@ private struct SplitMix64 {
 /// Property tests turning past MiriCore bug fixes into universal invariants.
 @Suite("MiriCore Property Tests")
 struct MiriCorePropertyTests {
-    /// Scales iteration budgets when `MIRI_PROP_MULTIPLIER` is set (e.g., `10` in nightly CI).
-    private static var propMultiplier: Int {
-        guard let raw = ProcessInfo.processInfo.environment["MIRI_PROP_MULTIPLIER"],
-            let value = Int(raw)
-        else { return 1 }
-        return min(max(value, 1), 50)
+    /// Multiplies the iteration budgets (`MIRI_PROP_MULTIPLIER`, 1 to 50, default 1).
+    private static let propMultiplier = Int(min(max(setting("MIRI_PROP_MULTIPLIER") ?? 1, 1), 50))
+
+    /// Mixed into every random stream (`MIRI_PROP_SEED`, default 0).
+    /// Nightly CI moves it so each night tries new cases. Set it to the value a failed run printed to replay that run.
+    private static let propSeed = setting("MIRI_PROP_SEED") ?? 0
+
+    private static func setting(_ name: String) -> UInt64? {
+        guard let raw = ProcessInfo.processInfo.environment[name] else { return nil }
+        // A typo must not quietly fall back to the pull-request budget or seeds.
+        guard let value = UInt64(raw) else { fatalError("\(name)=\(raw) is not a whole number") }
+        return value
     }
 
     // MARK: - 1. TOML round-trip, byte-preservation, non-editable rejection, and parser totality
 
     @Test func tomlValueRoundTripAndFramePreservation() throws {
-        var rng = SplitMix64(seed: 0x544F_4D4C_0001)
+        var rng = SplitMix64(seed: 0x544F_4D4C_0001 ^ Self.propSeed)
         let keyChars = Array("abcXYZ012_- .\"\\é日本語")
         let strChars = Array("abc123 \t\n\"\\#'[]{}=é日本語\u{0008}\u{000C}")
         let tableNames = ["options", "bindings", "miri", "windows", "custom-section"]
@@ -112,7 +118,7 @@ struct MiriCorePropertyTests {
     }
 
     @Test func tomlParserTotalityAndErrorLineBounds() {
-        var rng = SplitMix64(seed: 0x544F_4D4C_0003)
+        var rng = SplitMix64(seed: 0x544F_4D4C_0003 ^ Self.propSeed)
         let fuzzChars = Array("a1=_[]{}.,\"'\\#\n\r\t +-:09eTfu")
         for _ in 0..<(300 * Self.propMultiplier) {
             let input = rng.string(alphabet: fuzzChars, length: 0...80)
@@ -129,7 +135,7 @@ struct MiriCorePropertyTests {
     // MARK: - 2. Engine command, chord parsing, Unicode scalar parity, and KeyLayout laws
 
     @Test func engineCommandCanonicalizationIdempotenceAndZeroPadding() throws {
-        var rng = SplitMix64(seed: 0x434D_4400_0001)
+        var rng = SplitMix64(seed: 0x434D_4400_0001 ^ Self.propSeed)
         for sample in DefaultBinding.table.map(\.command) + ["quit", "restart", "printstate", "showmenu", "hidemenu"] {
             let first = try #require(EngineCommand.canonical(sample))
             #expect(EngineCommand.canonical(first) == first, "not idempotent: \(sample) -> \(first)")
@@ -161,7 +167,7 @@ struct MiriCorePropertyTests {
         let azerty = try #require(KeyLayout(inputSourceID: "com.apple.keylayout.French"))
         let layouts = [KeyLayout.positional, usLayout, azerty]
 
-        var rng = SplitMix64(seed: 0x4B45_5900_0001)
+        var rng = SplitMix64(seed: 0x4B45_5900_0001 ^ Self.propSeed)
         let modifierSets: [Set<ChordModifier>] = [
             [.control, .option], [.control, .option, .shift], [.command, .shift], [.control],
         ]
@@ -212,7 +218,7 @@ struct MiriCorePropertyTests {
 
     @Test @MainActor func defaultBindingUpgradeIdempotenceAndNoCollisions() throws {
         let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
-        var rng = SplitMix64(seed: 0x4249_4E44_0001)
+        var rng = SplitMix64(seed: 0x4249_4E44_0001 ^ Self.propSeed)
         let customChords = [
             "ctrl+cmd-1", "ctrl+cmd-2", "ctrl+cmd-3", "ctrl+cmd-4", "ctrl+cmd-5",
             "alt+cmd-a", "alt+cmd-s", "alt+cmd-d", "alt+cmd-f", "alt+cmd-g",
@@ -311,7 +317,7 @@ struct MiriCorePropertyTests {
 
     @Test @MainActor func shortcutEditsAndExclusionsStateMachine() throws {
         let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
-        var rng = SplitMix64(seed: 0x5348_4F52_0001)
+        var rng = SplitMix64(seed: 0x5348_4F52_0001 ^ Self.propSeed)
         let actions: [ShortcutAction] = [
             .engine(command: "window_focus_west"),
             .engine(command: "window_focus_east"),
@@ -385,7 +391,7 @@ struct MiriCorePropertyTests {
     // MARK: - 4. WindowPlacement & WindowRecovery geometry laws
 
     @Test func windowPlacementAndRecoveryInvariants() {
-        var rng = SplitMix64(seed: 0x4745_4F4D_0001)
+        var rng = SplitMix64(seed: 0x4745_4F4D_0001 ^ Self.propSeed)
         let eps = 1e-6
 
         for _ in 0..<(400 * Self.propMultiplier) {
@@ -495,7 +501,7 @@ struct MiriCorePropertyTests {
     // MARK: - 5. WindowRules regex round-trip, specificity monotonicity, and EOF move reversibility
 
     @Test func windowRulesRegexRoundTripSpecificityAndMoveReversibility() throws {
-        var rng = SplitMix64(seed: 0x5255_4C45_0001)
+        var rng = SplitMix64(seed: 0x5255_4C45_0001 ^ Self.propSeed)
         let titleChars = Array("abc123 .+*?^$()[]{}|\\/-é")
 
         // Regex escape/unescape and TOML save/reload round-trip with exact/contains semantics.
@@ -595,7 +601,7 @@ struct MiriCorePropertyTests {
     // MARK: - 6. GestureState precedence lattice, GestureSettingsSnapshot, and StripMovement
 
     @Test func gestureStateLatticeAndStripMovementLaws() throws {
-        var rng = SplitMix64(seed: 0x4745_5354_0001)
+        var rng = SplitMix64(seed: 0x4745_5354_0001 ^ Self.propSeed)
         let optInts: [Int?] = [nil, 0, 1, 2]
         let optBools: [Bool?] = [nil, false, true]
 
@@ -701,7 +707,7 @@ struct MiriCorePropertyTests {
     // MARK: - 8. WindowRuleRegex Thompson NFA totality, equivalence, and linear-time safety
 
     @Test func windowRuleRegexNFATotalityAndLinearTimeSafety() throws {
-        var rng = SplitMix64(seed: 0x5245_4758_0001)
+        var rng = SplitMix64(seed: 0x5245_4758_0001 ^ Self.propSeed)
         let alphabet = Array("ab09^$.*+?()[]{}|\\-,&~:<>=_ \t\n/é日本語")
         let titles = ["", "Settings", "Inspector [1]", "日本語 タイトル", "emoji 😀", "aaa\nbbb"]
         for _ in 0..<(600 * Self.propMultiplier) {
@@ -750,7 +756,7 @@ struct MiriCorePropertyTests {
     // MARK: - 10. TOML CRLF editing, implicit parent tables, and NaN/Inf verification
 
     @Test func tomlEditingCRLFImplicitTablesAndNaNRoundTrip() throws {
-        var rng = SplitMix64(seed: 0x4352_4C46_0001)
+        var rng = SplitMix64(seed: 0x4352_4C46_0001 ^ Self.propSeed)
         for _ in 0..<(100 * Self.propMultiplier) {
             let leadingBOM = rng.bool() ? "\u{FEFF}" : ""
             let newline = rng.bool() ? "\r\n" : "\n"
@@ -792,7 +798,7 @@ struct MiriCorePropertyTests {
         }
 
         // TOML 1.1: \xHH escapes, multiline inline tables, and optional-seconds times/date-times.
-        for code in UInt32(0x00)...UInt32(0xFF) {
+        for code in UInt64(0x00)...UInt64(0xFF) {
             let hex = String(format: "%02x", code)
             let doc = try TOMLDocument("v = \"\\x\(hex)\"\n")
             #expect(doc.value(at: ["v"]) == .string(String(Unicode.Scalar(code)!)))
@@ -920,7 +926,7 @@ struct MiriCorePropertyTests {
             }
         }
 
-        var rng = SplitMix64(seed: 0x454E_4749_0001)
+        var rng = SplitMix64(seed: 0x454E_4749_0001 ^ Self.propSeed)
         for _ in 0..<(50 * Self.propMultiplier) {
             let launcher = FakeLauncher()
             let sleeps = PendingSleeps()
@@ -1067,7 +1073,7 @@ struct MiriCorePropertyTests {
     // MARK: - 11. LicenseManager randomized state-machine invariants
 
     @MainActor @Test func licenseManagerStateMachineInvariants() async {
-        var rng = SplitMix64(seed: 0x4C49_4345_0001)
+        var rng = SplitMix64(seed: 0x4C49_4345_0001 ^ Self.propSeed)
         for run in 0..<(30 * Self.propMultiplier) {
             let clock = FakeClock(Date(timeIntervalSince1970: 1_750_000_000 + Double(run * 1000)))
             let storage = InMemoryLicenseStorage()
@@ -1179,7 +1185,7 @@ struct MiriCorePropertyTests {
             "com.github.karinushka.paneru", "bobko.aerospace", "com.amethyst.Amethyst", "com.apple.Safari",
         ]
         let processPool = ["paneru", "AeroSpace", "yabai", "zsh"]
-        var rng = SplitMix64(seed: 0x5345_5455_0001)
+        var rng = SplitMix64(seed: 0x5345_5455_0001 ^ Self.propSeed)
         for _ in 0..<(100 * Self.propMultiplier) {
             let bundles = Set(bundlePool.filter { _ in rng.bool() })
             let procs = Set(processPool.filter { _ in rng.bool() })
@@ -1194,7 +1200,7 @@ struct MiriCorePropertyTests {
     // MARK: - 13. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
 
     @Test func windowRecoveryMirroredDisplaysTitleBarAndIdempotence() {
-        var rng = SplitMix64(seed: 0x5245_434F_0002)
+        var rng = SplitMix64(seed: 0x5245_434F_0002 ^ Self.propSeed)
         for _ in 0..<(200 * Self.propMultiplier) {
             let display = CGRect(
                 x: rng.double(in: -500...500).rounded(),
@@ -1237,7 +1243,7 @@ struct MiriCorePropertyTests {
     // MARK: - 14. MiriDockSnapshot peek, focus, and column-reorder laws
 
     @Test func miriDockSnapshotPeekAndFocusLaws() {
-        var rng = SplitMix64(seed: 0x444F_434B_0001)
+        var rng = SplitMix64(seed: 0x444F_434B_0001 ^ Self.propSeed)
         for _ in 0..<(150 * Self.propMultiplier) {
             let columnCount = rng.int(in: 2...7)
             var nextWindowID: Int32 = 100
@@ -1260,7 +1266,7 @@ struct MiriCorePropertyTests {
                     windows: windows, isFocused: colIdx == 0)
                 columns.append(
                     MiriDockColumn(
-                        columnIndex: UInt32(colIdx), appGroups: [group], isFocused: colIdx == 0, visibility: .visible))
+                        columnIndex: UInt64(colIdx), appGroups: [group], isFocused: colIdx == 0, visibility: .visible))
             }
             let snapshot = MiriDockSnapshot(
                 displayId: 1, nativeWorkspaceId: 10, focusedWindowId: allIDs[0],
