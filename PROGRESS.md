@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-22 on branch `feat/auto-center-wide-displays`
+Updated: 2026-12-22 on branch `fix/enhanced-ui-mid-burst`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **22 Dec 2026 (Chrome windows sliding when a tool turns on `AXEnhancedUserInterface` mid-burst, `fix/enhanced-ui-mid-burst`, [#751](https://github.com/samanyudas/miri/issues/751), [engine PR #265](https://github.com/samanyudas/paneru/pull/265)):** The engine checked the setting only when a burst of window writes began and trusted an off value for 5 s, so Chrome animated every later move.
+  The engine now checks it before each position and size write, and gives it back when writes settle or the engine stops.
+  Pinned `vendor/paneru` to `2d78e94c` and moved `sync-commit` to it.
 - **22 Dec 2026 (Per-display auto-center for wide displays, `feat/auto-center-wide-displays`, [#586](https://github.com/samanyudas/miri/issues/586), [engine PR #264](https://github.com/samanyudas/paneru/pull/264)):** Triaged [#586](https://github.com/samanyudas/miri/issues/586) to `ready-for-agent` and replaced Paneru's global boolean `options.auto_center` with a 3-mode per-display `AutoCenter` (`false`, `"wide"` for 2:1 or wider display bounds below the menu bar, `true`) in `vendor/paneru` (`158ef588`, merged in [engine PR #264](https://github.com/samanyudas/paneru/pull/264)).
   Fixed cross-display focus transitions in `autocenter_window_on_focus` so focus resolves the target window's own strip and display before `ActiveDisplayMarker` moves, and clamped oversized columns into the viewport.
   Exposed `AutoCenterMode` in `Sources/MiriCore/Settings.swift` and a 3-option **When focusing a column** picker (**Reveal on screen**, **Wide displays only** with `"Centers on displays 2:1 or wider."`, **Always center**) in `Sources/Miri/LayoutSettings.swift` with 22-language translations and config/doc updates.
@@ -67,6 +70,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **22 Dec 2026 (`fix/enhanced-ui-mid-burst`, [#751](https://github.com/samanyudas/miri/issues/751), engine pin `2d78e94c`):** Verified `make engine-lint`, `make engine-test`, `make verify-paneru-invariants`, 2-round Opus review approval (`claude-opus-5-6` on `high`), and same-setup live runs `20261222-134020` (before) and `20261222-134229` (after): sliding time 710 to 1644 ms before and 0 ms after in 9 of 9 trials, with the setting-off control within 50 ms.
 - **22 Dec 2026 (`feat/auto-center-wide-displays`, [#586](https://github.com/samanyudas/miri/issues/586), engine pin `158ef588`):** Verified `make pre-push`, `make strings` (0 missing/broken across 22 languages), `make swift-test` (415/415), `make verify-paneru-invariants` (7 specs + 57 mutants), full `vendor/paneru` fmt/clippy/workspace tests (`samanyudas/paneru#264` CI 3/3 green), 1-round `opus-loop` approvals (`claude-opus-5-6` on `high`) on both `vendor/paneru` and `miri`, signed `make build`, and live `verify-miri` run `20261222-095518` (`miri.layout.auto_center` popup switching across all 3 modes with engine reload, `V cutoff` 0 cut off across 8 pages and 0 on Layout in `--double-length`, `V relaunch` restart persistence for `auto_center = "wide"`, reveal + manual `ctrl+alt-c` centering on the 16:10 built-in display in Wide displays only, auto-centering in Always center, and clean 10-window restore; two-physical-display external ultrawide hardware check remains for Sam).
 - **22 Dec 2026 (`v0.1.6`, `4443500d`, engine `b515599a`):** [Release run 50967887458](https://github.com/samanyudas/miri/actions/runs/50967887458) passed signing, notarization, Gatekeeper, and release selftests (`observed-ungranted` on the runner), and [Publish Release run 50971198286](https://github.com/samanyudas/miri/actions/runs/50971198286) passed.
   The public DMG checksum, appcast (build `18`), Homebrew cask, and `CHANGELOG.md` all match `v0.1.6`.
