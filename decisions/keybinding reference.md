@@ -308,6 +308,20 @@ For example, if the user assigned ⌃⌥H to another action, Focus column left s
 Leave `[bindings]` unchanged when the file defines it in a form Miri does not rewrite, such as an inline table.
 Offer an explicit action to switch to the current default set.
 
+## VoiceOver
+
+VoiceOver, the macOS screen reader, uses Control-Option as its modifier, so most of the default shortcuts are also VoiceOver commands.
+On 22 December 2026, 59 of the 73 default chords matched a command in [Apple's VoiceOver guide](https://support.apple.com/guide/voiceover/general-commands-cpvokys01/mac).
+Examples are ⌃⌥ with an arrow key, which moves the VoiceOver cursor, and ⌃⌥Q, which turns single-key Quick Nav on or off.
+Miri takes a chord that both use.
+
+Keep the defaults, and tell people who use VoiceOver to press Caps Lock as the VoiceOver modifier.
+Apple's guide says VoiceOver accepts Caps Lock by default, in place of Control-Option.
+Sam checked on 22 December 2026 that Caps Lock with Right Arrow, H, and Q reaches VoiceOver while Miri runs, and that Miri does not react.
+People can also change or remove each Miri shortcut in Settings > Shortcuts.
+Changing the default modifier would disrupt everyone who already uses Miri, and passing shared chords to VoiceOver would turn off most Miri shortcuts while VoiceOver is on.
+Sam chose this on 22 December 2026 in [#755](https://github.com/samanyudas/miri/issues/755).
+
 ## Karabiner-Elements and Hyper keys
 
 Miri needs no setup to work with Karabiner-Elements.
