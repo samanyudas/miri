@@ -317,6 +317,7 @@ Miri takes a chord that both use.
 
 Keep the defaults, and tell people who use VoiceOver to press Caps Lock as the VoiceOver modifier.
 Apple's guide says VoiceOver accepts Caps Lock by default, in place of Control-Option.
+Sam checked on 22 December 2026 that Caps Lock with Right Arrow, H, and Q reaches VoiceOver while Miri runs, and that Miri does not react.
 People can also change or remove each Miri shortcut in Settings > Shortcuts.
 Changing the default modifier would disrupt everyone who already uses Miri, and passing shared chords to VoiceOver would turn off most Miri shortcuts while VoiceOver is on.
 Sam chose this on 22 December 2026 in [#755](https://github.com/samanyudas/miri/issues/755).

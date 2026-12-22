@@ -14,7 +14,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 ## Done
 
 - **22 Dec 2026 (VoiceOver and the default shortcuts, `docs/voiceover-caps-lock`, [#755](https://github.com/samanyudas/miri/issues/755)):** Recorded Sam's choice to keep the Control-Option defaults and point VoiceOver users to Caps Lock, in the keybinding reference and known limitations.
-  Still open in [#755](https://github.com/samanyudas/miri/issues/755): a hand check that Caps Lock reaches VoiceOver while Miri runs.
+  Sam's hand check passed: Caps Lock with Right Arrow, H, and Q reaches VoiceOver while Miri runs, and Miri does not react.
   Also filed [#754](https://github.com/samanyudas/miri/issues/754): a window that is open when Miri starts stays untiled if its app is busy at that moment.
 - **22 Dec 2026 (Chrome windows sliding when a tool turns on `AXEnhancedUserInterface` mid-burst, `fix/enhanced-ui-mid-burst`, [#751](https://github.com/samanyudas/miri/issues/751), [engine PR #265](https://github.com/samanyudas/paneru/pull/265)):** The engine checked the setting only when a burst of window writes began and trusted an off value for 5 s, so Chrome animated every later move.
   The engine now checks it before each position and size write, and gives it back when writes settle or the engine stops.
