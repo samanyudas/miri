@@ -798,7 +798,7 @@ struct MiriCorePropertyTests {
         }
 
         // TOML 1.1: \xHH escapes, multiline inline tables, and optional-seconds times/date-times.
-        for code in UInt64(0x00)...UInt64(0xFF) {
+        for code in UInt32(0x00)...UInt32(0xFF) {
             let hex = String(format: "%02x", code)
             let doc = try TOMLDocument("v = \"\\x\(hex)\"\n")
             #expect(doc.value(at: ["v"]) == .string(String(Unicode.Scalar(code)!)))
@@ -1266,7 +1266,7 @@ struct MiriCorePropertyTests {
                     windows: windows, isFocused: colIdx == 0)
                 columns.append(
                     MiriDockColumn(
-                        columnIndex: UInt64(colIdx), appGroups: [group], isFocused: colIdx == 0, visibility: .visible))
+                        columnIndex: UInt32(colIdx), appGroups: [group], isFocused: colIdx == 0, visibility: .visible))
             }
             let snapshot = MiriDockSnapshot(
                 displayId: 1, nativeWorkspaceId: 10, focusedWindowId: allIDs[0],
