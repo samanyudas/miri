@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `refactor/writer-drop-begin`
+Updated: 2026-12-23 on branch `ci/nightly-checks-run`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,11 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Nightly checks that test nothing, `ci/nightly-checks-run`):** The nightly mutation jobs built 0 mutants and still passed, and the property tests used the same seeds every night.
+  `.github/workflows/nightly.yml` now mutates the engine crates, fails when no mutant reaches the tests, and starts the property tests at a new seed each night (`gh workflow run nightly.yml -f seed=<N>` repeats one).
+  Pinned `vendor/paneru` to `d921e34d` ([engine PR #268](https://github.com/samanyudas/paneru/pull/268), [#270](https://github.com/samanyudas/paneru/pull/270), [#271](https://github.com/samanyudas/paneru/pull/271)) and moved `sync-commit` to it.
+  Open: [engine PR #273](https://github.com/samanyudas/paneru/pull/273) fixes the resize preview that stretches to a width the app refuses; until Miri pins it, the refused-maximize property test can fail at some seeds.
+  Follow-up: [#760](https://github.com/samanyudas/miri/issues/760) adds outside faults to the random engine tests.
 - **23 Dec 2026 (Empty `WriteSink::begin` step removed, `refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), [engine PR #269](https://github.com/samanyudas/paneru/pull/269)):** Removed the window writer's `begin` step, which had done nothing since [#751](https://github.com/samanyudas/miri/issues/751), from the engine, its tests, and `WindowWriter.tla`.
   Pinned `vendor/paneru` to `7ea3b1d5` and moved `sync-commit` to it.
   The pin also carries [engine PR #268](https://github.com/samanyudas/paneru/pull/268), a test-only change that lets nightly runs set `PANERU_PROP_SEED`.
@@ -51,10 +56,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
   Reran `make verify-paneru-invariants` (7 specs, all ok) and moved `sync-commit` to `ef2ef00c`.
   Live `verify-miri` run `20261221-132535` on engine `ef2ef00c`: Find a Window opened and Escape cancelled, Return jumped to `fixture-1`, clicking its minimize button made query state report `minimized: true`, the picker row showed `Minimized` with only `Focus`, and Return restored `fixture-1` to column 4 next to `fixture-2`, focused in both engine and macOS (`AXMinimized` false).
   At `end`, Books and Notes came back tiled instead of floating (the session restore matched 6 of 8 windows at `begin` too); floating them again with `send-cmd` passed the layout check. Not filed.
-  `slice_photos::a_stack_leaving_across_the_shared_edge_waits_for_a_slow_tuck_stepped_last` failed once in a full local engine run and passed 20/20 alone; not yet filed.
-- **21 Dec 2026 (Find a Window Spotlight + Live Preview redesign, [#743](https://github.com/samanyudas/miri/pull/743), `feat/window-picker-redesign`):** Replaced Miri's opaque `WindowPicker` panel in `Sources/Miri/WindowPicker.swift` and `Sources/MiriCore/WindowSearch.swift` with a borderless translucent HUD (`Spotlight + Live Preview`) featuring cached app icons, inline fuzzy-match highlighting, `List` / `By App` (`Tab`) grouping, spatial column/stack/floating/display badges, wrap-around keyboard navigation (`↑`/`↓`, `⌃P`/`⌃N`, `⌘1`-`⌘9`, `⌥↵` float), non-focused default selection when the query is empty, and a right-hand live window preview (in-memory `ScreenCaptureKit` capture when Screen Recording is already granted, with a zero-permission spatial strip fallback).
-  Added unit tests in `Tests/MiriCoreTests/WindowSearchTests.swift`, synced 22-language translations in `Localization/Localizable.xcstrings`, and updated `.claude/skills/verify-miri/features/find-a-window.md`.
-- **12-20 Dec 2026 (Earlier milestones):** Menu bar Control Center popover, Window Rules sheet Paper redesign, CoverMorph unveil fix ([#736](https://github.com/samanyudas/miri/issues/736), [engine PR #259](https://github.com/samanyudas/paneru/pull/259)), runtime performance wave and idle scheduling ([#734](https://github.com/samanyudas/miri/pull/734), [#735](https://github.com/samanyudas/miri/pull/735), [#737](https://github.com/samanyudas/miri/pull/737)-[#739](https://github.com/samanyudas/miri/pull/739), [engine PR #257](https://github.com/samanyudas/paneru/pull/257), [engine PR #258](https://github.com/samanyudas/paneru/pull/258)), Formal verification Waves 1-2 ([#727](https://github.com/samanyudas/miri/pull/727)-[#731](https://github.com/samanyudas/miri/pull/731)), direct Mach IPC ([#718](https://github.com/samanyudas/miri/pull/718)), TOML 1.1 parity, Dock peek/recovery, WindowRule NFA ([#710](https://github.com/samanyudas/miri/pull/710)-[#713](https://github.com/samanyudas/miri/pull/713)), `v0.1.4` and `v0.1.5` releases ([#697](https://github.com/samanyudas/miri/pull/697)), and earlier milestones live in `git log`.
+  `a_stack_leaving_across_the_shared_edge_waits_for_a_slow_tuck_stepped_last` failed once in a full local engine run; fixed in [engine PR #271](https://github.com/samanyudas/paneru/pull/271).
+- **12-21 Dec 2026 (Earlier milestones):** Find a Window Spotlight + Live Preview redesign ([#743](https://github.com/samanyudas/miri/pull/743)), Menu bar Control Center popover, Window Rules sheet Paper redesign, CoverMorph unveil fix ([#736](https://github.com/samanyudas/miri/issues/736), [engine PR #259](https://github.com/samanyudas/paneru/pull/259)), runtime performance wave and idle scheduling ([#734](https://github.com/samanyudas/miri/pull/734), [#735](https://github.com/samanyudas/miri/pull/735), [#737](https://github.com/samanyudas/miri/pull/737)-[#739](https://github.com/samanyudas/miri/pull/739), [engine PR #257](https://github.com/samanyudas/paneru/pull/257), [engine PR #258](https://github.com/samanyudas/paneru/pull/258)), Formal verification Waves 1-2 ([#727](https://github.com/samanyudas/miri/pull/727)-[#731](https://github.com/samanyudas/miri/pull/731)), direct Mach IPC ([#718](https://github.com/samanyudas/miri/pull/718)), TOML 1.1 parity, Dock peek/recovery, WindowRule NFA ([#710](https://github.com/samanyudas/miri/pull/710)-[#713](https://github.com/samanyudas/miri/pull/713)), `v0.1.4` and `v0.1.5` releases ([#697](https://github.com/samanyudas/miri/pull/697)), and earlier milestones live in `git log`.
 
 ## Next
 
