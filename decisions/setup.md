@@ -44,7 +44,8 @@ It will explain strip navigation and essential shortcuts using the user's config
 The exact shortcut set remains unresolved.
 
 V1 provides permission guidance and a setup checker.
-Initial setup also recommends a strip gesture and offers a gesture test when conflict detection is unavailable.
+When a built-in trackpad or Magic Trackpad is connected, initial setup also recommends a strip gesture and offers a gesture test when conflict detection is unavailable.
+When no trackpad is connected, initial setup leaves strip gestures off and omits the Strip swipe section.
 This setup guidance does not add the deferred guided shortcut tutorial to v1.
 Keep action descriptions available after the settings window closes.
 
@@ -164,7 +165,8 @@ Miri keeps standalone Paneru's configuration files untouched.
 
 ## Setup checks
 
-Report missing Accessibility permission, **Displays have separate Spaces** turned off, Stage Manager turned on, competing window managers, running window-snapping apps, macOS tiling options turned on, and conflicting macOS gestures.
+Report missing Accessibility permission, **Displays have separate Spaces** turned off, Stage Manager turned on, competing window managers, running window-snapping apps, macOS tiling options turned on, and conflicting macOS gestures when a trackpad is connected.
+When no built-in trackpad or Magic Trackpad is connected, Settings > Setup omits trackpad gesture checks while Settings > Gestures remains available for Option-scroll and for a trackpad connected later.
 Explain the relevant System Settings path for each failure.
 Update the check status as users resolve each problem.
 

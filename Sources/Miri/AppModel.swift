@@ -96,6 +96,7 @@ enum SettingsTab: String, CaseIterable {
     var keptDefaults: [KeptDefault] = []
     var keyLayout: KeyLayout
     var setupChecks: [SetupCheck] = []
+    var hasTrackpad = true
     /// Why management is not running when the user did not stop it, such as missing permission.
     private(set) var startBlockers: [SetupCheck] = [] {
         didSet { if startBlockers != oldValue { syncMenuIcon() } }

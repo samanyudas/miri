@@ -7,7 +7,7 @@ extension AppModel {
     }
 
     var visibleSetupChecks: [SetupCheck] {
-        SetupChecker.visibleChecks(setupChecks, stripGesture: settings.stripGesture)
+        SetupChecker.visibleChecks(setupChecks, stripGesture: settings.stripGesture, hasTrackpad: hasTrackpad)
     }
 
     /// How many setup checks to review: only the blockers while Miri waits for setup, otherwise every problem.
