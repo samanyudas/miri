@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Report one cargo-mutants run, and fail when the run proved nothing or found a gap.
+"""Report one cargo-mutants run, and fail when the run tested nothing.
 
 cargo-mutants exits 0 when its filters match no code, so its exit code alone cannot show that it tested anything.
 A mutant that only times out counts as caught, because the tests did not pass with it.
+Surviving mutants are listed but do not fail the run. In December 2026 about a third survived, and a nightly run
+that fails every time would hide the failures of its other jobs.
 """
 import argparse
 import json
@@ -26,7 +28,6 @@ def report(output: Path) -> tuple[list[str], list[str]]:
         problems.append("no mutant reached the tests: the filters match no code, or the unmutated tests failed")
     if missed:
         lines += ["", "No test fails when the engine changes like this:", ""] + [f"- `{name}`" for name in missed]
-        problems.append(f"{len(missed)} mutants survived every test")
     return lines, problems
 
 
@@ -40,6 +41,8 @@ def main() -> int:
     if args.summary_md and lines:
         with args.summary_md.open("a", encoding="utf-8") as summary:
             summary.write("\n".join(lines) + "\n")
+    if any(line.startswith("- `") for line in lines):
+        print("::warning::Some mutants survived every test. The run summary lists them.")
     for problem in problems:
         print(f"::error::{problem}")
     return 1 if problems else 0

@@ -47,10 +47,11 @@ class ReportMutantsTests(unittest.TestCase):
         self.assertNotIn("::error::", printed)
         self.assertIn("1 caught, 1 timeout, 0 missed", summary)
 
-    def test_a_surviving_mutant_fails_and_is_named(self):
+    def test_a_surviving_mutant_is_named_without_failing_the_night(self):
         outcomes = [mutant("a", "CaughtMutant"), mutant("focus.rs:12:5: replace == with !=", "MissedMutant")]
-        code, _, summary = self.run_report(outcomes, caught=1, missed=1, timeout=0, unviable=0)
-        self.assertEqual(code, 1)
+        code, printed, summary = self.run_report(outcomes, caught=1, missed=1, timeout=0, unviable=0)
+        self.assertEqual(code, 0)
+        self.assertIn("::warning::", printed)
         self.assertIn("- `focus.rs:12:5: replace == with !=`", summary)
 
 

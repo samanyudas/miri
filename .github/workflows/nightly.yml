@@ -126,6 +126,7 @@ jobs:
 
   # Mutation testing changes the engine in one small way at a time and expects a test to fail.
   # The listed files hold about 2,000 mutants, too many for one night, so each run tests the next SHARDS share of them.
+  # Two workers, because the hosted Mac runners are few and pull requests wait for them too.
   engine-mutants:
     name: Engine mutation check (${{ matrix.worker }})
     runs-on: xcode-27
@@ -133,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        worker: [0, 1, 2, 3, 4, 5]
+        worker: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,9 +162,14 @@ jobs:
           fi
       # The engine code lives in workspace crates, and cargo-mutants finds nothing there without --workspace.
       # --in-place keeps the build below .cargo/config.toml, whose optimized dependencies keep the tests fast.
-      # Exit codes 2 and 3 mean that mutants survived or timed out, which the report step judges.
+      # Each mutant needs a rebuild, so incremental builds without debug symbols decide how many fit in the hour.
+      # rust-cache turns incremental builds off, and this step turns them on again.
+      # Exit codes 2 and 3 mean that mutants survived or timed out, which the report step lists.
       - name: Run this night's share of the mutants
         env:
+          CARGO_INCREMENTAL: "1"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
           SHARDS: 72
           WORKER: ${{ matrix.worker }}
           RUN_NUMBER: ${{ github.run_number }}
@@ -178,7 +184,7 @@ jobs:
             --file crates/paneru-engine/src/ecs/maximize.rs \
             --file crates/paneru-engine/src/ecs/strip_cover/resize.rs \
             --file crates/paneru-engine/src/ecs/scroll.rs \
-            --shard "$(( (RUN_NUMBER * 6 + WORKER) % SHARDS ))/$SHARDS" \
+            --shard "$(( (RUN_NUMBER * 2 + WORKER) % SHARDS ))/$SHARDS" \
             --test-workspace=true \
             --no-default-features \
             --in-place \
