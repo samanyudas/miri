@@ -14,9 +14,9 @@
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", "drop_retry_unanswered", or "skip_rolled_back_frame"
+CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", or "skip_rolled_back_frame"
 
-Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "double_begin", "drop_retry_unanswered", "skip_rolled_back_frame"}
+Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", "skip_rolled_back_frame"}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -51,11 +51,12 @@ Init ==
     inFlightTo |-> "F0",
     inFlightSize |-> FALSE,
     workerQuestions |-> 0,
-    \* begin()/finish() protocol state
-    begun |-> FALSE,
+    \* finish() protocol state
+    needsFinish |-> FALSE,
     \* Ghost variables for invariant checks
+    wroteSinceFinish |-> FALSE,
     lostWork |-> FALSE,
-    beginFinishViolation |-> FALSE,
+    finishViolation |-> FALSE,
     flushWhileBusy |-> FALSE,
     staleRetryFrom |-> FALSE,
     staleSizeLimitedUse |-> FALSE,
@@ -118,14 +119,12 @@ ExternalFrameRead(newFrame) ==
        !.fwSizeLimitedStale = IF Mutant = "keep_size_limited" THEN s.fwSizeLimited ELSE FALSE]
 
 \* Writer thread pops next batch under lock (window_writer.rs:480-520).
-\* Checks that sink.begin() is only called when ~s.begun (Mutant "double_begin" calls it unconditionally).
+\* Sets `needsFinish` only when a write batch is taken (Mutant "finish_without_write" sets it on question-only batches too).
 WorkerTakeBatch ==
   /\ s.writerAlive
   /\ s.workerState = "idle"
   /\ (s.pendingWrite \/ s.pendingQuestions > 0)
-  /\ LET callBegin == IF Mutant = "double_begin" THEN s.pendingWrite ELSE (s.pendingWrite /\ ~s.begun)
-         doubleBegin == callBegin /\ s.begun
-     IN s' = [s EXCEPT
+  /\ s' = [s EXCEPT
        !.workerState = IF s.pendingWrite THEN "writing" ELSE "questions",
        !.inFlight = s.pendingWrite,
        !.questionsInFlight = (Mutant # "flush_ignores_questions") /\ (s.pendingQuestions > 0),
@@ -135,8 +134,8 @@ WorkerTakeBatch ==
        !.pendingWrite = FALSE,
        !.workerQuestions = s.pendingQuestions,
        !.pendingQuestions = 0,
-       !.begun = IF callBegin THEN TRUE ELSE @,
-       !.beginFinishViolation = @ \/ doubleBegin]
+       !.needsFinish = IF Mutant = "finish_without_write" THEN TRUE ELSE (@ \/ s.pendingWrite),
+       !.wroteSinceFinish = @ \/ s.pendingWrite]
 
 \* Writer completes write: succeeds (optionally size-limited) (window_writer.rs:593-608).
 WorkerWriteSucceed(limited) ==
@@ -199,23 +198,30 @@ WorkerFinish ==
   /\ s.workerState = "idle"
   /\ ~s.pendingWrite
   /\ s.pendingQuestions = 0
-  /\ s.begun
-  /\ s' = [s EXCEPT !.begun = FALSE, !.beginFinishViolation = @ \/ ~s.begun]
+  /\ s.needsFinish
+  /\ s' = [s EXCEPT
+       !.needsFinish = FALSE,
+       !.wroteSinceFinish = FALSE,
+       !.finishViolation = @ \/ ~s.wroteSinceFinish]
 
 \* Writer retires after idle timeout (window_writer.rs:636-641, retire holds writers -> queue lock).
 WorkerRetire ==
   /\ s.writerAlive
   /\ s.workerState = "idle"
-  /\ ~s.begun
+  /\ ~s.needsFinish
   /\ (Mutant = "retire_without_lock" \/ (~s.pendingWrite /\ s.pendingQuestions = 0))
-  /\ s' = [s EXCEPT !.writerAlive = FALSE,
-                    !.lostWork = @ \/ s.pendingWrite \/ (s.pendingQuestions > 0)]
+  /\ s' = [s EXCEPT
+       !.writerAlive = FALSE,
+       !.lostWork = @ \/ s.pendingWrite \/ (s.pendingQuestions > 0),
+       !.finishViolation = @ \/ s.wroteSinceFinish]
 
 \* Main thread checks flush() -> Queue::is_finished() (window_writer.rs:461, 806-818).
 MainCheckFlush ==
-  LET finished == ~s.pendingWrite /\ ~s.inFlight /\ ~s.questionsInFlight /\ ~s.begun /\ s.pendingQuestions = 0 IN
+  LET finished == ~s.pendingWrite /\ ~s.inFlight /\ ~s.questionsInFlight /\ ~s.needsFinish /\ s.pendingQuestions = 0 IN
   /\ finished
-  /\ s' = [s EXCEPT !.flushWhileBusy = @ \/ (s.workerState # "idle")]
+  /\ s' = [s EXCEPT
+       !.flushWhileBusy = @ \/ (s.workerState # "idle"),
+       !.finishViolation = @ \/ s.wroteSinceFinish]
 
 Next ==
   \/ (\E f \in Frames, sz \in BOOLEAN : PushWrite(f, sz))
@@ -240,8 +246,10 @@ Spec == Init /\ [][Next]_vars
 \* Retiring a writer thread never drops pending writes or questions.
 NoLostWorkOnRetire == ~s.lostWork
 
-\* sink.begin() and sink.finish() strictly alternate (never begin twice without finish).
-BeginFinishStrictlyAlternates == ~s.beginFinishViolation
+\* sink.finish() runs once after each burst that wrote, never without a write
+\* before it (or twice in a row), and flush() or retirement never completes
+\* with unfinished writes.
+FinishOncePerWriteBurst == ~s.finishViolation
 
 \* flush() returning true implies the writer thread is truly idle (not executing a question).
 FlushImpliesQuiescent == ~s.flushWhileBusy

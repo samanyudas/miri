@@ -71,7 +71,7 @@ MODELS = {
         "spec": ROOT / "verification" / "window-writer" / "WindowWriter.tla",
         "invariants": [
             "NoLostWorkOnRetire",
-            "BeginFinishStrictlyAlternates",
+            "FinishOncePerWriteBurst",
             "FlushImpliesQuiescent",
             "RetryPreservesAppliedFrom",
             "ExternalReadClearsSizeLimited",
@@ -82,7 +82,7 @@ MODELS = {
         "findings_on_none": set(),
         "mutants": [
             ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
-            ("double_begin", "breaks:BeginFinishStrictlyAlternates"),
+            ("finish_without_write", "breaks:FinishOncePerWriteBurst"),
             ("flush_ignores_questions", "breaks:FlushImpliesQuiescent"),
             ("stale_retry_from", "breaks:RetryPreservesAppliedFrom"),
             ("keep_size_limited", "breaks:ExternalReadClearsSizeLimited"),
