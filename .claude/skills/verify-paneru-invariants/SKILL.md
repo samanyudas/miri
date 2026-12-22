@@ -82,14 +82,14 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 | Rule | It means |
 | --- | --- |
 | `NoLostWorkOnRetire` | Retiring a writer thread never drops pending writes or questions. |
-| `BeginFinishStrictlyAlternates` | `sink.begin()` and `sink.finish()` strictly alternate without double-begin. |
+| `FinishOncePerWriteBurst` | `sink.finish()` runs once after each burst that wrote, never without a write before it (or twice in a row), and `flush()` or thread retirement never completes with unfinished writes. |
 | `FlushImpliesQuiescent` | `flush()` returning true implies the writer thread is idle (not executing a question). |
 | `RetryPreservesAppliedFrom` | Merging a wholly unapplied unanswered write into a newer queued write preserves the applied `from` frame. |
 | `ExternalReadClearsSizeLimited` | An external frame read clears stale `size_limited` before a later position-only reposition. |
 | `QuiescentFrameMatchesOS` | When no write is queued or in flight, `FrameWrites::frame()` matches the actual OS frame (rolling back optimistic state after a double-unanswered retry), unless the app applied only part of an unanswered write. |
 | `SkippedRequestIsInPlace` | A frame request skipped as already in place, with no write queued or in flight, is for the frame the window has. |
 
-Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`).
+Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`FinishOncePerWriteBurst`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`).
 
 ### `capture-access` (`CaptureAccess.tla`)
 
@@ -213,7 +213,7 @@ When you change Paneru focus history, drag/tiling, async window-writer, capture-
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `39f399aafdcc4f44e0f362769ec912e82560c22b` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `7ea3b1d5d67409c07f04cca72ee0bdd6a121be41` (`vendor/paneru`).
 
 ### Modeled code
 
