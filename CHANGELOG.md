@@ -4,6 +4,35 @@
 
 All notable changes to Miri are generated here from published GitHub Releases.
 
+## [v0.1.6](https://github.com/samanyudas/miri/releases/tag/v0.1.6) - 2026-12-22
+
+### Added
+
+- **Minimized windows in Find a Window** ([#744](https://github.com/samanyudas/miri/pull/744))
+  Find a Window now lists minimized windows with a Minimized badge, and pressing Return restores the window to its place and focuses it.
+
+### Fixed
+
+- **Floating windows stay floating after a restart** ([#745](https://github.com/samanyudas/miri/pull/745))
+  Windows you float by hand no longer return to the tiled strip when Miri or its engine restarts.
+- **Window by window swipes with Always center** ([#748](https://github.com/samanyudas/miri/pull/748))
+  Trackpad swipes now stop one window at a time when Window by window and Always center are both on, instead of scrolling continuously.
+- **Picture timing during window resize animations** ([#740](https://github.com/samanyudas/miri/pull/740))
+  Fixes a mismatch of up to 1 pt when a resize animation reverses while the window also moves sideways, where the updated window picture could appear slightly too early.
+
+### Improved
+
+- **Redesigned Find a Window** ([#743](https://github.com/samanyudas/miri/pull/743))
+  Find a Window has a new translucent panel with app icons, highlighted matches, grouping by app, window position badges, and a live preview of the selected window when Screen Recording is allowed.
+- **Find a Window opens ready to type** ([#746](https://github.com/samanyudas/miri/pull/746))
+  The redesigned Find a Window focuses its search field and selects the first row as soon as it opens, and a pointer at rest no longer changes the selection.
+- **Compact menu bar popover** ([#742](https://github.com/samanyudas/miri/pull/742))
+  The menu bar menu is now a small popover with a window management switch, Find a Window, and Settings up front, and less common tools under More options.
+- **Redesigned Window Rules sheets** ([#741](https://github.com/samanyudas/miri/pull/741))
+  Window Rules sheets have cleaner alignment, visual placement cards, collapsible advanced options, and a clearer matching windows preview.
+- **Shorter Settings text** ([#747](https://github.com/samanyudas/miri/pull/747))
+  Settings and License screens drop repeated captions and show modifier keys as ⌃, ⌥, and ⌘, so pages are easier to scan.
+
 ## [v0.1.5](https://github.com/samanyudas/miri/releases/tag/v0.1.5) - 2026-12-20
 
 ### Fixed
