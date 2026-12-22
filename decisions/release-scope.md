@@ -262,6 +262,7 @@ A partly hidden column ends with its edge on the screen edge, and a fully visibl
 Keyboard focus and trackpad or modifier scrolling follow this rule, and the Centre column command still centers on demand.
 Sam replaced the earlier default, which centered the focused column whenever the strip overflowed, on 19 October 2026.
 Settings > Layout also exposes Always center (`options.auto_center`) for users who prefer automatic centering, and New window width (`options.new_window_width`, or Keep app size when omitted), as Sam decided on 16 December 2026.
+**When focusing a column** also offers **Wide displays only** (`options.auto_center = "wide"`), which centers automatically on displays 2:1 or wider and keeps normal reveal on narrower displays ([#586](https://github.com/samanyudas/miri/issues/586)).
 The layout reserves space for the visible macOS Dock without a separate v1 setting.
 Miri respects macOS Reduce Motion and provides a setting to disable animation.
 Either Reduce Motion or the disable-animation setting makes strip movement instant.

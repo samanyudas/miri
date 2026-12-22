@@ -248,6 +248,8 @@ final class ConfigurationStoreTests {
         ("options", "focus_on_close", "\"up\""),
         ("options", "focus_on_close", "1"),
         ("options", "auto_center", "1"),
+        ("options", "auto_center", "\"never\""),
+        ("options", "auto_center", "\"always\""),
         ("options", "new_window_width", "0"),
         ("options", "new_window_width", "1.5"),
         ("options", "new_window_width", "\"half\""),
@@ -431,14 +433,42 @@ final class ConfigurationStoreTests {
     @Test func autoCenterRoundTrips() throws {
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         store.load(reduceMotion: false)
-        #expect(store.settings.autoCenter == false)
-        try store.update(reduceMotion: false) { $0.autoCenter = true }
+        #expect(store.settings.autoCenter == .off)
+
+        try store.update(reduceMotion: false) { $0.autoCenter = .wide }
+        #expect(try TOMLDocument(contents()).value(at: ["options", "auto_center"]) == .string("wide"))
+
+        let reloadedWide = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        reloadedWide.load(reduceMotion: false)
+        #expect(reloadedWide.issue == nil)
+        #expect(reloadedWide.settings.autoCenter == .wide)
+
+        try store.update(reduceMotion: false) { $0.autoCenter = .always }
         #expect(try TOMLDocument(contents()).value(at: ["options", "auto_center"]) == .boolean(true))
 
-        let reloaded = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
-        reloaded.load(reduceMotion: false)
-        #expect(reloaded.issue == nil)
-        #expect(reloaded.settings.autoCenter == true)
+        let reloadedAlways = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        reloadedAlways.load(reduceMotion: false)
+        #expect(reloadedAlways.issue == nil)
+        #expect(reloadedAlways.settings.autoCenter == .always)
+
+        try store.update(reduceMotion: false) { $0.autoCenter = .off }
+        #expect(try TOMLDocument(contents()).value(at: ["options", "auto_center"]) == .boolean(false))
+
+        let reloadedOff = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        reloadedOff.load(reduceMotion: false)
+        #expect(reloadedOff.issue == nil)
+        #expect(reloadedOff.settings.autoCenter == .off)
+    }
+
+    @Test func autoCenterPreservesExistingBooleanTomlFiles() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (raw, expected) in [("true", AutoCenterMode.always), ("false", AutoCenterMode.off)] {
+            try "[options]\nauto_center = \(raw)\n".write(to: url, atomically: true, encoding: .utf8)
+            let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+            store.load(reduceMotion: false)
+            #expect(store.issue == nil)
+            #expect(store.settings.autoCenter == expected)
+        }
     }
 
     @Test func focusBorderRoundTripsAndPreservesHandWrittenConfig() throws {

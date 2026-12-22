@@ -185,7 +185,7 @@ An opt-in focused window border moved into v1 in Settings > Layout on 16 Decembe
 Recording Hyper key chords is v1 work ([#302](https://github.com/samanyudas/miri/issues/302)).
 Five-finger strip gestures are also deferred.
 The alternative automatic centering mode `never` remains an unselected proposal.
-Settings > Layout exposes reveal-on-screen (default) and always-center (`options.auto_center`), as Sam decided on 16 December 2026.
+Settings > Layout exposes Reveal on screen (`false`, default), Wide displays only (`"wide"`, 2:1 or wider displays; [#586](https://github.com/samanyudas/miri/issues/586)), and Always center (`true`) via `options.auto_center`.
 Its detailed design can remain unresolved without blocking the v1 interview.
 The [v2 roadmap](v2-roadmap.md) distinguishes accepted deferrals from candidate improvements.
 The custom Miri dock is implemented on `main` (see the [Miri dock plan](v2-roadmap.md#miri-dock) for its toggle, placement, visibility, and dimming behavior).

@@ -24,7 +24,7 @@ See [Display arrangement and edge behavior](setup.md#arrange-and-select-displays
 
 When focus changes, scroll far enough to reveal the focused window.
 Automatic centering follows [V1 interactions](release-scope.md#v1-interactions).
-Alternative automatic centering modes remain proposals.
+The proposed `never` automatic centering mode remains unselected.
 
 This layout preserves useful window sizes as more apps open.
 It also makes the horizontal order of windows predictable.

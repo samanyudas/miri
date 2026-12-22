@@ -78,15 +78,18 @@ struct LayoutSettings: View {
                 }
             }
             SettingsSection(String(localized: "Focus")) {
-                SettingsRow(title: String(localized: "When focusing a column")) {
-                    SegmentedChoice(
-                        label: String(localized: "When focusing a column"),
-                        selection: model.setting(\.autoCenter),
-                        accessibilityID: "miri.layout.auto_center",
-                        options: [
-                            (String(localized: "Reveal on screen"), false, "reveal"),
-                            (String(localized: "Always center"), true, "always_center"),
-                        ])
+                SettingsRow(
+                    title: String(localized: "When focusing a column"),
+                    detail: autoCenterDetail
+                ) {
+                    Picker("When focusing a column", selection: model.setting(\.autoCenter)) {
+                        Text("Reveal on screen").tag(AutoCenterMode.off)
+                        Text("Wide displays only").tag(AutoCenterMode.wide)
+                        Text("Always center").tag(AutoCenterMode.always)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("miri.layout.auto_center")
                 }
                 SettingsRow(title: String(localized: "When a window closes, focus")) {
                     SegmentedChoice(
@@ -317,6 +320,10 @@ struct LayoutSettings: View {
         case .appSize:
             String(localized: "Keep app size")
         }
+    }
+
+    private var autoCenterDetail: String? {
+        model.settings.autoCenter == .wide ? String(localized: "Centers on displays 2:1 or wider.") : nil
     }
 
     private var motionDetail: String? {
