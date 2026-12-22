@@ -36,6 +36,8 @@ Mutants == {
   "keep_pending_on_refusal",
   "ignore_refusing_wait",
   "turn_waiting_from_target",
+  "turn_maximize_without_waiting",
+  "unveil_while_waiting",
   "wedge_on_refused_wait",
   "drop_landing_timeout",
   "orphan_cover_on_abort"
@@ -106,7 +108,8 @@ Init ==
       \* Ghost flags recording safety invariant violations.
       unveiledTooWide |-> FALSE,
       staleInstalled |-> FALSE,
-      movedTowardRefused |-> FALSE
+      movedTowardRefused |-> FALSE,
+      unveiledWhileWaiting |-> FALSE
     ]
 
 NeedsPicture(t) ==
@@ -252,18 +255,27 @@ WaitStep(osReady) ==
 \* (`osAsk[g]`) remains registered across a turn away and back and delivers after
 \* returning to the old width, installing a pre-turn photo.
 \* Mutant "keep_pending_on_turn" retains a mismatched `pending_unveil` across the turn.
-Turn(newW) ==
+\* A `maximize` that grows the window while the pictures rest waits for the
+\* window, as `StartMaximize` does (`turn_active_morph`, `morph_open_windows`).
+\* Mutant "turn_maximize_without_waiting" replays the turn that moved at once
+\* toward a width the app had yet to accept.
+Turn(newW, maximize) ==
   /\ s.stage \in {"waiting", "moving", "landing"}
   /\ BothAlive(s)
   /\ s.access = "allowed"
   /\ s.turnsLeft > 0
   /\ newW \in Widths
   /\ newW # s.toW
+  /\ (maximize => newW = 3)
   /\ LET turnShown ==
            IF s.stage = "waiting"
            THEN IF Mutant = "turn_waiting_from_target" THEN s.toW ELSE s.waitFromW
            ELSE s.shownW
-         newStage == IF turnShown = newW THEN "landing" ELSE "moving"
+         mustWait == maximize /\ s.stage # "moving" /\ turnShown < newW
+         waits == mustWait /\ Mutant # "turn_maximize_without_waiting"
+         newStage == IF turnShown = newW THEN "landing"
+                     ELSE IF waits THEN "waiting"
+                     ELSE "moving"
          runTurnSupersede == Mutant # "stale_turn_generation_installs"
          \* `resize.rs:664-680` (`refresh_ask.retain`) and `resize.rs:687-694` (`photos.supersede`)
          \* both clear w1's registered asks on a width-changing turn.
@@ -286,10 +298,10 @@ Turn(newW) ==
           !.stage = newStage,
           !.turnsLeft = @ - 1,
           !.turnEpoch = @ + 1,
-          !.waitFromW = 0,
+          !.waitFromW = IF waits THEN turnShown ELSE 0,
           !.toW = newW,
           !.shownW = turnShown,
-          !.openPending = FALSE,
+          !.openPending = waits,
           !.waitTick = 0,
           !.refusingWidth = FALSE,
           !.landedTicks = 0,
@@ -302,7 +314,7 @@ Turn(newW) ==
           !.pendingGen = IF keepPending THEN @ ELSE 0,
           !.pendingEpoch = IF keepPending THEN @ ELSE 0,
           !.pendingTurn = IF keepPending THEN @ ELSE 0,
-          !.movedTowardRefused = @ \/ badWaitingTurn
+          !.movedTowardRefused = @ \/ badWaitingTurn \/ (mustWait /\ ~waits)
         ]
 
 \* Core Animation advances the cover's presented width one step toward `toW`.
@@ -479,9 +491,12 @@ DeliverPhotoRefused(g) ==
 \* `unveil_ready_pictures` (resize.rs:1524-1573): runs at the end of `apply_morph_replies`
 \* strictly while `access == Allowed`, unveiling a queued fresh picture via
 \* `screen.replace_picture` once `shown.width() <= fits.x`.
+\* Pictures of a waiting morph rest, so nothing unveils until it moves.
 \* Mutant "unveil_before_width_fits" unveils even while `shownW > pendingW`.
+\* Mutant "unveil_while_waiting" unveils under a waiting maximize.
 UnveilPending ==
-  /\ s.stage \in {"waiting", "moving", "landing"}
+  /\ \/ s.stage \in {"moving", "landing"}
+     \/ s.stage = "waiting" /\ Mutant = "unveil_while_waiting"
   /\ BothAlive(s)
   /\ s.access = "allowed"
   /\ ~s.staged.active
@@ -500,6 +515,7 @@ UnveilPending ==
           !.pendingEpoch = 0,
           !.pendingTurn = 0,
           !.unveiledTooWide = @ \/ tooWide,
+          !.unveiledWhileWaiting = @ \/ s.stage = "waiting",
           !.staleInstalled = @ \/ staleGen \/ staleEpoch \/ staleTurn \/ wrongTarget
         ]
 
@@ -545,7 +561,7 @@ Next ==
   \/ WindowRefusesWidth
   \/ UndoRefusedMaximize
   \/ (\E ready \in BOOLEAN : WaitStep(ready))
-  \/ (\E w \in Widths : Turn(w))
+  \/ (\E w \in Widths, maximize \in BOOLEAN : Turn(w, maximize))
   \/ StepMorph
   \/ MorphLand
   \/ (\E ok \in BOOLEAN : LiftMorph(ok))
@@ -587,8 +603,13 @@ NoPendingWithoutAccess ==
     (s.pendingW = 0 /\ s.refreshGen = 0 /\ s.morphAsked = {} /\ ~s.staged.active)
 
 \* While a waiting maximize has `RefusingWidth`, the cover neither launches
-\* before `REFUSED_WAIT` nor turns from the rejected maximized width.
+\* before `REFUSED_WAIT` nor turns from the rejected maximized width. A maximize
+\* that turns a resting cover waits too, as its app may refuse the width.
 RefusedMaximizeNeverMovesTowardRejectedWidth == ~s.movedTowardRefused
+
+\* The pictures of a waiting cover rest: a fresh one would show the window at a
+\* size its frame has yet to open to.
+WaitingPicturesRest == ~s.unveiledWhileWaiting
 
 \* The cover overlay is shown iff a morph is active, and idle leaves no
 \* active wait, ask, or pending-unveil state behind.
