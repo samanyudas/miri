@@ -27,7 +27,10 @@ extension AppModel {
         switch engineState {
         case .running: String(localized: "Managing windows")
         case .restarting: String(localized: "Restarting the engine…")
-        case .failed: String(localized: "Stopped after engine failures")
+        case .failed(let reason):
+            reason == EngineSupervisor.windowConflictFailureReason
+                ? String(localized: "Stopped after a window clash")
+                : String(localized: "Stopped after engine failures")
         case .stopped:
             if isLicenseBlockingStart {
                 if case .leaseExpired = license.accessState {
@@ -50,7 +53,10 @@ extension AppModel {
             // The catalog holds the singular and plural forms.
             return String(localized: "Running · \(count) displays")
         case .restarting: return String(localized: "Restarting the engine")
-        case .failed: return String(localized: "Stopped after engine failures")
+        case .failed(let reason):
+            return reason == EngineSupervisor.windowConflictFailureReason
+                ? String(localized: "Stopped after a window clash")
+                : String(localized: "Stopped after engine failures")
         case .stopped:
             if !startBlockers.isEmpty { return String(localized: "Waiting for setup") }
             return stoppedByUser ? String(localized: "Stopped by you") : String(localized: "Stopped")

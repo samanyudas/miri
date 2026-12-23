@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         model.onLicenseGateChanged = { [weak self] state in self?.presenter.applyLicenseGate(state) }
+        model.openSetup = { [weak self] in self?.presenter.showSettings(.setup) }
         model.launch { [weak self] in self?.presenter.windowPicker.show() }
         presenter.applyLicenseGate(model.license.gateState)
     }

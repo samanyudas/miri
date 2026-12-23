@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `feat/latest-dmg-url`
+Updated: 2026-12-23 on branch `feat/auto-stop-window-clash`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Auto-stop on competing window managers and external window clashes, `feat/auto-stop-window-clash`, [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [engine PR #278](https://github.com/samanyudas/paneru/pull/278)):** Added ChainYourMac (`com.ahmedgagan.paneru`, `ChainYourMac`, `PaneruHelper`) to `SetupChecker.competingManagers`, runtime competing-WM watching (`NSWorkspace.didLaunchApplicationNotification` plus a 2 s CLI process check) that yields hands-off into Waiting for setup and auto-resumes when the competing app quits, an always-on engine `WindowConflictGuard` circuit breaker (exit code `78`) that stops without auto-restarting or repositioning windows when another app repeatedly fights Miri's writes, a 5 s non-activating floating conflict banner with 22-language translations, and `ConflictDoesNotRestart` / `CompetingManagerStops` rules in `EngineLifecycle.tla`.
+  Pinned `vendor/paneru` to `b0a2d856` and moved `sync-commit` to it.
 - **23 Dec 2026 (Permanent latest DMG download URL on R2, `feat/latest-dmg-url`):** Updated `.github/workflows/publish-release.yml` to upload a mutable `latest/Miri.dmg` copy (`public, max-age=60, must-revalidate` with a versioned `Content-Disposition` filename) alongside `appcast.xml` on every stable release, documented it in `docs/release.md`, and added coverage in `scripts/tests/test_release_tooling.py`.
 - **23 Dec 2026 (Smooth fade when unfocused windows dim and brighten, `feat/smooth-dim-fade-752`, [#752](https://github.com/samanyudas/miri/issues/752), [engine PR #276](https://github.com/samanyudas/paneru/pull/276)):** Unfocused window dimming now crossfades smoothly over 150 ms with a quadratic ease-out curve when animations are enabled, continues from current brightness on mid-fade reversals, snaps in one step when animations are off or Reduce Motion is on, and restores full brightness immediately on disable, stop, or quit.
   Pinned `vendor/paneru` to `e0c2e607` and moved `sync-commit` to it.
@@ -76,6 +78,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **23 Dec 2026 (`feat/auto-stop-window-clash`, engine pin `b0a2d856`):** Verified every engine CI command locally (`fmt`, all 4 `clippy` passes, `--no-default-features` and default-features workspace tests across [engine PR #277](https://github.com/samanyudas/paneru/pull/277) and [#278](https://github.com/samanyudas/paneru/pull/278)), `make check`, `make verify-engine-lifecycle` (19/19 rules across 18,375 states; 15/15 mutants), `make verify-paneru-invariants` (7 specs + 57 mutants), and live `verify-miri` run `20261223-172445` (clean 7-window restore without false-tripping, mid-session `ChainYourMac` stand-in hands-off stop + floating banner + auto-resume on exit, unknown-actor fight on 2 disposable fixtures tripping `exit_code=78` on round 2 without auto-restart + manual Restart Engine recovery, and clean 7/7 layout restore).
 - **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
   Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
 - **23 Dec 2026 (`feat/smooth-dim-fade-752`, [#752](https://github.com/samanyudas/miri/issues/752), engine pin `e0c2e607`):** Verified engine CI (4/4 green on [engine PR #276](https://github.com/samanyudas/paneru/pull/276)), `make check`, `make verify-paneru-invariants`, 1-round Opus review approval (`claude-opus-5-6` on `high`), and live `verify-miri` runs `20261223-121437` (before) and `20261223-121555` (after): 3-5 intermediate brightness levels per window finishing in 116.7-166.7 ms (0 before), smooth mid-fade reversal at 94-118 ms, 1-step change with Animate window movement off, full brightness restored mid-fade on disable/stop/quit, and 8 s idle CPU 0.240% vs 0.267% before.

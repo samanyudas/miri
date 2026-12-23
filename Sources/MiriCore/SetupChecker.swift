@@ -136,6 +136,7 @@ public enum SetupChecker {
     // Not interface text: app names stay as the apps spell them.
     static let competingManagers: [(name: String, bundleIdentifiers: Set<String>, processNames: Set<String>)] = [
         ("Paneru", ["com.github.karinushka.paneru", "com.github.karinushka.paneru.launcher"], ["paneru"]),
+        ("ChainYourMac", ["com.ahmedgagan.paneru"], ["ChainYourMac", "PaneruHelper"]),
         ("AeroSpace", ["bobko.aerospace"], ["AeroSpace"]),
         ("Amethyst", ["com.amethyst.Amethyst"], []),
         ("yabai", [], ["yabai"]),
@@ -231,21 +232,30 @@ public enum SetupChecker {
         return .four
     }
 
+    public static func runningCompetingManagers(
+        runningBundleIdentifiers: Set<String>,
+        runningProcessNames: Set<String>
+    ) -> [String] {
+        competingManagers.filter {
+            !$0.bundleIdentifiers.isDisjoint(with: runningBundleIdentifiers)
+                || !$0.processNames.isDisjoint(with: runningProcessNames)
+        }.map(\.name)
+    }
+
     public static func hasCompetingManager(
         runningBundleIdentifiers: Set<String>,
         runningProcessNames: Set<String>
     ) -> Bool {
-        competingManagers.contains {
-            !$0.bundleIdentifiers.isDisjoint(with: runningBundleIdentifiers)
-                || !$0.processNames.isDisjoint(with: runningProcessNames)
-        }
+        !runningCompetingManagers(
+            runningBundleIdentifiers: runningBundleIdentifiers,
+            runningProcessNames: runningProcessNames
+        ).isEmpty
     }
 
     private static func runningCompetitors(_ observation: SetupObservation) -> [String] {
-        competingManagers.filter {
-            !$0.bundleIdentifiers.isDisjoint(with: observation.runningBundleIdentifiers)
-                || !$0.processNames.isDisjoint(with: observation.runningProcessNames)
-        }.map(\.name)
+        runningCompetingManagers(
+            runningBundleIdentifiers: observation.runningBundleIdentifiers,
+            runningProcessNames: observation.runningProcessNames)
     }
 
     private static func competingStatus(_ observation: SetupObservation) -> SetupStatus {

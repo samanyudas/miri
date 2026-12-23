@@ -63,8 +63,12 @@ enum SetupProbe {
     static var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
     static var hasCompetingManager: Bool {
+        !runningCompetingManagers.isEmpty
+    }
+
+    static var runningCompetingManagers: [String] {
         let bundles = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        return SetupChecker.hasCompetingManager(
+        return SetupChecker.runningCompetingManagers(
             runningBundleIdentifiers: bundles,
             runningProcessNames: processNames())
     }

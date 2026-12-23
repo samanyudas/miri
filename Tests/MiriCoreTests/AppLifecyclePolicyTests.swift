@@ -67,6 +67,26 @@ struct AppLifecyclePolicyTests {
         #expect(
             EngineLifecycleDecision.menuIconTarget(
                 engineState: .stopped, isLicenseBlockingStart: true, hasStartBlockers: true) == .stopped)
+        #expect(
+            EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true, isQuitting: false, stoppedByUser: false,
+                isLicenseBlockingStart: false, engineState: .running(pid: 1)))
+        #expect(
+            EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true, isQuitting: false, stoppedByUser: false,
+                isLicenseBlockingStart: false, engineState: .restarting(crashes: 1)))
+        #expect(
+            !EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true, isQuitting: false, stoppedByUser: true,
+                isLicenseBlockingStart: false, engineState: .running(pid: 1)))
+        #expect(
+            !EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true, isQuitting: false, stoppedByUser: false,
+                isLicenseBlockingStart: false, engineState: .stopped))
+        #expect(
+            !EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: false, isQuitting: false, stoppedByUser: false,
+                isLicenseBlockingStart: false, engineState: .running(pid: 1)))
     }
 
     @Test func accessibilityTrustTrackerCoordinatesProbesBackoffAndRelaunch() {

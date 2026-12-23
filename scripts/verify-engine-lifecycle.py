@@ -34,11 +34,13 @@ INVARIANTS = [
     "StoppedNeedsReason",
     "RecoveryPollBounded",
     "RevocationStopProtected",
+    "ConflictDoesNotRestart",
 ]
 PROPERTIES = [
     "QuitFinishes",
     "BlockedPollStops",
     "BlockedEngineStops",
+    "CompetingManagerStops",
     "BlockedPollResumes",
     "PendingRecoveryCompletes",
     "RecoveryPollStops",
@@ -60,6 +62,8 @@ MUTANTS = {
     "cancel_blocks_recovery_probe": "PendingRecoveryCompletes",
     "quit_drops_trust_monitor": "RevocationStopProtected",
     "license_stop_ignores_revocation": "RevocationStopProtected",
+    "conflict_restarts": "ConflictDoesNotRestart",
+    "no_competing_monitor": "CompetingManagerStops",
 }
 
 TLA2TOOLS = (

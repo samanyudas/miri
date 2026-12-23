@@ -132,6 +132,8 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored let applicationShortcuts = ApplicationShortcuts()
     @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored lazy var settingsGuide = SettingsGuideController()
+    @ObservationIgnored lazy var conflictBanner = ConflictBannerController()
+    @ObservationIgnored var openSetup: () -> Void = {}
     @ObservationIgnored var findWindow: () -> Void = {}
     @ObservationIgnored let defaults = UserDefaults.standard
 
@@ -184,7 +186,8 @@ enum SettingsTab: String, CaseIterable {
         let defaults = self.defaults
         supervisor = EngineSupervisor(
             launcher: ProcessEngineLauncher(paths: paths, log: log),
-            recoverWindows: { Self.recoverWindows(clearing: defaults) })
+            recoverWindows: { Self.recoverWindows(clearing: defaults) },
+            resetBrightness: { Self.resetBrightnessAfterConflict(clearing: defaults) })
         supervisor.shouldStart = { [weak self] in
             guard let self else { return false }
             return EngineLifecycleDecision.shouldStartEngine(
@@ -206,6 +209,10 @@ enum SettingsTab: String, CaseIterable {
         supervisor.onStartBlocked = { [weak self] in
             guard let self, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart else { return }
             self.enforceAccessibilityRevoked()
+        }
+        supervisor.onWindowConflict = { [weak self] in
+            guard let self, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart else { return }
+            self.showConflictBanner(.externalWindowConflict)
         }
         license.onGateChange = { [weak self] state in
             self?.handleLicenseGateChange(state)
@@ -290,6 +297,10 @@ enum SettingsTab: String, CaseIterable {
             workspaceCenter.addObserver(
                 forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
             ) { [weak self] _ in MainActor.assumeIsolated { self?.registerApplicationShortcuts() } })
+        workspaceObservers.append(
+            workspaceCenter.addObserver(
+                forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.checkCompetingManagers() } })
         if license.configuration.enforcementActive {
             workspaceObservers.append(
                 workspaceCenter.addObserver(
@@ -401,6 +412,12 @@ enum SettingsTab: String, CaseIterable {
         if trusted { defaults.set(false, forKey: Self.recoveryPendingKey) }
     }
 
+    /// Resets window dimming without moving windows when Miri yields to a competing window manager or clash.
+    private static func resetBrightnessAfterConflict(clearing defaults: UserDefaults) {
+        WindowRestorer.resetBrightness()
+        defaults.set(false, forKey: Self.recoveryPendingKey)
+    }
+
     /// Stops engines that an earlier Miri left running when it died. Returns whether any orphaned engine was stopped.
     private func stopOrphanedEngines() -> Bool {
         let orphans = OrphanedEngines.find()
@@ -430,6 +447,7 @@ enum SettingsTab: String, CaseIterable {
     /// Starts management, or waits and rechecks while a setup problem blocks it.
     func start() {
         guard !isQuitting else { return }
+        conflictBanner.close()
         trustResumeTask?.cancel()
         trustResumeTask = nil
         cancelTrustRegrantProbe()
@@ -455,6 +473,7 @@ enum SettingsTab: String, CaseIterable {
     }
 
     func stop() {
+        conflictBanner.close()
         stoppedByUser = true
         defaults.set(true, forKey: Self.stoppedKey)
         cancelSetupPoll(cancelTrustProbe: !hasPendingWindowRecovery)
@@ -470,6 +489,7 @@ enum SettingsTab: String, CaseIterable {
 
     func restart() {
         guard !isQuitting else { return }
+        conflictBanner.close()
         guard engineState.isRunning else {
             start()
             return
@@ -499,6 +519,7 @@ enum SettingsTab: String, CaseIterable {
         watcher = nil
         removeNonAccessibilityObservers()
         settingsGuide.close()
+        conflictBanner.close()
         miriDock?.teardown()
         license.stopMonitoring()
         gesturePoll?.cancel()
@@ -545,11 +566,16 @@ enum SettingsTab: String, CaseIterable {
             return
         case .activeEngine:
             accessibilityPoll = Task { [weak self] in
+                var tick = 0
                 while !Task.isCancelled {
-                    // Poll: fallback check when TCC revokes Accessibility without posting the distributed notification.
+                    // Poll: fallback Accessibility check and periodic CLI competing-WM check (yabai, paneru).
                     try? await Task.sleep(for: Self.accessibilityPollInterval)
                     guard let self, !Task.isCancelled else { return }
                     self.checkAccessibilityTrust()
+                    tick += 1
+                    if tick.isMultiple(of: 4) {
+                        self.checkCompetingManagers()
+                    }
                 }
             }
         case .pendingRecovery:
@@ -626,6 +652,47 @@ enum SettingsTab: String, CaseIterable {
         }
     }
 
+    private func checkCompetingManagers() {
+        guard
+            EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true,
+                isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser,
+                isLicenseBlockingStart: isLicenseBlockingStart,
+                engineState: engineState)
+        else { return }
+        let names = SetupProbe.runningCompetingManagers
+        guard !names.isEmpty else { return }
+        enforceCompetingManager(names: names)
+    }
+
+    private func enforceCompetingManager(names: [String]) {
+        guard !isQuitting, !stoppedByUser else { return }
+        guard ensureLicenseAllowsStart() else { return }
+        refreshSetup()
+        let blockers = setupChecks.filter(\.isBlocking)
+        guard !blockers.isEmpty else { return }
+        trustResumeTask?.cancel()
+        trustResumeTask = nil
+        startBlockers = blockers
+        supervisor.stop(timeout: Self.stopTimeout(for: blockers), recoverWindows: false)
+        pollSetupUntilReady()
+        let formattedNames = ListFormatter.localizedString(byJoining: names)
+        showConflictBanner(.competingManager(names: formattedNames))
+    }
+
+    private func showConflictBanner(_ notice: ConflictBannerNotice) {
+        conflictBanner.show(notice, reduceMotion: reduceMotion) { [weak self] in
+            guard let self else { return }
+            switch notice {
+            case .competingManager:
+                self.openSetup()
+            case .externalWindowConflict:
+                self.restart()
+            }
+        }
+    }
+
     func enforceAccessibilityRevoked() {
         guard !isQuitting, !stoppedByUser else { return }
         guard ensureLicenseAllowsStart() else { return }
@@ -638,11 +705,19 @@ enum SettingsTab: String, CaseIterable {
             }
             return
         }
+        let wasPolling = setupPoll != nil
+        let competing = blockers.contains { $0.id == .competingManagers }
         trustResumeTask?.cancel()
         trustResumeTask = nil
         startBlockers = blockers
-        supervisor.stop(timeout: Self.stopTimeout(for: blockers))
+        supervisor.stop(timeout: Self.stopTimeout(for: blockers), recoverWindows: !competing)
         pollSetupUntilReady()
+        if competing, !wasPolling {
+            let names = SetupProbe.runningCompetingManagers
+            if !names.isEmpty {
+                showConflictBanner(.competingManager(names: ListFormatter.localizedString(byJoining: names)))
+            }
+        }
     }
 
     private func scheduleTrustResume() {
