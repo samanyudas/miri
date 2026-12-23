@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `feat/smooth-dim-fade-752`
+Updated: 2026-12-23 on branch `feat/latest-dmg-url`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Permanent latest DMG download URL on R2, `feat/latest-dmg-url`):** Updated `.github/workflows/publish-release.yml` to upload a mutable `latest/Miri.dmg` copy (`public, max-age=60, must-revalidate` with a versioned `Content-Disposition` filename) alongside `appcast.xml` on every stable release, documented it in `docs/release.md`, and added coverage in `scripts/tests/test_release_tooling.py`.
 - **23 Dec 2026 (Smooth fade when unfocused windows dim and brighten, `feat/smooth-dim-fade-752`, [#752](https://github.com/samanyudas/miri/issues/752), [engine PR #276](https://github.com/samanyudas/paneru/pull/276)):** Unfocused window dimming now crossfades smoothly over 150 ms with a quadratic ease-out curve when animations are enabled, continues from current brightness on mid-fade reversals, snaps in one step when animations are off or Reduce Motion is on, and restores full brightness immediately on disable, stop, or quit.
   Pinned `vendor/paneru` to `e0c2e607` and moved `sync-commit` to it.
 - **23 Dec 2026 (Focus test that failed on a busy machine, `test/pin-late-focus-click`, [engine PR #275](https://github.com/samanyudas/paneru/pull/275)):** `deferred_focus_question_from_back_frame_does_not_overwrite_back_or_swallow_fresh_click` failed once in CI on `main`.
@@ -75,6 +76,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
+  Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
 - **23 Dec 2026 (`feat/smooth-dim-fade-752`, [#752](https://github.com/samanyudas/miri/issues/752), engine pin `e0c2e607`):** Verified engine CI (4/4 green on [engine PR #276](https://github.com/samanyudas/paneru/pull/276)), `make check`, `make verify-paneru-invariants`, 1-round Opus review approval (`claude-opus-5-6` on `high`), and live `verify-miri` runs `20261223-121437` (before) and `20261223-121555` (after): 3-5 intermediate brightness levels per window finishing in 116.7-166.7 ms (0 before), smooth mid-fade reversal at 94-118 ms, 1-step change with Animate window movement off, full brightness restored mid-fade on disable/stop/quit, and 8 s idle CPU 0.240% vs 0.267% before.
 - **23 Dec 2026 (`refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), engine pin `7ea3b1d5`):** Verified every engine CI command locally (GitHub had no free macOS runners), `make verify-paneru-invariants`, and 1-round Opus review approval (`claude-opus-5-6` on `high`).
 - **22 Dec 2026 (`fix/no-trackpad-setup-759`, [#759](https://github.com/samanyudas/miri/issues/759)):** Verified `make pre-push`, `make strings` (0 missing/broken across 22 languages), `make swift-test` (417/417 in 39 suites), signed `make build`, 1-round `opus-loop` approval (`claude-opus-5-6` on `high`), host MacBook Air `verify-miri` run `20261222-220542` (built-in trackpad behavior intact), and before/after Tart macOS 15.7.7 (`24G720`) VM checks with both `AppleMultitouchTrackpadHIDEventDriver` and `BNBTrackpadDevice` empty (conflicting prefs, missing prefs, and seeded `strip_gesture = "four"` all kept `strip_gesture = "off"` on first launch and hid Strip swipe and Setup trackpad rows).
