@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `fix/config-replaced-file-765`
+Updated: 2026-12-23 on branch `test/pin-late-focus-click`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,10 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Focus test that failed on a busy machine, `test/pin-late-focus-click`, [engine PR #275](https://github.com/samanyudas/paneru/pull/275)):** `deferred_focus_question_from_back_frame_does_not_overwrite_back_or_swallow_fresh_click` failed once in CI on `main`.
+  A click on a slow app needs two answers from it, and the test waited for one.
+  Only the test changed.
+  Pinned `vendor/paneru` to `18a9223f`.
 - **23 Dec 2026 (Config saves the engine ignored, `fix/config-replaced-file-765`, [#765](https://github.com/samanyudas/miri/issues/765), [engine PR #274](https://github.com/samanyudas/paneru/pull/274)):** The engine ignored a `config.toml` that a program replaced, and after `git checkout` or `ln -f` it stopped watching the file, so changes in Settings did nothing until a restart.
   It now reloads whenever the file is there after a change, and keeps watching a file that is gone.
   Pinned `vendor/paneru` to `ed246c0b` and moved `sync-commit` to it.
