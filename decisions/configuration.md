@@ -283,7 +283,8 @@ Miri checks for updates daily and asks before installing.
 If users enable automatic updates, Miri installs updates silently in the background at startup.
 
 The engine restores its layout after a start or crash restart.
-The minimap and tabbed columns remain v2 work, while inactive-window dimming and Settings > Window Rules are implemented on `main`.
+The minimap remains v2 work, while inactive-window dimming and Settings > Window Rules are implemented on `main`.
+The per-column tab bar UI is dropped, and full-height tabbed columns wait on real user feedback (see [Dropped ideas](v2-roadmap.md#dropped-ideas)).
 
 ## Open configuration decisions
 

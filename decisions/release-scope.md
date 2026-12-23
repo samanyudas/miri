@@ -281,7 +281,7 @@ Adding Shift with Left Arrow or Right Arrow moves the focused column to the firs
 Each direction also accepts H, J, K, and L, and W, A, S, and D.
 [Keybinding reference](keybinding%20reference.md) records these bindings.
 Shortcut recording follows [Binding customization](keybinding%20reference.md#binding-customization).
-Tabbed columns and the minimap are deferred to v2.
+The minimap is deferred to v2, and the per-column tab bar UI is dropped while full-height tabbed columns wait on real user feedback (see [Dropped ideas](v2-roadmap.md#dropped-ideas)).
 Settings > Window Rules (`#569`) is implemented on `main` for per-app and per-window float/keep-tiled rules, Open in background, display assignment, and initial width (`[windows.*].width`, including `"complement_focused"`).
 Display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
 An opt-in focused window border (`decorations.active.border.*`, with color and width controls) is available in Settings > Layout, as Sam decided on 16 December 2026.

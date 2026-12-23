@@ -1,6 +1,6 @@
 # V2 roadmap
 
-Status: roadmap updated with the stack foreground decision, overview, Native Desktops, and dock design notes on 30 November 2026.
+Status: roadmap updated with the dropped tab bar UI decision on 23 December 2026.
 These entries do not expand v1 acceptance criteria.
 
 ## Scope boundary
@@ -24,7 +24,8 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   The separate **Reuse layout on a new display** preference, `[options].portable_display_transfer`, moves a disconnected display's layout onto a new display plugged in its place.
   One policy covers any monitor count, not separate rules for each transition.
   [Configuration](configuration.md#display-layout-policy) records the policies and how displays match.
-- Tabbed columns, the minimap, and fixed strip-slot rules are deferred from v1.
+- The minimap and fixed strip-slot rules are deferred from v1.
+  The per-column tab bar UI is dropped, and full-height tabbed columns wait on real user feedback (see [Dropped ideas](#dropped-ideas)).
   Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)) is implemented on `main` for float/keep-tiled, open-in-background, and display targeting.
   Dragging a window into a stack moved into v1 on 19 October 2026.
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
@@ -67,6 +68,10 @@ Virtual workspaces stay turned off, with their commands and menu bar indicator h
 Sam dropped the overflow-stack real-window overview ([#80](https://github.com/samanyudas/miri/issues/80)) on 26 November 2026.
 The always-on v2 [Miri dock](#miri-dock), `Control-Option-Up/Down` stack cycling, and v2 Window Search already let users see and reach hidden stacked windows without moving or resizing live windows.
 Accessibility cannot scale real windows down like Mission Control, so spreading unscaled windows across a display still overlaps heavily and triggers reflows on every open and close.
+
+Sam dropped the per-column tab bar UI on 23 December 2026.
+The [Miri dock](#miri-dock), its stack picker, `Control-Option-Up/Down` stack cycling, and Find a Window already cover stack switching without adding per-column floating overlay chrome that tracks live frames, competes with app titlebars and browser tabs, or shaves height off stacked windows.
+Full-height tabbed columns stay out of v1 and v2 unless real user feedback later justifies exposing the engine mode without a tab bar.
 
 ## Miri dock
 

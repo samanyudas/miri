@@ -165,7 +165,7 @@ The width and height adjustment increment follows [Default shortcuts and layout]
 | Stack focused window into right column | ⌃⌥] |
 | Pop focused window out to right | ⌃⌥⇧] |
 | Pop focused window out to left | ⌃⌥⇧[ |
-| Toggle column between stacked and tabbed, v2 only | ⌃⌥⇧T |
+| Toggle column between stacked and tabbed (not shipped; tab bar UI dropped) | ⌃⌥⇧T |
 | Float or unfloat focused window | ⌃⌥T |
 | Bring floating windows to front | ⌃⌥⇧F |
 | Focus tiled window | |
@@ -223,7 +223,7 @@ Any action not listed here maps directly, and the live run confirmed it.
 | Move column to display above, left, below, or right | `window_movedisplay_north`, `_west`, `_south`, `_east` | None. Focus follows the column. |
 | Send column to next display | `window_nextdisplay` | None. The next display follows screen order, and focus follows the column. |
 | Stop window manager | | Miri's own shortcut, because the engine `quit` command ends the engine, and the app treats that exit as a crash and restarts it. |
-| Toggle column between stacked and tabbed | | This action is deferred to v2. |
+| Toggle column between stacked and tabbed | | Not shipped; the per-column tab bar UI is dropped and full-height tabbed columns wait on real user feedback (see [Dropped ideas](v2-roadmap.md#dropped-ideas)). |
 
 Miri version 2 of the default set replaced the version 1 bindings `window_grow`, `window_shrink`, `window_vertical_grow`, and `window_vertical_shrink`.
 On upgrade from a recorded version 1, Miri removes each of those four only while it still has the exact value Miri wrote, and then adds the step command.

@@ -105,7 +105,7 @@ The release requirements are unchanged until then.
 Release scope now distinguishes network-based update checks and downloads from prohibited telemetry and transmission of window-management data.
 This wording aligns the existing update and privacy policies.
 
-The keybinding table now marks the tabbed-column command as v2 only.
+The keybinding table marks the tabbed-column command as unavailable while the per-column tab bar UI is dropped.
 
 ## Engineering prerequisites
 
@@ -175,7 +175,8 @@ The endurance requirement that engine memory stays stable has no measurable pass
 
 ## Deferred branches
 
-Tabbed columns, the minimap, and fixed strip-slot rules remain deferred.
+The minimap and fixed strip-slot rules remain deferred.
+The per-column tab bar UI is dropped, and full-height tabbed columns wait on real user feedback, as the [v2 roadmap](v2-roadmap.md#dropped-ideas) records.
 Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)), portable display layouts ([#584](https://github.com/samanyudas/miri/issues/584)), and the custom Miri dock ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587)) are implemented on `main`.
 Inactive-window dimming moved into v1 on 3 December 2026.
 Virtual workspaces are dropped, not deferred, as the [v2 roadmap](v2-roadmap.md#dropped-ideas) records.

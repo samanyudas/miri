@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `feat/auto-stop-window-clash`
+Updated: 2026-12-23 on branch `docs/drop-tab-bar-ui`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Drop per-column tab bar UI from roadmap, `docs/drop-tab-bar-ui`):** Recorded Sam's decision in `decisions/v2-roadmap.md` and synced `decisions/design-tree-status.md`, `decisions/configuration.md`, `decisions/features and shortcuts.md`, `decisions/keybinding reference.md`, and `decisions/release-scope.md` to drop the per-column tab bar UI and hold full-height tabbed columns unless real user feedback later calls for them.
 - **23 Dec 2026 (Auto-stop on competing window managers and external window clashes, `feat/auto-stop-window-clash`, [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [engine PR #278](https://github.com/samanyudas/paneru/pull/278), [engine PR #279](https://github.com/samanyudas/paneru/pull/279)):** Added ChainYourMac (`com.ahmedgagan.paneru`, `ChainYourMac`, `PaneruHelper`) to `SetupChecker.competingManagers`, runtime competing-WM watching (`NSWorkspace.didLaunchApplicationNotification` plus a 2 s CLI process check) that yields hands-off into Waiting for setup and auto-resumes when the competing app quits, an always-on engine `WindowConflictGuard` circuit breaker (exit code `78`) that stops without auto-restarting or repositioning windows when another app repeatedly fights Miri's writes, a 5 s non-activating floating conflict banner with 22-language translations, and `ConflictDoesNotRestart` / `CompetingManagerStops` rules in `EngineLifecycle.tla`.
   Pinned `vendor/paneru` to `faa7a97b` and moved `sync-commit` to it.
 - **23 Dec 2026 (Permanent latest DMG download URL on R2, `feat/latest-dmg-url`):** Updated `.github/workflows/publish-release.yml` to upload a mutable `latest/Miri.dmg` copy (`public, max-age=60, must-revalidate` with a versioned `Content-Disposition` filename) alongside `appcast.xml` on every stable release, documented it in `docs/release.md`, and added coverage in `scripts/tests/test_release_tooling.py`.

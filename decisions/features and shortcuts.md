@@ -34,8 +34,7 @@ It also makes the horizontal order of windows predictable.
 Allow several windows to share a column as a vertical stack.
 Users can move a window into either neighboring column, reorder windows vertically, adjust heights, and pop a window into a separate column.
 
-Tabbed columns are deferred to v2.
-The proposed tabbed mode gives the selected window the column's full height and identifies the other windows in a tab bar.
+The per-column tab bar UI is dropped, and tabbed columns stay out of v1 and v2 unless real user feedback later calls for full-height stacked windows (see [Dropped ideas](v2-roadmap.md#dropped-ideas)).
 
 Allow users to float or unfloat a window.
 Automatic floating and access to floating windows follow [V1 interactions](release-scope.md#v1-interactions).
