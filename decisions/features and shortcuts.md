@@ -29,13 +29,14 @@ The proposed `never` automatic centering mode remains unselected.
 This layout preserves useful window sizes as more apps open.
 It also makes the horizontal order of windows predictable.
 
-## Support stacks, tabs, and floating windows
+## Support stacks and floating windows
 
 Allow several windows to share a column as a vertical stack.
-Users can move a window into either neighboring column, reorder windows vertically, adjust heights, and pop a window into a separate column.
+Users can move a window into either neighboring column, reorder windows vertically, adjust heights in Split height mode, and pop a window into a separate column.
 
-Tabbed columns are deferred to v2.
-The proposed tabbed mode gives the selected window the column's full height and identifies the other windows in a tab bar.
+Settings > Layout > Stacks offers **Stack layout** (`Split height` default, or `Full height`), where **Full height** gives the active window 100% column height without a per-column floating tab bar overlay ([#777](https://github.com/samanyudas/miri/issues/777)).
+Users switch between stacked windows using `Control-Option-Up/Down`, vertical dock scroll, the unified Column Stack Picker in Miri dock, and Find a Window.
+Per-column floating tab bar overlays are dropped.
 
 Allow users to float or unfloat a window.
 Automatic floating and access to floating windows follow [V1 interactions](release-scope.md#v1-interactions).
@@ -75,8 +76,8 @@ A focus border is deferred to v2.
 V2 includes an optional custom Miri dock that can be enabled or disabled.
 The Miri dock is enabled by default.
 The Miri dock dims when inactive-window dimming is enabled.
-A stack containing windows from multiple apps shows multiple app icons in its dock entry.
-The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries, same-app window-count badges, and a window-title picker for individual window selection.
+A stack containing windows from multiple apps shows all distinct app icons in its dock entry with no 3-app cap or `+N` badge, and every multi-window column opens one unified Column Stack Picker on hover or repeat click ([#777](https://github.com/samanyudas/miri/issues/777)).
+The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries and the unified Column Stack Picker.
 
 Offer configurable width presets, a maximize toggle, width adjustments, height adjustments, and equal heights within a stack.
 Reserve Dock space as described in [V1 interactions](release-scope.md#v1-interactions).
@@ -157,7 +158,6 @@ Their syntax and supported actions remain unresolved.
 
 ## Open decisions
 
-- Define tab-bar click behavior and drag behavior for v2.
 - Choose the shortcuts taught on first run and the minimap fade timing for v2.
 - Define Miri's automation interface before implementation.
 - Verify animation, focus, gesture, and window-rule behavior in Miri before treating proposals as tested behavior.

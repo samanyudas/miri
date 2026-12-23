@@ -63,6 +63,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
         public var visible: Bool
         public var column: UInt32?
         public var row: UInt32?
+        public var columnActive: Bool?
         public var frame: Frame?
         public var autoFloats: Bool?
         public var manualOverride: Bool?
@@ -82,6 +83,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             visible: Bool = false,
             column: UInt32? = nil,
             row: UInt32? = nil,
+            columnActive: Bool? = nil,
             frame: Frame? = nil,
             autoFloats: Bool? = nil,
             manualOverride: Bool? = nil
@@ -98,6 +100,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             self.visible = visible
             self.column = column
             self.row = row
+            self.columnActive = columnActive
             self.frame = frame
             self.autoFloats = autoFloats
             self.manualOverride = manualOverride
@@ -116,6 +119,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             case visible
             case column
             case row
+            case columnActive
             case frame
             case autoFloats
             case manualOverride
@@ -135,6 +139,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             visible = try container.decodeIfPresent(Bool.self, forKey: .visible) ?? false
             column = try container.decodeIfPresent(UInt32.self, forKey: .column)
             row = try container.decodeIfPresent(UInt32.self, forKey: .row)
+            columnActive = try container.decodeIfPresent(Bool.self, forKey: .columnActive)
             frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
             autoFloats = try container.decodeIfPresent(Bool.self, forKey: .autoFloats)
             manualOverride = try container.decodeIfPresent(Bool.self, forKey: .manualOverride)
@@ -383,6 +388,7 @@ extension EngineQueryState.Window {
         var visible = false
         var column: UInt32?
         var row: UInt32?
+        var columnActive: Bool?
         var frame: EngineQueryState.Frame?
         var autoFloats: Bool?
         var manualOverride: Bool?
@@ -420,6 +426,8 @@ extension EngineQueryState.Window {
                 minimized = try reader.consumeNilIfPresent() ? false : reader.readBool()
             case 11 where MessagePackReader.equalsASCII(key, "auto_floats"):
                 autoFloats = try reader.consumeNilIfPresent() ? nil : reader.readBool()
+            case 13 where MessagePackReader.equalsASCII(key, "column_active"):
+                columnActive = try reader.consumeNilIfPresent() ? nil : reader.readBool()
             case 15 where MessagePackReader.equalsASCII(key, "manual_override"):
                 manualOverride = try reader.consumeNilIfPresent() ? nil : reader.readBool()
             default:
@@ -444,6 +452,7 @@ extension EngineQueryState.Window {
             visible: visible,
             column: column,
             row: row,
+            columnActive: columnActive,
             frame: frame,
             autoFloats: autoFloats,
             manualOverride: manualOverride)

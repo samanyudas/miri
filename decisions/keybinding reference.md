@@ -157,7 +157,7 @@ It never creates a native full-screen Space.
 [Maximizing a window](release-scope.md#maximizing-a-window) records the rules.
 The width and height adjustment increment follows [Default shortcuts and layout](release-scope.md#default-shortcuts-and-layout).
 
-## Stacks, tabs, and floating
+## Stacks and floating
 
 | Action | Default shortcut |
 | --- | --- |
@@ -165,7 +165,6 @@ The width and height adjustment increment follows [Default shortcuts and layout]
 | Stack focused window into right column | ⌃⌥] |
 | Pop focused window out to right | ⌃⌥⇧] |
 | Pop focused window out to left | ⌃⌥⇧[ |
-| Toggle column between stacked and tabbed, v2 only | ⌃⌥⇧T |
 | Float or unfloat focused window | ⌃⌥T |
 | Bring floating windows to front | ⌃⌥⇧F |
 | Focus tiled window | |
@@ -175,6 +174,7 @@ An opening bracket `[` means left and a closing bracket `]` means right, for bot
 Sam chose this rule in [issue #92](https://github.com/samanyudas/miri/issues/92), which reversed the earlier join defaults.
 Stacking moves only the focused window into the neighboring column, and the rest of its old stack stays in place.
 In the first or last column, stacking toward the edge does nothing.
+In **Full height** stack layout, `⌃⌥↑` and `⌃⌥↓` cycle through every window in the stack at 100% column height without leaving the column, and a per-column tab toggle shortcut is dropped ([#777](https://github.com/samanyudas/miri/issues/777)).
 
 ## macOS commands used alongside the app
 
@@ -216,14 +216,14 @@ Any action not listed here maps directly, and the live run confirmed it.
 | Equalize column widths | `window_balance` | None. Listed in Settings without a default shortcut. |
 | Focus floating window | `window_focus_unmanaged` | None. Listed in Settings without a default shortcut. |
 | Make column wider or narrower | `window_step_grow`, `window_step_shrink` | None. Each press changes the width by `window_resize_step` of the display, 0.05 by default, and stops at full width without wrapping. |
-| Make window taller or shorter | `window_vertical_step_grow`, `window_vertical_step_shrink` | The height changes only for a window in a stack, because a column's only window always fills the display height. The neighbouring window absorbs the change and keeps a layout slot of at least 200 points, including the gap. With the default 8-point gap, the native window keeps at least 192 points, subject to its own minimum height. |
+| Make window taller or shorter | `window_vertical_step_grow`, `window_vertical_step_shrink` | The height changes only for a window in a split-height stack, because a lone window or a window in a full-height stack fills the column height. The neighbouring window absorbs the change and keeps a layout slot of at least 200 points, including the gap. With the default 8-point gap, the native window keeps at least 192 points, subject to its own minimum height. |
 | Centre column | `window_center` | None. The pointer stays where it is. |
 | Maximize or restore window | `window_maximize` | None. `window_fullwidth` is the engine's older name for the same command, so a file that binds it keeps working, and Settings lists it under this action. |
 | Focus display above, left, below, or right | `window_focusdisplay_north`, `_west`, `_south`, `_east` | None. Focus goes to the display's last-focused window when it is visible, otherwise to its most visible window. A display with no visible window gets its desktop focused, so its menu bar becomes active and shows Finder. The pointer stays where it is. |
 | Move column to display above, left, below, or right | `window_movedisplay_north`, `_west`, `_south`, `_east` | None. Focus follows the column. |
 | Send column to next display | `window_nextdisplay` | None. The next display follows screen order, and focus follows the column. |
 | Stop window manager | | Miri's own shortcut, because the engine `quit` command ends the engine, and the app treats that exit as a crash and restarts it. |
-| Toggle column between stacked and tabbed | | This action is deferred to v2. |
+| Toggle column between stacked and tabbed | | Dropped in favor of Settings > Layout > Stacks > **Stack layout** (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock, with no per-column tab bar UI ([#777](https://github.com/samanyudas/miri/issues/777)). |
 
 Miri version 2 of the default set replaced the version 1 bindings `window_grow`, `window_shrink`, `window_vertical_grow`, and `window_vertical_shrink`.
 On upgrade from a recorded version 1, Miri removes each of those four only while it still has the exact value Miri wrote, and then adds the step command.

@@ -145,18 +145,37 @@ struct LayoutSettings: View {
             }
             SettingsSection(String(localized: "Stacks")) {
                 SettingsRow(
+                    title: String(localized: "Stack layout"),
+                    detail: stackLayoutDetail
+                ) {
+                    SegmentedChoice(
+                        label: String(localized: "Stack layout"),
+                        selection: model.setting(\.stackLayout),
+                        accessibilityID: "miri.layout.stack_layout",
+                        options: [
+                            (String(localized: "Split height"), .split, StackLayout.split.rawValue),
+                            (String(localized: "Full height"), .fullHeight, StackLayout.fullHeight.rawValue),
+                        ])
+                }
+                SettingsRow(
                     title: String(localized: "Windows per stack"),
-                    detail: String(localized: "Up to \(mainDisplayFit) fit on the main display.")
+                    detail: stackLimitDetail
                 ) {
                     Picker("Windows per stack", selection: model.setting(\.stackLimit)) {
-                        Text("Fit the display").tag(StackLimit.fit)
+                        Text(StackLimit.unlimitedOptionTitle(for: model.settings.stackLayout))
+                            .tag(StackLimit.fit)
                         ForEach(
-                            StackLimit.offeredCounts(fit: mainDisplayFit, configured: model.settings.stackLimit),
+                            StackLimit.offeredCounts(
+                                fit: mainDisplayFit,
+                                configured: model.settings.stackLimit,
+                                layout: model.settings.stackLayout
+                            ),
                             id: \.self
                         ) { count in
                             Text("\(count)").tag(StackLimit.count(count))
                         }
                     }
+                    .id(model.settings.stackLayout)
                     .labelsHidden()
                     .fixedSize()
                     .accessibilityIdentifier("miri.layout.stack_limit")
@@ -324,6 +343,18 @@ struct LayoutSettings: View {
 
     private var autoCenterDetail: String? {
         model.settings.autoCenter == .wide ? String(localized: "Centers on displays 2:1 or wider.") : nil
+    }
+
+    private var stackLayoutDetail: String? {
+        model.settings.stackLayout == .fullHeight
+            ? String(localized: "Shows the active window at full column height.")
+            : nil
+    }
+
+    private var stackLimitDetail: String? {
+        model.settings.stackLayout == .split
+            ? String(localized: "Up to \(mainDisplayFit) fit on the main display.")
+            : nil
     }
 
     private var motionDetail: String? {
