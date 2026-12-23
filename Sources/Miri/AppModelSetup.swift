@@ -52,6 +52,7 @@ extension AppModel {
     /// `gestureVerification`, used during `launch()` before `reloadConfiguration()` loads `config.toml`.
     func observeSetup() {
         let observation = SetupProbe.observe()
+        if observation.hasTrackpad != hasTrackpad { hasTrackpad = observation.hasTrackpad }
         if observation.accessibilityTrusted {
             trustTracker.recordInProcessTrusted()
         }
@@ -81,6 +82,8 @@ extension AppModel {
             refreshSetup()
             return
         }
+        let trackpadConnected = SetupProbe.hasConnectedTrackpad
+        if trackpadConnected != hasTrackpad { hasTrackpad = trackpadConnected }
         let snapshot = SetupProbe.observeTrackpadGestures()
         guard snapshot != gestureEnvironment.gestureSettings else { return }
         gestureEnvironment.gestureSettings = snapshot
@@ -101,10 +104,16 @@ extension AppModel {
         defaults.set(true, forKey: Self.initialSetupKey)
     }
 
-    /// Selects four fingers unless the user already chose a finger count. This alone does not turn the swipe on. Only
-    /// a confirmed gesture test, or a saved one that still matches, turns it on.
+    /// Selects four fingers when a trackpad is connected and the user has not chosen a finger count yet.
+    /// This alone does not turn the swipe on. Only readable non-conflicting settings or a confirmed gesture test do.
     func recommendStripGesture() {
-        if settings.stripGesture == .off { update { $0.stripGesture = .four } }
+        let trackpadConnected = SetupProbe.hasConnectedTrackpad
+        if trackpadConnected != hasTrackpad { hasTrackpad = trackpadConnected }
+        let recommended = SetupChecker.recommendedStripGesture(
+            current: settings.stripGesture, hasTrackpad: trackpadConnected)
+        if recommended != settings.stripGesture {
+            update { $0.stripGesture = recommended }
+        }
     }
 
     // MARK: Strip gestures

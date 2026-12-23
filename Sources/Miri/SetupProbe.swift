@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Darwin
+import IOKit
 import MiriCore
 import Synchronization
 
@@ -208,6 +209,23 @@ enum SetupProbe {
             argumentDomain: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain))
     }
 
+    /// Whether a built-in trackpad or Apple Magic Trackpad is connected.
+    /// Matches Apple's trackpad IOKit drivers (`AppleMultitouchTrackpadHIDEventDriver` for built-in trackpads and
+    /// Magic Trackpad 2/3 over USB or Bluetooth, and `BNBTrackpadDevice` for Magic Trackpad 1) while excluding
+    /// Magic Mouse (`AppleMultitouchMouseHIDEventDriver`, `BNBMouseDevice`) and standard mice.
+    static var hasConnectedTrackpad: Bool {
+        // Not interface text: IOKit service class names.
+        for serviceClass in ["AppleMultitouchTrackpadHIDEventDriver", "BNBTrackpadDevice"] {
+            guard let matching = IOServiceMatching(serviceClass) else { continue }
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+            if service != 0 {
+                IOObjectRelease(service)
+                return true
+            }
+        }
+        return false
+    }
+
     static func observeTrackpadGestures() -> GestureSettingsSnapshot {
         let trackpad = "com.apple.AppleMultitouchTrackpad"
         // Reloads the cached trackpad values, so a change made in System Settings while Miri runs is seen.
@@ -234,6 +252,7 @@ enum SetupProbe {
             edgeTiling: tilingPreference("EnableTilingByEdgeDrag"),
             menuBarTiling: tilingPreference("EnableTopTilingByEdgeDrag"),
             optionDragTiling: tilingPreference("EnableTilingOptionAccelerator"),
+            hasTrackpad: hasConnectedTrackpad,
             runningBundleIdentifiers: Set(workspace.runningApplications.compactMap(\.bundleIdentifier)),
             runningProcessNames: processNames(),
             macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,

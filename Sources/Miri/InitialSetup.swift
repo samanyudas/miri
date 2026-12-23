@@ -17,7 +17,9 @@ struct InitialSetupView: View {
                     status
                     ForEach(model.startBlockers) { check in SetupCheckItem(check: check, model: model) }
                 }
-                swipe
+                if model.hasTrackpad {
+                    swipe
+                }
                 SettingsSection(String(localized: "Dock")) { ShowInDockRow(model: model) }
             }
             .padding(.horizontal, 40)
