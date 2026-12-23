@@ -20,21 +20,11 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private var licenseBlockedContent: some View {
-        HStack(spacing: 10) {
-            MiriAppIcon(size: 30, inset: -2)
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text("Miri")
-                    .font(.rowTitle.weight(.semibold))
-                    .tracking(-0.15)
-                    .foregroundStyle(Palette.primaryText)
-                statusBadge(text: model.statusText, color: Palette.orange, active: false)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 13)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
-        .accessibilityElement(children: .combine)
+        titleAndStatus(model.statusText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 13)
+            .padding(.top, 11)
+            .padding(.bottom, 9)
 
         popoverDivider
 
@@ -74,19 +64,7 @@ struct MenuContent: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            MiriAppIcon(size: 30, inset: -2)
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text("Miri")
-                    .font(.rowTitle.weight(.semibold))
-                    .tracking(-0.15)
-                    .foregroundStyle(Palette.primaryText)
-                statusBadge(
-                    text: model.sidebarStatus,
-                    color: model.stateColor,
-                    active: model.engineState.isRunning
-                )
-            }
-            .accessibilityElement(children: .combine)
+            titleAndStatus(headerStatus)
             Spacer(minLength: 10)
             Toggle(isOn: managementBinding) {
                 Text("Window management")
@@ -97,121 +75,72 @@ struct MenuContent: View {
             .accessibilityIdentifier("miri.menu.toggle")
         }
         .padding(.horizontal, 13)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
+        .padding(.top, 11)
+        .padding(.bottom, 9)
     }
 
-    private func statusBadge(text: String, color: Color, active: Bool) -> some View {
-        HStack(alignment: .center, spacing: 5) {
-            ZStack {
-                if active {
-                    Circle()
-                        .fill(color.opacity(0.24))
-                        .frame(width: 11, height: 11)
-                }
-                Circle()
-                    .fill(color)
-                    .frame(width: 6.5, height: 6.5)
-            }
-            .frame(width: 11, height: 11)
-            .animation(model.reduceMotion ? nil : .easeOut(duration: 0.18), value: active)
-            Text(text)
-                .font(.small)
+    /// The notice below the header says why the engine failed, so the header does not repeat it.
+    private var headerStatus: String {
+        if case .failed = model.engineState { return String(localized: "Stopped") }
+        return model.sidebarStatus
+    }
+
+    /// A title over its status, as the Wi-Fi and Sound menus of macOS show them.
+    private func titleAndStatus(_ status: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Miri")
+                .font(.body.weight(.semibold))
+            Text(status)
+                .font(.subheadline)
                 .monospacedDigit()
-                .foregroundStyle(Palette.secondaryText)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var contextualNotice: some View {
         if let issue = model.configurationIssue {
-            PopoverAlertCard(kind: .warning) {
-                HStack(spacing: 8) {
-                    Text(issue.menuSummary)
-                        .font(.small)
-                        .foregroundStyle(Palette.warningText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help(issue.description)
-                    Spacer(minLength: 4)
-                    PopoverPillButton(title: String(localized: "Settings…"), reduceMotion: model.reduceMotion) {
-                        openAfterDismiss { presenter.showSettings(.general) }
-                    }
-                }
+            PopoverNotice(title: issue.menuSummary) {
+                Button("Settings…") { openAfterDismiss { presenter.showSettings(.general) } }
             }
+            .help(issue.description)
         }
 
         switch model.engineState {
+        case .failed where model.stoppedAfterClash:
+            PopoverNotice(
+                title: String(localized: "Miri stopped to avoid a window clash"),
+                detail: String(localized: "Quit the other app, then restart Miri.")
+            ) {
+                restartButton
+            }
         case .failed(let reason):
-            PopoverAlertCard(kind: .error) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(reason)
-                        .font(.small.weight(.medium))
-                        .foregroundStyle(Palette.errorText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    FlowLayout(spacing: 6) {
-                        PopoverPillButton(
-                            title: String(localized: "Restart Engine"),
-                            prominent: true,
-                            reduceMotion: model.reduceMotion
-                        ) {
-                            model.restart()
-                        }
-                        .accessibilityIdentifier("miri.menu.restart")
-                        PopoverPillButton(
-                            title: String(localized: "Show Logs in Finder"),
-                            reduceMotion: model.reduceMotion
-                        ) {
-                            openAfterDismiss { model.showLogsInFinder() }
-                        }
-                    }
-                }
+            PopoverNotice(isError: true, title: model.statusText, detail: reason) {
+                restartButton
+                Button("Show Logs in Finder") { openAfterDismiss { model.showLogsInFinder() } }
             }
         case .stopped where !model.startBlockers.isEmpty:
-            PopoverAlertCard(kind: .warning) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(model.statusText)
-                        .font(.small.weight(.medium))
-                        .foregroundStyle(Palette.warningText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(AppModel.startsWhenReadySentence)
-                        .font(.small)
-                        .foregroundStyle(Palette.warningText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    FlowLayout(spacing: 6) {
-                        PopoverPillButton(
-                            title: String(localized: "Open Setup"),
-                            prominent: true,
-                            reduceMotion: model.reduceMotion
-                        ) {
-                            openAfterDismiss { presenter.showSettings(.setup) }
-                        }
-                        PopoverPillButton(
-                            title: AppModel.cancelAutomaticStartTitle,
-                            reduceMotion: model.reduceMotion
-                        ) {
-                            model.stop()
-                        }
-                    }
-                }
+            PopoverNotice(title: model.statusText, detail: AppModel.startsWhenReadySentence) {
+                Button("Open Setup") { openAfterDismiss { presenter.showSettings(.setup) } }
+                    .buttonStyle(.borderedProminent)
+                Button(AppModel.cancelAutomaticStartTitle) { model.stop() }
             }
         case .running, .restarting, .stopped:
             let count = model.setupReviewCount
             if count > 0 {
-                PopoverAlertCard(kind: .warning) {
-                    HStack(spacing: 8) {
-                        Text(String(localized: "Setup Checker… (\(count) to review)"))
-                            .font(.small.weight(.medium))
-                            .foregroundStyle(Palette.warningText)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                        PopoverPillButton(title: String(localized: "Open Setup"), reduceMotion: model.reduceMotion) {
-                            openAfterDismiss { presenter.showSettings(.setup) }
-                        }
+                PopoverNotice(title: String(localized: "\(count) to review")) {
+                    Button("Open Setup") { openAfterDismiss { presenter.showSettings(.setup) } }
                         .accessibilityIdentifier("miri.menu.setup")
-                    }
                 }
             }
         }
+    }
+
+    private var restartButton: some View {
+        Button("Restart Engine") { model.restart() }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("miri.menu.restart")
     }
 
     private var findWindowShortcutLabel: String? {
@@ -366,29 +295,17 @@ private struct PopoverActionRow: View {
 
     @State private var hovered = false
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button {
             hovered = false
             action()
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 7) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(hovered && isEnabled ? Palette.primaryText : Palette.primaryText.opacity(0.88))
-                    .frame(width: 24, height: 24)
-                    .background(
-                        hovered && isEnabled ? Color.primary.opacity(0.14) : Color.primary.opacity(0.08),
-                        in: .rect(cornerRadius: 6)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(
-                                Color.primary.opacity(contrast == .increased ? 0.28 : 0.06),
-                                lineWidth: contrast == .increased ? 1 : 0.5
-                            )
-                    }
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .frame(width: 18)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(title)
                         .font(.rowTitle)
@@ -407,8 +324,8 @@ private struct PopoverActionRow: View {
                 }
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 31, alignment: .leading)
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
             .background(
                 hovered && isEnabled ? Color.primary.opacity(0.09) : .clear,
                 in: .rect(cornerRadius: 8)
@@ -489,64 +406,57 @@ private struct PopoverFooterButton: View {
     }
 }
 
-private struct PopoverAlertCard<Content: View>: View {
-    enum Kind {
-        case warning
-        case error
-    }
-
-    let kind: Kind
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(kind == .error ? Palette.errorTint : Palette.warningTint, in: .rect(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(kind == .error ? Palette.errorBorder : Palette.warningBorder, lineWidth: 1)
-            )
-            .padding(.horizontal, 8)
-            .padding(.bottom, 8)
-    }
-}
-
-private struct PopoverPillButton: View {
+/// A notice laid out as macOS alerts are: a system symbol, a bold title, a detail, and system buttons.
+private struct PopoverNotice<Actions: View>: View {
+    var isError = false
     let title: String
-    var prominent: Bool = false
-    let reduceMotion: Bool
-    let action: () -> Void
-
-    @State private var hovered = false
+    var detail: String?
+    @ViewBuilder var actions: Actions
 
     var body: some View {
-        Button {
-            hovered = false
-            action()
-        } label: {
-            Text(title)
-                .font(.small.weight(.semibold))
-                .foregroundStyle(prominent ? Color.white : Palette.primaryText)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4.5)
-                .background(backgroundColor, in: .rect(cornerRadius: 7))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
-                .contentShape(.rect(cornerRadius: 7))
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            if let detail {
+                VStack(alignment: .leading, spacing: 2) {
+                    titleText
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    buttons.padding(.top, 5)
+                }
+            } else {
+                // A short notice keeps its button on the same line when both fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        titleText.lineLimit(1)
+                        Spacer(minLength: 0)
+                        actions.fixedSize().controlSize(.small)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        titleText
+                        buttons
+                    }
+                }
+            }
         }
-        .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
-        .modifier(PopoverFocusRing(cornerRadius: 7))
-        .fixedSize()
-        .onHover { hovered = $0 }
-        .onDisappear { hovered = false }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 13)
+        .padding(.bottom, 11)
     }
 
-    private var backgroundColor: Color {
-        if prominent {
-            return hovered ? Palette.accent : Palette.accentFill
-        }
-        return Color.primary.opacity(hovered ? 0.16 : 0.1)
+    private var titleText: some View {
+        Text(title)
+            .font(.body.weight(.medium))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var buttons: some View {
+        FlowLayout(spacing: 6) { actions.fixedSize() }
+            .controlSize(.small)
     }
 }
 
@@ -631,7 +541,7 @@ private struct SwitchTrackView: View {
 
     private var trackFill: Color {
         if isOn {
-            return hovered ? Palette.accentFill : Palette.accent
+            return Color.accentColor.opacity(hovered ? 0.88 : 1)
         }
         return Color.primary.opacity(hovered ? 0.24 : 0.18)
     }

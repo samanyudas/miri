@@ -91,7 +91,7 @@ struct GeneralSettings: View {
             }
         case .failed(let reason):
             Banner(
-                kind: .error, title: model.statusText, detail: reason,
+                kind: model.failureKind, title: model.statusText, detail: reason,
                 accessibilityValue: model.statusText
             ) {
                 Button("Show Logs in Finder") { model.showLogsInFinder() }

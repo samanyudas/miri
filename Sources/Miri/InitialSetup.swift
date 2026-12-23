@@ -91,7 +91,7 @@ struct InitialSetupView: View {
         switch model.engineState {
         case .running: .success
         case .restarting: .warning
-        case .failed: .error
+        case .failed: model.failureKind
         case .stopped: model.startBlockers.isEmpty ? .neutral : .warning
         }
     }
