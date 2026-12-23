@@ -81,6 +81,30 @@ struct SetupCheckerTests {
         #expect(!spaces.isEmpty)
     }
 
+    @Test func detectsChainYourMacByBundleIdentifierOrProcessNames() {
+        for configure: (inout SetupObservation) -> Void in [
+            { $0.runningBundleIdentifiers.insert("com.ahmedgagan.paneru") },
+            { $0.runningProcessNames.insert("ChainYourMac") },
+            { $0.runningProcessNames.insert("PaneruHelper") },
+        ] {
+            var observation = ready
+            configure(&observation)
+            #expect(
+                SetupChecker.hasCompetingManager(
+                    runningBundleIdentifiers: observation.runningBundleIdentifiers,
+                    runningProcessNames: observation.runningProcessNames))
+            #expect(
+                SetupChecker.runningCompetingManagers(
+                    runningBundleIdentifiers: observation.runningBundleIdentifiers,
+                    runningProcessNames: observation.runningProcessNames) == ["ChainYourMac"])
+            guard case .problem(let message) = status(.competingManagers, observation) else {
+                Issue.record("Expected ChainYourMac to block start")
+                return
+            }
+            #expect(message.contains("ChainYourMac"))
+        }
+    }
+
     @Test func warnsWithoutBlockingWhileASnappingAppRuns() {
         var observation = ready
         observation.runningBundleIdentifiers.insert("com.knollsoft.Rectangle")

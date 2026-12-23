@@ -8,14 +8,15 @@ import Testing
 
     private func supervisor(
         recovered: @escaping () -> Void = {},
+        resetBrightness: @escaping () -> Void = {},
         shouldStart: @escaping () -> Bool = { true },
         now: @escaping () -> Date = { .now },
         monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
         sleep: @escaping @Sendable (Duration) async -> Void = { _ in await Task.yield() }
     ) -> EngineSupervisor {
         EngineSupervisor(
-            launcher: launcher, recoverWindows: recovered, shouldStart: shouldStart, now: now,
-            monotonicNow: monotonicNow, sleep: sleep)
+            launcher: launcher, recoverWindows: recovered, resetBrightness: resetBrightness,
+            shouldStart: shouldStart, now: now, monotonicNow: monotonicNow, sleep: sleep)
     }
 
     @Test func startsAndStopsCleanlyAndRecoversWindows() async {
@@ -265,6 +266,61 @@ import Testing
             Issue.record("Expected failure after repeated EX_NOPERM exits while trusted, got \(engine.state)")
             return
         }
+    }
+
+    @Test func windowConflictExitStopsWithoutRestartingAndSkipsWindowRecovery() {
+        var recovered = 0
+        var brightnessResets = 0
+        var conflicts = 0
+        let engine = supervisor(
+            recovered: { recovered += 1 },
+            resetBrightness: { brightnessResets += 1 },
+            shouldStart: { true })
+        engine.onWindowConflict = { conflicts += 1 }
+        engine.start()
+        launcher.engines.last?.onExit(EngineSupervisor.windowConflictExitCode)
+        #expect(engine.state == .failed(EngineSupervisor.windowConflictFailureReason))
+        #expect(conflicts == 1)
+        #expect(recovered == 0)
+        #expect(brightnessResets == 1)
+        #expect(launcher.engines.count == 1)
+    }
+
+    @Test func windowConflictExitWithCompetingManagerHandsOffToStartBlocked() {
+        var recovered = 0
+        var brightnessResets = 0
+        var blocked = 0
+        var conflicts = 0
+        var allowStart = true
+        let engine = supervisor(
+            recovered: { recovered += 1 },
+            resetBrightness: { brightnessResets += 1 },
+            shouldStart: { allowStart })
+        engine.onStartBlocked = { blocked += 1 }
+        engine.onWindowConflict = { conflicts += 1 }
+        engine.start()
+        allowStart = false
+        launcher.engines.last?.onExit(EngineSupervisor.windowConflictExitCode)
+        #expect(engine.state == .stopped)
+        #expect(blocked == 1)
+        #expect(conflicts == 0)
+        #expect(recovered == 0)
+        #expect(brightnessResets == 1)
+    }
+
+    @Test func stopWithoutWindowRecoveryKillsImmediatelyAndOnlyResetsBrightness() {
+        var recovered = 0
+        var brightnessResets = 0
+        let engine = supervisor(
+            recovered: { recovered += 1 },
+            resetBrightness: { brightnessResets += 1 })
+        engine.start()
+        engine.stop(recoverWindows: false)
+        #expect(engine.state == .stopped)
+        #expect(launcher.engines[0].kills == 1)
+        #expect(launcher.engines[0].interrupts == 0)
+        #expect(recovered == 0)
+        #expect(brightnessResets == 1)
     }
 
     @Test(.timeLimit(.minutes(1))) func shorterStopTimeoutTightensAnInFlightStop() async {

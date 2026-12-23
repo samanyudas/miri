@@ -54,6 +54,15 @@ public enum EngineState: Equatable, Sendable {
     public nonisolated static let revocationStopTimeout: Duration = .seconds(1)
     /// Exit status returned by `miri-engine` when it exits due to revoked Accessibility permission (`EX_NOPERM`).
     static let permissionRevokedExitCode: Int32 = 77
+    /// Exit status returned by `miri-engine` when another app repeatedly overrides tiled window frames.
+    public nonisolated static let windowConflictExitCode: Int32 = 78
+    /// Failure message shown when the engine stops itself due to an external window-movement clash.
+    public nonisolated static var windowConflictFailureReason: String {
+        String(
+            localized:
+                "Miri stopped because another app was moving windows at the same time. Quit the other app, then restart Miri."
+        )
+    }
     static let restartDelay: Duration = .seconds(1)
 
     private(set) var state: EngineState = .stopped {
@@ -62,9 +71,12 @@ public enum EngineState: Equatable, Sendable {
     public var onChange: (EngineState) -> Void = { _ in }
     /// Called whenever `start()` or an unrequested exit is blocked by `shouldStart()`, even if `state` was already `.stopped`.
     public var onStartBlocked: () -> Void = {}
+    /// Called when the engine exits with `windowConflictExitCode` and no known competing manager blocked `shouldStart()`.
+    public var onWindowConflict: () -> Void = {}
 
     private let launcher: any EngineLauncher
     private let recoverWindows: () -> Void
+    private let resetBrightness: () -> Void
     public var shouldStart: () -> Bool
     private var process: (any EngineProcess)?
     private var policy = CrashPolicy()
@@ -73,6 +85,7 @@ public enum EngineState: Equatable, Sendable {
     /// so quick re-grants do not consume real crash retries and persistent disagreements cannot spin without bound.
     private var permissionRevokedPolicy = CrashPolicy()
     private var stopRequested = false
+    private var skipRecoveryOnExit = false
     public var isStopping: Bool { process != nil && stopRequested }
     private var activeStopDeadline: ContinuousClock.Instant?
     private var pendingKill: Task<Void, Never>?
@@ -87,6 +100,7 @@ public enum EngineState: Equatable, Sendable {
     init(
         launcher: any EngineLauncher,
         recoverWindows: @escaping () -> Void,
+        resetBrightness: @escaping () -> Void = {},
         shouldStart: @escaping () -> Bool = { true },
         now: @escaping () -> Date = Date.init,
         monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
@@ -94,6 +108,7 @@ public enum EngineState: Equatable, Sendable {
     ) {
         self.launcher = launcher
         self.recoverWindows = recoverWindows
+        self.resetBrightness = resetBrightness
         self.shouldStart = shouldStart
         self.now = now
         self.monotonicNow = monotonicNow
@@ -105,6 +120,7 @@ public enum EngineState: Equatable, Sendable {
         pendingRestart?.cancel()
         pendingRestart = nil
         stopRequested = false
+        skipRecoveryOnExit = false
         guard shouldStart() else {
             state = .stopped
             onStartBlocked()
@@ -131,8 +147,13 @@ public enum EngineState: Equatable, Sendable {
         }
     }
 
-    /// Asks the engine to exit, kills it after a timeout, then recovers windows. `completion` runs once it has exited.
-    public func stop(timeout: Duration = EngineSupervisor.stopTimeout, completion: (() -> Void)? = nil) {
+    /// Asks the engine to exit, kills it after a timeout, then recovers windows unless `recoverWindows` is `false`
+    /// (for example when yielding to a competing window manager). `completion` runs once it has exited.
+    public func stop(
+        timeout: Duration = EngineSupervisor.stopTimeout,
+        recoverWindows shouldRecover: Bool = true,
+        completion: (() -> Void)? = nil
+    ) {
         pendingRestart?.cancel()
         pendingRestart = nil
         restartAfterStop = false
@@ -144,7 +165,10 @@ public enum EngineState: Equatable, Sendable {
         let alreadyStopping = stopRequested
         stopRequested = true
         if let completion { stopCompletions.append(completion) }
-        if !alreadyStopping {
+        if !shouldRecover {
+            skipRecoveryOnExit = true
+            running.kill()
+        } else if !alreadyStopping {
             running.interrupt()
         }
         let newDeadline = monotonicNow().advanced(by: timeout)
@@ -168,7 +192,14 @@ public enum EngineState: Equatable, Sendable {
         activeStopDeadline = nil
         pendingKill?.cancel()
         pendingKill = nil
-        recoverWindows()
+        let isConflictExit = !stopRequested && status == Self.windowConflictExitCode
+        let skipRecovery = skipRecoveryOnExit || isConflictExit
+        skipRecoveryOnExit = false
+        if skipRecovery {
+            resetBrightness()
+        } else {
+            recoverWindows()
+        }
         if stopRequested {
             stopRequested = false
             state = .stopped
@@ -183,6 +214,11 @@ public enum EngineState: Equatable, Sendable {
         guard shouldStart() else {
             state = .stopped
             onStartBlocked()
+            return
+        }
+        if isConflictExit {
+            state = .failed(Self.windowConflictFailureReason)
+            onWindowConflict()
             return
         }
         let timestamp = now()

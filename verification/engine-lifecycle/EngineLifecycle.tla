@@ -10,7 +10,7 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANT Mutant  \* "none" checks the code as it is. Other values break one rule on purpose.
 
-Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping", "cancel_blocks_recovery_probe", "quit_drops_trust_monitor", "license_stop_ignores_revocation"}
+Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping", "cancel_blocks_recovery_probe", "quit_drops_trust_monitor", "license_stop_ignores_revocation", "conflict_restarts", "no_competing_monitor"}
 ASSUME Mutant \in Mutants
 
 Ids == 1..3        \* Process identities. An identity is reused only after the process is gone.
@@ -43,6 +43,7 @@ Init == \E saved, trustRevokedAtLaunch, licenseAtLaunch \in BOOLEAN :
     engine |-> "stopped",         \* EngineState without its payload: "stopped", "running", "restarting", "failed"
     proc |-> 0,                   \* process, or 0 for nil
     stopRequested |-> FALSE,
+    skipRecovery |-> FALSE,
     completions |-> <<>>,         \* stopCompletions: "quitReply"
     restartArmed |-> FALSE,       \* pendingRestart exists and is not cancelled
     stopDeadline |-> "none",      \* activeStopDeadline / pendingKill: "none", "normal" (3 s), "revocation" (1 s)
@@ -55,11 +56,13 @@ Init == \E saved, trustRevokedAtLaunch, licenseAtLaunch \in BOOLEAN :
     alive |-> {},                 \* Engine processes that run.
     exitQueued |-> {},            \* Processes that ended. Their onExit job waits for the main actor.
     permRevokedExits |-> {},      \* Subset of exitQueued that exited with permissionRevokedExitCode (77).
+    conflictExits |-> {},         \* Subset of exitQueued that exited with windowConflictExitCode (78).
     \* Ghost variables. They change no behavior.
     wantsStopped |-> saved,       \* Your last Start, Stop, or Restart was a Stop.
     launchedWhileStopped |-> FALSE,
     launchedWhileUnlicensed |-> FALSE,
-    launchedWhileUntrusted |-> FALSE
+    launchedWhileUntrusted |-> FALSE,
+    restartedAfterConflict |-> FALSE
   ]
 
 Free(t) == CHOOSE i \in Ids : i \notin t.alive \cup t.exitQueued /\ i # t.proc
@@ -111,7 +114,7 @@ CancelPoll(t) == [t EXCEPT !.polling = FALSE, !.blockersShown = FALSE]
 
 \* Launch a process now, with no guard. Body of start() after its guard.
 Launch(t, ok) ==
-  LET u == [t EXCEPT !.restartArmed = FALSE, !.stopRequested = FALSE, !.stopUntightened = FALSE] IN
+  LET u == [t EXCEPT !.restartArmed = FALSE, !.stopRequested = FALSE, !.skipRecovery = FALSE, !.stopUntightened = FALSE] IN
   IF ok
   THEN LET i == Free(u) IN
        SyncMonitor([u EXCEPT !.proc = i, !.alive = @ \cup {i}, !.engine = "running",
@@ -129,7 +132,7 @@ RunAll(t, cs, ok) ==
   ELSE IF Head(cs) = "quitReply" THEN SyncMonitor([t EXCEPT !.app = "quit"])
   ELSE RunAll(t, Tail(cs), ok)
 
-\* stop(timeout:completion:), Engine.swift. A later stop cancels a restart that waits for the exit
+\* stop(timeout:recoverWindows:completion:), Engine.swift. A later stop cancels a restart that waits for the exit
 \* and tightens activeStopDeadline when given a shorter timeout without relaxing an earlier one.
 SupStop(t, deadline, c, ok) ==
   LET u == [t EXCEPT !.restartArmed = FALSE, !.restartAfterStop = FALSE] IN
@@ -147,6 +150,14 @@ SupStop(t, deadline, c, ok) ==
                                 !.stopUntightened = nextUntightened,
                                 !.engine = IF Mutant = "stop_reports_stopped_early" THEN "stopped" ELSE @])
 
+\* Hands-off stop(timeout:recoverWindows: false), Engine.swift. Kills immediately and skips window repositioning.
+SupStopHandsOff(t, deadline, ok) ==
+  LET stopped == SupStop(t, deadline, "none", ok)
+  IN IF t.proc = 0 THEN stopped
+     ELSE [stopped EXCEPT !.skipRecovery = TRUE,
+                          !.alive = @ \ {t.proc},
+                          !.exitQueued = IF t.proc \in t.alive THEN @ \cup {t.proc} ELSE @]
+
 \* enforceLicenseBlock(), AppModel.swift. Stops running or restarting engines and notifies the gate UI.
 EnforceLicenseBlock(t, ok) ==
   LET c == IF Mutant = "license_keeps_poll"
@@ -156,14 +167,17 @@ EnforceLicenseBlock(t, ok) ==
      THEN SupStop(c, StopDeadlineForTrust(c), "none", ok)
      ELSE SyncRecoveryAndMonitor(c)
 
-\* enforceAccessibilityRevoked(), AppModel.swift. Stops running or restarting engines and waits for setup.
+\* enforceAccessibilityRevoked() / enforceCompetingManager(), AppModel.swift.
 EnforceAccessibilityRevoked(t, ok) ==
   IF t.app # "open" \/ t.stoppedByUser
   THEN SyncMonitor(t)
   ELSE IF t.licenseBlocked
   THEN EnforceLicenseBlock(t, ok)
   ELSE IF SetupBlocked(t)
-  THEN SupStop([t EXCEPT !.blockersShown = TRUE, !.stopUntightened = FALSE, !.polling = TRUE], StopDeadlineForTrust(t), "none", ok)
+  THEN LET base == [t EXCEPT !.blockersShown = TRUE, !.stopUntightened = FALSE, !.polling = TRUE]
+       IN IF CompetingManager(t)
+          THEN SupStopHandsOff(base, StopDeadlineForTrust(t), ok)
+          ELSE SupStop(base, StopDeadlineForTrust(t), "none", ok)
   ELSE SyncMonitor(t)
 
 \* checkAccessibilityTrust() untrusted branch, AppModel.swift / EngineLifecycleDecision.revocationAction().
@@ -232,18 +246,26 @@ AppStart(t, ok) ==
                  IN RestartManually(r, ok)
 
 \* exited(status:), Engine.swift.
-\* recoverWindows() clears recoveryPending only when Accessibility is trusted at exit.
+\* recoverWindows() clears recoveryPending only when Accessibility is trusted at exit;
+\* conflict exits and hands-off competing-manager stops reset brightness and clear recoveryPending without moving windows.
 \* Unrequested exits when shouldStart() is false stop cleanly and invoke onStartBlocked().
 \* EX_NOPERM (77) exits while shouldStart() is true use a separate bounded delayed-restart policy.
-Exited(t, permRevoked, ok) ==
-  LET u == [t EXCEPT !.proc = 0, !.stopDeadline = "none", !.stopUntightened = FALSE,
-                     !.recoveryPending = IF ~t.trustRevoked THEN FALSE ELSE t.recoveryPending] IN
+\* windowConflictExitCode (78) exits while shouldStart() is true stop into .failed without restarting.
+Exited(t, permRevoked, conflictExit, ok) ==
+  LET isConflict == ~t.stopRequested /\ conflictExit
+      skipRec == t.skipRecovery \/ isConflict
+      u == [t EXCEPT !.proc = 0, !.stopDeadline = "none", !.stopUntightened = FALSE, !.skipRecovery = FALSE,
+                     !.recoveryPending = IF skipRec \/ ~t.trustRevoked THEN FALSE ELSE t.recoveryPending] IN
   IF u.stopRequested
   THEN LET w == RunAll(SyncMonitor([u EXCEPT !.stopRequested = FALSE, !.engine = "stopped", !.completions = <<>>,
                                              !.restartAfterStop = FALSE]), u.completions, ok)
        IN IF u.restartAfterStop THEN SupStart(w, ok) ELSE w
   ELSE IF ShouldStartBlocked(u)
   THEN OnStartBlocked([u EXCEPT !.engine = "stopped"], ok)
+  ELSE IF isConflict
+  THEN IF Mutant = "conflict_restarts"
+       THEN SyncMonitor([u EXCEPT !.engine = "restarting", !.restartArmed = TRUE, !.restartedAfterConflict = TRUE])
+       ELSE SyncMonitor([u EXCEPT !.engine = "failed"])
   ELSE IF permRevoked
   THEN IF u.permExits + 1 >= Limit
        THEN SyncMonitor([u EXCEPT !.permExits = Limit, !.engine = "failed"])
@@ -329,6 +351,18 @@ CheckAccessibilityTrust ==
   /\ ((Open /\ s.engine \in {"running", "restarting"}) \/ (s.app = "quitting" /\ s.proc # 0 /\ s.stopRequested))
   /\ \E ok \in BOOLEAN : Step(HandleUntrustedWhileActive(s, ok))
 
+\* checkCompetingManagers(), AppModel.swift. Runs on NSWorkspace.didLaunchApplicationNotification
+\* and every 2 s while monitorMode = "activeEngine" to stop Miri hands-off when a competing WM launches.
+CheckCompetingManager ==
+  Mutant # "no_competing_monitor"
+  /\ Open
+  /\ s.monitorMode = "activeEngine"
+  /\ CompetingManager(s)
+  /\ ~s.stoppedByUser
+  /\ ~s.licenseBlocked
+  /\ s.engine \in {"running", "restarting"}
+  /\ \E ok \in BOOLEAN : Step(EnforceAccessibilityRevoked(s, ok))
+
 \* pendingRecovery poll tick when in-process AXIsProcessTrusted() is TRUE, AppModel.swift.
 \* Requires an armed pendingRecovery monitor; recovers pending windows (when no competing manager blocks)
 \* without starting management when stoppedByUser is true, and stops polling once recoveryPending clears.
@@ -405,15 +439,17 @@ OtherSetupChanges == Open
   /\ \E b \in {"none", "separateSpaces", "competing"} \ {s.otherSetupBlocker} :
        Step([s EXCEPT !.otherSetupBlocker = b])
 
-\* The engine process ends: a crash, a clean exit after interrupt(), or an EX_NOPERM (77) exit.
-EngineEnds == s.app # "quit" /\ \E i \in s.alive : \E permExit \in BOOLEAN :
+\* The engine process ends: a crash, a clean exit after interrupt(), EX_NOPERM (77), or windowConflictExitCode (78).
+EngineEnds == s.app # "quit" /\ \E i \in s.alive : \E kind \in {"normal", "perm", "conflict"} :
   Step([s EXCEPT !.alive = @ \ {i},
                  !.exitQueued = @ \cup {i},
-                 !.permRevokedExits = IF permExit THEN @ \cup {i} ELSE @])
+                 !.permRevokedExits = IF kind = "perm" THEN @ \cup {i} ELSE @,
+                 !.conflictExits = IF kind = "conflict" THEN @ \cup {i} ELSE @])
 
 \* The terminationHandler's main-actor job runs onExit, EngineProcess.swift.
 ExitDelivered == s.app # "quit" /\ \E i \in s.exitQueued : \E ok \in BOOLEAN :
-  Step(Exited([s EXCEPT !.exitQueued = @ \ {i}, !.permRevokedExits = @ \ {i}], i \in s.permRevokedExits, ok))
+  Step(Exited([s EXCEPT !.exitQueued = @ \ {i}, !.permRevokedExits = @ \ {i}, !.conflictExits = @ \ {i}],
+              i \in s.permRevokedExits, i \in s.conflictExits, ok))
 
 \* stop()'s kill timer wakes after stopTimeout (or revocationStopTimeout), Engine.swift. It kills only the same process.
 \* Firing the 3 s normal kill timer on a live engine after revocation violates the revocation deadline
@@ -451,7 +487,7 @@ Quit == s.app = "quit" /\ UNCHANGED vars
 
 Next ==
   AppLaunches \/ YouPressStart \/ YouPressStop \/ YouPressRestart \/ YouPressStopShortcut
-  \/ LayoutChanges \/ CheckAccessibilityTrust
+  \/ LayoutChanges \/ CheckAccessibilityTrust \/ CheckCompetingManager
   \/ HandleTrustRestoredInProcess \/ OutOfProcessTrustRelaunch
   \/ LicenseClockExpires \/ CheckLicenseLease \/ LicenseRevoked
   \/ LicenseActivated \/ LicenseVerified
@@ -463,6 +499,7 @@ Spec == Init /\ [][Next]_vars
         /\ WF_vars(ExitDelivered) /\ WF_vars(KillTimerFires)
         /\ WF_vars(RestartTimerFires) /\ WF_vars(PollTick)
         /\ WF_vars(CheckLicenseLease) /\ WF_vars(CheckAccessibilityTrust)
+        /\ WF_vars(CheckCompetingManager)
         /\ WF_vars(HandleTrustRestoredInProcess) /\ WF_vars(OutOfProcessTrustRelaunch)
         /\ WF_vars(AppLaunches)
 
@@ -541,6 +578,16 @@ PendingRecoveryCompletes ==
   (s.app = "open" /\ s.engine \in {"stopped", "failed"} /\ s.recoveryPending
    /\ (~s.trustRevoked \/ s.trustStale) /\ ~CompetingManager(s))
   ~> (~s.recoveryPending \/ s.engine = "running" \/ (s.trustRevoked /\ ~s.trustStale) \/ CompetingManager(s) \/ s.app # "open")
+
+\* An external window-conflict exit (78) never schedules an automatic restart.
+ConflictDoesNotRestart == ~s.restartedAfterConflict
+
+\* When a competing window manager appears while the engine runs or restarts, Miri stops it
+\* (unless the competitor quits, the user stops Miri, the license blocks start, or the app quits).
+CompetingManagerStops ==
+  (s.app = "open" /\ CompetingManager(s) /\ ~s.stoppedByUser /\ ~s.licenseBlocked
+   /\ s.engine \in {"running", "restarting"})
+  ~> (s.engine \in {"stopped", "failed"} \/ ~CompetingManager(s) \/ s.stoppedByUser \/ s.licenseBlocked \/ s.app # "open")
 
 \* Once in-process Accessibility trust returns and no competing manager blocks recovery,
 \* pending-recovery polling recovers the windows and stops immediately even if Separate Spaces is off.

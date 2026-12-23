@@ -180,11 +180,13 @@ extension EngineSupervisor {
     public convenience init(
         launcher: ProcessEngineLauncher,
         recoverWindows: @escaping () -> Void,
+        resetBrightness: @escaping () -> Void = {},
         shouldStart: @escaping () -> Bool = { true }
     ) {
         self.init(
             launcher: launcher as any EngineLauncher,
             recoverWindows: recoverWindows,
+            resetBrightness: resetBrightness,
             shouldStart: shouldStart)
     }
 }

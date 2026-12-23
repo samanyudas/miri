@@ -160,6 +160,22 @@ public enum EngineLifecycleDecision {
         }
     }
 
+    public static func shouldStopForCompetingManager(
+        hasCompetingManager: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        engineState: EngineState
+    ) -> Bool {
+        guard hasCompetingManager, !isQuitting, !stoppedByUser, !isLicenseBlockingStart else { return false }
+        switch engineState {
+        case .running, .restarting:
+            return true
+        case .stopped, .failed:
+            return false
+        }
+    }
+
     public static func menuIconTarget(
         engineState: EngineState,
         isLicenseBlockingStart: Bool,
