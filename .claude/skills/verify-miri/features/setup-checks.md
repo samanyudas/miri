@@ -3,7 +3,7 @@
 Settings > Setup lists what Miri needs before it can manage windows.
 Three checks block start: Accessibility permission, Displays have separate Spaces, and Other window managers.
 Five checks only warn internally: Window-snapping apps, Stage Manager, macOS window tiling, and the four-finger and three-finger strip swipe conflicts.
-Settings > Setup and the Setup review badge show only the strip swipe check matching the active `strip_gesture` setting (so Recommended lists 3 checks when the swipe is off, or 4 when three or four fingers is chosen), while Diagnostics reports all 8 evaluated checks.
+Settings > Setup and the Setup review badge show only the strip swipe check matching the active `strip_gesture` setting when a built-in trackpad or Magic Trackpad is connected (so Recommended lists 3 checks when no trackpad is connected or the swipe is off, or 4 when a trackpad is connected and three or four fingers is chosen), while Diagnostics reports all 8 evaluated checks.
 While waiting for setup, the Setup review badge counts only `startBlockers.count`; otherwise it counts only `.problem` rows in the visible checks (excluding `.notChecked` and `.unableToVerify`).
 When Kelviq license enforcement is active and no valid license is present (`isLicenseBlockingStart`), license gating takes precedence over setup checks: `start()` and `restart()` abort early without entering `Waiting for setup` (and stop a running engine), `statusText` reads `License required` or `License check required`, and opening Settings or `V relaunch --initial-setup` redirects to `Activate Miri`.
 Otherwise, a check that blocks start keeps the engine stopped at launch, from `Start Window Management`, or from `Restart Engine` (even while the engine is running, `restart()` refreshes setup, stops the engine, and enters `Waiting for setup`), and Miri starts it once the problem is gone.
@@ -32,8 +32,8 @@ Mid-session Accessibility revocation also stops a running or restarting engine (
 ## How to get to it (user POV)
 
 - Settings > Setup.
-- The Set Up Miri window on first launch, which shows the status, the checks that blocked a start, the strip swipe choice, and `Show in Dock`.
-  `V relaunch --initial-setup` shows it (and recommends four-finger swipe if `strip_gesture` is currently `off`).
+- The Set Up Miri window on first launch, which shows the status, the checks that blocked a start, the strip swipe choice when a trackpad is connected, and `Show in Dock`.
+  `V relaunch --initial-setup` shows it (and recommends four-finger swipe if `strip_gesture` is currently `off` and a trackpad is connected).
 - While Miri waits for setup, `Waiting for setup` shows in the General banner (with `Cancel Automatic Start` and `Open Setup`), the Setup banner, the Settings sidebar status and footer button (`Cancel Automatic Start`), the Diagnostics `Engine` fact card, and as a warning triangle in the menu bar.
   `V ax test status` and the menu bar menu read `Waiting for setup: <title of the first blocking check>`.
 
@@ -44,7 +44,7 @@ Preconditions:
 - The baseline from the [index](README.md), with Settings open through `V settings`.
 - No real competing window manager runs. `V doctor` lists only Miri processes, so also check with `pgrep -lx yabai`.
 
-- **Clean state and active-gesture filtering.** Run `V ax test press Setup`, then `V ax test dump`. Verify the 3 required checks (`Accessibility permission`, `Displays have separate Spaces`, `Other window managers` as `Passed`) and that Recommended lists `Window-snapping apps`, `Stage Manager`, `macOS window tiling`, plus only the strip swipe check matching `strip_gesture` in `config.toml` (neither if `off`).
+- **Clean state and active-gesture filtering.** Run `V ax test press Setup`, then `V ax test dump`. Verify the 3 required checks (`Accessibility permission`, `Displays have separate Spaces`, `Other window managers` as `Passed`) and that Recommended lists `Window-snapping apps`, `Stage Manager`, `macOS window tiling`, plus only the strip swipe check matching `strip_gesture` in `config.toml` when a trackpad is connected (neither if `off` or no trackpad is connected).
 - **Add a blocker.** Run `V standin yabai`, then `V ax test press "Check Again"`. The dump shows `Quit yabai before starting Miri. Miri leaves yabai's configuration untouched.` and `Blocks start`.
 - **Check Again leaves the engine running.** Run `V ax test press General`. `V ax test status` still prints `Managing windows`.
 - **Blocked start or restart.** Either press `Diagnostics` then `Restart Engine` directly while the stand-in runs, or run `V ax test press "Stop Window Management"`, wait until `V ax test status` prints `Stopped by you`, then run `V ax test press "Start Window Management"` in a separate call.

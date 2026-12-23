@@ -18,6 +18,7 @@ public struct SetupObservation: Equatable, Sendable {
     public var menuBarTiling: Bool?
     /// `com.apple.WindowManager` `EnableTilingOptionAccelerator`: **Hold ⌥ key while dragging windows to tile**.
     public var optionDragTiling: Bool?
+    public var hasTrackpad: Bool
     public var runningBundleIdentifiers: Set<String>
     public var runningProcessNames: Set<String>
     /// The macOS version, such as 15.0 or 27.3. System Settings names the Accessibility pane differently by version.
@@ -27,8 +28,8 @@ public struct SetupObservation: Equatable, Sendable {
     public init(
         accessibilityTrusted: Bool, spansDisplays: Bool?, stageManager: Bool?, threeFingerSwipe: Int?,
         fourFingerSwipe: Int?, threeFingerDrag: Bool?, edgeTiling: Bool?, menuBarTiling: Bool?,
-        optionDragTiling: Bool?, runningBundleIdentifiers: Set<String>, runningProcessNames: Set<String>,
-        macOSMajorVersion: Int, macOSMinorVersion: Int = 0
+        optionDragTiling: Bool?, hasTrackpad: Bool, runningBundleIdentifiers: Set<String>,
+        runningProcessNames: Set<String>, macOSMajorVersion: Int, macOSMinorVersion: Int = 0
     ) {
         self.accessibilityTrusted = accessibilityTrusted
         self.spansDisplays = spansDisplays
@@ -39,6 +40,7 @@ public struct SetupObservation: Equatable, Sendable {
         self.edgeTiling = edgeTiling
         self.menuBarTiling = menuBarTiling
         self.optionDragTiling = optionDragTiling
+        self.hasTrackpad = hasTrackpad
         self.runningBundleIdentifiers = runningBundleIdentifiers
         self.runningProcessNames = runningProcessNames
         self.macOSMajorVersion = macOSMajorVersion
@@ -209,16 +211,24 @@ public enum SetupChecker {
         ]
     }
 
-    /// Filters evaluated setup checks to the strip gesture the user selected, so an unused finger count
-    /// does not leave a permanent warning or Setup badge.
-    public static func visibleChecks(_ checks: [SetupCheck], stripGesture: StripGesture) -> [SetupCheck] {
+    /// Filters evaluated setup checks to the strip gesture the user selected when a trackpad is connected,
+    /// so an unused finger count or a Mac without a trackpad does not leave a permanent warning or Setup badge.
+    public static func visibleChecks(
+        _ checks: [SetupCheck], stripGesture: StripGesture, hasTrackpad: Bool
+    ) -> [SetupCheck] {
         checks.filter { check in
             switch check.id {
-            case .fourFingerGesture: stripGesture == .four
-            case .threeFingerGesture: stripGesture == .three
+            case .fourFingerGesture: hasTrackpad && stripGesture == .four
+            case .threeFingerGesture: hasTrackpad && stripGesture == .three
             default: true
             }
         }
+    }
+
+    /// Recommends four-finger strip swipes on first launch only when a trackpad is connected and no swipe is chosen.
+    public static func recommendedStripGesture(current: StripGesture, hasTrackpad: Bool) -> StripGesture {
+        guard hasTrackpad, current == .off else { return current }
+        return .four
     }
 
     public static func hasCompetingManager(

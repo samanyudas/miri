@@ -18,19 +18,47 @@ struct SetupCheckerTests {
 
     @Test func visibleChecksShowOnlyTheSelectedStripGesture() {
         let checks = SetupChecker.evaluate(ready)
-        let four = SetupChecker.visibleChecks(checks, stripGesture: .four).map(\.id)
+        let four = SetupChecker.visibleChecks(checks, stripGesture: .four, hasTrackpad: true).map(\.id)
         #expect(four.contains(.fourFingerGesture))
         #expect(!four.contains(.threeFingerGesture))
 
-        let three = SetupChecker.visibleChecks(checks, stripGesture: .three).map(\.id)
+        let three = SetupChecker.visibleChecks(checks, stripGesture: .three, hasTrackpad: true).map(\.id)
         #expect(three.contains(.threeFingerGesture))
         #expect(!three.contains(.fourFingerGesture))
 
-        let off = SetupChecker.visibleChecks(checks, stripGesture: .off).map(\.id)
+        let off = SetupChecker.visibleChecks(checks, stripGesture: .off, hasTrackpad: true).map(\.id)
         #expect(!off.contains(.fourFingerGesture))
         #expect(!off.contains(.threeFingerGesture))
         #expect(off.contains(.accessibility))
         #expect(off.contains(.stageManager))
+    }
+
+    @Test func visibleChecksHideStripGesturesWhenNoTrackpadIsConnected() {
+        let missingPrefs = SetupObservation.ready(
+            threeFingerSwipe: nil, fourFingerSwipe: nil, threeFingerDrag: nil, hasTrackpad: false)
+        let conflictingPrefs = SetupObservation.ready(
+            threeFingerSwipe: 0, fourFingerSwipe: 2, threeFingerDrag: false, hasTrackpad: false)
+
+        for observation in [missingPrefs, conflictingPrefs] {
+            let checks = SetupChecker.evaluate(observation)
+            for gesture in [StripGesture.off, .three, .four] {
+                let visible = SetupChecker.visibleChecks(
+                    checks, stripGesture: gesture, hasTrackpad: observation.hasTrackpad)
+                #expect(!visible.contains { $0.isGestureCheck })
+                #expect(visible.contains { $0.id == .accessibility })
+                #expect(visible.contains { $0.id == .stageManager })
+                let problems = visible.filter { if case .problem = $0.status { true } else { false } }
+                #expect(problems.isEmpty)
+            }
+        }
+    }
+
+    @Test func recommendedStripGestureRequiresAConnectedTrackpad() {
+        #expect(SetupChecker.recommendedStripGesture(current: .off, hasTrackpad: false) == .off)
+        #expect(SetupChecker.recommendedStripGesture(current: .off, hasTrackpad: true) == .four)
+        #expect(SetupChecker.recommendedStripGesture(current: .three, hasTrackpad: false) == .three)
+        #expect(SetupChecker.recommendedStripGesture(current: .four, hasTrackpad: false) == .four)
+        #expect(SetupChecker.recommendedStripGesture(current: .three, hasTrackpad: true) == .three)
     }
 
     @Test func blocksStartForPermissionSpacesAndCompetitors() {
@@ -120,7 +148,7 @@ struct SetupCheckerTests {
         let unknown = SetupObservation(
             accessibilityTrusted: true, spansDisplays: nil, stageManager: nil, threeFingerSwipe: nil,
             fourFingerSwipe: nil, threeFingerDrag: nil, edgeTiling: nil, menuBarTiling: nil, optionDragTiling: nil,
-            runningBundleIdentifiers: [], runningProcessNames: [], macOSMajorVersion: 27)
+            hasTrackpad: true, runningBundleIdentifiers: [], runningProcessNames: [], macOSMajorVersion: 27)
         let checks = SetupChecker.evaluate(unknown)
         for kind in [SetupCheck.Kind.separateSpaces, .stageManager, .macOSTiling] {
             guard case .notChecked = checks.first(where: { $0.id == kind })?.status else {
@@ -451,6 +479,7 @@ struct SetupCheckerTests {
 
         let overridden = SetupInspectionOverride.applyingUnreadable(ready)
         #expect(overridden.accessibilityTrusted == ready.accessibilityTrusted)
+        #expect(overridden.hasTrackpad == ready.hasTrackpad)
         #expect(overridden.runningBundleIdentifiers == ready.runningBundleIdentifiers)
         #expect(overridden.runningProcessNames == ready.runningProcessNames)
         #expect(overridden.macOSMajorVersion == ready.macOSMajorVersion)

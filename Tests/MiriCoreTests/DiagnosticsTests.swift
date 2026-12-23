@@ -48,7 +48,7 @@ struct DiagnosticsReportTests {
                 SetupObservation(
                     accessibilityTrusted: true, spansDisplays: false, stageManager: nil, threeFingerSwipe: 0,
                     fourFingerSwipe: 2, threeFingerDrag: false, edgeTiling: false, menuBarTiling: false,
-                    optionDragTiling: false, runningBundleIdentifiers: [], runningProcessNames: [],
+                    optionDragTiling: false, hasTrackpad: true, runningBundleIdentifiers: [], runningProcessNames: [],
                     macOSMajorVersion: 27)),
             configurationIssue: .invalidTOML(TOMLError(line: 4, message: "Expected a value.")),
             log: "open /Users/sam/Documents/secret.txt\n")
