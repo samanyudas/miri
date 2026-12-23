@@ -453,6 +453,14 @@ class ReleaseToolingTests(unittest.TestCase):
         self.assertIn("aws s3api list-objects-v2", publish_wf)
         self.assertIn("--output json", publish_wf)
         self.assertNotIn('if aws s3 cp "s3://${R2_BUCKET}/appcast.xml"', publish_wf)
+        self.assertIn('"s3://${R2_BUCKET}/latest/Miri.dmg"', publish_wf)
+        self.assertIn('--content-disposition "attachment; filename=\\"Miri-${version}.dmg\\""', publish_wf)
+        latest_cmd_start = publish_wf.index('"s3://${R2_BUCKET}/latest/Miri.dmg"')
+        appcast_cmd_start = publish_wf.index('aws s3 cp "$work/appcast.xml" "s3://${R2_BUCKET}/appcast.xml"')
+        latest_block = publish_wf[latest_cmd_start:appcast_cmd_start]
+        self.assertIn('--cache-control "public, max-age=60, must-revalidate"', latest_block)
+        self.assertNotIn("immutable", latest_block)
+        self.assertGreater(latest_cmd_start, publish_wf.index("scripts/generate-appcast.py"))
 
         release_wf = (repo_root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn('gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/$tag"', release_wf)
