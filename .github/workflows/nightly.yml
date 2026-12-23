@@ -6,8 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       multiplier:
-        description: "Property-test seed multiplier"
+        description: "Property-test budget multiplier"
         default: "10"
+        required: false
+      seed:
+        description: "First property-test seed, to replay a failed run (default: a new one per run)"
         required: false
       fuzz_seconds:
         description: "Seconds per libFuzzer target"
@@ -17,9 +20,15 @@ on:
 permissions:
   contents: read
 
+# A second run waits instead of cancelling the first, because a cancelled job below counts as a failure.
 concurrency:
   group: nightly-verification
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  # Each run number gets its own block of 100,000 seeds, more than any property test uses, so every night tries new cases.
+  # A rerun keeps its run number and so repeats the same cases.
+  PROP_SEED: ${{ inputs.seed || format('{0}00000', github.run_number) }}
 
 jobs:
   swift-deep-properties:
@@ -33,6 +42,7 @@ jobs:
       - name: Run scaled MiriCore property tests
         env:
           MIRI_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
+          MIRI_PROP_SEED: ${{ env.PROP_SEED }}
         run: |
           scripts/fetch-sparkle.sh
           swift test --filter MiriCorePropertyTests
@@ -56,12 +66,17 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
+      # Every randomized engine test is named prop_*, in whichever crate or suite it lives.
+      # Cargo passes when a filter matches no test, so the last line checks that some ran.
       - name: Run scaled Paneru property and parser fuzz tests
+        shell: bash
         env:
           PANERU_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
+          PANERU_PROP_SEED: ${{ env.PROP_SEED }}
         run: |
           env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml \
-            --target-dir vendor/paneru/target --locked --no-default-features tests::property_invariants
+            --target-dir vendor/paneru/target --locked --no-default-features --no-fail-fast prop_ | tee prop.log
+          grep -Eq '^test result: ok\. [1-9]' prop.log || { echo "::error::No property test ran"; exit 1; }
 
   engine-libfuzzer:
     name: Engine libFuzzer sweep
@@ -109,26 +124,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Mutation testing changes the engine in one small way at a time and expects a test to fail.
+  # The listed files hold about 2,000 mutants, too many for one night, so each run tests the next SHARDS share of them.
+  # Two workers, because the hosted Mac runners are few and pull requests wait for them too.
   engine-mutants:
-    name: Engine mutation check (${{ matrix.name }})
+    name: Engine mutation check (${{ matrix.worker }})
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: refusal
-            file: crates/paneru-engine/src/ecs/refusal.rs
-          - name: focus
-            file: crates/paneru-engine/src/ecs/focus.rs
-          - name: drag-tiling
-            file: crates/paneru-engine/src/ecs/drag/tiling.rs
-          - name: maximize
-            file: crates/paneru-engine/src/ecs/maximize.rs
-          - name: cover-morph-resize
-            file: crates/paneru-engine/src/ecs/strip_cover/resize.rs
-          - name: scroll
-            file: crates/paneru-engine/src/ecs/scroll.rs
+        worker: [0, 1]
+    # Each mutant needs a rebuild, so incremental builds without debug symbols decide how many fit in the hour.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,22 +164,47 @@ jobs:
           if ! command -v cargo-mutants >/dev/null 2>&1; then
             cargo install --locked cargo-mutants
           fi
-      - name: Run bounded mutation sweep on ${{ matrix.file }}
+      # cargo-mutants tests the unmutated code only in the mutated package, but judges each mutant by the whole workspace.
+      # A test that already fails there would make every mutant look caught, so all of them must pass first.
+      # rust-cache turns incremental builds off, and these two steps turn them on again.
+      - name: Test the unmutated engine
         env:
-          TARGET_FILE: ${{ matrix.file }}
+          CARGO_INCREMENTAL: "1"
+        run: env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml --workspace --no-default-features
+      # The engine code lives in workspace crates, and cargo-mutants finds nothing there without --workspace.
+      # --in-place keeps the build below .cargo/config.toml, whose optimized dependencies keep the tests fast.
+      # Exit codes 2 and 3 mean that mutants survived or timed out, which the report step lists.
+      - name: Run this night's share of the mutants
+        env:
+          CARGO_INCREMENTAL: "1"
+          SHARDS: 96
+          WORKER: ${{ matrix.worker }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
+          status=0
           env -u CARGO_BUILD_TARGET cargo mutants \
             --manifest-path vendor/paneru/Cargo.toml \
-            --file "$TARGET_FILE" \
+            --workspace \
+            --file crates/paneru-engine/src/ecs/refusal.rs \
+            --file crates/paneru-engine/src/ecs/focus.rs \
+            --file crates/paneru-engine/src/ecs/drag/tiling.rs \
+            --file crates/paneru-engine/src/ecs/maximize.rs \
+            --file crates/paneru-engine/src/ecs/strip_cover/resize.rs \
+            --file crates/paneru-engine/src/ecs/scroll.rs \
+            --shard "$(( (RUN_NUMBER * 2 + WORKER) % SHARDS ))/$SHARDS" \
             --test-workspace=true \
             --no-default-features \
-            --jobs 2 \
-            --timeout 120 \
-            --output mutants.out
+            --in-place \
+            --baseline skip \
+            --timeout 300 \
+            --output mutants.out || status=$?
+          case $status in 0 | 2 | 3) ;; *) exit "$status" ;; esac
+      - name: Report the mutants
+        run: python3 scripts/report-mutants.py mutants.out --summary-md "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: paneru-mutants-report-${{ matrix.name }}
+          name: paneru-mutants-report-${{ matrix.worker }}
           path: mutants.out/
           if-no-files-found: ignore
           retention-days: 14
@@ -194,14 +229,10 @@ jobs:
   notify-failure:
     name: Track nightly failure
     needs: [swift-deep-properties, engine-deep-properties, engine-libfuzzer, engine-mutants, kani-proofs]
+    # A job that runs out of time counts as cancelled, not failed. A run started from a branch reports only to its starter.
     if: >-
-      always() && (
-        needs.swift-deep-properties.result == 'failure' ||
-        needs.engine-deep-properties.result == 'failure' ||
-        needs.engine-libfuzzer.result == 'failure' ||
-        needs.engine-mutants.result == 'failure' ||
-        needs.kani-proofs.result == 'failure'
-      )
+      always() && github.ref == 'refs/heads/main' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -224,6 +255,7 @@ jobs:
           Nightly verification failed on \`${SHA}\`.
 
           - Run: ${RUN_URL}
+          - Property-test seed: \`${PROP_SEED}\`
           - Swift deep properties: \`${SWIFT_RESULT}\`
           - Engine deep properties: \`${PROP_RESULT}\`
           - Engine libFuzzer: \`${FUZZ_RESULT}\`

@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-22 on branch `fix/no-trackpad-setup-759`
+Updated: 2026-12-23 on branch `fix/no-trackpad-setup-759`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,16 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Maximize preview stretches to a width the app refuses, `fix/maximize-preview-refused-width`, [engine PR #273](https://github.com/samanyudas/paneru/pull/273)):** Maximize, restore, and maximize again under one cover moved the preview to full width without waiting for the window.
+  A maximize that turns a resting cover now waits, as the first one does, and no fresh picture shows on a waiting cover.
+  Pinned `vendor/paneru` to `ce03b91b`, moved `sync-commit` to it, and added both rules to `CoverMorph.tla`.
+- **23 Dec 2026 (Nightly checks that test nothing, `ci/nightly-checks-run`):** The nightly mutation jobs built 0 mutants and still passed, and the property tests used the same seeds every night.
+  `.github/workflows/nightly.yml` now mutates the engine crates, fails when no mutant reaches the tests, and starts the property tests at a new seed each night (`gh workflow run nightly.yml -f seed=<N>` repeats one).
+  Pinned `vendor/paneru` to `d921e34d` ([engine PR #268](https://github.com/samanyudas/paneru/pull/268), [#270](https://github.com/samanyudas/paneru/pull/270), [#271](https://github.com/samanyudas/paneru/pull/271)) and moved `sync-commit` to it.
+  Follow-up: [#760](https://github.com/samanyudas/miri/issues/760) adds outside faults to the random engine tests.
+- **23 Dec 2026 (Empty `WriteSink::begin` step removed, `refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), [engine PR #269](https://github.com/samanyudas/paneru/pull/269)):** Removed the window writer's `begin` step, which had done nothing since [#751](https://github.com/samanyudas/miri/issues/751), from the engine, its tests, and `WindowWriter.tla`.
+  Pinned `vendor/paneru` to `7ea3b1d5` and moved `sync-commit` to it.
+  The pin also carries [engine PR #268](https://github.com/samanyudas/paneru/pull/268), a test-only change that lets nightly runs set `PANERU_PROP_SEED`.
 - **22 Dec 2026 (Skip trackpad gesture setup when no trackpad is connected, `fix/no-trackpad-setup-759`, [#759](https://github.com/samanyudas/miri/issues/759)):** Added IOKit trackpad detection (`AppleMultitouchTrackpadHIDEventDriver` and `BNBTrackpadDevice`, excluding Magic Mouse) in `SetupProbe` and `SetupObservation.hasTrackpad`.
   When no trackpad is connected, first launch leaves `strip_gesture = "off"`, `Set Up Miri` omits the Strip swipe section, and `Settings > Setup` and the Setup review badge omit trackpad gesture checks while `Settings > Gestures` remains available.
 - **22 Dec 2026 (Windows of apps that are busy when Miri starts, `fix/busy-app-at-start`, [#754](https://github.com/samanyudas/miri/issues/754), [engine PR #267](https://github.com/samanyudas/paneru/pull/267)):** The engine skipped listing an app's windows when the app was too busy to answer at startup, and never listed them later.
@@ -56,6 +66,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **23 Dec 2026 (`refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), engine pin `7ea3b1d5`):** Verified every engine CI command locally (GitHub had no free macOS runners), `make verify-paneru-invariants`, and 1-round Opus review approval (`claude-opus-5-6` on `high`).
 - **22 Dec 2026 (`fix/no-trackpad-setup-759`, [#759](https://github.com/samanyudas/miri/issues/759)):** Verified `make pre-push`, `make strings` (0 missing/broken across 22 languages), `make swift-test` (417/417 in 39 suites), signed `make build`, 1-round `opus-loop` approval (`claude-opus-5-6` on `high`), host MacBook Air `verify-miri` run `20261222-220542` (built-in trackpad behavior intact), and before/after Tart macOS 15.7.7 (`24G720`) VM checks with both `AppleMultitouchTrackpadHIDEventDriver` and `BNBTrackpadDevice` empty (conflicting prefs, missing prefs, and seeded `strip_gesture = "four"` all kept `strip_gesture = "off"` on first launch and hid Strip swipe and Setup trackpad rows).
 - **22 Dec 2026 (`fix/busy-app-at-start`, [#754](https://github.com/samanyudas/miri/issues/754), engine pin `39f399aa`):** Verified engine CI (3/3 green on [engine PR #267](https://github.com/samanyudas/paneru/pull/267)), the full engine suite on the merged tree, `make verify-paneru-invariants`, 2-round Opus review approval (`claude-opus-5-6` on `high`), and `verify-miri` runs with Chrome paused during start: 0 of 5 rounds tiled before (`20261222-161109`), 5 of 5 paused rounds tiled within 1 s of resuming after (`20261222-183022`, engine `969cdb85`).
 - **22 Dec 2026 (`fix/enhanced-ui-mid-burst`, [#751](https://github.com/samanyudas/miri/issues/751), engine pin `2d78e94c`):** Verified `make engine-lint`, `make engine-test`, `make verify-paneru-invariants`, 2-round Opus review approval (`claude-opus-5-6` on `high`), and same-setup live runs `20261222-134020` (before) and `20261222-134229` (after): sliding time 710 to 1644 ms before and 0 ms after in 9 of 9 trials, with the setting-off control within 50 ms.

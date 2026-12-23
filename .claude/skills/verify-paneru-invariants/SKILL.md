@@ -43,7 +43,7 @@ The script's exit status:
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 4,296 | 5 invariants | 9 |
 | `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
-| `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 47,939 | 5 invariants, 1 liveness property | 10 |
+| `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 5,846 | 3 invariants, 2 liveness properties | 14 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
@@ -82,14 +82,14 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 | Rule | It means |
 | --- | --- |
 | `NoLostWorkOnRetire` | Retiring a writer thread never drops pending writes or questions. |
-| `BeginFinishStrictlyAlternates` | `sink.begin()` and `sink.finish()` strictly alternate without double-begin. |
+| `FinishOncePerWriteBurst` | `sink.finish()` runs once after each burst that wrote, never without a write before it (or twice in a row), and `flush()` or thread retirement never completes with unfinished writes. |
 | `FlushImpliesQuiescent` | `flush()` returning true implies the writer thread is idle (not executing a question). |
 | `RetryPreservesAppliedFrom` | Merging a wholly unapplied unanswered write into a newer queued write preserves the applied `from` frame. |
 | `ExternalReadClearsSizeLimited` | An external frame read clears stale `size_limited` before a later position-only reposition. |
 | `QuiescentFrameMatchesOS` | When no write is queued or in flight, `FrameWrites::frame()` matches the actual OS frame (rolling back optimistic state after a double-unanswered retry), unless the app applied only part of an unanswered write. |
 | `SkippedRequestIsInPlace` | A frame request skipped as already in place, with no write queued or in flight, is for the frame the window has. |
 
-Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `double_begin` (`BeginFinishStrictlyAlternates`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`).
+Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`FinishOncePerWriteBurst`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`).
 
 ### `capture-access` (`CaptureAccess.tla`)
 
@@ -132,6 +132,7 @@ flowchart LR
     Waiting -->|"Window shows new frame or wait limit"| Moving
     Waiting -->|"RefusingWidth rollback"| Landing["Landing (Settling)"]
     Waiting -->|"Turn / Reversal"| Moving
+    Landing -->|"Maximize under the cover"| Waiting
     Moving -->|"Turn / Reversal"| Moving
     Moving -->|"Presented width reaches target"| Landing
     Landing -->|"Turn / Reversal"| Moving
@@ -146,11 +147,12 @@ flowchart LR
 | `NeverUnveilWiderThanPresented` | A fresh capture never replaces the cover's picture while the presented frame is still wider than the new picture (`shown.width() <= fits.x`). |
 | `StaleAskNeverInstalls` | No capture from a superseded turn generation, an earlier `title_epoch`, or a prior turn's target width ever installs onto the cover. |
 | `NoPendingWithoutAccess` | Once Screen Recording capture access is refused, no `pending_unveil` picture, active `refresh_ask`, registered `morph_asked` entry, or staged reply remains pending. |
-| `RefusedMaximizeNeverMovesTowardRejectedWidth` | A waiting maximize whose app sets `RefusingWidth` waits through `REFUSED_WAIT` and rolls back from rest without moving toward the rejected width. |
+| `RefusedMaximizeNeverMovesTowardRejectedWidth` | A waiting maximize whose app sets `RefusingWidth` waits through `REFUSED_WAIT` and rolls back from rest without moving toward the rejected width. A maximize that turns a resting cover waits too. |
+| `WaitingPicturesRest` | No fresh capture shows on the cover while a maximize still waits for its window. |
 | `CoverOverlayMatchesStage` | The cover overlay stays shown iff a morph is active, and returning to `Idle` leaves no dangling wait, ask, or pending-unveil state. |
 | `CoverEventuallyDrops` | Every active morph eventually lands (via settled frames or `LANDING_TIMEOUT`) or aborts back to `Idle` with the cover hidden (never wedged over live windows). |
 
-Mutants: `unveil_before_width_fits` (`NeverUnveilWiderThanPresented`), `stale_turn_generation_installs` (`StaleAskNeverInstalls`), `keep_pending_on_retitle` (`StaleAskNeverInstalls`), `keep_pending_on_turn` (`StaleAskNeverInstalls`), `keep_pending_on_refusal` (`NoPendingWithoutAccess`), `ignore_refusing_wait` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `turn_waiting_from_target` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `wedge_on_refused_wait` (`CoverEventuallyDrops`), `drop_landing_timeout` (`CoverEventuallyDrops`), `orphan_cover_on_abort` (`CoverOverlayMatchesStage`).
+Mutants: `unveil_before_width_fits` (`NeverUnveilWiderThanPresented`), `stale_turn_generation_installs` (`StaleAskNeverInstalls`), `keep_pending_on_retitle` (`StaleAskNeverInstalls`), `keep_pending_on_turn` (`StaleAskNeverInstalls`), `keep_pending_on_refusal` (`NoPendingWithoutAccess`), `ignore_refusing_wait` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `turn_waiting_from_target` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `turn_maximize_without_waiting` (`RefusedMaximizeNeverMovesTowardRejectedWidth`), `unveil_while_waiting` (`WaitingPicturesRest`), `wedge_on_refused_wait` (`CoverEventuallyDrops`), `drop_landing_timeout` (`CoverEventuallyDrops`), `orphan_cover_on_abort` (`CoverOverlayMatchesStage`).
 
 ### `swipe-settle` (`SwipeSettle.tla`)
 
@@ -213,7 +215,7 @@ When you change Paneru focus history, drag/tiling, async window-writer, capture-
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `39f399aafdcc4f44e0f362769ec912e82560c22b` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `ce03b91bc8400a35a42370c80cd33847130c2f53` (`vendor/paneru`).
 
 ### Modeled code
 
