@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `fix/maximize-preview-refused-width`
+Updated: 2026-12-23 on branch `fix/config-replaced-file-765`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **23 Dec 2026 (Config saves the engine ignored, `fix/config-replaced-file-765`, [#765](https://github.com/samanyudas/miri/issues/765), [engine PR #274](https://github.com/samanyudas/paneru/pull/274)):** The engine ignored a `config.toml` that a program replaced, and after `git checkout` or `ln -f` it stopped watching the file, so changes in Settings did nothing until a restart.
+  It now reloads whenever the file is there after a change, and keeps watching a file that is gone.
+  Pinned `vendor/paneru` to `ed246c0b` and moved `sync-commit` to it.
 - **23 Dec 2026 (Maximize preview stretches to a width the app refuses, `fix/maximize-preview-refused-width`, [engine PR #273](https://github.com/samanyudas/paneru/pull/273)):** Maximize, restore, and maximize again under one cover moved the preview to full width without waiting for the window.
   A maximize that turns a resting cover now waits, as the first one does, and no fresh picture shows on a waiting cover.
   Pinned `vendor/paneru` to `ce03b91b`, moved `sync-commit` to it, and added both rules to `CoverMorph.tla`.
