@@ -458,8 +458,8 @@ private struct DockColumnSlotView: View {
             HStack(spacing: overlap) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     let isFront = group.id == frontGroupId
-                    let isRecessed = column.isFocused && !isFront && !isHovered
-                    let isPromoted = column.isFocused && isFront && !isHovered
+                    let isRecessed = column.isFocused && !isFront
+                    let isPromoted = column.isFocused && isFront
                     iconTile(
                         for: group.bundleId,
                         recessed: isRecessed,
@@ -594,10 +594,12 @@ struct MiriDockStackPickerView: View {
     @State private var appeared = false
     @State private var hoveredWindowId: Int32?
 
-    private static let rowCornerRadius: CGFloat = 6
+    static let cardWidth: CGFloat = 308
+    private static let rowCornerRadius: CGFloat = 8
     private static let rowHorizontalInset: CGFloat = 6
+    private static let rowHorizontalPadding: CGFloat = 8
     private static let cardBorderWidth: CGFloat = 0.75
-    private static let cardCornerRadius: CGFloat = ceil(rowCornerRadius + rowHorizontalInset + cardBorderWidth)
+    private static let cardCornerRadius: CGFloat = rowCornerRadius + rowHorizontalInset
 
     private var surfaceBorderColor: Color {
         colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
@@ -606,29 +608,19 @@ struct MiriDockStackPickerView: View {
     var body: some View {
         let column = state.openPickerColumn
         let items = column.map { MiriDockPickerItem.items(for: $0) } ?? []
-        let headerTitle: String =
-            if let column, !column.isMixedApps {
-                (column.appGroups.first?.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            } else if !items.isEmpty {
-                String(localized: "\(items.count) windows")
-            } else {
-                ""
-            }
+        let headerTitle = headerTitle(for: column, windowCount: items.count)
         VStack(alignment: .leading, spacing: 2) {
             if !headerTitle.isEmpty {
                 Text(headerTitle)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.secondaryText)
                     .lineLimit(1)
-                    .truncationMode(.tail)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 5)
-                Rectangle()
-                    .fill(surfaceBorderColor)
-                    .frame(height: 0.5)
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 2)
+                    // A long app name gives way before the window count.
+                    .truncationMode(.middle)
+                    // Starts where the row icons start.
+                    .padding(.horizontal, Self.rowHorizontalInset + Self.rowHorizontalPadding)
+                    .padding(.top, 9)
+                    .padding(.bottom, 3)
             }
             if items.count > 9 {
                 ScrollView(.vertical, showsIndicators: true) {
@@ -647,7 +639,7 @@ struct MiriDockStackPickerView: View {
         }
         .padding(.top, headerTitle.isEmpty ? 6 : 0)
         .padding(.bottom, 6)
-        .frame(width: 280)
+        .frame(width: Self.cardWidth)
         .background(
             DockVisualEffect()
                 .clipShape(RoundedRectangle(cornerRadius: Self.cardCornerRadius, style: .continuous))
@@ -671,6 +663,17 @@ struct MiriDockStackPickerView: View {
         .onHover { actions.setPointerInsidePicker($0) }
     }
 
+    /// The window count, with the app's name when every window belongs to one app.
+    private func headerTitle(for column: MiriDockColumn?, windowCount: Int) -> String {
+        guard let column, windowCount > 0 else { return "" }
+        let appName =
+            column.isMixedApps
+            ? "" : (column.appGroups.first?.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return appName.isEmpty
+            ? String(localized: "\(windowCount) windows")
+            : String(localized: "\(appName), \(windowCount) windows")
+    }
+
     private func pickerRows(_ items: [MiriDockPickerItem]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(items.enumerated()), id: \.element.id) { rowIndex, item in
@@ -678,25 +681,17 @@ struct MiriDockStackPickerView: View {
                 Button {
                     actions.focusWindow(item.id)
                 } label: {
-                    HStack(alignment: .center, spacing: 8) {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 6, height: 6)
-                            .scaleEffect(item.isFocused || !state.shouldAnimate ? 1.0 : 0.6)
-                            .opacity(item.isFocused ? 1.0 : 0.0)
-                            .animation(
-                                state.shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
-                                value: item.isFocused
-                            )
+                    HStack(alignment: .center, spacing: 9) {
                         Image(nsImage: actions.iconForBundle(item.bundleId))
                             .resizable()
                             .interpolation(.high)
-                            .frame(width: 16, height: 16)
-                        VStack(alignment: .leading, spacing: 1) {
+                            .frame(width: 24, height: 24)
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(item.displayTitle)
-                                .font(.callout)
+                                .font(.body.weight(item.isFocused ? .semibold : .regular))
                                 .foregroundStyle(Palette.primaryText)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
                             if let secondary = item.secondaryLabel {
                                 Text(secondary)
                                     .font(.caption)
@@ -705,12 +700,20 @@ struct MiriDockStackPickerView: View {
                             }
                         }
                         Spacer(minLength: 0)
+                        if item.isFocused {
+                            Text(String(localized: "Active"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.accentText)
+                                .fixedSize()
+                        }
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Self.rowHorizontalPadding)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
-                            .fill(isHovered ? Color.primary.opacity(0.09) : Color.clear)
+                            .fill(
+                                item.isFocused
+                                    ? Palette.accentTint : (isHovered ? Color.primary.opacity(0.09) : Color.clear))
                     )
                     .contentShape(Rectangle())
                 }
@@ -728,6 +731,7 @@ struct MiriDockStackPickerView: View {
                 .accessibilityLabel(
                     item.secondaryLabel.map { "\(item.fullTitle), \($0)" } ?? item.fullTitle
                 )
+                .accessibilityAddTraits(item.isFocused ? .isSelected : [])
                 .accessibilityIdentifier("miri.dock.picker.row.\(rowIndex)")
             }
         }

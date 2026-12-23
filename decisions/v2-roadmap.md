@@ -100,6 +100,8 @@ A single-window column shows its app icon, focuses the window on click, and show
 A multi-window column (any count, same app or mixed apps, in Split height or Full height mode) shows overlapping cards for a same-app stack or one overlapping icon per distinct app with no 3-app cap and no `+N` special-case UI.
 Clicking an unfocused stacked column focuses that column's active window in one click.
 Hovering any stacked column slot, or clicking it when already focused, opens one unified Column Stack Picker listing every window in that column in stack order, showing each window's app icon, title, and app name when the column mixes apps.
+The picker is a list, which Sam chose over an icon row and window previews on 23 December 2026, because every title is readable at once.
+The focused window's row has an accent tint and an **Active** label, and the header gives the window count, with the app's name when the stack holds one app.
 Clicking any row focuses that exact window in one step.
 If the same app has windows in separate columns, its icon appears in each corresponding column entry.
 This representation preserves column positions while giving every stack one consistent interaction model.

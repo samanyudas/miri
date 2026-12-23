@@ -256,7 +256,7 @@ extension MiriDockController {
             pickerPanel
             ?? {
                 let created = InteractiveHUDPanel(
-                    contentRect: NSRect(x: 0, y: 0, width: 280, height: 140),
+                    contentRect: NSRect(x: 0, y: 0, width: MiriDockStackPickerView.cardWidth, height: 140),
                     level: Self.dockAuxiliaryWindowLevel)
                 // Not interface text
                 created.title = "Miri Dock Stack Picker"
