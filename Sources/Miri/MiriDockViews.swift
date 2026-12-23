@@ -459,14 +459,24 @@ private struct DockColumnSlotView: View {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     let isFront = group.id == frontGroupId
                     let isRecessed = column.isFocused && !isFront && !isHovered
+                    let isPromoted = column.isFocused && isFront && !isHovered
                     iconTile(
                         for: group.bundleId,
                         recessed: isRecessed,
+                        promoted: isPromoted,
                         castShadow: isFront || index > 0
                     )
                     .zIndex(isFront ? 2 : Double(index) * 0.1)
                 }
             }
+            .animation(
+                state.shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
+                value: frontGroupId
+            )
+            .animation(
+                state.shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
+                value: column.isFocused
+            )
         } else if let group = groups.first, group.count > 1 {
             let cardCount = min(group.count, 3)
             HStack(spacing: MiriDockGeometry.sameAppIconSpacing) {
@@ -475,23 +485,25 @@ private struct DockColumnSlotView: View {
                     iconTile(
                         for: group.bundleId,
                         recessed: !isFront,
+                        promoted: false,
                         castShadow: isFront || idx > 0
                     )
                     .zIndex(Double(idx))
                 }
             }
         } else if let group = groups.first {
-            iconTile(for: group.bundleId, recessed: false, castShadow: false)
+            iconTile(for: group.bundleId, recessed: false, promoted: false, castShadow: false)
         }
     }
 
-    private func iconTile(for bundleId: String, recessed: Bool, castShadow: Bool) -> some View {
+    private func iconTile(for bundleId: String, recessed: Bool, promoted: Bool, castShadow: Bool) -> some View {
         Image(nsImage: actions.iconForBundle(bundleId))
             .resizable()
             .interpolation(.high)
             .frame(width: MiriDockGeometry.iconSize, height: MiriDockGeometry.iconSize)
             .scaleEffect(recessed ? 0.94 : 1.0)
             .opacity(recessed ? 0.82 : 1.0)
+            .offset(y: promoted && state.shouldAnimate ? -1.5 : 0)
             .shadow(
                 color: castShadow ? Color.black.opacity(0.28) : .clear,
                 radius: castShadow ? 3 : 0,
@@ -668,8 +680,14 @@ struct MiriDockStackPickerView: View {
                 } label: {
                     HStack(alignment: .center, spacing: 8) {
                         Circle()
-                            .fill(item.isFocused ? Color.accentColor : Color.clear)
+                            .fill(Color.accentColor)
                             .frame(width: 6, height: 6)
+                            .scaleEffect(item.isFocused || !state.shouldAnimate ? 1.0 : 0.6)
+                            .opacity(item.isFocused ? 1.0 : 0.0)
+                            .animation(
+                                state.shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
+                                value: item.isFocused
+                            )
                         Image(nsImage: actions.iconForBundle(item.bundleId))
                             .resizable()
                             .interpolation(.high)

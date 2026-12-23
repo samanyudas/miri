@@ -144,6 +144,11 @@ struct LayoutSettings: View {
                 }
             }
             SettingsSection(String(localized: "Stacks")) {
+                StackLayoutPreview(
+                    layout: model.settings.stackLayout,
+                    animationsEnabled: model.settings.animations,
+                    reduceMotion: reduceMotion
+                )
                 SettingsRow(
                     title: String(localized: "Stack layout"),
                     detail: stackLayoutDetail
@@ -191,6 +196,7 @@ struct LayoutSettings: View {
                         ])
                 }
             }
+            .animation(stackLayoutTransitionAnimation, value: model.settings.stackLayout)
             SettingsSection(String(localized: "Miri dock")) {
                 SettingsRow(
                     title: String(localized: "Show Miri dock"),
@@ -355,6 +361,11 @@ struct LayoutSettings: View {
         model.settings.stackLayout == .split
             ? String(localized: "Up to \(mainDisplayFit) fit on the main display.")
             : nil
+    }
+
+    private var stackLayoutTransitionAnimation: Animation? {
+        guard model.settings.animations else { return nil }
+        return reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.20)
     }
 
     private var motionDetail: String? {
@@ -573,6 +584,122 @@ private struct FocusBorderColorControl: View {
         let normalized = MiriSettings.normalizedHexColor(raw) ?? fallback
         let value = UInt32(normalized.dropFirst(), radix: 16) ?? 0x4F6BF5
         return Color(nsColor: NSColor(rgb: value))
+    }
+}
+
+private struct StackLayoutPreview: View {
+    let layout: StackLayout
+    let animationsEnabled: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            Group {
+                if reduceMotion {
+                    ZStack {
+                        StackLayoutSketch(isFullHeight: false)
+                            .opacity(layout == .split ? 1 : 0)
+                        StackLayoutSketch(isFullHeight: true)
+                            .opacity(layout == .fullHeight ? 1 : 0)
+                    }
+                    .animation(animationsEnabled ? .easeOut(duration: 0.15) : nil, value: layout)
+                } else {
+                    StackLayoutSketch(isFullHeight: layout == .fullHeight)
+                        .animation(animationsEnabled ? .spring(duration: 0.28, bounce: 0) : nil, value: layout)
+                }
+            }
+            .frame(width: 224, height: 64)
+            // The sketch shows real horizontal columns and vertical stack panes, also in RTL locales.
+            .environment(\.layoutDirection, .leftToRight)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Palette.heroTint)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct StackLayoutSketch: View {
+    let isFullHeight: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let inset: CGFloat = 6
+            let colGap: CGFloat = 5
+            let rowGap: CGFloat = 3
+            let innerWidth = max(proxy.size.width - inset * 2, 0)
+            let innerHeight = max(proxy.size.height - inset * 2, 0)
+            let sideWidth = (innerWidth - colGap * 2) * 0.24
+            let centerWidth = innerWidth - sideWidth * 2 - colGap * 2
+            let centerX = inset + sideWidth + colGap
+            let splitPaneHeight = max((innerHeight - rowGap) / 2, 1)
+            let depthPeek: CGFloat = 4
+            let backHorizontalInset: CGFloat = isFullHeight ? 4 : 0
+            let frontY: CGFloat = inset + (isFullHeight ? depthPeek : 0)
+            let frontHeight: CGFloat = isFullHeight ? max(innerHeight - depthPeek, 1) : splitPaneHeight
+            let backY: CGFloat = inset + (isFullHeight ? 0 : splitPaneHeight + rowGap)
+            let backHeight: CGFloat = isFullHeight ? max(innerHeight - depthPeek, 1) : splitPaneHeight
+            let backWidth: CGFloat = max(centerWidth - backHorizontalInset * 2, 1)
+
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Palette.group)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.heroTileBorder, lineWidth: 1))
+
+                // Left neighbor column
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Palette.heroTile)
+                    .frame(width: sideWidth, height: innerHeight)
+                    .position(x: inset + sideWidth / 2, y: inset + innerHeight / 2)
+
+                // Right neighbor column
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Palette.heroTile)
+                    .frame(width: sideWidth, height: innerHeight)
+                    .position(x: proxy.size.width - inset - sideWidth / 2, y: inset + innerHeight / 2)
+
+                // Secondary stacked window: sits below in Split height, glides behind as depth peek in Full height.
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Palette.heroTile)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 3)
+                            .strokeBorder(Palette.heroTileBorder, lineWidth: 0.75)
+                    )
+                    .opacity(isFullHeight ? 0.72 : 1.0)
+                    .frame(width: backWidth, height: backHeight)
+                    .position(x: centerX + centerWidth / 2, y: backY + backHeight / 2)
+                    .zIndex(0)
+
+                // Active stacked window: expands cleanly to full column height with subtle elevation.
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Palette.accent)
+                    .overlay(alignment: .trailing) {
+                        VStack(spacing: 2.5) {
+                            Capsule()
+                                .fill(Color.white)
+                                .frame(width: 2.5, height: 8)
+                            Circle()
+                                .fill(Color.white.opacity(0.42))
+                                .frame(width: 2.5, height: 2.5)
+                            Circle()
+                                .fill(Color.white.opacity(0.42))
+                                .frame(width: 2.5, height: 2.5)
+                        }
+                        .padding(.trailing, 5)
+                        .opacity(isFullHeight ? 1 : 0)
+                    }
+                    .shadow(
+                        color: .black.opacity(isFullHeight ? 0.22 : 0.06),
+                        radius: isFullHeight ? 3.5 : 1,
+                        y: isFullHeight ? 1.5 : 0.5
+                    )
+                    .frame(width: centerWidth, height: frontHeight)
+                    .position(x: centerX + centerWidth / 2, y: frontY + frontHeight / 2)
+                    .zIndex(1)
+            }
+        }
     }
 }
 
