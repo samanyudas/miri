@@ -111,6 +111,7 @@ enum SettingsTab: String, CaseIterable {
     var gestureTestFingers: GestureFingers?
     var screenRecordingTracker = ScreenRecordingAccessTracker()
     let license: LicenseManager
+    let licenseDeepLink = LicenseDeepLinkHandler()
     @ObservationIgnored var onLicenseGateChanged: ((LicenseGateState) -> Void)?
 
     @ObservationIgnored let store: ConfigurationStore
@@ -378,6 +379,8 @@ enum SettingsTab: String, CaseIterable {
     }
 
     var isLicenseBlockingStart: Bool { license.isBlockingStart }
+
+    var effectiveLicenseNotice: LicenseNotice? { licenseDeepLink.notice ?? license.notice }
 
     private func ensureLicenseAllowsStart() -> Bool {
         guard !isLicenseBlockingStart else {

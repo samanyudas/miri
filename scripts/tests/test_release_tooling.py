@@ -448,6 +448,8 @@ class ReleaseToolingTests(unittest.TestCase):
         build_app = (SCRIPTS / "build-app.sh").read_text(encoding="utf-8")
         self.assertIn("<key>SUEnableAutomaticChecks</key><true/>", build_app)
         self.assertNotIn("<key>SUAutomaticallyUpdate</key><true/>", build_app)
+        self.assertIn("<key>CFBundleURLTypes</key>", build_app)
+        self.assertIn("<key>CFBundleURLSchemes</key><array><string>miri</string></array>", build_app)
 
         publish_wf = (repo_root / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
         self.assertIn("aws s3api list-objects-v2", publish_wf)

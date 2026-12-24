@@ -56,6 +56,34 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         show(.settings)
     }
 
+    func openLicenseDeepLinkURLs(_ urls: [URL]) {
+        model.licenseDeepLink.handle(
+            urls: urls,
+            license: model.license,
+            openSurface: { [weak self] surface in
+                switch surface {
+                case .licenseGate:
+                    self?.show(.licenseGate)
+                case .licenseSettings:
+                    self?.showSettings(.license)
+                }
+            },
+            onActivationSucceeded: { [weak self] in
+                self?.presentAfterDeepLinkActivation()
+            }
+        )
+    }
+
+    func presentAfterDeepLinkActivation() {
+        windows[.licenseGate]?.close()
+        if model.needsInitialSetup {
+            model.recommendStripGesture()
+            show(.initialSetup)
+        } else {
+            showSettings(.license)
+        }
+    }
+
     func close(_ kind: Kind) {
         finishInitialSetupIfNeeded(for: kind)
         windows[kind]?.close()
@@ -64,6 +92,8 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
     func applyLicenseGate(_ state: LicenseGateState) {
         switch state {
         case .blocked:
+            model.licenseDeepLink.clearNotice()
+            model.licenseDeepLink.cancelReplacement()
             windowPicker.close()
             for kind in [Kind.settings, .diagnostics, .initialSetup] {
                 windows[kind]?.close()
@@ -117,7 +147,8 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
 
     @ViewBuilder private func content(for kind: Kind) -> some View {
         switch kind {
-        case .licenseGate: LicenseGateView(license: model.license)
+        case .licenseGate:
+            LicenseGateView(license: model.license, deepLink: model.licenseDeepLink)
         case .settings: SettingsView(model: model)
         case .diagnostics: DiagnosticsView(model: model)
         case .initialSetup: InitialSetupView(model: model)

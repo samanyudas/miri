@@ -12,6 +12,9 @@ struct InitialSetupView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                if let notice = model.effectiveLicenseNotice, notice.severity == .success {
+                    Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail)
+                }
                 ConfigurationIssueNotice(model: model)
                 SettingsSection(String(localized: "Window management")) {
                     status

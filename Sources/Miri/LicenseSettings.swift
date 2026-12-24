@@ -4,10 +4,14 @@ import SwiftUI
 
 struct LicenseSettings: View {
     let license: LicenseManager
+    let deepLink: LicenseDeepLinkHandler
     @State private var copiedKey = false
     @State private var resetCopiedKey: Task<Void, Never>?
     @State private var confirmDeactivate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.presenter) private var presenter
+
+    private var displayedNotice: LicenseNotice? { deepLink.notice ?? license.notice }
 
     private var macName: String { Host.current().localizedName ?? String(localized: "This Mac") }
 
@@ -18,9 +22,22 @@ struct LicenseSettings: View {
                     .padding(.top, 4)
             }
         } content: {
-            if let notice = license.notice {
+            if let replacement = deepLink.pendingReplacement {
+                LicenseReplacementBanner(
+                    replacement: replacement,
+                    isBusy: license.isBusy,
+                    onConfirm: {
+                        deepLink.confirmReplacement(
+                            license: license,
+                            onActivationSucceeded: { presenter?.presentAfterDeepLinkActivation() }
+                        )
+                    },
+                    onCancel: { deepLink.cancelReplacement() }
+                )
+            }
+            if let notice = displayedNotice {
                 Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {
-                    if license.cleanupPending {
+                    if license.cleanupPending && deepLink.notice == nil {
                         Button("Try Again") {
                             license.retryCleanup()
                         }
@@ -37,6 +54,8 @@ struct LicenseSettings: View {
                 }
                 .alert(String(localized: "Deactivate Miri on this Mac?"), isPresented: $confirmDeactivate) {
                     Button(String(localized: "Deactivate"), role: .destructive) {
+                        deepLink.clearNotice()
+                        deepLink.cancelReplacement()
                         Task { await license.deactivate() }
                     }
                     Button(String(localized: "Cancel"), role: .cancel) {}
@@ -63,6 +82,9 @@ struct LicenseSettings: View {
             resetCopiedKey?.cancel()
             resetCopiedKey = nil
             copiedKey = false
+        }
+        .onChange(of: license.notice) { _, newValue in
+            if newValue != nil { deepLink.clearNotice() }
         }
     }
 
@@ -150,6 +172,7 @@ struct LicenseSettings: View {
                 )
             ) {
                 Button {
+                    deepLink.clearNotice()
                     Task { await license.validate() }
                 } label: {
                     HStack(spacing: 5) {
