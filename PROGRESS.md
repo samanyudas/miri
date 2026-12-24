@@ -14,9 +14,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 ## Done
 
 - **24 Dec 2026 (Full-height stacks and one Column Stack Picker, `feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), [engine PR #280](https://github.com/samanyudas/paneru/pull/280)):** Added **Stack layout** (`Split height` / `Full height`) to Settings with a live preview, and one **Column Stack Picker** in Miri dock, the wider list with a tinted **Active** row that Sam chose.
-  With **Slide pictures of windows** on, `⌃⌥↑` and `⌃⌥↓` slide the windows of a full-height stack, a layout change moves in about 0.33 s, and moves beside such a stack slide pictures too.
+  With **Slide pictures of windows** on, `⌃⌥↑` and `⌃⌥↓` slide the windows of a full-height stack, and layout changes and moves beside it slide pictures too.
   Pictures now sit in memory shared with the window server, so slides start on time, and they show the focus each window has.
-  Pinned `vendor/paneru` to `4945b88b` and moved `sync-commit` to it.
+  Pinned `vendor/paneru` to `cfd7c050` and moved `sync-commit` to it.
 - **24 Dec 2026 (Random engine tests with misbehaving apps and displays, `test/random-faults-760`, [#760](https://github.com/samanyudas/miri/issues/760), [engine PR #283](https://github.com/samanyudas/paneru/pull/283)):** Random engine tests only pressed Miri's own commands, so they never tried a hung app, a late move, or a display unplugged at a bad moment.
   They do now, and they find [#754](https://github.com/samanyudas/miri/issues/754), [#657](https://github.com/samanyudas/miri/issues/657), and [#377](https://github.com/samanyudas/miri/issues/377) again when those fixes are turned off.
   The pin fixes the bugs they found: [#769](https://github.com/samanyudas/miri/issues/769), [#770](https://github.com/samanyudas/miri/issues/770), [#771](https://github.com/samanyudas/miri/issues/771), [#779](https://github.com/samanyudas/miri/issues/779), [#780](https://github.com/samanyudas/miri/issues/780), and 17 that were not reproduced in the app.
