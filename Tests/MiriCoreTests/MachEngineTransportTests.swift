@@ -40,6 +40,13 @@ private final class LocalMachServer: @unchecked Sendable {
         let carriedPort: mach_port_t?
     }
 
+    /// Waits outside the Swift concurrency thread pool, so a sender that is a `Task` can start on a busy machine.
+    func receiveOffPool(timeoutMs: mach_msg_timeout_t) async -> Received? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: self.receive(timeoutMs: timeoutMs)) }
+        }
+    }
+
     func receive(timeoutMs: mach_msg_timeout_t = 2_000) -> Received? {
         var buffer = [UInt64](repeating: 0, count: 32)
         return buffer.withUnsafeMutableBytes { buf in
@@ -539,7 +546,7 @@ struct MachEngineTransportTests {
         // 3) Cancelling an in-flight query resumes immediately with CancellationError.
         let cancelClient = EngineClient(transport: transport, requestTimeout: .seconds(10))
         let queryTask = Task { try await cancelClient.queryState() }
-        let received = try #require(server.receive(timeoutMs: 2_000))
+        let received = try #require(await server.receiveOffPool(timeoutMs: 30_000))
         queryTask.cancel()
         await #expect(throws: CancellationError.self) {
             _ = try await queryTask.value
