@@ -444,6 +444,10 @@ private struct DockColumnSlotView: View {
                 actions.clearHoveredColumn(column.columnIndex)
             }
         }
+        // The slot keeps its hover when a window joins or leaves the column, so choose again between tooltip and picker.
+        .onChange(of: Set(column.allWindows.map(\.id))) {
+            if isHovered { actions.setHoveredColumn(column) }
+        }
         .help(slotHelpText)
         .accessibilityLabel(slotAccessibilityLabel)
         .accessibilityIdentifier("miri.dock.slot.\(columnIndex)")
@@ -455,6 +459,7 @@ private struct DockColumnSlotView: View {
         if groups.count > 1 {
             let overlap = MiriDockGeometry.mixedAppIconSpacing(groupCount: groups.count)
             let frontGroupId = activeGroupId
+            let frontIndex = groups.firstIndex(where: { $0.id == frontGroupId }) ?? 0
             HStack(spacing: overlap) {
                 ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     let isFront = group.id == frontGroupId
@@ -466,7 +471,8 @@ private struct DockColumnSlotView: View {
                         promoted: isPromoted,
                         castShadow: isFront || index > 0
                     )
-                    .zIndex(isFront ? 2 : Double(index) * 0.1)
+                    // Icons go further back away from the active one, so an edge of each stays in view.
+                    .zIndex(-Double(abs(index - frontIndex)))
                 }
             }
             .animation(

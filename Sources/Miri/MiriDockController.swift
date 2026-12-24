@@ -294,6 +294,9 @@ final class MiriDockController {
     // MARK: - Slot interactions
 
     func activate(column: MiriDockColumn) {
+        // The click decides what shows, so a hover that still waits must not open the picker after it.
+        pickerHoverTask?.cancel()
+        pickerHoverTask = nil
         switch MiriDockSlotClickAction.resolve(
             for: column,
             openPickerColumnIndex: state.openPickerColumn?.columnIndex)
@@ -772,21 +775,19 @@ final class MiriDockController {
             if let openColumn = self.state.openPickerColumn {
                 let sameWorkspace = self.openPickerWorkspaceId == finalSnapshot.nativeWorkspaceId
                 let openWindowIds = Set(openColumn.allWindows.map(\.id))
+                // A stack that moves to another slot closes the picker, which stays over the slot it opened from.
                 let updatedColumn =
                     sameWorkspace
-                    ? (finalSnapshot.columns.first(where: {
+                    ? finalSnapshot.columns.first(where: {
                         $0.columnIndex == openColumn.columnIndex
                             && $0.allWindows.contains(where: { openWindowIds.contains($0.id) })
-                    })
-                        ?? finalSnapshot.columns.first(where: {
-                            $0.allWindows.contains(where: { openWindowIds.contains($0.id) })
-                        })) : nil
+                    }) : nil
                 if let updatedColumn, updatedColumn.isStack {
                     let livePickerIds = Set(updatedColumn.allWindows.map(\.id))
                     self.pickerRowHitFrames = self.pickerRowHitFrames.filter { livePickerIds.contains($0.key) }
-                    let countChanged = updatedColumn.allWindows.count != openColumn.allWindows.count
+                    let rowsChanged = updatedColumn.allWindows != openColumn.allWindows
                     self.state.openPickerColumn = updatedColumn
-                    if countChanged {
+                    if rowsChanged {
                         self.resizeOpenPickerPanel()
                     }
                 } else {

@@ -362,8 +362,6 @@ public struct MiriDockColumn: Equatable, Identifiable, Sendable {
         return windows.first(where: \.isFocused) ?? windows.first(where: \.isColumnActive) ?? windows.first
     }
 
-    public var primaryWindow: MiriDockWindow? { activeWindow }
-
     public init(
         columnIndex: UInt32, appGroups: [MiriDockAppGroup], isFocused: Bool, visibility: MiriDockColumnVisibility
     ) {

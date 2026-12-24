@@ -174,7 +174,7 @@ An opening bracket `[` means left and a closing bracket `]` means right, for bot
 Sam chose this rule in [issue #92](https://github.com/samanyudas/miri/issues/92), which reversed the earlier join defaults.
 Stacking moves only the focused window into the neighboring column, and the rest of its old stack stays in place.
 In the first or last column, stacking toward the edge does nothing.
-In **Full height** stack layout, `⌃⌥↑` and `⌃⌥↓` cycle through every window in the stack at 100% column height without leaving the column, and a per-column tab toggle shortcut is dropped ([#777](https://github.com/samanyudas/miri/issues/777)).
+In **Full height** stack layout, `⌃⌥↑` and `⌃⌥↓` move to the previous or next window of the stack at 100% column height and stop at its first and last window, and a per-column tab toggle shortcut is dropped ([#777](https://github.com/samanyudas/miri/issues/777)).
 With **Slide pictures of windows** on, the next window of the stack slides in from below or above, with the curve and length that `⌃⌥←` and `⌃⌥→` have between columns.
 Without it, the next window shows at once.
 

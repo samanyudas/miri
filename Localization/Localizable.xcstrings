@@ -997,7 +997,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ (%lld okna)"
+            "value": "%@ (liczba okien: %lld)"
           }
         },
         "pt-BR": {
@@ -3249,7 +3249,7 @@
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@, %lld okna"
+            "value": "%@, liczba okien: %lld"
           }
         },
         "pt-BR": {
@@ -4700,7 +4700,7 @@
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%lld okna"
+            "value": "Liczba okien: %lld"
           }
         },
         "pt-BR": {
