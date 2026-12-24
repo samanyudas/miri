@@ -309,6 +309,200 @@ struct MiriDockTests {
         #expect(sameRowItems[1].secondaryLabel == String(localized: "Window 2 in stack"))
     }
 
+    @Test func unifiedColumnStackPickerListsAllAppsInStackOrderWithDisambiguation() {
+        // 5 distinct apps in one column: every window appears in stack order with no 3-app cap.
+        let fiveApps: [(Int32, String, String, String)] = [
+            (1, "com.apple.Safari", "Safari", "Docs"),
+            (2, "com.apple.Terminal", "Terminal", "zsh"),
+            (3, "com.apple.Notes", "Notes", "Ideas"),
+            (4, "com.apple.finder", "Finder", "Projects"),
+            (5, "com.apple.mail", "Mail", "Inbox"),
+        ]
+        let fiveAppColumn = MiriDockColumn(
+            columnIndex: 0,
+            appGroups: fiveApps.enumerated().map { row, entry in
+                MiriDockAppGroup(
+                    id: "0:\(entry.1)", bundleId: entry.1, appName: entry.2,
+                    windows: [
+                        MiriDockWindow(
+                            id: entry.0, bundleId: entry.1, appName: entry.2, title: entry.3,
+                            row: row, isFocused: row == 3, isVisible: true)
+                    ],
+                    isFocused: row == 3)
+            },
+            isFocused: true, visibility: .visible)
+        let fiveItems = MiriDockPickerItem.items(for: fiveAppColumn)
+        #expect(fiveItems.count == 5)
+        #expect(fiveItems.map(\.id) == [1, 2, 3, 4, 5])
+        #expect(fiveItems.map(\.bundleId) == fiveApps.map(\.1))
+        #expect(fiveItems.map(\.secondaryLabel) == ["Safari", "Terminal", "Notes", "Finder", "Mail"])
+        #expect(fiveItems[3].isFocused == true)
+
+        // Interleaved mixed-app column with duplicate titles within the same app and matching titles across apps.
+        let mixedColumn = MiriDockColumn(
+            columnIndex: 1,
+            appGroups: [
+                MiriDockAppGroup(
+                    id: "1:com.apple.Safari", bundleId: "com.apple.Safari", appName: "Safari",
+                    windows: [
+                        MiriDockWindow(
+                            id: 10, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0,
+                            isFocused: false, isVisible: true),
+                        MiriDockWindow(
+                            id: 12, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 2,
+                            isFocused: true, isVisible: true),
+                        MiriDockWindow(
+                            id: 13, bundleId: "com.apple.Safari", appName: "Safari", title: "   ", row: 3,
+                            isFocused: false, isVisible: true),
+                    ],
+                    isFocused: true),
+                MiriDockAppGroup(
+                    id: "1:com.apple.Notes", bundleId: "com.apple.Notes", appName: "Notes",
+                    windows: [
+                        MiriDockWindow(
+                            id: 11, bundleId: "com.apple.Notes", appName: "Notes", title: "Docs", row: 1,
+                            isFocused: false, isVisible: true)
+                    ],
+                    isFocused: false),
+            ],
+            isFocused: true, visibility: .visible)
+        let mixedItems = MiriDockPickerItem.items(for: mixedColumn)
+        // Ordered strictly by engine stack row (0, 1, 2, 3), not grouped by app.
+        #expect(mixedItems.map(\.id) == [10, 11, 12, 13])
+        // Duplicate same-app titles get app name + stack position; distinct app with same title gets app name alone.
+        #expect(mixedItems[0].secondaryLabel == String(localized: "Safari - \(String(localized: "Window 1 in stack"))"))
+        #expect(mixedItems[1].secondaryLabel == "Notes")
+        #expect(mixedItems[2].secondaryLabel == String(localized: "Safari - \(String(localized: "Window 3 in stack"))"))
+        #expect(mixedItems[3].displayTitle == String(localized: "Untitled window"))
+        #expect(mixedItems[3].secondaryLabel == String(localized: "Safari - \(String(localized: "Window 4 in stack"))"))
+    }
+
+    @Test func unifiedSlotClickActionsAndColumnActiveFromEngineHistory() throws {
+        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
+        let singleCol = snapshot.columns[0]  // Terminal 101 (unfocused single window)
+        let focusedStack = snapshot.columns[1]  // Safari 201, 202 (focused) + Terminal 203
+
+        // Single-window column always focuses directly whether unfocused or focused.
+        #expect(MiriDockSlotClickAction.resolve(for: singleCol, openPickerColumnIndex: nil) == .focusWindow(101))
+        let focusedSingle = snapshot.updatingFocus(windowId: 101).columns[0]
+        #expect(MiriDockSlotClickAction.resolve(for: focusedSingle, openPickerColumnIndex: nil) == .focusWindow(101))
+
+        // Already-focused multi-window stack toggles the unified Column Stack Picker.
+        #expect(
+            MiriDockSlotClickAction.resolve(for: focusedStack, openPickerColumnIndex: nil)
+                == .openPicker(focusedStack.columnIndex))
+        #expect(
+            MiriDockSlotClickAction.resolve(for: focusedStack, openPickerColumnIndex: focusedStack.columnIndex)
+                == .closePicker)
+        #expect(
+            MiriDockSlotClickAction.resolve(for: focusedStack, openPickerColumnIndex: 99)
+                == .openPicker(focusedStack.columnIndex))
+
+        // Optimistic focus shift preserves the unfocused stack's active member (202).
+        let shifted = snapshot.updatingFocus(windowId: 301)
+        let unfocusedStack = shifted.columns[1]
+        #expect(!unfocusedStack.isFocused)
+        #expect(unfocusedStack.activeWindow?.id == 202)
+        #expect(MiriDockSlotClickAction.resolve(for: unfocusedStack, openPickerColumnIndex: nil) == .focusWindow(202))
+        #expect(shifted.scrollTargetWindowId(for: MiriDockScrollStep(axis: .horizontal, step: -1)) == 202)
+
+        // Fresh projection from engine state (e.g., after toggling Miri dock off and back on) resolves
+        // the unfocused stack's active window directly from Paneru's `column_active` field.
+        let reloadedJSON = Data(
+            """
+            {
+              "active": { "display_id": 1, "native_workspace_id": 10, "focused_window_id": 301 },
+              "virtual_workspaces": [
+                {
+                  "number": 1, "native_workspace_id": 10, "active": true, "shown": true,
+                  "windows": [
+                    {
+                      "window_id": 201, "bundle_id": "com.apple.Safari", "app_name": "Safari", "title": "Top",
+                      "focused": false, "floating": false, "visible": true, "column": 0, "row": 0,
+                      "column_active": false
+                    },
+                    {
+                      "window_id": 202, "bundle_id": "com.apple.Terminal", "app_name": "Terminal", "title": "Second",
+                      "focused": false, "floating": false, "visible": true, "column": 0, "row": 1,
+                      "column_active": true
+                    },
+                    {
+                      "window_id": 301, "bundle_id": "com.apple.Notes", "app_name": "Notes", "title": "Other",
+                      "focused": true, "floating": false, "visible": true, "column": 1, "row": 0,
+                      "column_active": true
+                    }
+                  ]
+                }
+              ]
+            }
+            """.utf8)
+        let reloaded = MiriDockSnapshot.project(
+            state: try EngineQueryState(json: reloadedJSON), excludingBundle: "io.github.samanyudas.miri.dev")
+        #expect(reloaded.columns[0].activeWindow?.id == 202)
+        #expect(
+            MiriDockSlotClickAction.resolve(for: reloaded.columns[0], openPickerColumnIndex: nil) == .focusWindow(202))
+        #expect(reloaded.scrollTargetWindowId(for: MiriDockScrollStep(axis: .horizontal, step: -1)) == 202)
+    }
+
+    @Test func estimatedStripSpanAccountsForWideMixedAppSlots() {
+        let single = MiriDockColumn(
+            columnIndex: 0,
+            appGroups: [
+                MiriDockAppGroup(
+                    id: "0:a", bundleId: "a", appName: "A",
+                    windows: [
+                        MiriDockWindow(
+                            id: 1, bundleId: "a", appName: "A", title: "1", row: 0, isFocused: false, isVisible: true)
+                    ],
+                    isFocused: false)
+            ],
+            isFocused: false, visibility: .visible)
+        let sameAppThree = MiriDockColumn(
+            columnIndex: 1,
+            appGroups: [
+                MiriDockAppGroup(
+                    id: "1:a", bundleId: "a", appName: "A",
+                    windows: (0..<3).map { row in
+                        MiriDockWindow(
+                            id: Int32(10 + row), bundleId: "a", appName: "A", title: "\(row)", row: row,
+                            isFocused: false, isVisible: true)
+                    },
+                    isFocused: false)
+            ],
+            isFocused: false, visibility: .visible)
+        let fiveApps = MiriDockColumn(
+            columnIndex: 2,
+            appGroups: (0..<5).map { idx in
+                MiriDockAppGroup(
+                    id: "2:app\(idx)", bundleId: "app\(idx)", appName: "App\(idx)",
+                    windows: [
+                        MiriDockWindow(
+                            id: Int32(20 + idx), bundleId: "app\(idx)", appName: "App\(idx)", title: "w", row: idx,
+                            isFocused: false, isVisible: true)
+                    ],
+                    isFocused: false)
+            },
+            isFocused: false, visibility: .visible)
+
+        #expect(MiriDockGeometry.estimatedSlotWidth(for: single) == 40)
+        #expect(MiriDockGeometry.estimatedSlotWidth(for: sameAppThree) == 68)
+        #expect(MiriDockGeometry.estimatedSlotWidth(for: fiveApps) == 96)
+
+        // 12 five-app columns exceed a 1100 pt horizontal strip span even though 12 * 46 = 552 would not.
+        let wideStrip = (0..<12).map { idx in
+            MiriDockColumn(
+                columnIndex: UInt32(idx), appGroups: fiveApps.appGroups, isFocused: false, visibility: .visible)
+        }
+        #expect(
+            MiriDockGeometry.estimatedStripSpan(columns: wideStrip, placement: .bottom) == CGFloat(12 * 96 + 11 * 4))
+        #expect(MiriDockGeometry.estimatedStripSpan(columns: wideStrip, placement: .bottom) > 1100)
+        #expect(
+            MiriDockGeometry.estimatedStripSpan(columns: [single, sameAppThree], placement: .left)
+                == CGFloat(2 * 38 + 4))
+        #expect(MiriDockGeometry.estimatedStripSpan(columns: [], placement: .bottom) == 0)
+    }
+
     @Test func geometryAnchorsHoverBandsDragThresholdAndMagneticPockets() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
 

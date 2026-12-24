@@ -33,7 +33,8 @@ The initial default installation also backs up the file before adding its versio
 | Width presets | `[0.25, 0.33, 0.5, 0.66, 0.75]` | `[options].preset_column_widths`, cycled by Control-Option-R. |
 | Inner gap | `8` points | `[miri].inner_gap`. Miri writes half of it as per-window padding in `[windows.miri-gaps]`. |
 | Outer gap | `8` points | `[miri].outer_gap`. Miri writes it minus the per-window padding to each `[padding]` side. |
-| Stack limit | `5` windows | `[options].stack_limit`, a number from 1 or `"fit"`. The engine caps it at what fits on each display. |
+| Stack layout | Split height | `[options].stack_layout`, `"split"` (default) or `"full_height"`. Full height gives every stacked window 100% column height with one window in front and no per-column tab bar. |
+| Stack limit | `5` windows | `[options].stack_limit`, a number from 1 or `"fit"`. In `"split"` mode, `"fit"` is **Fit the display** and numbers cap at what fits on each display; in `"full_height"` mode, `"fit"` is **No limit** and numeric caps apply without display-height capping. |
 | Maximized stacked window opens | Right of its stack | `[options].maximized_window_side`, `"left"` or `"right"`. |
 | When focusing a column | Reveal on screen | `[options].auto_center`: `false` (Reveal on screen), `"wide"` (Wide displays only, aspect ratio 2:1 or wider), or `true` (Always center). |
 | When a window closes, focus | Left | `[options].focus_on_close`, `"left"` or `"right"`. Falls back to the opposite side at the end of a strip. |
@@ -61,8 +62,10 @@ Miri binds the engine's `window_step_grow` and `window_step_shrink`, which chang
 ## Layout behavior and remaining controls
 
 Focus reveal and Dock reservation follow [V1 interactions](release-scope.md#v1-interactions).
+The stack layout is an engine option, `[options].stack_layout`, which holds `"split"` (default, **Split height**) or `"full_height"` (**Full height**, every multi-window stack gives the active window 100% column height without a per-column tab bar; [#777](https://github.com/samanyudas/miri/issues/777)).
 The stack limit is an engine option, `[options].stack_limit`, which holds a number from 1 or `"fit"` and defaults to `5`.
-Settings writes it, and the engine caps it at what fits on each display.
+In **Split height** mode, Settings labels `"fit"` as **Fit the display** and the engine caps numeric limits at what fits on each display.
+In **Full height** mode, Settings labels `"fit"` as **No limit** and applies numeric caps without display-height capping, since stacked windows no longer divide vertical height.
 The side where a maximized stacked window opens is an engine option, `[options].maximized_window_side`, which holds `"left"` or `"right"` and defaults to `"right"`.
 Settings writes it as **Maximized stacked window opens**, and [Maximizing a window](release-scope.md#maximizing-a-window) records the behavior.
 The adjacent column that receives focus when the focused window closes or its app quits is an engine option, `[options].focus_on_close`, which holds `"left"` or `"right"` and defaults to `"left"`.
@@ -126,7 +129,7 @@ Dragging the dock's handle past the drag threshold reveals magnetic drop pockets
 Dock visibility (`[miri].miri_dock_visibility`) supports `"contextual_peek"` (default) and `"always"`.
 Contextual peek stays hidden at rest and while typing, and appears during keyboard or trackpad strip navigation, window drags, and edge hover.
 When inactive-window dimming is enabled for the dock (`[miri].miri_dock_dim_inactive = true`, default `false`), the dock chrome dims while keeping the focused ring and viewport lens distinguishable from dimmed off-screen slots.
-The [Miri dock plan](v2-roadmap.md#miri-dock) defines stack representation and the handling of several windows from the same app.
+The [Miri dock plan](v2-roadmap.md#miri-dock) defines column representation and the unified Column Stack Picker for multi-window columns ([#777](https://github.com/samanyudas/miri/issues/777)).
 
 ## Gesture controls
 
@@ -283,7 +286,7 @@ Miri checks for updates daily and asks before installing.
 If users enable automatic updates, Miri installs updates silently in the background at startup.
 
 The engine restores its layout after a start or crash restart.
-The minimap and tabbed columns remain v2 work, while inactive-window dimming and Settings > Window Rules are implemented on `main`.
+The minimap remains v2 work, while full-height stacks (`[options].stack_layout`), the unified Miri dock picker, inactive-window dimming, and Settings > Window Rules are implemented on `main` (per-column floating tab bar overlays are dropped; [#777](https://github.com/samanyudas/miri/issues/777)).
 
 ## Open configuration decisions
 

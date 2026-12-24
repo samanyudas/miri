@@ -76,6 +76,7 @@ private func makeRealisticWindowValue(index: Int, focused: Bool) -> MessagePackV
         .init(.string("column"), index == 29 ? .nil : .uint(UInt64(index / 2))),
         .init(.string("row"), index == 29 ? .nil : .uint(UInt64(index % 2))),
         .init(.string("tabbed"), .bool(false)),
+        .init(.string("column_active"), index == 29 ? .nil : .bool(focused || index.isMultiple(of: 2))),
         .init(.string("auto_floats"), .bool(index == 29)),
     ]
     if index.isMultiple(of: 7) {
@@ -272,6 +273,7 @@ struct DirectMessagePackDecodeTests {
             maybeAddOptional(&entries, key: "visible") { .bool(rng.nextBool()) }
             maybeAddOptional(&entries, key: "column", value: randomUInt32)
             maybeAddOptional(&entries, key: "row", value: randomUInt32)
+            maybeAddOptional(&entries, key: "column_active") { .bool(rng.nextBool()) }
             maybeAddOptional(&entries, key: "frame", value: randomFrame)
             maybeAddOptional(&entries, key: "auto_floats") { .bool(rng.nextBool()) }
             maybeAddOptional(&entries, key: "manual_override") { .bool(rng.nextBool()) }

@@ -281,7 +281,7 @@ Adding Shift with Left Arrow or Right Arrow moves the focused column to the firs
 Each direction also accepts H, J, K, and L, and W, A, S, and D.
 [Keybinding reference](keybinding%20reference.md) records these bindings.
 Shortcut recording follows [Binding customization](keybinding%20reference.md#binding-customization).
-Tabbed columns and the minimap are deferred to v2.
+The minimap is deferred to v2, while the per-column floating tab bar UI is dropped in favor of Settings > Layout > Stacks > **Stack layout** (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock ([#777](https://github.com/samanyudas/miri/issues/777)).
 Settings > Window Rules (`#569`) is implemented on `main` for per-app and per-window float/keep-tiled rules, Open in background, display assignment, and initial width (`[windows.*].width`, including `"complement_focused"`).
 Display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
 An opt-in focused window border (`decorations.active.border.*`, with color and width controls) is available in Settings > Layout, as Sam decided on 16 December 2026.
@@ -324,9 +324,9 @@ The stack returns to its normal order when focus reaches another managed window.
 Miri does not temporarily activate stack apps to restore the order while Finder has focus.
 
 A stack holds a limited number of windows, and a Stack command that would exceed the limit starts a new column instead.
-Settings chooses the limit: fit the display, which allows as many windows as fit in a column at the minimum window height, or a set number from 1 up to that.
-The default is a set number of 5, and the limit in use never exceeds what fits on the display the stack is on.
-There is no unlimited option, because a column cannot show more windows than fit at the minimum height ([#44](https://github.com/samanyudas/miri/issues/44)).
+Settings > Layout > Stacks exposes **Stack layout** (`[options].stack_layout`): **Split height** (default, dividing column height vertically as described above) or **Full height** (every multi-window column gives the active window 100% column height with no per-column tab bar overlay; [#777](https://github.com/samanyudas/miri/issues/777)).
+In **Split height** mode, **Windows per stack** chooses **Fit the display** (`"fit"`, as many windows as fit at the minimum window height) or a set number from 1 up to that, defaulting to `5` and never exceeding what fits on the display ([#44](https://github.com/samanyudas/miri/issues/44)).
+In **Full height** mode, **Windows per stack** replaces **Fit the display** with **No limit** (`"fit"`, unlimited) because windows no longer divide vertical height, and numeric caps apply without display-height capping.
 Lowering the limit leaves existing stacks unchanged, and the new limit applies to the next Stack command or drop.
 
 ### Dragging windows
@@ -446,8 +446,8 @@ Known limitations:
 V2 contains further quality-of-life improvements.
 V2 includes an optional custom Miri dock that can be enabled or disabled.
 The Miri dock is enabled by default.
-The Miri dock dims when inactive-window dimming is enabled and shows multiple app icons for a stack containing windows from multiple apps.
-The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries, same-app window-count badges, and a window-title picker for individual window selection.
+The Miri dock dims when inactive-window dimming is enabled and shows all distinct app icons for a multi-app stack with no 3-app cap or `+N` badge.
+The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries and the unified Column Stack Picker for every multi-window column ([#777](https://github.com/samanyudas/miri/issues/777)).
 The [v2 roadmap](v2-roadmap.md) records deferred work and candidate improvements separately.
 
 ## System access

@@ -668,6 +668,43 @@ final class StackLimitConfigurationTests {
         #expect(StackLimit.offeredCounts(fit: 6, configured: .count(Int.max)) == [1, 2, 3, 4, 5, 6, Int.max])
         #expect(StackLimit.offeredCounts(fit: 0, configured: .fit) == [1])
     }
+
+    @Test func stackLayoutDefaultsPersistsValidatesAndUpdatesStackLimitChoices() throws {
+        let defaultStore = try store("")
+        #expect(defaultStore.settings.stackLayout == .split)
+        #expect(try TOMLDocument(contents()).value(at: ["options", "stack_layout"]) == .string("split"))
+
+        try defaultStore.update(reduceMotion: false) { $0.stackLayout = .fullHeight }
+        #expect(defaultStore.settings.stackLayout == .fullHeight)
+        #expect(try TOMLDocument(contents()).value(at: ["options", "stack_layout"]) == .string("full_height"))
+
+        let reloaded = try store(try contents())
+        #expect(reloaded.settings.stackLayout == .fullHeight)
+
+        try defaultStore.update(reduceMotion: false) { $0.stackLayout = .split }
+        #expect(try TOMLDocument(contents()).value(at: ["options", "stack_layout"]) == .string("split"))
+
+        for bad in ["\"tabbed\"", "true", "1"] {
+            let text = "[options]\nstack_layout = \(bad)\n"
+            let badStore = try store(text)
+            guard case .invalidValue(let key, let message) = badStore.issue else {
+                Issue.record("Expected invalidValue for \(bad), got \(String(describing: badStore.issue))")
+                continue
+            }
+            #expect(key == "options.stack_layout", "\(bad)")
+            #expect(!message.isEmpty, "\(bad)")
+            #expect(try contents() == text)
+        }
+
+        // Windows per stack switches "Fit the display" to "No limit" and offers numeric caps without height capping.
+        #expect(StackLimit.unlimitedOptionTitle(for: .split) == String(localized: "Fit the display"))
+        #expect(StackLimit.unlimitedOptionTitle(for: .fullHeight) == String(localized: "No limit"))
+        #expect(StackLimit.offeredCounts(fit: 3, configured: .fit, layout: .fullHeight) == [1, 2, 3, 4, 5, 6, 7, 8])
+        #expect(
+            StackLimit.offeredCounts(fit: 3, configured: .count(12), layout: .fullHeight)
+                == [1, 2, 3, 4, 5, 6, 7, 8, 12])
+        #expect(StackLimit.offeredCounts(fit: 10, configured: .fit, layout: .fullHeight) == Array(1...10))
+    }
 }
 
 final class GestureConfigurationTests {
