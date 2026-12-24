@@ -8,7 +8,6 @@ struct LicenseSettings: View {
     @State private var copiedKey = false
     @State private var resetCopiedKey: Task<Void, Never>?
     @State private var confirmDeactivate = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.presenter) private var presenter
 
     private var displayedNotice: LicenseNotice? { deepLink.notice ?? license.notice }
@@ -17,11 +16,6 @@ struct LicenseSettings: View {
 
     var body: some View {
         SettingsPage(title: String(localized: "License")) {
-            if license.storedLicense?.environment == .sandbox || license.environment == .sandbox {
-                SandboxPill()
-                    .padding(.top, 4)
-            }
-        } content: {
             if let replacement = deepLink.pendingReplacement {
                 LicenseReplacementBanner(
                     replacement: replacement,
@@ -45,28 +39,40 @@ struct LicenseSettings: View {
                 }
             }
             if let stored = license.storedLicense {
-                VStack(alignment: .leading, spacing: 16) {
-                    heroCard(for: stored)
-                    detailsGroup(for: stored)
-                    deactivateGroup
-                    SupportHelpFooter(linkColor: Palette.accentText, linkWeight: .medium, spacing: 5, font: .detail)
-                        .padding(.top, 6)
-                }
-                .alert(String(localized: "Deactivate Miri on this Mac?"), isPresented: $confirmDeactivate) {
-                    Button(String(localized: "Deactivate"), role: .destructive) {
-                        deepLink.clearNotice()
-                        deepLink.cancelReplacement()
-                        Task { await license.deactivate() }
+                hero(for: stored)
+                SettingsSection(String(localized: "License")) {
+                    SettingsRow(
+                        title: String(localized: "License key"),
+                        detail: stored.maskedKey,
+                        monospacedDetail: true
+                    ) {
+                        Button(copiedKey ? "Copied" : "Copy") { copyLicenseKey(stored.licenseKey) }
+                            .fixedSize()
                     }
-                    Button(String(localized: "Cancel"), role: .cancel) {}
-                } message: {
-                    Text(
-                        String(
-                            localized:
-                                "Window management pauses until you activate again. Your license becomes available on another Mac."
-                        )
-                    )
+                    SettingsRow(
+                        title: String(localized: "Last verified"),
+                        detail: stored.lastValidatedAt.formatted(date: .abbreviated, time: .shortened)
+                    ) {
+                        Button(license.isBusy ? "Verifying…" : "Verify") {
+                            deepLink.clearNotice()
+                            Task { await license.validate() }
+                        }
+                        .disabled(license.isBusy)
+                        .fixedSize()
+                    }
                 }
+                SettingsSection(String(localized: "This Mac")) {
+                    SettingsRow(
+                        title: macName,
+                        detail: String(
+                            localized: "Deactivating pauses Miri here and frees the license for another Mac.")
+                    ) {
+                        Button("Deactivate…") { confirmDeactivate = true }
+                            .disabled(license.isBusy)
+                            .fixedSize()
+                    }
+                }
+                SupportHelpFooter(linkColor: Palette.accentText, linkWeight: .medium, spacing: 5, font: .detail)
             } else if !license.configuration.enforcementActive {
                 Banner(
                     kind: .info,
@@ -78,6 +84,21 @@ struct LicenseSettings: View {
                 )
             }
         }
+        .alert(String(localized: "Deactivate Miri on this Mac?"), isPresented: $confirmDeactivate) {
+            Button(String(localized: "Deactivate"), role: .destructive) {
+                deepLink.clearNotice()
+                deepLink.cancelReplacement()
+                Task { await license.deactivate() }
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(
+                String(
+                    localized:
+                        "Window management pauses until you activate again. Your license becomes available on another Mac."
+                )
+            )
+        }
         .onDisappear {
             resetCopiedKey?.cancel()
             resetCopiedKey = nil
@@ -88,143 +109,26 @@ struct LicenseSettings: View {
         }
     }
 
-    private func heroCard(for license: StoredLicense) -> some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(Palette.accentTint)
-                    .frame(width: 40, height: 40)
-                Image(systemName: "checkmark.seal")
-                    .font(.sidebarName)
-                    .foregroundStyle(Palette.accentText)
-            }
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(license.planName ?? String(localized: "Miri License"))
-                    .font(.heroTitle)
-                    .foregroundStyle(Palette.primaryText)
-                if let email = license.customerEmail, !email.isEmpty {
-                    Text(email)
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                }
-            }
-
-            Spacer(minLength: 12)
-
-            if let seatLabel = seatUsageLabel(for: license) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(Palette.green)
-                        .frame(width: 6, height: 6)
-                    Text(seatLabel)
-                        .font(.small.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Palette.greenText)
-                }
-                .padding(.leading, 9)
-                .padding(.trailing, 11)
-                .padding(.vertical, 5)
-                .background(Palette.green.opacity(0.12), in: .capsule)
-                .overlay(Capsule().strokeBorder(Palette.green.opacity(0.28), lineWidth: 1))
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
-        .background(Palette.heroTint, in: .rect(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Palette.heroTileBorder, lineWidth: 1)
-        )
-    }
-
-    private func detailsGroup(for stored: StoredLicense) -> some View {
-        SettingsGroup {
-            SettingsRow(
-                title: String(localized: "License key"),
-                detail: stored.maskedKey,
-                monospacedDetail: true
-            ) {
-                Button {
-                    copyLicenseKey(stored.licenseKey)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: copiedKey ? "checkmark" : "doc.on.doc")
-                            .font(.small.weight(.medium))
-                            .foregroundStyle(copiedKey ? Palette.greenText : Palette.secondaryText)
-                        Text(copiedKey ? String(localized: "Copied") : String(localized: "Copy"))
-                            .font(.detail.weight(.medium))
-                            .foregroundStyle(Palette.primaryText)
-                    }
-                    .padding(.leading, 10)
-                    .padding(.trailing, 12)
-                    .frame(height: 28)
-                }
-                .buttonStyle(LicenseRowButtonStyle(reduceMotion: reduceMotion))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: copiedKey)
-            }
-
-            SettingsRow(
-                title: macName,
-                detail: String(
-                    localized:
-                        "Verified \(stored.lastValidatedAt.formatted(date: .abbreviated, time: .shortened))"
-                )
-            ) {
-                Button {
-                    deepLink.clearNotice()
-                    Task { await license.validate() }
-                } label: {
-                    HStack(spacing: 5) {
-                        if license.isBusy {
-                            ProgressView()
-                                .controlSize(.mini)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.small.weight(.medium))
-                                .foregroundStyle(Palette.secondaryText)
-                        }
-                        Text(license.isBusy ? String(localized: "Verifying…") : String(localized: "Verify"))
-                            .font(.detail.weight(.medium))
-                            .foregroundStyle(Palette.primaryText)
-                    }
-                    .padding(.leading, 10)
-                    .padding(.trailing, 12)
-                    .frame(height: 28)
-                }
-                .buttonStyle(LicenseRowButtonStyle(reduceMotion: reduceMotion))
-                .disabled(license.isBusy)
-            }
+    private func hero(for stored: StoredLicense) -> some View {
+        // A developer build that skips the license check can show a license whose check has lapsed.
+        let isActive = license.accessState.isAllowedToRun
+        let status = isActive ? String(localized: "Active") : String(localized: "License check required")
+        let sandbox = stored.environment == .sandbox ? String(localized: "SANDBOX") : nil
+        return HeroCard(
+            eyebrow: [status, sandbox].compactMap(\.self).joined(separator: " · "),
+            eyebrowColor: isActive ? Palette.greenText : Palette.orange,
+            title: stored.planName ?? String(localized: "Miri License"),
+            detail: [seatUsage(for: stored), stored.customerEmail].compactMap(\.self).filter { !$0.isEmpty }
+                .joined(separator: " · "),
+            tint: isActive ? Palette.heroTint : Palette.warningTint
+        ) {
+            SeatStripPicture(used: stored.activationUsage ?? 1, limit: stored.activationLimit ?? 1)
         }
     }
 
-    private var deactivateGroup: some View {
-        SettingsGroup {
-            SettingsRow(
-                title: String(localized: "Deactivate this Mac"),
-                detail: String(localized: "Pauses Miri here and frees the license for another Mac.")
-            ) {
-                Button {
-                    confirmDeactivate = true
-                } label: {
-                    Text(String(localized: "Deactivate…"))
-                        .font(.detail.weight(.medium))
-                        .foregroundStyle(Palette.errorText)
-                        .padding(.horizontal, 12)
-                        .frame(height: 28)
-                        .background(Palette.errorTint, in: .rect(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.errorBorder, lineWidth: 1))
-                        .contentShape(.rect(cornerRadius: 7))
-                }
-                .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
-                .disabled(license.isBusy)
-            }
-        }
-    }
-
-    private func seatUsageLabel(for license: StoredLicense) -> AttributedString? {
-        guard let usage = license.activationUsage, let limit = license.activationLimit else { return nil }
-        return AttributedString(localized: "\(usage) of ^[\(limit) Mac](inflect: true)")
+    private func seatUsage(for stored: StoredLicense) -> String? {
+        guard let usage = stored.activationUsage, let limit = stored.activationLimit else { return nil }
+        return String(AttributedString(localized: "\(usage) of ^[\(limit) Mac](inflect: true)").characters)
     }
 
     private func copyLicenseKey(_ key: String) {
@@ -242,18 +146,33 @@ struct LicenseSettings: View {
     }
 }
 
-private struct LicenseRowButtonStyle: ButtonStyle {
-    let reduceMotion: Bool
+/// A decorative strip with one column per Mac on the license: this Mac, then other Macs in use, then open places.
+private struct SeatStripPicture: View {
+    let used: Int
+    let limit: Int
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                configuration.isPressed ? Palette.sidebarButtonPressed : Palette.sidebarButton,
-                in: .rect(cornerRadius: 7)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.groupRing, lineWidth: 1))
-            .contentShape(.rect(cornerRadius: 7))
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
+    /// The largest plan covers 20 Macs, and more columns than that would not fit.
+    private var columns: Int { min(max(limit, 1), 20) }
+
+    var body: some View {
+        HStack(spacing: columns > 8 ? 2 : 4) {
+            ForEach(0..<columns, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(color(at: index))
+                    .frame(maxWidth: 62)
+            }
+        }
+        .padding(5)
+        .frame(width: 200, height: 64, alignment: .leading)
+        .background(Palette.group, in: .rect(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.heroTileBorder, lineWidth: 1))
+        // A strip starts at the screen's real left, also in Arabic.
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
+    }
+
+    private func color(at index: Int) -> Color {
+        if index == 0 { return Palette.accent }
+        return index < used ? Palette.accent.opacity(0.45) : Palette.heroTile
     }
 }

@@ -257,7 +257,8 @@ struct HeroCard<Illustration: View, Trailing: View>: View {
     let eyebrowColor: Color
     let title: String
     var detail: String?
-    let statusValue: String
+    /// The engine or gesture status for `StatusValue`. A card about anything else leaves it out.
+    var statusValue: String?
     let tint: Color
     var spacing: CGFloat = 26
     @ViewBuilder var illustration: Illustration
@@ -290,8 +291,8 @@ struct HeroCard<Illustration: View, Trailing: View>: View {
 
 extension HeroCard where Trailing == EmptyView {
     init(
-        eyebrow: String, eyebrowColor: Color, title: String, detail: String? = nil, statusValue: String, tint: Color,
-        spacing: CGFloat = 26, @ViewBuilder illustration: () -> Illustration
+        eyebrow: String, eyebrowColor: Color, title: String, detail: String? = nil, statusValue: String? = nil,
+        tint: Color, spacing: CGFloat = 26, @ViewBuilder illustration: () -> Illustration
     ) {
         self.init(
             eyebrow: eyebrow, eyebrowColor: eyebrowColor, title: title, detail: detail, statusValue: statusValue,
