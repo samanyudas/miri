@@ -16,7 +16,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 - **24 Dec 2026 (Missing permission message, `fix/missing-permission-message`, stacked on `fix/clash-notice-ui`):** Right after Accessibility is turned off, macOS can still tell Miri that it is on, while each new engine sees that it is off.
   Miri then showed "Stopped after engine failures" and did not start again.
   Now the engine's answer wins after three such exits: Miri waits for the permission, asks a fresh process, and starts by itself.
-  Not checked on the real desktop yet.
+  Live runs `20261224-185550` (Sam switched the permission) and `20261224-190437` (forced case) pass with engine #282.
 - **24 Dec 2026 (Window clash notices, `fix/clash-notice-ui`):** The clash banner and the System Settings guide measured themselves as 0 by 0, so the banner opened 320 pt wide instead of 440 pt and was cut off.
   Both panels now take the size of their content, and a new `MiriTests` target imports the app and checks that size.
   The menu bar popover and the banner now use the macOS layout, text colors, symbols, accent color, and buttons (Sam's request), and a window clash is a warning instead of a crash.
