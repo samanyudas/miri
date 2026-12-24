@@ -16,7 +16,8 @@ struct MenuContent: View {
                 normalContent
             }
         }
-        .frame(minWidth: 292, idealWidth: 292, maxWidth: 336)
+        // Grows with a longer translation, so the status beside the icon stays on one line.
+        .frame(minWidth: 292, maxWidth: 336)
     }
 
     @ViewBuilder private var licenseBlockedContent: some View {
@@ -85,16 +86,19 @@ struct MenuContent: View {
         return model.sidebarStatus
     }
 
-    /// A title over its status, as the Wi-Fi and Sound menus of macOS show them.
+    /// The app icon beside a title over its status.
     private func titleAndStatus(_ status: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text("Miri")
-                .font(.body.weight(.medium))
-            Text(status)
-                .font(.subheadline)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 10) {
+            MiriAppIcon(size: 30, inset: -2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Miri")
+                    .font(.body.weight(.medium))
+                Text(status)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .combine)
     }
