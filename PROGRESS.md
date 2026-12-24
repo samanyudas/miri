@@ -17,12 +17,12 @@ The current milestone is the remaining open v1 work, such as [release delivery (
   Miri then showed "Stopped after engine failures" and did not start again.
   Now the engine's answer wins after three such exits: Miri waits for the permission, asks a fresh process, and starts by itself.
   Live runs `20261224-185550` (Sam switched the permission) and `20261224-190437` (forced case) pass with engine #282.
+  Pinned `vendor/paneru` to `b64dc916`, so the engine no longer opens Paneru's own permission dialog inside Miri ([engine PR #282](https://github.com/samanyudas/paneru/pull/282)).
 - **24 Dec 2026 (Window clash notices, `fix/clash-notice-ui`):** The clash banner and the System Settings guide measured themselves as 0 by 0, so the banner opened 320 pt wide instead of 440 pt and was cut off.
   Both panels now take the size of their content, and a new `MiriTests` target imports the app and checks that size.
   The menu bar popover and the banner now use the macOS layout, text colors, symbols, accent color, and buttons (Sam's request), and a window clash is a warning instead of a crash.
   The popover header keeps the Miri icon (Sam, 24 Dec).
   Each popover notice is one line with one button, and titles are one weight lighter (Sam, 24 Dec). **Cancel Automatic Start** and **Show Logs in Finder** moved to **More options**.
-  Engine branch `fix/no-permission-dialog-under-miri` stops Paneru's own permission dialog from showing inside Miri. Pin it in its own Miri PR after it merges.
 - **24 Dec 2026 (Late window slides, `fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), [engine PR #285](https://github.com/samanyudas/paneru/pull/285)):** With **Slide pictures of windows** on, some slides started late and jumped most of the way.
   Pictures now rest one frame while macOS draws the cover, and routine window pictures wait while a modifier key is held.
   A slide can still start late when no key is held or right as the keys go down.
