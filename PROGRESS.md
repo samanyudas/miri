@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-23 on branch `feat/full-height-stacks-dock-picker-777`
+Updated: 2026-12-24 on branch `feat/full-height-stacks-dock-picker-777`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -81,7 +81,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 ## Last verification
 
 - **23 Dec 2026 (`feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), local engine commit `e18ce134`):** Passed all engine checks (`cargo fmt --check`, `cargo clippy -- -D warnings` on both default and `--no-default-features`, full workspace test suite including animated mid-flight reversal coverage), Miri checks (`make docs`, `make harness-tests` 175/175, `make shell`, `make actions`, `make swift-invariants`, `make swift-lint`, `make strings`, `make swift-test` 425/425, `make verify`), 3-round `sol-loop` approval on `ef60b06a` (`gpt-6.2-sol`, `high`, 7/7 findings resolved), and live `verify-miri` before (`20261223-212550`) and after (`20261223-212931`) runs.
-  Engine PR [#280](https://github.com/samanyudas/paneru/pull/280) has 2/3 checks passed and is awaiting GitHub macOS runner capacity on `Tests with the default features`; live desktop verification of the clash fix, list picker, and stack-layout animations (`e18ce134`) is ready as soon as Sam is hands-off.
+  Engine PR [#280](https://github.com/samanyudas/paneru/pull/280) has 2/3 checks passed and is awaiting GitHub macOS runner capacity on `Tests with the default features`; live run `20261224-043041` on `e18ce134`: 250 dock scroll steps with 0 clash stops, list picker focus, and both layout animations (4 to 5 visible steps each) work. Sam's hand check and PR media remain.
 - **23 Dec 2026 (`feat/auto-stop-window-clash`, engine pin `faa7a97b`):** Verified every engine CI command locally (`fmt`, all 4 `clippy` passes, `--no-default-features` and default-features workspace tests across [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [#278](https://github.com/samanyudas/paneru/pull/278), and [#279](https://github.com/samanyudas/paneru/pull/279)), `make check` (lint, Swift lint/build/tests, engine lint/build/tests, e2e selftests, DMG packaging), `make verify-engine-lifecycle` (19/19 rules across 18,375 states; 15/15 mutants), and `make verify-paneru-invariants` (7 specs + 57 mutants); live `verify-miri` run `20261223-172445` verified on `b0a2d856` (pending re-run on `faa7a97b` when Sam is hands-off).
 - **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
   Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
