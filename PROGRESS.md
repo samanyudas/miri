@@ -94,8 +94,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   The new size tests fail in all 5 cases with the old sizing.
   Live runs `20261224-070333` (after) and `20261224-070415` (before), on this branch merged with `main` plus engine `fdde2038` and paneru#282: a real fight over two test windows stopped the engine, the whole banner showed, its close button and the popover's `Restart Engine` worked, and Miri resumed after a stand-in `yabai` quit.
   Those runs show the first wording. Run `20261224-080006` repeated the check with the one-line notices, and the banner's own `Restart Engine` button worked too.
-  Dark was rendered off screen only.
-  The icon in the popover header came back after those runs and was rendered off screen only: 7 states, and every status in 22 languages fits on one line.
+  Run `20261224-174829` checked the popover with the Miri icon back in its header: running, after a clash, and waiting for setup, and in German, where it widens to 324 pt to keep the status on one line.
+  The banner in Dark was rendered off screen only.
   Run `20261224-072650` (paneru#282): with the Accessibility permission off, the engine exited 4 times with 77 and opened no dialog of its own.
 - **24 Dec 2026 (`fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), engine `663ede79`):** Every engine CI command passes on Sam's Mac (2,194 tests, 2,302 with default features), as GitHub had no free macOS runner for one job.
   Slides filmed with test windows: 3 of 70 started late before (`20261224-145802`, `20261224-151711`), and 0 of 100 after (`20261224-150106`, `20261224-150349`, `20261224-151936`).
