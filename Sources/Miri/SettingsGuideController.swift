@@ -199,7 +199,7 @@ private struct SettingsGuideView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(content.title)
-                    .font(.rowTitle.weight(.semibold))
+                    .font(.rowTitle.weight(.medium))
                     .foregroundStyle(Palette.primaryText)
                 Text(content.instruction)
                     .font(.detail)

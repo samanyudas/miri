@@ -102,9 +102,9 @@ private struct ConflictBannerView: View {
     private var message: String {
         switch notice {
         case .competingManager(let names):
-            String(localized: "Quit \(names) and Miri will resume automatically.")
+            String(localized: "Quit \(names) to resume.")
         case .externalWindowConflict:
-            String(localized: "Another app was moving windows at the same time.")
+            String(localized: "Another app was moving windows.")
         }
     }
 
@@ -123,7 +123,7 @@ private struct ConflictBannerView: View {
             MiriAppIcon(size: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.body.weight(.semibold))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.primaryText)
                 Text(message)
                     .font(.body)

@@ -16,7 +16,7 @@ struct MenuContent: View {
                 normalContent
             }
         }
-        .frame(minWidth: 274, idealWidth: 280, maxWidth: 336)
+        .frame(minWidth: 292, idealWidth: 292, maxWidth: 336)
     }
 
     @ViewBuilder private var licenseBlockedContent: some View {
@@ -79,9 +79,9 @@ struct MenuContent: View {
         .padding(.bottom, 9)
     }
 
-    /// The notice below the header says why the engine failed, so the header does not repeat it.
+    /// Says what happened. The notice below it says what to do.
     private var headerStatus: String {
-        if case .failed = model.engineState { return String(localized: "Stopped") }
+        if case .failed = model.engineState, !model.stoppedAfterClash { return String(localized: "Stopped") }
         return model.sidebarStatus
     }
 
@@ -89,7 +89,7 @@ struct MenuContent: View {
     private func titleAndStatus(_ status: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("Miri")
-                .font(.body.weight(.semibold))
+                .font(.body.weight(.medium))
             Text(status)
                 .font(.subheadline)
                 .monospacedDigit()
@@ -108,23 +108,30 @@ struct MenuContent: View {
         }
 
         switch model.engineState {
-        case .failed where model.stoppedAfterClash:
-            PopoverNotice(
-                title: String(localized: "Miri stopped to avoid a window clash"),
-                detail: String(localized: "Quit the other app, then restart Miri.")
-            ) {
-                restartButton
-            }
         case .failed(let reason):
-            PopoverNotice(isError: true, title: model.statusText, detail: reason) {
-                restartButton
-                Button("Show Logs in Finder") { openAfterDismiss { model.showLogsInFinder() } }
-            }
-        case .stopped where !model.startBlockers.isEmpty:
-            PopoverNotice(title: model.statusText, detail: AppModel.startsWhenReadySentence) {
-                Button("Open Setup") { openAfterDismiss { presenter.showSettings(.setup) } }
+            PopoverNotice(
+                isError: !model.stoppedAfterClash,
+                title: model.stoppedAfterClash
+                    ? String(localized: "Quit the other app") : String(localized: "The engine stopped")
+            ) {
+                Button("Restart Engine") { model.restart() }
                     .buttonStyle(.borderedProminent)
-                Button(AppModel.cancelAutomaticStartTitle) { model.stop() }
+                    .accessibilityIdentifier("miri.menu.restart")
+            }
+            .help(reason)
+        case .stopped where !model.startBlockers.isEmpty:
+            if let blocker = model.startBlockers.first {
+                PopoverNotice(title: blocker.title) {
+                    if blocker.id == .accessibility {
+                        Button("Allow…") { openAfterDismiss { model.openSystemSettings(for: blocker) } }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("miri.menu.allow")
+                    } else {
+                        Button("Open Setup") { openAfterDismiss { presenter.showSettings(.setup) } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+                .help(AppModel.startsWhenReadySentence)
             }
         case .running, .restarting, .stopped:
             let count = model.setupReviewCount
@@ -135,12 +142,6 @@ struct MenuContent: View {
                 }
             }
         }
-    }
-
-    private var restartButton: some View {
-        Button("Restart Engine") { model.restart() }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("miri.menu.restart")
     }
 
     private var findWindowShortcutLabel: String? {
@@ -200,7 +201,13 @@ struct MenuContent: View {
             Button(setupCheckerTitle) {
                 openAfterDismiss { presenter.showSettings(.setup) }
             }
+            if case .stopped = model.engineState, !model.startBlockers.isEmpty {
+                Button(AppModel.cancelAutomaticStartTitle) { model.stop() }
+            }
             Divider()
+            if case .failed = model.engineState {
+                Button("Show Logs in Finder") { openAfterDismiss { model.showLogsInFinder() } }
+            }
             Button("Copy Diagnostics…") {
                 openAfterDismiss { presenter.show(.diagnostics) }
             }
@@ -351,7 +358,7 @@ private struct PopoverFooterMoreLabel: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 12, weight: .medium))
             Text("More options")
-                .font(.detail.weight(.medium))
+                .font(.detail)
                 .fixedSize()
         }
         .foregroundStyle(hovered ? Palette.primaryText : Palette.secondaryText)
@@ -382,7 +389,7 @@ private struct PopoverFooterButton: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
-                    .font(.detail.weight(.medium))
+                    .font(.detail)
                     .foregroundStyle(hovered ? Palette.primaryText : Palette.secondaryText)
                     .fixedSize()
                 Text(shortcut)
@@ -406,11 +413,10 @@ private struct PopoverFooterButton: View {
     }
 }
 
-/// A notice laid out as macOS alerts are: a system symbol, a bold title, a detail, and system buttons.
+/// One line that names what to fix, with the button that fixes it. A long translation puts the button below.
 private struct PopoverNotice<Actions: View>: View {
     var isError = false
     let title: String
-    var detail: String?
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -419,44 +425,23 @@ private struct PopoverNotice<Actions: View>: View {
                 .symbolRenderingMode(.multicolor)
                 .frame(width: 18)
                 .accessibilityHidden(true)
-            if let detail {
-                VStack(alignment: .leading, spacing: 2) {
-                    titleText
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    buttons.padding(.top, 5)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(title).lineLimit(1)
+                    Spacer(minLength: 8)
+                    actions.fixedSize()
                 }
-            } else {
-                // A short notice keeps its button on the same line when both fit.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        titleText.lineLimit(1)
-                        Spacer(minLength: 0)
-                        actions.fixedSize().controlSize(.small)
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        titleText
-                        buttons
-                    }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).fixedSize(horizontal: false, vertical: true)
+                    actions.fixedSize()
                 }
             }
+            .controlSize(.small)
         }
+        .font(.body)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 13)
         .padding(.bottom, 11)
-    }
-
-    private var titleText: some View {
-        Text(title)
-            .font(.body.weight(.medium))
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var buttons: some View {
-        FlowLayout(spacing: 6) { actions.fixedSize() }
-            .controlSize(.small)
     }
 }
 
