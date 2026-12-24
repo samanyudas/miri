@@ -112,7 +112,7 @@ struct LicenseSettings: View {
     private func hero(for stored: StoredLicense) -> some View {
         // A developer build that skips the license check can show a license whose check has lapsed.
         let isActive = license.accessState.isAllowedToRun
-        let status = isActive ? String(localized: "Active") : String(localized: "License check required")
+        let status = isActive ? String(localized: "License active") : String(localized: "License check required")
         let sandbox = stored.environment == .sandbox ? String(localized: "SANDBOX") : nil
         return HeroCard(
             eyebrow: [status, sandbox].compactMap(\.self).joined(separator: " · "),
