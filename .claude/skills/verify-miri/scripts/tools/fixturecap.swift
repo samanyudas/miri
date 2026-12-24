@@ -3,6 +3,7 @@
 //   fixturecap still <out.png> <display id> [--pid-layers <pid>:<l1,l2>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
 //   fixturecap record <out.mov> <max seconds> <display id> [--pid-layers <pid>:<l1,l2>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
 //   fixturecap sync-dock-guard
+//   fixturecap notice-still <out.png> <window id>
 //   fixturecap menu-bar-still <out.png> <x> <y> <w> <h>
 //   fixturecap menu-bar-record <out.mov> <max seconds> <x> <y> <w> <h>
 //
@@ -505,6 +506,28 @@ func menuBarFilter(rect: CGRect) async throws -> (SCContentFilter, SCStreamConfi
   return (filter, config)
 }
 
+/// One window alone over the plain grey, cropped to it with room for its shadow.
+func noticeFilter(windowID: UInt32) async throws -> (SCContentFilter, SCStreamConfiguration) {
+  let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+  guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
+    fail("window \(windowID) is not on screen")
+  }
+  let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
+  guard let display = content.displays.first(where: { $0.frame.contains(center) }) else {
+    fail("window \(windowID) is on no display")
+  }
+  let filter = makeContentFilter(display: display, windows: [window])
+  let rect = window.frame.insetBy(dx: -24, dy: -24).intersection(display.frame)
+  let config = SCStreamConfiguration()
+  config.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+  let scale = CGFloat(filter.pointPixelScale)
+  config.width = Int(rect.width * scale)
+  config.height = Int(rect.height * scale)
+  config.showsCursor = false
+  config.backgroundColor = background
+  return (filter, config)
+}
+
 /// Reports when the recording file is complete.
 final class Recorder: NSObject, SCRecordingOutputDelegate {
   let finished: AsyncStream<Void>
@@ -593,7 +616,7 @@ if arguments.count == 2 && arguments[1] == "sync-dock-guard" {
   postDockGuardSyncNotification()
   exit(0)
 }
-guard arguments.count >= 5 else {
+guard arguments.count >= 5 || (arguments.count == 4 && arguments[1] == "notice-still") else {
   fail("usage: fixturecap still <out.png> <display> [--pid-layers <pid>:<layers>] [--allowed-display-pids <pids>] [--allowed-display-windows <wids>] [<window>...] | record <out.mov> <seconds> <display> [...] | sync-dock-guard")
 }
 let out = URL(fileURLWithPath: arguments[2])
@@ -780,6 +803,15 @@ case "record":
     try? FileManager.default.removeItem(at: out)
     fail(reason)
   }
+  print(out.path)
+case "notice-still":
+  let (contentFilter, config) = try await noticeFilter(windowID: number(arguments[3]))
+  let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
+  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+    fail("cannot write \(out.path)")
+  }
+  CGImageDestinationAddImage(destination, image, nil)
+  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
   print(out.path)
 case "menu-bar-still":
   guard arguments.count == 7 else { fail("menu-bar-still needs <out.png> <x> <y> <w> <h>") }
