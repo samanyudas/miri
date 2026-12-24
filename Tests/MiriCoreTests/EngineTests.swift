@@ -250,22 +250,25 @@ import Testing
         }
     }
 
-    @Test func repeatedPermissionRevokedExitsWhileTrustedHitRetryLimit() {
+    @Test func repeatedPermissionRevokedExitsWhileTrustedReportMissingPermission() {
         var now = Date(timeIntervalSince1970: 0)
+        var missing = 0
         let engine = supervisor(shouldStart: { true }, now: { now })
+        engine.onPermissionMissing = { missing += 1 }
         engine.start()
         for attempt in 1...CrashPolicy.limit {
             launcher.engines.last?.onExit(EngineSupervisor.permissionRevokedExitCode)
             if attempt < CrashPolicy.limit {
                 #expect(engine.state == .restarting(crashes: attempt))
+                #expect(missing == 0)
                 engine.start()
                 now += 10
             }
         }
-        guard case .failed = engine.state else {
-            Issue.record("Expected failure after repeated EX_NOPERM exits while trusted, got \(engine.state)")
-            return
-        }
+        // The engine reads the permission in a fresh process, so its answer wins over the app's cached one.
+        #expect(engine.state == .stopped)
+        #expect(missing == 1)
+        #expect(launcher.engines.count == CrashPolicy.limit)
     }
 
     @Test func windowConflictExitStopsWithoutRestartingAndSkipsWindowRecovery() {

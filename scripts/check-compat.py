@@ -37,7 +37,7 @@ MODELED_SWIFT_STATE_FILES = {
     "Sources/MiriCore/Engine.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",
         "make verify-engine-lifecycle",
-        "84da43b3a49e0e2ab63b3cae9f396a1459ce107e0a68393de648fcad3ecb7db6",
+        "dc156a3c33b4a9891f9d2d3154f6a95bb2b15fb32f2996dfb69e5aa466f39e04",
     ),
     "Sources/MiriCore/AppLifecyclePolicy.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",

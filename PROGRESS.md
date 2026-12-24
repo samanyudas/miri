@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-24 on branch `fix/clash-notice-ui`
+Updated: 2026-12-24 on branch `fix/missing-permission-message`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,12 +13,16 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **24 Dec 2026 (Missing permission message, `fix/missing-permission-message`, stacked on `fix/clash-notice-ui`):** Right after Accessibility is turned off, macOS can still tell Miri that it is on, while each new engine sees that it is off.
+  Miri then showed "Stopped after engine failures" and did not start again.
+  Now the engine's answer wins after three such exits: Miri waits for the permission, asks a fresh process, and starts by itself.
+  Live runs `20261224-185550` (Sam switched the permission) and `20261224-190437` (forced case) pass with engine #282.
+  Pinned `vendor/paneru` to `b64dc916`, so the engine no longer opens Paneru's own permission dialog inside Miri ([engine PR #282](https://github.com/samanyudas/paneru/pull/282)).
 - **24 Dec 2026 (Window clash notices, `fix/clash-notice-ui`):** The clash banner and the System Settings guide measured themselves as 0 by 0, so the banner opened 320 pt wide instead of 440 pt and was cut off.
   Both panels now take the size of their content, and a new `MiriTests` target imports the app and checks that size.
   The menu bar popover and the banner now use the macOS layout, text colors, symbols, accent color, and buttons (Sam's request), and a window clash is a warning instead of a crash.
   The popover header keeps the Miri icon (Sam, 24 Dec).
   Each popover notice is one line with one button, and titles are one weight lighter (Sam, 24 Dec). **Cancel Automatic Start** and **Show Logs in Finder** moved to **More options**.
-  Engine branch `fix/no-permission-dialog-under-miri` stops Paneru's own permission dialog from showing inside Miri. Pin it in its own Miri PR after it merges.
 - **24 Dec 2026 (Late window slides, `fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), [engine PR #285](https://github.com/samanyudas/paneru/pull/285)):** With **Slide pictures of windows** on, some slides started late and jumped most of the way.
   Pictures now rest one frame while macOS draws the cover, and routine window pictures wait while a modifier key is held.
   A slide can still start late when no key is held or right as the keys go down.
@@ -57,9 +61,6 @@ The current milestone is the remaining open v1 work, such as [release delivery (
   When no trackpad is connected, first launch leaves `strip_gesture = "off"`, `Set Up Miri` omits the Strip swipe section, and `Settings > Setup` and the Setup review badge omit trackpad gesture checks while `Settings > Gestures` remains available.
 - **22 Dec 2026 (VoiceOver and the default shortcuts, `docs/voiceover-caps-lock`, [#755](https://github.com/samanyudas/miri/issues/755)):** Recorded Sam's choice to keep the Control-Option defaults and point VoiceOver users to Caps Lock, in the keybinding reference and known limitations.
   Sam's hand check passed: Caps Lock with Right Arrow, H, and Q reaches VoiceOver while Miri runs, and Miri does not react.
-- **22 Dec 2026 (Chrome windows sliding when a tool turns on `AXEnhancedUserInterface` mid-burst, `fix/enhanced-ui-mid-burst`, [#751](https://github.com/samanyudas/miri/issues/751), [engine PR #265](https://github.com/samanyudas/paneru/pull/265)):** The engine checked the setting only when a burst of window writes began and trusted an off value for 5 s, so Chrome animated every later move.
-  The engine now checks it before each position and size write, and gives it back when writes settle or the engine stops.
-  Pinned `vendor/paneru` to `2d78e94c` and moved `sync-commit` to it.
 - **22 Dec 2026 (Per-display auto-center for wide displays, `feat/auto-center-wide-displays`, [#586](https://github.com/samanyudas/miri/issues/586), [engine PR #264](https://github.com/samanyudas/paneru/pull/264)):** Triaged [#586](https://github.com/samanyudas/miri/issues/586) to `ready-for-agent` and replaced Paneru's global boolean `options.auto_center` with a 3-mode per-display `AutoCenter` (`false`, `"wide"` for 2:1 or wider display bounds below the menu bar, `true`) in `vendor/paneru` (`158ef588`, merged in [engine PR #264](https://github.com/samanyudas/paneru/pull/264)).
   Fixed cross-display focus transitions in `autocenter_window_on_focus` so focus resolves the target window's own strip and display before `ActiveDisplayMarker` moves, and clamped oversized columns into the viewport.
 - **22 Dec 2026 (`v0.1.6` release and [#698](https://github.com/samanyudas/miri/issues/698) closed):** Published [`v0.1.6`](https://github.com/samanyudas/miri/releases/tag/v0.1.6) (`4443500d`, build `18`, engine `b515599a`, `KELVIQ_ENV=sandbox`) with [#740](https://github.com/samanyudas/miri/pull/740)-[#748](https://github.com/samanyudas/miri/pull/748).

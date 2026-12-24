@@ -35,6 +35,8 @@ INVARIANTS = [
     "RecoveryPollBounded",
     "RevocationStopProtected",
     "ConflictDoesNotRestart",
+    "MissingPermissionWaits",
+    "MissingPermissionKeepsRecovery",
 ]
 PROPERTIES = [
     "QuitFinishes",
@@ -64,6 +66,8 @@ MUTANTS = {
     "license_stop_ignores_revocation": "RevocationStopProtected",
     "conflict_restarts": "ConflictDoesNotRestart",
     "no_competing_monitor": "CompetingManagerStops",
+    "missing_permission_fails": "MissingPermissionWaits",
+    "missing_permission_drops_recovery": "MissingPermissionKeepsRecovery",
 }
 
 TLA2TOOLS = (

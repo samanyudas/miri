@@ -10,7 +10,7 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANT Mutant  \* "none" checks the code as it is. Other values break one rule on purpose.
 
-Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping", "cancel_blocks_recovery_probe", "quit_drops_trust_monitor", "license_stop_ignores_revocation", "conflict_restarts", "no_competing_monitor"}
+Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping", "cancel_blocks_recovery_probe", "quit_drops_trust_monitor", "license_stop_ignores_revocation", "conflict_restarts", "no_competing_monitor", "missing_permission_fails", "missing_permission_drops_recovery"}
 ASSUME Mutant \in Mutants
 
 Ids == 1..3        \* Process identities. An identity is reused only after the process is gone.
@@ -33,6 +33,7 @@ Init == \E saved, trustRevokedAtLaunch, licenseAtLaunch \in BOOLEAN :
     blockersShown |-> FALSE,      \* !startBlockers.isEmpty
     trustRevoked |-> trustRevokedAtLaunch,       \* Live !AXIsProcessTrusted() in this PID.
     trustStale |-> FALSE,         \* macOS 27 live-PID cache: trustRevoked is TRUE in-process, but OS TCC re-granted.
+    engineLacksTrust |-> FALSE,   \* engineLacksAccessibility: the engine exited with 77 while trustRevoked is FALSE in-process.
     otherSetupBlocker |-> otherBlockerAtLaunch,  \* "none", "separateSpaces" (blocks start only), "competing" (blocks start and recovery).
     licenseBlocked |-> licenseAtLaunch, \* isLicenseBlockingStart
     leaseCheckPending |-> FALSE,  \* Date() passed the 14-day deadline, before checkLicenseLease() fires.
@@ -66,7 +67,7 @@ Init == \E saved, trustRevokedAtLaunch, licenseAtLaunch \in BOOLEAN :
   ]
 
 Free(t) == CHOOSE i \in Ids : i \notin t.alive \cup t.exitQueued /\ i # t.proc
-SetupBlocked(t) == t.trustRevoked \/ t.otherSetupBlocker # "none"
+SetupBlocked(t) == t.trustRevoked \/ t.engineLacksTrust \/ t.otherSetupBlocker # "none"
 CompetingManager(t) == t.otherSetupBlocker = "competing"
 StopDeadlineForTrust(t) == IF t.trustRevoked THEN "revocation" ELSE "normal"
 
@@ -74,7 +75,7 @@ StopDeadlineForTrust(t) == IF t.trustRevoked THEN "revocation" ELSE "normal"
 \* Kept flat so TLC's ENABLED check for fairness never nests call-by-name re-evaluations.
 SyncRecoveryAndMonitor(t) ==
   LET clears == t.app = "open" /\ t.engine \in {"stopped", "failed"}
-                /\ t.recoveryPending /\ ~t.trustRevoked /\ ~CompetingManager(t)
+                /\ t.recoveryPending /\ ~t.trustRevoked /\ ~t.engineLacksTrust /\ ~CompetingManager(t)
       rec == IF clears THEN FALSE ELSE t.recoveryPending
       can == IF clears THEN FALSE ELSE t.canceledAutoStart
       mode ==
@@ -249,7 +250,9 @@ AppStart(t, ok) ==
 \* recoverWindows() clears recoveryPending only when Accessibility is trusted at exit;
 \* conflict exits and hands-off competing-manager stops reset brightness and clear recoveryPending without moving windows.
 \* Unrequested exits when shouldStart() is false stop cleanly and invoke onStartBlocked().
-\* EX_NOPERM (77) exits while shouldStart() is true use a separate bounded delayed-restart policy.
+\* EX_NOPERM (77) exits while shouldStart() is true use a separate bounded delayed-restart policy, then
+\* onPermissionMissing() waits for Accessibility like a revoked permission and keeps recoveryPending,
+\* because recovery at this exit trusted the stale in-process value and could not move windows.
 \* windowConflictExitCode (78) exits while shouldStart() is true stop into .failed without restarting.
 Exited(t, permRevoked, conflictExit, ok) ==
   LET isConflict == ~t.stopRequested /\ conflictExit
@@ -268,7 +271,11 @@ Exited(t, permRevoked, conflictExit, ok) ==
        ELSE SyncMonitor([u EXCEPT !.engine = "failed"])
   ELSE IF permRevoked
   THEN IF u.permExits + 1 >= Limit
-       THEN SyncMonitor([u EXCEPT !.permExits = Limit, !.engine = "failed"])
+       THEN IF Mutant = "missing_permission_fails"
+            THEN SyncMonitor([u EXCEPT !.permExits = Limit, !.engine = "failed", !.engineLacksTrust = TRUE])
+            ELSE EnforceAccessibilityRevoked([u EXCEPT !.permExits = Limit, !.engine = "stopped",
+                                                       !.recoveryPending = @ \/ Mutant # "missing_permission_drops_recovery",
+                                                       !.engineLacksTrust = TRUE], ok)
        ELSE SyncMonitor([u EXCEPT !.permExits = @ + 1, !.engine = "restarting", !.restartArmed = TRUE])
   ELSE IF u.crashes + 1 >= Limit
   THEN SyncMonitor([u EXCEPT !.crashes = Limit, !.engine = "failed"])
@@ -367,7 +374,7 @@ CheckCompetingManager ==
 \* Requires an armed pendingRecovery monitor; recovers pending windows (when no competing manager blocks)
 \* without starting management when stoppedByUser is true, and stops polling once recoveryPending clears.
 HandleTrustRestoredInProcess ==
-  Open /\ ~s.trustRevoked /\ ~CompetingManager(s) /\ s.monitorMode = "pendingRecovery"
+  Open /\ ~s.trustRevoked /\ ~s.engineLacksTrust /\ ~CompetingManager(s) /\ s.monitorMode = "pendingRecovery"
   /\ Step(SyncRecoveryAndMonitor(s))
 
 \* probeAccessibilityRegrantOutOfProcess(), AppModel.swift / AccessibilityRelaunchPolicy, AppLifecyclePolicy.swift.
@@ -388,6 +395,14 @@ OutOfProcessTrustRelaunch ==
                                  !.permExits = 0,
                                  !.recoveryPending = IF CompetingManager(s) THEN s.recoveryPending ELSE FALSE]
      IN Step(IF relaunched.stoppedByUser THEN SyncMonitor(relaunched) ELSE AppStart(relaunched, ok))
+
+\* probeAccessibilityRegrantOutOfProcess(), AppModel.swift, when a fresh process reports trust and the in-process
+\* value was never revoked. Miri recovers pending windows, then starts the engine if it waits for setup, without a relaunch.
+\* A probe that says no or gives no readable answer changes nothing here.
+EngineTrustReturns ==
+  Open /\ s.engineLacksTrust /\ (s.polling \/ s.monitorMode = "pendingRecovery") /\ ~s.trustRevoked
+  /\ LET u == SyncRecoveryAndMonitor([s EXCEPT !.engineLacksTrust = FALSE]) IN
+     \E ok \in BOOLEAN : Step(IF ~u.polling \/ u.stoppedByUser \/ u.licenseBlocked \/ SetupBlocked(u) THEN u ELSE AppStart(u, ok))
 
 \* Wall-clock 14-day offline lease expiry: Date() passes offlineLeaseDuration before leaseTimer or wake runs.
 LicenseClockExpires == Open /\ ~s.licenseBlocked /\
@@ -426,6 +441,7 @@ YouQuit == Open /\ \E ok \in BOOLEAN : Step(PrepareToQuit([s EXCEPT !.app = "qui
 TrustChanges == s.app \in {"open", "quitting"} /\
   (IF ~s.trustRevoked
    THEN Step([s EXCEPT !.trustRevoked = TRUE,
+                       !.engineLacksTrust = FALSE, \* observeSetup() drops it once the in-process value agrees.
                        !.trustStale = FALSE,
                        !.stopUntightened = (s.proc # 0 /\ s.stopDeadline = "normal")])
    ELSE IF ~s.trustStale
@@ -477,7 +493,7 @@ PollTick == s.app # "quit" /\ s.polling /\ \E ok \in BOOLEAN :
        THEN s
        ELSE IF SetupBlocked(s)
        THEN IF s.app = "open" /\ s.engine \in {"stopped", "failed"}
-               /\ s.recoveryPending /\ ~s.trustRevoked /\ ~CompetingManager(s)
+               /\ s.recoveryPending /\ ~s.trustRevoked /\ ~s.engineLacksTrust /\ ~CompetingManager(s)
             THEN [s EXCEPT !.blockersShown = TRUE, !.recoveryPending = FALSE, !.canceledAutoStart = FALSE]
             ELSE [s EXCEPT !.blockersShown = TRUE]
        ELSE AppStart([s EXCEPT !.blockersShown = FALSE, !.polling = FALSE], ok))
@@ -488,7 +504,7 @@ Quit == s.app = "quit" /\ UNCHANGED vars
 Next ==
   AppLaunches \/ YouPressStart \/ YouPressStop \/ YouPressRestart \/ YouPressStopShortcut
   \/ LayoutChanges \/ CheckAccessibilityTrust \/ CheckCompetingManager
-  \/ HandleTrustRestoredInProcess \/ OutOfProcessTrustRelaunch
+  \/ HandleTrustRestoredInProcess \/ EngineTrustReturns \/ OutOfProcessTrustRelaunch
   \/ LicenseClockExpires \/ CheckLicenseLease \/ LicenseRevoked
   \/ LicenseActivated \/ LicenseVerified
   \/ YouQuit \/ TrustChanges \/ OtherSetupChanges \/ EngineEnds \/ ExitDelivered
@@ -576,8 +592,17 @@ BlockedPollResumes == (s.app = "open" /\ s.polling /\ ~SetupBlocked(s) /\ ~s.sto
 \* management when stoppedByUser is true.
 PendingRecoveryCompletes ==
   (s.app = "open" /\ s.engine \in {"stopped", "failed"} /\ s.recoveryPending
-   /\ (~s.trustRevoked \/ s.trustStale) /\ ~CompetingManager(s))
-  ~> (~s.recoveryPending \/ s.engine = "running" \/ (s.trustRevoked /\ ~s.trustStale) \/ CompetingManager(s) \/ s.app # "open")
+   /\ (~s.trustRevoked \/ s.trustStale) /\ ~s.engineLacksTrust /\ ~CompetingManager(s))
+  ~> (~s.recoveryPending \/ s.engine = "running" \/ s.engineLacksTrust \/ (s.trustRevoked /\ ~s.trustStale) \/ CompetingManager(s) \/ s.app # "open")
+
+\* When the engine reports a missing permission, Miri waits for that permission instead of reporting engine failures
+\* (unless you stop Miri or the license blocks start).
+MissingPermissionWaits ==
+  s.engineLacksTrust => (s.engine = "stopped"
+                         /\ ((s.polling /\ s.blockersShown) \/ s.stoppedByUser \/ s.licenseBlocked \/ s.app # "open"))
+
+\* While that permission is missing, stranded windows stay pending recovery, also after you stop Miri.
+MissingPermissionKeepsRecovery == s.engineLacksTrust => s.recoveryPending
 
 \* An external window-conflict exit (78) never schedules an automatic restart.
 ConflictDoesNotRestart == ~s.restartedAfterConflict
@@ -592,6 +617,6 @@ CompetingManagerStops ==
 \* Once in-process Accessibility trust returns and no competing manager blocks recovery,
 \* pending-recovery polling recovers the windows and stops immediately even if Separate Spaces is off.
 RecoveryPollStops ==
-  (s.monitorMode = "pendingRecovery" /\ ~s.trustRevoked /\ ~CompetingManager(s))
-  ~> (s.monitorMode # "pendingRecovery" \/ s.trustRevoked \/ CompetingManager(s))
+  (s.monitorMode = "pendingRecovery" /\ ~s.trustRevoked /\ ~s.engineLacksTrust /\ ~CompetingManager(s))
+  ~> (s.monitorMode # "pendingRecovery" \/ s.trustRevoked \/ s.engineLacksTrust \/ CompetingManager(s))
 =============================================================================
