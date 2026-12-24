@@ -16,8 +16,8 @@ struct MenuContent: View {
                 normalContent
             }
         }
-        // Grows with a longer translation, so the status beside the icon stays on one line.
-        .frame(minWidth: 292, maxWidth: 336)
+        // Grows with a longer translation, so the status and the notice each stay on one line.
+        .frame(minWidth: 292, maxWidth: 400)
         // The menu bar window keeps its first width unless the content insists on its own.
         .fixedSize(horizontal: true, vertical: false)
     }
