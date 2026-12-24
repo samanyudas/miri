@@ -60,7 +60,7 @@ Preconditions:
   Report any of the old results as a regression.
 - Every engine restart re-applies the window session and can move Sam's windows. Keep these rounds short.
 - The guard blocks `defaults write`. Clear a saved Stop with `Start Window Management` before `V end`. Never end a run while stopped when the previous build shares the same bundle ID: the previous build reads the same saved Stop and starts no engine, so Sam's windows stay unmanaged. When swapping from `/Applications/Miri.app` (`io.github.samanyudas.miri`) to `Miri Developer.app` (`io.github.samanyudas.miri.dev`), each bundle has its own `managementStopped` default.
-- `V capture <label> --notice` captures the open popover or the clash banner alone, also while the engine is stopped. It fails when both are open.
+- `V capture <label> --notice` captures the open popover or the clash banner alone, also while the engine is stopped. It also captures the System Settings guide, and fails when more than one of the three is open.
   Click the icon at the center of the frame that `~/.cache/miri/verify-miri/tools/axdo <test pid> menu-bar` prints to open or close the popover. The popover stays open after its `Restart Engine` button.
 - The menu bar popover opens through System Events as `menu bar item 1 of menu bar 2` of the test app's process, even while the bar manager hides it, and exposes `miri.menu.toggle`, `miri.menu.find_window`, `miri.menu.settings`, `miri.menu.more`, `miri.menu.quit`, `miri.menu.restart`, `miri.menu.setup`, and `miri.menu.activate` to `V ax test`.
   A System Events click on a popover control does not always activate Miri in front of another app; to check frontmost activation, click its center with a mouse event posted at the HID event tap.

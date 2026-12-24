@@ -1392,10 +1392,13 @@ def add_to_manifest(folder: Path, path: Path, windows: list[str]) -> None:
 
 
 def notice_window(listing: str) -> int:
-    """Return the ID of the test build's open popover or banner. Both have no title, unlike its other floating windows."""
+    """Return the ID of the test build's open popover, clash banner, or System Settings guide.
+
+    These three have no title, unlike Miri's other floating windows, and show only Miri's own text.
+    """
     rows = [w for w in parse_axdo_windows(listing) if w["layer"] in NOTICE_WINDOW_LAYERS and not w["title"].strip()]
     if len(rows) != 1:
-        raise Failure(f"Expected one open banner or menu bar popover, found {len(rows)}.")
+        raise Failure(f"Expected one open banner, System Settings guide, or menu bar popover, found {len(rows)}.")
     return rows[0]["window_id"]
 
 
@@ -1404,8 +1407,10 @@ def cmd_capture(args) -> int:
     folder = media_folder(run)
     image = folder / f"{args.label}.png"
     if getattr(args, "notice", False):
+        if args.menu_bar or args.settings or args.dock or args.disposable_window or args.display is not None:
+            raise Failure("--notice draws one Miri window alone. Run it without the other capture options.")
         # Asks the engine nothing, because the clash notices show only after the engine stopped.
-        window = str(notice_window(tool("axdo", str(run["test_pid"]), "windows")))
+        window = str(notice_window(tool("axdo", str(test_pid(run)), "windows")))
         tool("fixturecap", "notice-still", str(image), window)
         add_to_manifest(folder, image, [window])
         log(run, f"capture {image.name}: notice window {window}")
@@ -3058,7 +3063,8 @@ def main() -> int:
         else:
             p.add_argument("label")
             p.add_argument("--notice", action="store_true",
-                           help="capture only the test build's open banner or menu bar popover, with or without an engine")
+                           help="capture only the test build's open banner, System Settings guide, or menu bar popover, "
+                                "with or without an engine")
         p.add_argument("--display", type=int, help="CoreGraphics display ID; the first fixture's display by default")
         p.add_argument("--settings", action="store_true", help="also show the test build's Settings window")
         p.add_argument("--dock", action="store_true",
