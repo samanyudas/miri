@@ -112,7 +112,7 @@ struct MenuContent: View {
             PopoverNotice(
                 isError: !model.stoppedAfterClash,
                 title: model.stoppedAfterClash
-                    ? String(localized: "Quit the other app") : String(localized: "The engine stopped")
+                    ? String(localized: "Quit the other app") : String(localized: "Engine stopped")
             ) {
                 Button("Restart Engine") { model.restart() }
                     .buttonStyle(.borderedProminent)
