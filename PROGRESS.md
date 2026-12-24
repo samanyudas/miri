@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-24 on branch `feat/full-height-stacks-dock-picker-777`
+Updated: 2026-12-24 on branch `fix/late-slide-start-785`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,9 +13,13 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **24 Dec 2026 (Late window slides, `fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), [engine PR #285](https://github.com/samanyudas/paneru/pull/285)):** With **Slide pictures of windows** on, some slides started late and jumped most of the way.
+  Pictures now rest one frame while macOS draws the cover, and routine window pictures wait while a modifier key is held.
+  A slide can still start late when no key is held or right as the keys go down.
+  Pinned `vendor/paneru` to `663ede79` and moved `sync-commit` to it.
 - **24 Dec 2026 (Full-height stacks and one Column Stack Picker, `feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), [engine PR #280](https://github.com/samanyudas/paneru/pull/280)):** Added **Stack layout** (`Split height` / `Full height`) to Settings with a live preview, and one **Column Stack Picker** in Miri dock, the wider list with a tinted **Active** row that Sam chose.
   With **Slide pictures of windows** on, `⌃⌥↑` and `⌃⌥↓` slide the windows of a full-height stack, and layout changes and moves beside it slide pictures too.
-  Pictures now show the focus each window has and sit in shared memory, but about one slide in eight still starts late ([#785](https://github.com/samanyudas/miri/issues/785)).
+  Pictures now show the focus each window has and sit in shared memory.
   Pinned `vendor/paneru` to `0edb88cf` and moved `sync-commit` to it.
 - **24 Dec 2026 (Random engine tests with misbehaving apps and displays, `test/random-faults-760`, [#760](https://github.com/samanyudas/miri/issues/760), [engine PR #283](https://github.com/samanyudas/paneru/pull/283)):** Random engine tests only pressed Miri's own commands, so they never tried a hung app, a late move, or a display unplugged at a bad moment.
   They do now, and they find [#754](https://github.com/samanyudas/miri/issues/754), [#657](https://github.com/samanyudas/miri/issues/657), and [#377](https://github.com/samanyudas/miri/issues/377) again when those fixes are turned off.
@@ -83,10 +87,12 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **24 Dec 2026 (`fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), engine `663ede79`):** Every engine CI command passes on Sam's Mac (2,194 tests, 2,302 with default features), as GitHub had no free macOS runner for one job.
+  Slides filmed with test windows: 3 of 70 started late before (`20261224-145802`, `20261224-151711`), and 0 of 100 after (`20261224-150106`, `20261224-150349`, `20261224-151936`).
 - **24 Dec 2026 (`feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), engine `0edb88cf`):** Engine tests pass (2,191 and 2,299 with default features), and so do all Paneru models.
   Live runs `20261224-120135` (12 slides, landed in 258 to 295 ms) and `20261224-120352` (picker for 2, 3, and 5 apps and 5 windows of one app) used test windows, and Sam approved the pace.
   Sam checked that a fast two-finger scroll over Miri dock no longer brings up the clash message.
-  A 3-round review with `gpt-6.3-astra` ended in approval; its four dock fixes were checked live on the old and new builds.
+  A 3-round review with `gpt-6.3-astra` ended in approval.
 - **23 Dec 2026 (`feat/auto-stop-window-clash`, engine pin `faa7a97b`):** Verified every engine CI command locally (`fmt`, all 4 `clippy` passes, `--no-default-features` and default-features workspace tests across [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [#278](https://github.com/samanyudas/paneru/pull/278), and [#279](https://github.com/samanyudas/paneru/pull/279)), `make check` (lint, Swift lint/build/tests, engine lint/build/tests, e2e selftests, DMG packaging), `make verify-engine-lifecycle` (19/19 rules across 18,375 states; 15/15 mutants), and `make verify-paneru-invariants` (7 specs + 57 mutants); live `verify-miri` run `20261223-172445` verified on `b0a2d856` (pending re-run on `faa7a97b` when Sam is hands-off).
 - **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
   Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
@@ -94,9 +100,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 - **23 Dec 2026 (`refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), engine pin `7ea3b1d5`):** Verified every engine CI command locally (GitHub had no free macOS runners), `make verify-paneru-invariants`, and 1-round Opus review approval (`claude-opus-5-6` on `high`).
 - **22 Dec 2026 (`fix/no-trackpad-setup-759`, [#759](https://github.com/samanyudas/miri/issues/759)):** Verified `make pre-push`, `make strings` (0 missing/broken across 22 languages), `make swift-test` (417/417 in 39 suites), signed `make build`, 1-round `opus-loop` approval (`claude-opus-5-6` on `high`), host MacBook Air `verify-miri` run `20261222-220542` (built-in trackpad behavior intact), and before/after Tart macOS 15.7.7 (`24G720`) VM checks with both `AppleMultitouchTrackpadHIDEventDriver` and `BNBTrackpadDevice` empty (conflicting prefs, missing prefs, and seeded `strip_gesture = "four"` all kept `strip_gesture = "off"` on first launch and hid Strip swipe and Setup trackpad rows).
 - **22 Dec 2026 (`fix/busy-app-at-start`, [#754](https://github.com/samanyudas/miri/issues/754), engine pin `39f399aa`):** Verified engine CI (3/3 green on [engine PR #267](https://github.com/samanyudas/paneru/pull/267)), the full engine suite on the merged tree, `make verify-paneru-invariants`, 2-round Opus review approval (`claude-opus-5-6` on `high`), and `verify-miri` runs with Chrome paused during start: 0 of 5 rounds tiled before (`20261222-161109`), 5 of 5 paused rounds tiled within 1 s of resuming after (`20261222-183022`, engine `969cdb85`).
-- **22 Dec 2026 (`fix/enhanced-ui-mid-burst`, [#751](https://github.com/samanyudas/miri/issues/751), engine pin `2d78e94c`):** Verified `make engine-lint`, `make engine-test`, `make verify-paneru-invariants`, 2-round Opus review approval (`claude-opus-5-6` on `high`), and same-setup live runs `20261222-134020` (before) and `20261222-134229` (after): sliding time 710 to 1644 ms before and 0 ms after in 9 of 9 trials, with the setting-off control within 50 ms.
 - **22 Dec 2026 (`v0.1.6`, `4443500d`, engine `b515599a`):** [Release run 50967887458](https://github.com/samanyudas/miri/actions/runs/50967887458) passed signing, notarization, Gatekeeper, and release selftests (`observed-ungranted` on the runner), and [Publish Release run 50971198286](https://github.com/samanyudas/miri/actions/runs/50971198286) passed.
   The public DMG checksum, appcast (build `18`), Homebrew cask, and `CHANGELOG.md` all match `v0.1.6`.
   Sam updated a Mac from `v0.1.5` through Sparkle: the update dialog and progress window opened in front of Settings, and Miri reopened as `0.1.6`.
   No acceptance-ledger checks ran on `v0.1.6`.
-  Earlier verification entries (`#586`, `#677`-`#748`, `v0.1.4`-`v0.1.5`) live in `git log`.
+  Earlier verification entries (`#586`, `#677`-`#748`, `#751`, `v0.1.4`-`v0.1.5`) live in `git log`.
