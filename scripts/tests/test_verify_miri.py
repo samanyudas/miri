@@ -1,4 +1,5 @@
 """Checks the verify-miri skill helper without a Mac desktop, so `make lint` catches drift on any machine."""
+import argparse
 import importlib.machinery
 import importlib.util
 import json
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".claude/skills/verify-miri/scripts/verify-miri"
@@ -367,6 +369,33 @@ class VerifyMiriTest(unittest.TestCase):
                 vm.query, vm.tool = saved_query, saved_tool
         self.assertEqual(display, "1")
         self.assertEqual(windows, ["501", "503"])
+
+    def test_notice_window_finds_only_the_open_banner_or_popover(self):
+        others = (
+            "501 layer=3 frame=[100, 100, 880, 640] title=Miri Settings\n"
+            "502 layer=25 frame=[0, 0, 24, 24] title=\n"
+            "503 layer=1001 frame=[0, 0, 452, 74] title=\n"
+        )
+        for notice in ("504 layer=3 frame=[0, 0, 440, 74] title=\n", "504 layer=101 frame=[0, 0, 298, 172] title=\n"):
+            self.assertEqual(self.vm.notice_window(others + notice), 504)
+        with self.assertRaisesRegex(self.vm.Failure, "found 0"):
+            self.vm.notice_window(others)
+        guide = "505 layer=3 frame=[0, 0, 496, 80] title=\n"
+        with self.assertRaisesRegex(self.vm.Failure, "found 2"):
+            self.vm.notice_window(others + guide + "504 layer=101 frame=[0, 0, 298, 172] title=\n")
+
+    def test_capture_notice_refuses_other_capture_options(self):
+        vm = self.vm
+        plain = {"label": "x", "notice": True, "menu_bar": False, "settings": False, "dock": False,
+                 "disposable_window": [], "display": None}
+        with mock.patch.object(vm, "load_run", return_value={"test_pid": 1}), \
+                mock.patch.object(vm, "media_folder", return_value=Path("/nonexistent")), \
+                mock.patch.object(vm, "tool") as tool:
+            for option, value in (("menu_bar", True), ("settings", True), ("dock", True),
+                                  ("disposable_window", [7]), ("display", 1)):
+                with self.subTest(option), self.assertRaisesRegex(vm.Failure, "without the other capture options"):
+                    vm.cmd_capture(argparse.Namespace(**{**plain, option: value}))
+            tool.assert_not_called()
 
     def test_ax_logs_set_value_calls(self):
         vm = self.vm
