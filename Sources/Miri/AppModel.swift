@@ -117,6 +117,10 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored let supervisor: EngineSupervisor
     @ObservationIgnored private var watcher: ConfigurationWatcher?
     @ObservationIgnored private var setupPoll: Task<Void, Never>?
+    /// The engine found Accessibility missing while macOS still reports trust to this older process.
+    /// Holds only while Miri waits for setup, until a fresh process reports trust.
+    @ObservationIgnored var engineLacksAccessibility = false
+    private var accessibilityTrusted: Bool { SetupProbe.accessibilityTrusted && !engineLacksAccessibility }
     @ObservationIgnored private var trustResumeTask: Task<Void, Never>?
     @ObservationIgnored private var trustRegrantProbeTask: Task<Void, Never>?
     @ObservationIgnored private var trustRegrantProbeGeneration: UInt64 = 0
@@ -208,6 +212,11 @@ enum SettingsTab: String, CaseIterable {
         }
         supervisor.onStartBlocked = { [weak self] in
             guard let self, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart else { return }
+            self.enforceAccessibilityRevoked()
+        }
+        supervisor.onPermissionMissing = { [weak self] in
+            guard let self, !self.isQuitting, !self.stoppedByUser, !self.isLicenseBlockingStart else { return }
+            self.engineLacksAccessibility = true
             self.enforceAccessibilityRevoked()
         }
         supervisor.onWindowConflict = { [weak self] in
@@ -608,7 +617,7 @@ enum SettingsTab: String, CaseIterable {
             checkAccessibilityTrust()
             return
         }
-        if !SetupProbe.accessibilityTrusted {
+        if !accessibilityTrusted {
             checkAccessibilityTrust()
             syncAccessibilityMonitor()
             // System Accessibility notifications only fire on Settings changes, so probe on first-run setup
@@ -761,7 +770,7 @@ enum SettingsTab: String, CaseIterable {
                     self.attemptPendingWindowRecoveryIfPossible()
                 }
                 if self.trustTracker.hadAccessibilityTrust || self.hasPendingWindowRecovery,
-                    !SetupProbe.accessibilityTrusted,
+                    !self.accessibilityTrusted,
                     self.startBlockers.contains(where: { $0.id == .accessibility })
                 {
                     self.probeAccessibilityRegrantOutOfProcess(trigger: .poll)
@@ -778,7 +787,7 @@ enum SettingsTab: String, CaseIterable {
             trustTracker.beginProbeIfAllowed(
                 trigger: trigger,
                 probeInFlight: trustRegrantProbeTask != nil,
-                inProcessTrusted: SetupProbe.accessibilityTrusted,
+                inProcessTrusted: accessibilityTrusted,
                 isRunning: engineState.isRunning,
                 isWaitingForSetup: setupPoll != nil,
                 isQuitting: isQuitting,
@@ -795,7 +804,9 @@ enum SettingsTab: String, CaseIterable {
             guard let self else { return }
             guard !Task.isCancelled, self.trustRegrantProbeGeneration == generation else { return }
             self.trustRegrantProbeTask = nil
-            if SetupProbe.accessibilityTrusted {
+            // An unreadable answer retries the engine, so a failed probe cannot leave Miri waiting forever.
+            if outOfProcessTrusted != false { self.engineLacksAccessibility = false }
+            if self.accessibilityTrusted {
                 self.trustTracker.recordInProcessTrusted()
                 self.handleAccessibilityTrustChange()
                 return
@@ -843,6 +854,7 @@ enum SettingsTab: String, CaseIterable {
         }
         setupPoll?.cancel()
         setupPoll = nil
+        engineLacksAccessibility = false
         startBlockers = []
     }
 

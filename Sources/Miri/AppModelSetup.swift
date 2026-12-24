@@ -51,7 +51,9 @@ extension AppModel {
     /// Reads macOS setup state into `setupChecks` and `gestureEnvironment` without reconciling `settings` or
     /// `gestureVerification`, used during `launch()` before `reloadConfiguration()` loads `config.toml`.
     func observeSetup() {
-        let observation = SetupProbe.observe()
+        var observation = SetupProbe.observe()
+        if !observation.accessibilityTrusted { engineLacksAccessibility = false }
+        if engineLacksAccessibility { observation.accessibilityTrusted = false }
         if observation.hasTrackpad != hasTrackpad { hasTrackpad = observation.hasTrackpad }
         if observation.accessibilityTrusted {
             trustTracker.recordInProcessTrusted()

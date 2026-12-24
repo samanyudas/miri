@@ -17,7 +17,7 @@ make verify-engine-lifecycle
 ```
 
 It runs `scripts/verify-engine-lifecycle.py --mutants` and takes about 3 seconds after the first run, which downloads the tools.
-It checks 8,560 distinct states.
+It checks 18,312 distinct states.
 The first run downloads TLC 1.7.4 and a Temurin 21 Java runtime, both pinned by SHA-256, into `~/.cache/miri/verification`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later and `tla2tools.jar` instead.
 
@@ -50,6 +50,7 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 | `StoppedNeedsReason` | When Miri is open, you have not stopped it, and the license does not block start, a stopped engine is waiting on setup rather than stranded after an in-flight stop. | Recovering license or Accessibility trust while an earlier stop is still in flight leaves Miri stopped with no setup poll or restart ([#710](https://github.com/samanyudas/miri/pull/710)). |
 | `RecoveryPollBounded` | Pending-recovery Accessibility polling runs only while Miri is open, stopped or failed, not waiting for automatic start, and stranded windows await recovery. | Background polling continues after recovery finishes or behind Quit, violating the low-idle design. |
 | `RevocationStopProtected` | While an engine process is alive (including during an in-flight Quit or license-gate stop), the active-engine trust monitor stays armed and stops started or rechecked while untrusted use `revocationStopTimeout` (1 s). | Revoking Accessibility during Quit or a license-gate stop waits the full 3 s kill fallback instead of tightening to 1 s ([#723](https://github.com/samanyudas/miri/issues/723)). |
+| `MissingPermissionWaits` | When the engine reports that Accessibility permission is missing, Miri waits for that permission. | macOS can still report the old permission to Miri, so Miri shows engine failures and does not start again after you allow it. |
 | `QuitFinishes` | A quit always finishes. | Quit hangs. |
 | `BlockedPollStops` | Setup polling does not stay stuck behind the license gate. | Setup polling keeps running forever after a 14-day offline lease expires until a license is activated or verified. |
 | `BlockedEngineStops` | When Accessibility or setup becomes blocked while the engine runs or restarts, Miri stops it. | The engine stays running with its event tap active after Accessibility permission is revoked mid-session ([#654](https://github.com/samanyudas/miri/issues/654)). |

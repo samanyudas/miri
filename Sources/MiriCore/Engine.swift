@@ -70,6 +70,9 @@ public enum EngineState: Equatable, Sendable {
     public var onStartBlocked: () -> Void = {}
     /// Called when the engine exits with `windowConflictExitCode` and no known competing manager blocked `shouldStart()`.
     public var onWindowConflict: () -> Void = {}
+    /// Called when the engine keeps exiting with `permissionRevokedExitCode` although `shouldStart()` stays true.
+    /// The engine reads Accessibility trust in a fresh process, so its answer is newer than the app's cached one.
+    public var onPermissionMissing: () -> Void = {}
 
     private let launcher: any EngineLauncher
     private let recoverWindows: () -> Void
@@ -218,14 +221,17 @@ public enum EngineState: Equatable, Sendable {
             onWindowConflict()
             return
         }
-        let timestamp = now()
-        let crashCount: Int? =
-            if status == Self.permissionRevokedExitCode {
-                permissionRevokedPolicy.recordCrash(at: timestamp) ? permissionRevokedPolicy.crashes.count : nil
-            } else {
-                policy.recordCrash(at: timestamp) ? policy.crashes.count : nil
+        if status == Self.permissionRevokedExitCode {
+            guard permissionRevokedPolicy.recordCrash(at: now()) else {
+                state = .stopped
+                onPermissionMissing()
+                return
             }
-        guard let crashCount else {
+            state = .restarting(crashes: permissionRevokedPolicy.crashes.count)
+            scheduleRestart()
+            return
+        }
+        guard policy.recordCrash(at: now()) else {
             state = .failed(
                 String(
                     localized:
@@ -234,7 +240,7 @@ public enum EngineState: Equatable, Sendable {
             )
             return
         }
-        state = .restarting(crashes: crashCount)
+        state = .restarting(crashes: policy.crashes.count)
         scheduleRestart()
     }
 
