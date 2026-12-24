@@ -18,6 +18,11 @@ The current milestone is the remaining open v1 work, such as [release delivery (
   The menu bar popover and the banner now use the macOS layout, text colors, symbols, accent color, and buttons (Sam's request), and a window clash is a warning instead of a crash.
   Each popover notice is one line with one button, and titles are one weight lighter (Sam, 24 Dec). **Cancel Automatic Start** and **Show Logs in Finder** moved to **More options**.
   Engine branch `fix/no-permission-dialog-under-miri` stops Paneru's own permission dialog from showing inside Miri. Pin it in its own Miri PR after it merges.
+- **24 Dec 2026 (Random engine tests with misbehaving apps and displays, `test/random-faults-760`, [#760](https://github.com/samanyudas/miri/issues/760), [engine PR #283](https://github.com/samanyudas/paneru/pull/283)):** Random engine tests only pressed Miri's own commands, so they never tried a hung app, a late move, or a display unplugged at a bad moment.
+  They do now, and they find [#754](https://github.com/samanyudas/miri/issues/754), [#657](https://github.com/samanyudas/miri/issues/657), and [#377](https://github.com/samanyudas/miri/issues/377) again when those fixes are turned off.
+  The pin fixes the bugs they found: [#769](https://github.com/samanyudas/miri/issues/769), [#770](https://github.com/samanyudas/miri/issues/770), [#771](https://github.com/samanyudas/miri/issues/771), [#779](https://github.com/samanyudas/miri/issues/779), [#780](https://github.com/samanyudas/miri/issues/780), and 17 that were not reproduced in the app.
+  Known gap: about 1 in 6,000 random sequences still fails, so about one nightly run in 25 can fail with a seed to replay.
+  Pinned `vendor/paneru` to `fdde2038` and moved `sync-commit` to it.
 - **24 Dec 2026 (Clash guard stopped Miri with no other window manager, `chore/pin-clash-tuck-281`, engine PR [#281](https://github.com/samanyudas/paneru/pull/281)):** The engine tucked hidden columns at 5 pt, macOS lifted them to 32 pt, and the guard read that as another app moving windows.
   The engine now tucks at 32 pt. Pinned `vendor/paneru` to `22f82019` and moved `sync-commit` to it.
   Live run `20261224-043041` (engine `e18ce134`, which contains the fix): 250 fast scroll steps over Miri dock on two displays, 0 stops.
@@ -27,9 +32,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 - **23 Dec 2026 (Smooth fade when unfocused windows dim and brighten, `feat/smooth-dim-fade-752`, [#752](https://github.com/samanyudas/miri/issues/752), [engine PR #276](https://github.com/samanyudas/paneru/pull/276)):** Unfocused window dimming now crossfades smoothly over 150 ms with a quadratic ease-out curve when animations are enabled, continues from current brightness on mid-fade reversals, snaps in one step when animations are off or Reduce Motion is on, and restores full brightness immediately on disable, stop, or quit.
   Pinned `vendor/paneru` to `e0c2e607` and moved `sync-commit` to it.
 - **23 Dec 2026 (Focus test that failed on a busy machine, `test/pin-late-focus-click`, [engine PR #275](https://github.com/samanyudas/paneru/pull/275)):** `deferred_focus_question_from_back_frame_does_not_overwrite_back_or_swallow_fresh_click` failed once in CI on `main`.
-  A click on a slow app needs two answers from it, and the test waited for one.
   Only the test changed.
-  Pinned `vendor/paneru` to `18a9223f`.
 - **23 Dec 2026 (Config saves the engine ignored, `fix/config-replaced-file-765`, [#765](https://github.com/samanyudas/miri/issues/765), [engine PR #274](https://github.com/samanyudas/paneru/pull/274)):** The engine ignored a `config.toml` that a program replaced, and after `git checkout` or `ln -f` it stopped watching the file, so changes in Settings did nothing until a restart.
   It now reloads whenever the file is there after a change, and keeps watching a file that is gone.
   Pinned `vendor/paneru` to `ed246c0b` and moved `sync-commit` to it.
@@ -39,7 +42,6 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 - **23 Dec 2026 (Nightly checks that test nothing, `ci/nightly-checks-run`):** The nightly mutation jobs built 0 mutants and still passed, and the property tests used the same seeds every night.
   `.github/workflows/nightly.yml` now mutates the engine crates, fails when no mutant reaches the tests, and starts the property tests at a new seed each night (`gh workflow run nightly.yml -f seed=<N>` repeats one).
   Pinned `vendor/paneru` to `d921e34d` ([engine PR #268](https://github.com/samanyudas/paneru/pull/268), [#270](https://github.com/samanyudas/paneru/pull/270), [#271](https://github.com/samanyudas/paneru/pull/271)) and moved `sync-commit` to it.
-  Follow-up: [#760](https://github.com/samanyudas/miri/issues/760) adds outside faults to the random engine tests.
 - **23 Dec 2026 (Empty `WriteSink::begin` step removed, `refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), [engine PR #269](https://github.com/samanyudas/paneru/pull/269)):** Removed the window writer's `begin` step, which had done nothing since [#751](https://github.com/samanyudas/miri/issues/751), from the engine, its tests, and `WindowWriter.tla`.
   Pinned `vendor/paneru` to `7ea3b1d5` and moved `sync-commit` to it.
   The pin also carries [engine PR #268](https://github.com/samanyudas/paneru/pull/268), a test-only change that lets nightly runs set `PANERU_PROP_SEED`.
