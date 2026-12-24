@@ -1070,6 +1070,7 @@ GITHUB_VIDEO_LIMIT = 10 * 1024 * 1024
 ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9a-f-]+")
 SETTINGS_WINDOW_LAYERS = frozenset({0, 3})
 DOCK_WINDOW_LAYERS = frozenset({1001, 1002})
+NOTICE_WINDOW_LAYERS = frozenset({3, 101})
 OWNED_MIRI_WINDOW_LAYERS = SETTINGS_WINDOW_LAYERS | DOCK_WINDOW_LAYERS
 CLICK_THROUGH_DOCK_TITLES = frozenset({"Miri Dock Tooltip", "Miri Dock Magnetic Overlay"})
 DOCK_ALLOWLIST_FILE = "verify-dock-allowlist.txt"
@@ -1390,10 +1391,26 @@ def add_to_manifest(folder: Path, path: Path, windows: list[str]) -> None:
     manifest.write_text(json.dumps(entries, indent=2) + "\n")
 
 
+def notice_window(listing: str) -> int:
+    """Return the ID of the test build's open popover or banner. Both have no title, unlike its other floating windows."""
+    rows = [w for w in parse_axdo_windows(listing) if w["layer"] in NOTICE_WINDOW_LAYERS and not w["title"].strip()]
+    if len(rows) != 1:
+        raise Failure(f"Expected one open banner or menu bar popover, found {len(rows)}.")
+    return rows[0]["window_id"]
+
+
 def cmd_capture(args) -> int:
     run = load_run()
     folder = media_folder(run)
     image = folder / f"{args.label}.png"
+    if getattr(args, "notice", False):
+        # Asks the engine nothing, because the clash notices show only after the engine stopped.
+        window = str(notice_window(tool("axdo", str(run["test_pid"]), "windows")))
+        tool("fixturecap", "notice-still", str(image), window)
+        add_to_manifest(folder, image, [window])
+        log(run, f"capture {image.name}: notice window {window}")
+        print(image)
+        return 0
     if args.menu_bar:
         coords = tool("axdo", str(run["test_pid"]), "menu-bar").split()
         tool("fixturecap", "menu-bar-still", str(image), *coords)
@@ -3040,6 +3057,8 @@ def main() -> int:
             p.add_argument("--max-seconds", type=float, default=60, help="stop on its own after this long")
         else:
             p.add_argument("label")
+            p.add_argument("--notice", action="store_true",
+                           help="capture only the test build's open banner or menu bar popover, with or without an engine")
         p.add_argument("--display", type=int, help="CoreGraphics display ID; the first fixture's display by default")
         p.add_argument("--settings", action="store_true", help="also show the test build's Settings window")
         p.add_argument("--dock", action="store_true",

@@ -368,6 +368,17 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertEqual(display, "1")
         self.assertEqual(windows, ["501", "503"])
 
+    def test_notice_window_finds_only_the_open_banner_or_popover(self):
+        others = (
+            "501 layer=3 frame=[100, 100, 880, 640] title=Miri Settings\n"
+            "502 layer=25 frame=[0, 0, 24, 24] title=\n"
+            "503 layer=1001 frame=[0, 0, 452, 74] title=\n"
+        )
+        for notice in ("504 layer=3 frame=[0, 0, 440, 74] title=\n", "504 layer=101 frame=[0, 0, 298, 172] title=\n"):
+            self.assertEqual(self.vm.notice_window(others + notice), 504)
+        with self.assertRaisesRegex(self.vm.Failure, "found 0"):
+            self.vm.notice_window(others)
+
     def test_ax_logs_set_value_calls(self):
         vm = self.vm
         logs = []
