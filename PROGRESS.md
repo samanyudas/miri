@@ -85,7 +85,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 - **24 Dec 2026 (`feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), engine `0edb88cf`):** Engine tests pass (2,191 and 2,299 with default features), and so do all Paneru models.
   Live runs `20261224-120135` (12 slides, landed in 258 to 295 ms) and `20261224-120352` (picker for 2, 3, and 5 apps and 5 windows of one app) used test windows, and Sam approved the pace.
-  A real two-finger scroll over Miri dock is not checked yet; 250 scripted steps gave 0 clash stops.
+  Sam checked that a fast two-finger scroll over Miri dock no longer brings up the clash message.
+  A 3-round review with `gpt-6.3-astra` ended in approval; its four dock fixes were checked live on the old and new builds.
 - **23 Dec 2026 (`feat/auto-stop-window-clash`, engine pin `faa7a97b`):** Verified every engine CI command locally (`fmt`, all 4 `clippy` passes, `--no-default-features` and default-features workspace tests across [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [#278](https://github.com/samanyudas/paneru/pull/278), and [#279](https://github.com/samanyudas/paneru/pull/279)), `make check` (lint, Swift lint/build/tests, engine lint/build/tests, e2e selftests, DMG packaging), `make verify-engine-lifecycle` (19/19 rules across 18,375 states; 15/15 mutants), and `make verify-paneru-invariants` (7 specs + 57 mutants); live `verify-miri` run `20261223-172445` verified on `b0a2d856` (pending re-run on `faa7a97b` when Sam is hands-off).
 - **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
   Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
