@@ -40,18 +40,21 @@ The native app is implemented, but no complete acceptance run has passed.
   Sam replaced the earlier rule, which centered the focused column whenever the strip overflowed, on 19 October 2026.
 - After a swipe or modifier scroll, the strip settles on a column in Continuous scrolling, and lands on one window in Window by window scrolling, as [Settling after a swipe](release-scope.md#settling-after-a-swipe) describes.
 - Trackpad scrolling moves the strip under the pointer by default, and a setting chooses the focused strip instead.
-- [Stacks](release-scope.md#stacks) keep equal heights after membership changes and never overlap while they fit.
-  An overflowing stack overlaps each window below the top bar of the window above, and the focused window comes to the front.
+- [Stacks](release-scope.md#stacks) default to **Split height**, keeping equal heights after membership changes and never overlapping while they fit.
+  An overflowing split stack overlaps each window below the top bar of the window above, and the focused window comes to the front.
+  Settings > Layout > Stacks also offers **Stack layout** = **Full height** (`[options].stack_layout = "full_height"`), giving the active window in every multi-window stack 100% column height with no per-column floating tab bar ([#777](https://github.com/samanyudas/miri/issues/777)).
 - Dragging a tiled window moves it into a column or to a new column at the drop position, on any display.
 - A maximized tiled window is a column as wide as the display that stays in its row, so focus moves and swipes scroll past it.
   Control-Option-F and a title-bar double-click are one toggle, as [Maximizing a window](release-scope.md#maximizing-a-window) describes.
-- The stack limit is an engine option that defaults to 5, never exceeds what fits on the display, and a Stack command past it starts a new column.
+- The stack limit is an engine option that defaults to 5.
+  In Split height mode it never exceeds what fits on the display (**Fit the display** for `"fit"`), while in Full height mode `"fit"` means **No limit** and numeric caps apply without display-height capping ([#777](https://github.com/samanyudas/miri/issues/777)).
+  A Stack command past the limit starts a new column.
 - The layout reserves space for the visible Dock without a separate v1 setting.
 - V2 includes an optional custom Miri dock that can be enabled or disabled.
   The Miri dock is enabled by default.
   The Miri dock dims when inactive-window dimming is enabled.
-  A stack containing windows from multiple apps shows multiple app icons in its dock entry.
-  The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries, same-app window-count badges, and a window-title picker for individual window selection.
+  A stack containing windows from multiple apps shows all distinct app icons in its dock entry with no 3-app cap or `+N` badge, and every multi-window column uses one unified Column Stack Picker on hover or repeat click while clicking an unfocused stacked column focuses its active window in one click ([#777](https://github.com/samanyudas/miri/issues/777)).
+  The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries and the unified Column Stack Picker.
 - Reduce Motion or the disable-animation setting makes strip movement instant.
 - All managed windows must remain accessible after Miri stops, quits, or experiences an unrecoverable engine failure.
   Never leave windows stranded off-screen.
@@ -105,7 +108,7 @@ The release requirements are unchanged until then.
 Release scope now distinguishes network-based update checks and downloads from prohibited telemetry and transmission of window-management data.
 This wording aligns the existing update and privacy policies.
 
-The keybinding table now marks the tabbed-column command as v2 only.
+The keybinding table records that the per-column tab bar UI and per-column tabbed-column shortcut were dropped in favor of the global **Stack layout** setting and unified Column Stack Picker ([#777](https://github.com/samanyudas/miri/issues/777)).
 
 ## Engineering prerequisites
 
@@ -175,7 +178,8 @@ The endurance requirement that engine memory stays stable has no measurable pass
 
 ## Deferred branches
 
-Tabbed columns, the minimap, and fixed strip-slot rules remain deferred.
+The minimap and fixed strip-slot rules remain deferred.
+The per-column floating tab bar UI is dropped in favor of the global **Stack layout** setting (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock, implemented on `main` ([#777](https://github.com/samanyudas/miri/issues/777)).
 Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)), portable display layouts ([#584](https://github.com/samanyudas/miri/issues/584)), and the custom Miri dock ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587)) are implemented on `main`.
 Inactive-window dimming moved into v1 on 3 December 2026.
 Virtual workspaces are dropped, not deferred, as the [v2 roadmap](v2-roadmap.md#dropped-ideas) records.

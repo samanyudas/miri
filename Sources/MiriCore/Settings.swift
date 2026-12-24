@@ -25,6 +25,7 @@ public struct MiriSettings: Equatable, Sendable {
     public var widthPresets = [0.25, 0.33, 0.5, 0.66, 0.75]
     public var newWindowWidth = NewWindowWidth.ratio(defaultNewWindowWidth)
     public var stackLimit = StackLimit.count(5)
+    public var stackLayout = StackLayout.split
     public var maximizedWindowSide = MaximizedWindowSide.right
     public var focusOnClose = FocusOnClose.left
     /// When focusing a column automatically centers it on its display.
@@ -141,6 +142,9 @@ public struct MiriSettings: Equatable, Sendable {
             default: throw Self.stackLimitIssue
             }
         }
+        try Self.readEnum(
+            ["options", "stack_layout"], from: document, into: &stackLayout,
+            message: String(localized: "options.stack_layout must be \"split\" or \"full_height\"."))
         try Self.readEnum(
             ["options", "maximized_window_side"], from: document, into: &maximizedWindowSide,
             message: String(localized: "options.maximized_window_side must be \"left\" or \"right\"."))
@@ -286,6 +290,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.string(swipeTarget.rawValue), ["miri"], "swipe_target")
         try set(.array(widthPresets.map(TOMLValue.float)), ["options"], "preset_column_widths")
         try set(stackLimit.tomlValue, ["options"], "stack_limit")
+        try set(.string(stackLayout.rawValue), ["options"], "stack_layout")
         try set(.string(maximizedWindowSide.rawValue), ["options"], "maximized_window_side")
         try set(.string(focusOnClose.rawValue), ["options"], "focus_on_close")
         try set(autoCenter.tomlValue, ["options"], "auto_center")
@@ -614,23 +619,50 @@ public enum MiriDockVisibility: String, CaseIterable, Hashable, Sendable {
     case always
 }
 
-/// How many windows one stack holds. The engine caps a count at what fits on the display the stack is on.
+/// How windows in a multi-window stack share their column's vertical space, stored in `[options].stack_layout`.
+public enum StackLayout: String, CaseIterable, Hashable, Sendable {
+    /// Stacked windows divide the column's height vertically (`"split"`).
+    case split
+    /// Every stacked window fills the column's full height, with one window in front (`"full_height"`).
+    case fullHeight = "full_height"
+}
+
+/// How many windows one stack holds. In split-height mode, the engine caps a count at what fits on the display
+/// the stack is on; in full-height mode, `.fit` means no limit and numeric caps apply without display-height capping.
 public enum StackLimit: Hashable, Sendable {
-    /// As many windows as fit in a column at the engine's minimum window height.
+    /// As many windows as fit in a column at the engine's minimum window height (or no limit in full-height mode).
     case fit
     case count(Int)
 
     /// The engine's `MIN_WINDOW_HEIGHT` in points.
     public static let minimumWindowHeight = 200
+    /// Highest default numeric cap shown in Settings when full-height stacks remove the display-height cap.
+    public static let fullHeightMaxOffered = 8
 
     /// How many windows fit in a column `columnHeight` points tall, counted as the engine counts them.
     public static func fitCount(columnHeight: Double) -> Int {
         max(1, Int(columnHeight) / minimumWindowHeight)
     }
 
-    /// The counts Settings offers: 1 up to `fit`, plus `configured` when it is larger, so a number set by hand stays selectable.
-    public static func offeredCounts(fit: Int, configured: StackLimit) -> [Int] {
-        var counts = Array(1...max(1, fit))
+    /// Label shown for `.fit` in Settings > Layout > Stacks.
+    public static func unlimitedOptionTitle(for layout: StackLayout) -> String {
+        switch layout {
+        case .split: String(localized: "Fit the display")
+        case .fullHeight: String(localized: "No limit")
+        }
+    }
+
+    /// The counts Settings offers: in split-height mode `1...max(1, fit)`, in full-height mode
+    /// `1...max(fullHeightMaxOffered, fit)`, plus `configured` when larger so a hand-set number stays selectable.
+    public static func offeredCounts(
+        fit: Int, configured: StackLimit, layout: StackLayout = .split
+    ) -> [Int] {
+        let upper =
+            switch layout {
+            case .split: max(1, fit)
+            case .fullHeight: max(fullHeightMaxOffered, fit)
+            }
+        var counts = Array(1...upper)
         if case .count(let count) = configured, count > counts.count { counts.append(count) }
         return counts
     }

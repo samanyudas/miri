@@ -672,7 +672,6 @@ class VerifyMiriTest(unittest.TestCase):
 
         # Dock slot and picker row use panel-scoped AX identifiers (no geometry guessing).
         self.assertEqual(vm.dock_element_identifier("dock-slot:1"), ("miri.dock.panel", "miri.dock.slot.1"))
-        self.assertEqual(vm.dock_element_identifier("dock-slot:0.1"), ("miri.dock.panel", "miri.dock.slot.0.1"))
         self.assertEqual(vm.dock_element_identifier("picker-row:2"), ("miri.dock.picker", "miri.dock.picker.row.2"))
         slot_rect = {"x": 690, "y": 850, "width": 40, "height": 38}
         x, y, win = vm.resolve_pointer_target("dock-slot:1", owned, element_rect=slot_rect)
@@ -710,9 +709,11 @@ class VerifyMiriTest(unittest.TestCase):
         # Unresolved AX slot refuses instead of guessing geometry.
         with self.assertRaisesRegex(vm.Failure, "refusing to guess"):
             vm.resolve_pointer_target("dock-slot:0", owned, element_rect=None)
-        # Invalid dock-slot index syntax.
+        # Invalid dock-slot index syntax (including retired dotted stack-group syntax).
         with self.assertRaisesRegex(vm.Failure, "Invalid dock-slot"):
             vm.resolve_pointer_target("dock-slot:-1", owned)
+        with self.assertRaisesRegex(vm.Failure, "Invalid dock-slot"):
+            vm.resolve_pointer_target("dock-slot:0.1", owned)
         # Missing Stack Picker panel.
         with self.assertRaisesRegex(vm.Failure, "No visible Miri Stack Picker"):
             vm.resolve_pointer_target("picker", owned)

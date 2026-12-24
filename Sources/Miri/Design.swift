@@ -603,6 +603,8 @@ struct SegmentedChoice<Value: Hashable>: View {
     let options: [Option]
     let accessibilityID: String?
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selectionPill
     @FocusState private var focused: Bool
     /// Whether the focus came from the keyboard. A window that opens with the focus here shows no ring.
     @State private var showsFocusRing = false
@@ -647,7 +649,7 @@ struct SegmentedChoice<Value: Hashable>: View {
                 let option = options[index]
                 let selected = option.value == selection
                 Button {
-                    selection = option.value
+                    select(option.value)
                 } label: {
                     Text(option.title)
                         .font(.detail.weight(selected ? .medium : .regular))
@@ -667,11 +669,16 @@ struct SegmentedChoice<Value: Hashable>: View {
                                                 .strokeBorder(Palette.primaryText, lineWidth: 1.5)
                                         }
                                     }
+                                    // Distinct IDs under Reduce Motion convert the slide into an in-place opacity fade.
+                                    .matchedGeometryEffect(
+                                        id: reduceMotion ? "selection-\(index)" : "selection",
+                                        in: selectionPill
+                                    )
                             }
                         }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SegmentedOptionButtonStyle(reduceMotion: reduceMotion))
                 .focusable(false)
             }
         }
@@ -708,13 +715,35 @@ struct SegmentedChoice<Value: Hashable>: View {
         }
     }
 
+    private func select(_ value: Value) {
+        guard selection != value else { return }
+        let animation: Animation =
+            reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.24, bounce: 0)
+        withAnimation(animation) {
+            selection = value
+        }
+    }
+
     private func move(_ direction: MoveCommandDirection) {
         guard let index = options.firstIndex(where: { $0.value == selection }) else { return }
         switch direction {
-        case .left where index > 0: selection = options[index - 1].value
-        case .right where index < options.count - 1: selection = options[index + 1].value
+        case .left where index > 0: select(options[index - 1].value)
+        case .right where index < options.count - 1: select(options[index + 1].value)
         default: break
         }
+    }
+}
+
+private struct SegmentedOptionButtonStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1.0)
+            .animation(
+                reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
+                value: configuration.isPressed
+            )
     }
 }
 

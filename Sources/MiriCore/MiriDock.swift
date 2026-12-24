@@ -59,11 +59,18 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     public func updatingFocus(windowId: Int32?) -> MiriDockSnapshot {
         guard windowId != focusedWindowId else { return self }
         let updated = columns.map { column in
+            let containsTarget =
+                windowId.map { id in
+                    column.allWindows.contains(where: { $0.id == id })
+                } ?? false
             let groups = column.appGroups.map { group in
                 let windows = group.windows.map { window in
-                    MiriDockWindow(
+                    let isFocused = window.id == windowId
+                    let isColumnActive = containsTarget ? isFocused : window.isColumnActive
+                    return MiriDockWindow(
                         id: window.id, bundleId: window.bundleId, appName: window.appName, title: window.title,
-                        row: window.row, isFocused: window.id == windowId, isVisible: window.isVisible)
+                        row: window.row, isFocused: isFocused, isVisible: window.isVisible,
+                        isColumnActive: isColumnActive)
                 }
                 return MiriDockAppGroup(
                     id: group.id, bundleId: group.bundleId, appName: group.appName, windows: windows,
@@ -84,16 +91,13 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         let currentIndex = columns.firstIndex(where: \.isFocused) ?? visibleColumnRange?.lowerBound ?? 0
         let nextIndex = min(max(0, currentIndex + step), columns.count - 1)
         guard nextIndex != currentIndex else { return nil }
-        return columns[nextIndex].primaryWindow?.id
+        return columns[nextIndex].activeWindow?.id
     }
 
     /// Target window ID when stepping `step` rows (`-1` up, `+1` down) inside the focused stacked column.
     func adjacentStackWindowId(step: Int) -> Int32? {
         guard step != 0, let focusedColumn = columns.first(where: \.isFocused) else { return nil }
-        let windows = focusedColumn.allWindows.sorted { lhs, rhs in
-            if lhs.row != rhs.row { return lhs.row < rhs.row }
-            return lhs.id < rhs.id
-        }
+        let windows = focusedColumn.orderedWindows
         guard windows.count > 1 else { return nil }
         let currentIndex = windows.firstIndex(where: \.isFocused) ?? 0
         let nextIndex = min(max(0, currentIndex + step), windows.count - 1)
@@ -237,10 +241,11 @@ public struct MiriDockSnapshot: Equatable, Sendable {
                     groupAppName[key] = rawWindow.appName
                 }
                 let isFocused = rawWindow.focused || (focusedId != nil && rawWindow.windowId == focusedId)
+                let isColumnActive = isFocused || (rawWindow.columnActive ?? false)
                 let entry = MiriDockWindow(
                     id: rawWindow.windowId, bundleId: rawWindow.bundleId, appName: rawWindow.appName,
                     title: rawWindow.title, row: Int(rawWindow.row ?? 0), isFocused: isFocused,
-                    isVisible: rawWindow.visible)
+                    isVisible: rawWindow.visible, isColumnActive: isColumnActive)
                 groupWindows[key, default: []].append(entry)
             }
 
@@ -336,8 +341,25 @@ public struct MiriDockColumn: Equatable, Identifiable, Sendable {
 
     public var allWindows: [MiriDockWindow] { appGroups.flatMap(\.windows) }
 
-    public var primaryWindow: MiriDockWindow? {
-        allWindows.first(where: \.isFocused) ?? allWindows.first
+    /// All windows in this column ordered top to bottom in engine stack order.
+    public var orderedWindows: [MiriDockWindow] {
+        allWindows.sorted { lhs, rhs in
+            if lhs.row != rhs.row { return lhs.row < rhs.row }
+            return lhs.id < rhs.id
+        }
+    }
+
+    /// Whether this column holds a multi-window stack (same app or mixed apps).
+    public var isStack: Bool { allWindows.count > 1 }
+
+    /// Whether this column contains windows from more than one distinct app.
+    public var isMixedApps: Bool { appGroups.count > 1 }
+
+    /// Active window for this column according to Paneru's focus history: the globally focused
+    /// window if present, else the column's last-focused member, else the top window in stack order.
+    public var activeWindow: MiriDockWindow? {
+        let windows = orderedWindows
+        return windows.first(where: \.isFocused) ?? windows.first(where: \.isColumnActive) ?? windows.first
     }
 
     public init(
@@ -376,9 +398,11 @@ public struct MiriDockWindow: Equatable, Identifiable, Sendable {
     public let row: Int
     public let isFocused: Bool
     public let isVisible: Bool
+    public let isColumnActive: Bool
 
     public init(
-        id: Int32, bundleId: String, appName: String, title: String, row: Int, isFocused: Bool, isVisible: Bool
+        id: Int32, bundleId: String, appName: String, title: String, row: Int, isFocused: Bool, isVisible: Bool,
+        isColumnActive: Bool = false
     ) {
         self.id = id
         self.bundleId = bundleId
@@ -387,36 +411,95 @@ public struct MiriDockWindow: Equatable, Identifiable, Sendable {
         self.row = row
         self.isFocused = isFocused
         self.isVisible = isVisible
+        self.isColumnActive = isColumnActive
     }
 }
 
-/// Formatted picker row for a same-app stack, preserving distinguishable titles even when long, duplicate, or empty.
+/// Decision for clicking a column slot in the Miri dock.
+public enum MiriDockSlotClickAction: Equatable, Sendable {
+    /// Focus a specific window ID (single-window column or unfocused stacked column).
+    case focusWindow(Int32)
+    /// Open the unified Column Stack Picker for this already-focused stacked column.
+    case openPicker(UInt32)
+    /// Close the currently open Column Stack Picker (repeat click while picker is open).
+    case closePicker
+    /// Column has no windows.
+    case none
+
+    /// Resolves what clicking `column` does under the unified Column Stack Picker rules.
+    public static func resolve(
+        for column: MiriDockColumn,
+        openPickerColumnIndex: UInt32?
+    ) -> Self {
+        guard let active = column.activeWindow else { return .none }
+        if !column.isStack || !column.isFocused {
+            return .focusWindow(active.id)
+        }
+        if openPickerColumnIndex == column.columnIndex {
+            return .closePicker
+        }
+        return .openPicker(column.columnIndex)
+    }
+}
+
+/// Formatted picker row for the unified Column Stack Picker, preserving distinguishable
+/// titles across both same-app and mixed-app stacks.
 public struct MiriDockPickerItem: Equatable, Identifiable, Sendable {
     public let id: Int32
+    public let bundleId: String
+    public let appName: String
     public let displayTitle: String
     public let fullTitle: String
     public let secondaryLabel: String?
     public let isFocused: Bool
 
+    public static func items(for column: MiriDockColumn, maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
+        items(for: column.orderedWindows, maxTitleLength: maxTitleLength)
+    }
+
     public static func items(for windows: [MiriDockWindow], maxTitleLength: Int = 36) -> [MiriDockPickerItem] {
         let untitled = String(localized: "Untitled window")
+        let appKeys = windows.map { $0.bundleId.isEmpty ? $0.appName : $0.bundleId }
+        let isMixedApps = Set(appKeys).count > 1
         let trimmedTitles = windows.map { EngineQueryState.normalizedTitle($0.title) }
         let displayTitles = trimmedTitles.map { trimmed in
             trimmed.isEmpty ? untitled : middleTruncated(trimmed, limit: maxTitleLength)
         }
-        var renderedCounts: [String: Int] = [:]
-        for display in displayTitles {
-            renderedCounts[display, default: 0] += 1
+        struct CollisionKey: Hashable {
+            let appKey: String
+            let display: String
+        }
+        var renderedCounts: [CollisionKey: Int] = [:]
+        for (index, display) in displayTitles.enumerated() {
+            let key = CollisionKey(appKey: isMixedApps ? appKeys[index] : "", display: display)
+            renderedCounts[key, default: 0] += 1
         }
         return windows.enumerated().map { index, window in
             let trimmed = trimmedTitles[index]
             let display = displayTitles[index]
             let isEmpty = trimmed.isEmpty
             let full = isEmpty ? untitled : trimmed
-            let needsPosition = isEmpty || (renderedCounts[display] ?? 0) > 1
-            let secondary = needsPosition ? String(localized: "Window \(index + 1) in stack") : nil
+            let collisionKey = CollisionKey(appKey: isMixedApps ? appKeys[index] : "", display: display)
+            let needsPosition = isEmpty || (renderedCounts[collisionKey] ?? 0) > 1
+            let positionLabel = String(localized: "Window \(index + 1) in stack")
+            let secondary: String?
+            if isMixedApps {
+                let cleanApp = window.appName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanApp.isEmpty && needsPosition {
+                    secondary = String(localized: "\(cleanApp) - \(positionLabel)")
+                } else if !cleanApp.isEmpty {
+                    secondary = cleanApp
+                } else if needsPosition {
+                    secondary = positionLabel
+                } else {
+                    secondary = nil
+                }
+            } else {
+                secondary = needsPosition ? positionLabel : nil
+            }
             return MiriDockPickerItem(
-                id: window.id, displayTitle: display, fullTitle: full, secondaryLabel: secondary,
+                id: window.id, bundleId: window.bundleId, appName: window.appName,
+                displayTitle: display, fullTitle: full, secondaryLabel: secondary,
                 isFocused: window.isFocused)
         }
     }
@@ -443,7 +526,43 @@ public enum MiriDockGeometry {
     public static let innerEdgePadding: CGFloat = 16
     public static let hiddenSlideDistance: CGFloat = 44
     public static let iconSize: CGFloat = 28
+    public static let slotHorizontalPadding: CGFloat = 6
+    public static let slotVerticalPadding: CGFloat = 5
+    public static let slotSpacing: CGFloat = 4
+    public static let sameAppIconSpacing: CGFloat = -14
     static let magneticEdgeFraction: CGFloat = 0.35
+
+    /// Horizontal overlap spacing between distinct app icons in a mixed-app column slot.
+    public static func mixedAppIconSpacing(groupCount: Int) -> CGFloat {
+        groupCount <= 3 ? -10 : (groupCount <= 5 ? -14 : -18)
+    }
+
+    /// Estimated rendered width of a single column slot including horizontal padding.
+    public static func estimatedSlotWidth(for column: MiriDockColumn) -> CGFloat {
+        let groups = column.appGroups
+        let iconStackWidth: CGFloat
+        if groups.count > 1 {
+            let spacing = mixedAppIconSpacing(groupCount: groups.count)
+            iconStackWidth = iconSize + CGFloat(groups.count - 1) * (iconSize + spacing)
+        } else if let group = groups.first, group.count > 1 {
+            let cardCount = min(group.count, 3)
+            iconStackWidth = iconSize + CGFloat(cardCount - 1) * (iconSize + sameAppIconSpacing)
+        } else {
+            iconStackWidth = iconSize
+        }
+        return iconStackWidth + slotHorizontalPadding * 2
+    }
+
+    /// Estimated content span of all column slots along the dock's primary axis, used to enable scrolling before clipping.
+    public static func estimatedStripSpan(columns: [MiriDockColumn], placement: MiriDockPlacement) -> CGFloat {
+        guard !columns.isEmpty else { return 0 }
+        let gaps = CGFloat(columns.count - 1) * slotSpacing
+        if placement.isVertical {
+            let slotHeight = iconSize + slotVerticalPadding * 2
+            return CGFloat(columns.count) * slotHeight + gaps
+        }
+        return columns.reduce(0) { $0 + estimatedSlotWidth(for: $1) } + gaps
+    }
 
     private static func normalizedCoordinates(for point: CGPoint, in visibleFrame: CGRect) -> (x: CGFloat, y: CGFloat)?
     {

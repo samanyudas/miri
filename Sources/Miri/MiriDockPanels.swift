@@ -238,9 +238,10 @@ extension MiriDockController {
         tooltipPanel?.orderOut(nil)
     }
 
-    func showPicker(for group: MiriDockAppGroup, anchorRect: CGRect) {
+    func showPicker(for column: MiriDockColumn, anchorRect: CGRect) {
+        let windows = column.allWindows
         if let captureGuard = activeCaptureGuard(),
-            group.windows.isEmpty || group.windows.contains(where: { !captureGuard.allowedWindowIds.contains($0.id) })
+            windows.isEmpty || windows.contains(where: { !captureGuard.allowedWindowIds.contains($0.id) })
         {
             closePicker(animated: false)
             // Not interface text
@@ -250,12 +251,12 @@ extension MiriDockController {
         hideTooltip()
         pickerRowHitFrames.removeAll()
         pickerScrollClipFrame = nil
-        beginOpenPicker(group: group)
+        beginOpenPicker(column: column, anchorRect: anchorRect)
         let panel =
             pickerPanel
             ?? {
                 let created = InteractiveHUDPanel(
-                    contentRect: NSRect(x: 0, y: 0, width: 260, height: 140),
+                    contentRect: NSRect(x: 0, y: 0, width: MiriDockStackPickerView.cardWidth, height: 140),
                     level: Self.dockAuxiliaryWindowLevel)
                 // Not interface text
                 created.title = "Miri Dock Stack Picker"
@@ -283,14 +284,23 @@ extension MiriDockController {
         panel.orderFrontRegardless()
     }
 
+    func resizeOpenPickerPanel() {
+        guard let panel = pickerPanel, panel.isVisible, let anchorRect = openPickerAnchorRect else { return }
+        panel.contentView?.layoutSubtreeIfNeeded()
+        guard let size = panel.contentView?.fittingSize, size.width > 0, size.height > 0 else { return }
+        let origin = MiriDockGeometry.pickerOrigin(
+            size: size, anchor: anchorRect, placement: placement, in: activeVisibleFrame())
+        panel.setFrame(CGRect(origin: origin, size: size), display: true)
+    }
+
     func closePicker(animated: Bool = true) {
-        let wasOpen = state.openPickerGroup != nil
+        let wasOpen = state.openPickerColumn != nil
         clearOpenPickerState()
         pickerPanel?.dismiss(
             animated: wasOpen && animated,
             duration: shouldAnimate ? DockMotion.pickerExitDuration : DockMotion.reducedFadeDuration,
             timingFunction: currentTimingFunction,
-            shouldOrderOut: { [weak self] in self?.state.openPickerGroup == nil })
+            shouldOrderOut: { [weak self] in self?.state.openPickerColumn == nil })
         if wasOpen && visibilityMode == .contextualPeek && isVisible && !isDockActive {
             scheduleAutoHide()
         }

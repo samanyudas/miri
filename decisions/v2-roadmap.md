@@ -24,7 +24,8 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   The separate **Reuse layout on a new display** preference, `[options].portable_display_transfer`, moves a disconnected display's layout onto a new display plugged in its place.
   One policy covers any monitor count, not separate rules for each transition.
   [Configuration](configuration.md#display-layout-policy) records the policies and how displays match.
-- Tabbed columns, the minimap, and fixed strip-slot rules are deferred from v1.
+- The minimap and fixed strip-slot rules are deferred from v1.
+  Full-height stacks (`[options].stack_layout = "full_height"`) are implemented on `main` without a per-column tab bar, paired with the unified Column Stack Picker in Miri dock ([#777](https://github.com/samanyudas/miri/issues/777)).
   Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)) is implemented on `main` for float/keep-tiled, open-in-background, and display targeting.
   Dragging a window into a stack moved into v1 on 19 October 2026.
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
@@ -64,6 +65,10 @@ A virtual workspace is an extra strip within one native macOS Space.
 macOS Spaces already give each display several strips, because Miri keeps a separate strip for each Space.
 Virtual workspaces stay turned off, with their commands and menu bar indicator hidden.
 
+Sam dropped the per-column floating tab bar UI on 23 December 2026 ([#777](https://github.com/samanyudas/miri/issues/777), replacing closed [#774](https://github.com/samanyudas/miri/pull/774)).
+Per-column floating overlays duplicate Miri dock, collide with app titlebars and browser tabs, shave column height, and add ongoing frame-sync complexity.
+Instead, Settings > Layout > Stacks offers **Stack layout** (**Split height** default, or **Full height** where every multi-window stack gives the active window 100% column height), paired with the unified Column Stack Picker in Miri dock, `Control-Option-Up/Down` stack cycling, vertical dock scroll, and Find a Window.
+
 Sam dropped the overflow-stack real-window overview ([#80](https://github.com/samanyudas/miri/issues/80)) on 26 November 2026.
 The always-on v2 [Miri dock](#miri-dock), `Control-Option-Up/Down` stack cycling, and v2 Window Search already let users see and reach hidden stacked windows without moving or resizing live windows.
 Accessibility cannot scale real windows down like Mission Control, so spreading unscaled windows across a display still overlaps heavily and triggers reflows on every open and close.
@@ -89,22 +94,23 @@ Prototype the minimap in the dock before deciding whether it needs a separate su
 
 ### Representation of windows
 
-Following Sam's "continue" response, the same-app recommendation is recorded as the v2 design.
+On 23 December 2026 Sam replaced the earlier split per-app picker and 3-app icon cap with one unified Column Stack Picker ([#777](https://github.com/samanyudas/miri/issues/777)).
 The dock uses one entry per column, in scrolling-strip order.
-A stack's entry contains one icon per distinct app.
-If a stack contains several windows from the same app, that app's icon shows a window-count badge.
-For example, a stack with two Safari windows and one Terminal window shows Safari with a `2` badge beside Terminal.
-Selecting an app icon with several windows opens a picker that identifies each window by its title.
-Selecting a window in the picker focuses that specific window.
+A single-window column shows its app icon, focuses the window on click, and shows a hover tooltip.
+A multi-window column (any count, same app or mixed apps, in Split height or Full height mode) shows overlapping cards for a same-app stack or one overlapping icon per distinct app with no 3-app cap and no `+N` special-case UI.
+Clicking an unfocused stacked column focuses that column's active window in one click.
+Hovering any stacked column slot, or clicking it when already focused, opens one unified Column Stack Picker listing every window in that column in stack order, showing each window's app icon, title, and app name when the column mixes apps.
+The picker is a list, which Sam chose over an icon row and window previews on 23 December 2026, because every title is readable at once.
+The focused window's row has an accent tint and an **Active** label, and the header gives the window count, with the app's name when the stack holds one app.
+Clicking any row focuses that exact window in one step.
 If the same app has windows in separate columns, its icon appears in each corresponding column entry.
-This representation preserves column positions while distinguishing windows that share an app icon.
+This representation preserves column positions while giving every stack one consistent interaction model.
 
-The Miri dock is now implemented with an enable/disable toggle, placement, visibility, hide delay, and inactive dimming controls in Settings > Layout ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587)).
+The Miri dock is now implemented with an enable/disable toggle, placement, visibility, hide delay, and inactive dimming controls in Settings > Layout ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587), [#777](https://github.com/samanyudas/miri/issues/777)).
 When a title is too long for the picker, truncate it in the middle and keep the full title available.
 For example, `Miri … fileA.swift` and `Miri … fileB.swift` keep the filenames visible.
-Window selection must remain distinguishable when titles are identical or unavailable.
-A secondary label such as the window's position in the stack can distinguish those entries.
-The picker design must respect Miri's screen-capture boundary in [ADR 0002](../docs/adr/0002-limit-system-access.md), which allows only the opt-in edge slices.
+Window selection remains distinguishable when titles are identical or unavailable, adding a secondary stack-position label (alongside the app name in mixed-app columns) to disambiguate same-app entries.
+The picker design respects Miri's screen-capture boundary in [ADR 0002](../docs/adr/0002-limit-system-access.md), which allows only the opt-in edge slices.
 
 ## Candidate quality-of-life improvements
 
