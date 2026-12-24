@@ -267,6 +267,11 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSUIElement</key><true/>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLName</key><string>$bundle_id</string>
+<key>CFBundleURLSchemes</key><array><string>miri</string></array>
+</dict></array>
 $kelviq_plist
 $sparkle_plist
 </dict></plist>

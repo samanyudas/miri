@@ -18,7 +18,7 @@ struct SettingsView: View {
                     case .shortcuts: ShortcutsSettings(model: model)
                     case .gestures: GestureSettings(model: model)
                     case .diagnostics: DiagnosticsSettings(model: model)
-                    case .license: LicenseSettings(license: model.license)
+                    case .license: LicenseSettings(license: model.license, deepLink: model.licenseDeepLink)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

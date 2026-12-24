@@ -4,10 +4,14 @@ import SwiftUI
 
 struct LicenseGateView: View {
     let license: LicenseManager
+    let deepLink: LicenseDeepLinkHandler
     @State private var keyInput = ""
     @State private var pasteError: String?
     @State private var keyFieldFocused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.presenter) private var presenter
+
+    private var displayedNotice: LicenseNotice? { deepLink.notice ?? license.notice }
 
     private var trimmedKey: String { MiriLicenseKey.normalized(keyInput) }
     private var hasInvalidTypedPrefix: Bool {
@@ -54,9 +58,23 @@ struct LicenseGateView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                if let notice = license.notice {
+                if let replacement = deepLink.pendingReplacement {
+                    LicenseReplacementBanner(
+                        replacement: replacement,
+                        isBusy: license.isBusy,
+                        onConfirm: {
+                            deepLink.confirmReplacement(
+                                license: license,
+                                onActivationSucceeded: { presenter?.presentAfterDeepLinkActivation() }
+                            )
+                        },
+                        onCancel: { deepLink.cancelReplacement() }
+                    )
+                }
+
+                if let notice = displayedNotice {
                     Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {
-                        if license.cleanupPending {
+                        if license.cleanupPending && deepLink.notice == nil {
                             Button("Try Again") {
                                 license.retryCleanup()
                             }
@@ -133,7 +151,19 @@ struct LicenseGateView: View {
         }
         .frame(width: 420)
         .background(Palette.content)
-        .onAppear { keyFieldFocused = true }
+        .onAppear {
+            keyFieldFocused = true
+            applyPrefilledKey()
+        }
+        .onChange(of: deepLink.prefillVersion) { _, _ in
+            applyPrefilledKey()
+        }
+        .onChange(of: license.storedLicense) { _, stored in
+            if stored != nil { keyInput = "" }
+        }
+        .onChange(of: license.notice) { _, newValue in
+            if newValue != nil { deepLink.clearNotice() }
+        }
     }
 
     private func primaryButton(
@@ -172,7 +202,10 @@ struct LicenseGateView: View {
                     isDisabled: license.isBusy,
                     onPaste: { pasteFromClipboard() },
                     onSubmit: { submitKey() },
-                    onEdit: { pasteError = nil }
+                    onEdit: {
+                        pasteError = nil
+                        deepLink.clearNotice()
+                    }
                 )
 
                 Button("Paste") {
@@ -213,6 +246,7 @@ struct LicenseGateView: View {
             ) {
                 submitKey()
             }
+            .accessibilityIdentifier("miri.license.activate")
         }
     }
 
@@ -234,10 +268,13 @@ struct LicenseGateView: View {
                 busyTitle: String(localized: "Verifying…"),
                 enabled: !license.isBusy
             ) {
+                deepLink.clearNotice()
                 Task { await license.validate() }
             }
 
             HoverLinkButton(title: String(localized: "Use a different license key"), color: Palette.secondaryText) {
+                deepLink.clearNotice()
+                deepLink.cancelReplacement()
                 Task { await license.deactivate() }
             }
             .font(.detail)
@@ -258,7 +295,14 @@ struct LicenseGateView: View {
         }
     }
 
+    private func applyPrefilledKey() {
+        guard let prefilled = deepLink.consumePrefilledKey() else { return }
+        pasteError = nil
+        keyInput = prefilled
+    }
+
     private func pasteFromClipboard() {
+        deepLink.clearNotice()
         guard let raw = NSPasteboard.general.string(forType: .string) else {
             pasteError = String(localized: "Clipboard does not contain a Miri license key.")
             return
@@ -276,9 +320,43 @@ struct LicenseGateView: View {
         let submitted = trimmedKey
         guard MiriLicenseKey.hasValidPrefix(submitted), !license.isBusy else { return }
         pasteError = nil
+        deepLink.clearNotice()
+        deepLink.cancelReplacement()
         Task {
             await license.activate(key: submitted)
             if license.storedLicense != nil { keyInput = "" }
+        }
+    }
+}
+
+/// 1-click confirmation banner shown when a `miri://activate` link carries a different key than the stored license.
+struct LicenseReplacementBanner: View {
+    let replacement: PendingLicenseReplacement
+    let isBusy: Bool
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        Banner(
+            kind: .info,
+            title: String(localized: "Replace license key?"),
+            detail: String(
+                localized:
+                    "Replace \(replacement.currentMaskedKey) with \(replacement.newMaskedKey) on this Mac."
+            )
+        ) {
+            Button(isBusy ? String(localized: "Activating…") : String(localized: "Replace License")) {
+                onConfirm()
+            }
+            .prominentButton()
+            .disabled(isBusy)
+            .accessibilityIdentifier("miri.license.confirm_replace")
+
+            Button(String(localized: "Cancel")) {
+                onCancel()
+            }
+            .disabled(isBusy)
+            .accessibilityIdentifier("miri.license.cancel_replace")
         }
     }
 }
@@ -310,6 +388,7 @@ private struct LicenseKeyTextField: NSViewRepresentable {
         field.placeholderString = placeholder
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingHead
+        field.setAccessibilityIdentifier("miri.license.key_field")
         field.delegate = context.coordinator
         field.onPaste = { context.coordinator.parent.onPaste() }
         field.onFocus = {

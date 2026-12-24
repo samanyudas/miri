@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
     private var experiment: PermissionExperiment?
     lazy var presenter = WindowPresenter(model: model)
+    private var didFinishLaunching = false
+    private var pendingURLs: [URL] = []
     private var quitting = false
     private var terminationSignal: DispatchSourceSignal?
 
@@ -70,6 +72,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openSetup = { [weak self] in self?.presenter.showSettings(.setup) }
         model.launch { [weak self] in self?.presenter.windowPicker.show() }
         presenter.applyLicenseGate(model.license.gateState)
+        didFinishLaunching = true
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            presenter.openLicenseDeepLinkURLs(urls)
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard selftestArguments == nil else { return }
+        guard didFinishLaunching else {
+            pendingURLs.append(contentsOf: urls)
+            return
+        }
+        presenter.openLicenseDeepLinkURLs(urls)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
