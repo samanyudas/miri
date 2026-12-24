@@ -15,7 +15,7 @@ struct DiagnosticsSettings: View {
     var body: some View {
         SettingsPage(title: String(localized: "Diagnostics")) {
             if case .failed(let reason) = model.engineState {
-                Banner(kind: .error, title: model.statusText, detail: reason) {
+                Banner(kind: model.failureKind, title: model.statusText, detail: reason) {
                     Button("Restart Engine") { model.restart() }
                         .prominentButton()
                 }

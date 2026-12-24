@@ -91,6 +91,17 @@ class FloatingHUDPanel: NSPanel {
     }
 }
 
+extension NSHostingView {
+    /// Sizes the view to its content and returns that size, so a panel made with it never cuts the content off.
+    func sizeToContent() -> NSSize {
+        // `fittingSize` is zero while `sizingOptions` is empty.
+        sizingOptions = [.intrinsicContentSize]
+        let size = fittingSize
+        frame = NSRect(origin: .zero, size: size)
+        return size
+    }
+}
+
 /// Hosting view that accepts first-click events on a non-activating panel without initiating window moves.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

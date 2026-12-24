@@ -13,7 +13,7 @@ enum ConflictBannerNotice: Equatable {
 /// auto-stops mid-session because of a competing window manager or an external window-movement clash.
 @MainActor final class ConflictBannerController {
     private static let autoDismissDelay: Duration = .seconds(5)
-    private static let margin: CGFloat = 14
+    private static let margin: CGFloat = 8
     private static let dismissDuration: TimeInterval = 0.22
 
     private var panel: FloatingHUDPanel?
@@ -25,8 +25,8 @@ enum ConflictBannerNotice: Equatable {
         onAction: @escaping @MainActor () -> Void
     ) {
         close(animated: false)
-        let view = ConflictBannerView(
-            notice: notice,
+        let panel = Self.makePanel(
+            notice,
             onAction: { [weak self] in
                 self?.close(animated: !reduceMotion)
                 onAction()
@@ -34,23 +34,10 @@ enum ConflictBannerNotice: Equatable {
             onDismiss: { [weak self] in
                 self?.close(animated: !reduceMotion)
             })
-        let hostingView = FirstMouseHostingView(rootView: view)
-        hostingView.sizingOptions = []
-        let fitting = hostingView.fittingSize
-        let size = NSSize(width: max(fitting.width, 320), height: max(fitting.height, 64))
-        hostingView.frame = NSRect(origin: .zero, size: size)
-
-        let panel = FloatingHUDPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            level: .floating,
-            isFloatingPanel: true,
-            hasShadow: true,
-            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle])
-        panel.contentView = hostingView
         if let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
             let origin = NSPoint(
-                x: visible.maxX - size.width - Self.margin,
-                y: visible.maxY - size.height - Self.margin)
+                x: visible.maxX - panel.frame.width - Self.margin,
+                y: visible.maxY - panel.frame.height - Self.margin)
             panel.setFrameOrigin(origin)
         }
         panel.prepareToShow()
@@ -63,6 +50,21 @@ enum ConflictBannerNotice: Equatable {
             guard !Task.isCancelled, let self else { return }
             self.close(animated: !reduceMotion)
         }
+    }
+
+    static func makePanel(
+        _ notice: ConflictBannerNotice, onAction: @escaping () -> Void, onDismiss: @escaping () -> Void
+    ) -> FloatingHUDPanel {
+        let hostingView = FirstMouseHostingView(
+            rootView: ConflictBannerView(notice: notice, onAction: onAction, onDismiss: onDismiss))
+        let panel = FloatingHUDPanel(
+            contentRect: NSRect(origin: .zero, size: hostingView.sizeToContent()),
+            level: .floating,
+            isFloatingPanel: true,
+            hasShadow: true,
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle])
+        panel.contentView = hostingView
+        return panel
     }
 
     func close(animated: Bool = false) {
@@ -86,6 +88,7 @@ private struct ConflictBannerView: View {
     let notice: ConflictBannerNotice
     let onAction: () -> Void
     let onDismiss: () -> Void
+    @State private var hovered = false
 
     private var title: String {
         switch notice {
@@ -99,9 +102,9 @@ private struct ConflictBannerView: View {
     private var message: String {
         switch notice {
         case .competingManager(let names):
-            String(localized: "Quit \(names) and Miri will resume automatically.")
+            String(localized: "Quit \(names) to resume.")
         case .externalWindowConflict:
-            String(localized: "Another app was moving windows at the same time.")
+            String(localized: "Another app was moving windows.")
         }
     }
 
@@ -114,43 +117,45 @@ private struct ConflictBannerView: View {
         }
     }
 
+    /// Laid out as a macOS notification: the app icon, a title over its text, and a close button on hover.
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Palette.orange)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center, spacing: 10) {
+            MiriAppIcon(size: 36)
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.rowTitle.weight(.semibold))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(Palette.primaryText)
                 Text(message)
-                    .font(.detail)
+                    .font(.body)
                     .foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: 270, alignment: .leading)
-
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button(actionTitle, action: onAction)
-                .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-
+                .fixedSize()
+        }
+        .padding(12)
+        .frame(width: 426, alignment: .leading)
+        .modifier(ConflictBannerSurfaceModifier())
+        .overlay(alignment: .topLeading) {
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Palette.secondaryText)
-                    .frame(width: 22, height: 22)
-                    .background(Palette.chip, in: Circle())
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .background(.regularMaterial, in: .circle)
+                    .overlay(Circle().strokeBorder(.separator, lineWidth: 0.5))
             }
             .buttonStyle(.plain)
             .help(String(localized: "Dismiss notice"))
             .accessibilityLabel(String(localized: "Dismiss notice"))
+            .offset(x: -7, y: -7)
+            .opacity(hovered ? 1 : 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(width: 440, alignment: .leading)
-        .modifier(ConflictBannerSurfaceModifier())
+        // Room for the close button, which hangs over the corner.
+        .padding(7)
+        .onHover { hovered = $0 }
     }
 }
 
@@ -158,7 +163,7 @@ private struct ConflictBannerSurfaceModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         if reduceTransparency {
             content
                 .background(Palette.content, in: shape)

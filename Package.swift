@@ -20,6 +20,7 @@ let package = Package(
             dependencies: ["MiriCore", "Sparkle"],
             swiftSettings: isolation),
         .executableTarget(name: "AXFixture", swiftSettings: isolation),
+        .testTarget(name: "MiriTests", dependencies: ["Miri", "MiriCore"], swiftSettings: isolation),
         .testTarget(name: "MiriCoreTests", dependencies: ["MiriCore"], swiftSettings: strict),
     ]
 )

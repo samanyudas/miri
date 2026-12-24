@@ -31,24 +31,10 @@ final class SettingsGuideController {
         let bundleURL = Bundle.main.bundleURL.standardizedFileURL
         let canDragApp = content.dragTileSupported && bundleURL.pathExtension.lowercased() == "app"
 
-        let view = SettingsGuideView(
+        let panel = Self.makePanel(
             content: content,
             bundleURL: canDragApp ? bundleURL : nil,
             onDismiss: { [weak self] in self?.close() })
-        let hostingView = NSHostingView(rootView: view)
-        hostingView.sizingOptions = []
-        let fitting = hostingView.fittingSize
-        let size = NSSize(width: max(fitting.width, 320), height: max(fitting.height, 56))
-        hostingView.frame = NSRect(origin: .zero, size: size)
-
-        let panel = FloatingHUDPanel(
-            contentRect: NSRect(origin: .zero, size: size),
-            level: .floating,
-            isFloatingPanel: true,
-            hasShadow: true,
-            isMovableByWindowBackground: true,
-            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle])
-        panel.contentView = hostingView
 
         self.panel = panel
         self.isResolved = isResolved
@@ -76,6 +62,22 @@ final class SettingsGuideController {
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
         poll()
+    }
+
+    static func makePanel(
+        content: SettingsGuideContent, bundleURL: URL?, onDismiss: @escaping () -> Void
+    ) -> FloatingHUDPanel {
+        let hostingView = NSHostingView(
+            rootView: SettingsGuideView(content: content, bundleURL: bundleURL, onDismiss: onDismiss))
+        let panel = FloatingHUDPanel(
+            contentRect: NSRect(origin: .zero, size: hostingView.sizeToContent()),
+            level: .floating,
+            isFloatingPanel: true,
+            hasShadow: true,
+            isMovableByWindowBackground: true,
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle])
+        panel.contentView = hostingView
+        return panel
     }
 
     isolated deinit {
@@ -197,7 +199,7 @@ private struct SettingsGuideView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(content.title)
-                    .font(.rowTitle.weight(.semibold))
+                    .font(.rowTitle.weight(.medium))
                     .foregroundStyle(Palette.primaryText)
                 Text(content.instruction)
                     .font(.detail)

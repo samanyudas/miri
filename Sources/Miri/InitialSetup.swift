@@ -60,7 +60,7 @@ struct InitialSetupView: View {
             VStack(alignment: .leading, spacing: 2) {
                 // The blocking checks are listed right below, so the title does not repeat the first one.
                 Text(statusTitle)
-                    .font(.rowTitle.weight(.semibold))
+                    .font(.rowTitle.weight(.medium))
                     .accessibilityLabel(stateKind.spokenPrefix + statusTitle)
                     .foregroundStyle(Palette.primaryText)
                     .modifier(StatusValue(value: model.statusText))
@@ -91,7 +91,7 @@ struct InitialSetupView: View {
         switch model.engineState {
         case .running: .success
         case .restarting: .warning
-        case .failed: .error
+        case .failed: model.failureKind
         case .stopped: model.startBlockers.isEmpty ? .neutral : .warning
         }
     }

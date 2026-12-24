@@ -23,12 +23,18 @@ extension AppModel {
     /// The action that keeps Miri stopped while it waits for setup, which would otherwise start it by itself.
     static let cancelAutomaticStartTitle = String(localized: "Cancel Automatic Start")
 
+    /// Whether the engine stopped itself because another app kept moving windows. Nothing broke, so it is a warning.
+    var stoppedAfterClash: Bool { engineState == .failed(EngineSupervisor.windowConflictFailureReason) }
+
+    /// The notice kind of a failed engine: a warning after a window clash, otherwise an error.
+    var failureKind: NoticeKind { stoppedAfterClash ? .warning : .error }
+
     var statusText: String {
         switch engineState {
         case .running: String(localized: "Managing windows")
         case .restarting: String(localized: "Restarting the engine…")
-        case .failed(let reason):
-            reason == EngineSupervisor.windowConflictFailureReason
+        case .failed:
+            stoppedAfterClash
                 ? String(localized: "Stopped after a window clash")
                 : String(localized: "Stopped after engine failures")
         case .stopped:
@@ -53,8 +59,8 @@ extension AppModel {
             // The catalog holds the singular and plural forms.
             return String(localized: "Running · \(count) displays")
         case .restarting: return String(localized: "Restarting the engine")
-        case .failed(let reason):
-            return reason == EngineSupervisor.windowConflictFailureReason
+        case .failed:
+            return stoppedAfterClash
                 ? String(localized: "Stopped after a window clash")
                 : String(localized: "Stopped after engine failures")
         case .stopped:
@@ -67,7 +73,7 @@ extension AppModel {
         switch engineState {
         case .running: Palette.green
         case .restarting: Palette.orange
-        case .failed: Palette.red
+        case .failed: stoppedAfterClash ? Palette.orange : Palette.red
         case .stopped: startBlockers.isEmpty ? Palette.gray : Palette.orange
         }
     }

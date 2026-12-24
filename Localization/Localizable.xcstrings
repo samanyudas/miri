@@ -8426,6 +8426,136 @@
         }
       }
     },
+    "Allow…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سماح…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अनुमति दें…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Izinkan…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sta toe…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zezwól…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir…"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tillåt…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อนุญาต…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İzin Ver…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дозволити…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho phép…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允許⋯"
+          }
+        }
+      }
+    },
     "Also applies to Option-scroll.": {
       "localizations": {
         "ar": {
@@ -9076,132 +9206,132 @@
         }
       }
     },
-    "Another app was moving windows at the same time.": {
+    "Another app was moving windows.": {
       "localizations": {
         "ar": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "كان تطبيق آخر يحرك النوافذ في الوقت نفسه."
+            "state": "translated",
+            "value": "كان تطبيق آخر يحرك النوافذ."
           }
         },
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Eine andere App hat gleichzeitig Fenster verschoben."
+            "state": "translated",
+            "value": "Eine andere App hat Fenster verschoben."
           }
         },
         "es": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Otra app estaba moviendo ventanas al mismo tiempo."
+            "state": "translated",
+            "value": "Otra app estaba moviendo ventanas."
           }
         },
         "fr": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Une autre app déplaçait des fenêtres en même temps."
+            "state": "translated",
+            "value": "Une autre app déplaçait des fenêtres."
           }
         },
         "hi": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "कोई अन्य ऐप उसी समय विंडो खिसका रहा था।"
+            "state": "translated",
+            "value": "कोई अन्य ऐप विंडो खिसका रहा था।"
           }
         },
         "id": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Aplikasi lain sedang memindahkan jendela pada saat yang sama."
+            "state": "translated",
+            "value": "Aplikasi lain sedang memindahkan jendela."
           }
         },
         "it": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Un'altra app stava spostando le finestre nello stesso momento."
+            "state": "translated",
+            "value": "Un'altra app stava spostando le finestre."
           }
         },
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "別のアプリが同時にウインドウを移動していました。"
+            "state": "translated",
+            "value": "別のアプリがウインドウを移動していました。"
           }
         },
         "ko": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "다른 앱이 동시에 윈도우를 이동하고 있었습니다."
+            "state": "translated",
+            "value": "다른 앱이 윈도우를 이동하고 있었습니다."
           }
         },
         "nl": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Een andere app verplaatste tegelijkertijd vensters."
+            "state": "translated",
+            "value": "Een andere app verplaatste vensters."
           }
         },
         "pl": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Inna aplikacja jednocześnie przesuwała okna."
+            "state": "translated",
+            "value": "Inna aplikacja przesuwała okna."
           }
         },
         "pt-BR": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Outro app estava movendo janelas ao mesmo tempo."
+            "state": "translated",
+            "value": "Outro app estava movendo janelas."
           }
         },
         "pt-PT": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Outra app estava a mover janelas ao mesmo tempo."
+            "state": "translated",
+            "value": "Outra app estava a mover janelas."
           }
         },
         "ru": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Другое приложение одновременно перемещало окна."
+            "state": "translated",
+            "value": "Другое приложение перемещало окна."
           }
         },
         "sv": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "En annan app flyttade fönster samtidigt."
+            "state": "translated",
+            "value": "En annan app flyttade fönster."
           }
         },
         "th": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "มีแอปอื่นกำลังย้ายหน้าต่างพร้อมกันอยู่"
+            "state": "translated",
+            "value": "มีแอปอื่นกำลังย้ายหน้าต่างอยู่"
           }
         },
         "tr": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Başka bir uygulama aynı anda pencereleri taşıyordu."
+            "state": "translated",
+            "value": "Başka bir uygulama pencereleri taşıyordu."
           }
         },
         "uk": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Інша програма одночасно переміщувала вікна."
+            "state": "translated",
+            "value": "Інша програма переміщувала вікна."
           }
         },
         "vi": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Một ứng dụng khác đang di chuyển cửa sổ cùng lúc."
+            "state": "translated",
+            "value": "Một ứng dụng khác đang di chuyển cửa sổ."
           }
         },
         "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "另一个 App 正在同时移动窗口。"
+            "state": "translated",
+            "value": "另一个 App 正在移动窗口。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "另一個 App 正在同時移動視窗。"
+            "state": "translated",
+            "value": "另一個 App 正在移動視窗。"
           }
         }
       }
@@ -25990,6 +26120,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "引擎記錄"
+          }
+        }
+      }
+    },
+    "Engine stopped": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف المحرك"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine gestoppt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor detenido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur arrêté"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इंजन रुक गया"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesin berhenti"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore arrestato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジン停止"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "엔진이 중지됨"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine gestopt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silnik zatrzymany"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor parado"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor parado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок остановлен"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motorn stoppad"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เอนจินหยุดทำงาน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor durdu"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рушій зупинено"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ máy đã dừng"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎已停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎已停止"
           }
         }
       }
@@ -48936,136 +49196,6 @@
         }
       }
     },
-    "Miri stopped because another app was moving windows at the same time. Quit the other app, then restart Miri.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "توقف Miri لأن تطبيقًا آخر كان يحرك النوافذ في الوقت نفسه. أغلق التطبيق الآخر ثم أعد تشغيل Miri."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri wurde gestoppt, weil eine andere App gleichzeitig Fenster verschoben hat. Beende die andere App und starte Miri neu."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri se detuvo porque otra app estaba moviendo ventanas al mismo tiempo. Sal de la otra app y reinicia Miri."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri s'est arrêté car une autre app déplaçait des fenêtres en même temps. Quittez l'autre app, puis redémarrez Miri."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri रुक गया क्योंकि कोई अन्य ऐप उसी समय विंडो खिसका रहा था। दूसरे ऐप को बंद करें, फिर Miri को पुनः प्रारंभ करें।"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri berhenti karena aplikasi lain memindahkan jendela pada saat yang sama. Tutup aplikasi lain tersebut, lalu mulai ulang Miri."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri si è arrestato perché un'altra app stava spostando le finestre nello stesso momento. Esci dall'altra app, poi riavvia Miri."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "別のアプリが同時にウインドウを移動していたため、Miri を停止しました。別のアプリを終了してから Miri を再起動してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "다른 앱이 동시에 윈도우를 이동하고 있어 Miri가 중지되었습니다. 다른 앱을 종료한 다음 Miri를 다시 시작하세요."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri is gestopt omdat een andere app tegelijkertijd vensters verplaatste. Sluit de andere app af en start Miri opnieuw."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri zatrzymał się, ponieważ inna aplikacja jednocześnie przesuwała okna. Zamknij drugą aplikację, a następnie uruchom Miri ponownie."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "O Miri parou porque outro app estava movendo janelas ao mesmo tempo. Encerre o outro app e reinicie o Miri."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "O Miri parou porque outra app estava a mover janelas ao mesmo tempo. Encerre a outra app e reinicie o Miri."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri остановился, потому что другое приложение одновременно перемещало окна. Закройте другое приложение, затем перезапустите Miri."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri stoppades eftersom en annan app flyttade fönster samtidigt. Avsluta den andra appen och starta sedan om Miri."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri หยุดทำงานเนื่องจากมีแอปอื่นกำลังย้ายหน้าต่างพร้อมกัน ออกจากแอปอื่นนั้นแล้วเริ่ม Miri ใหม่"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Başka bir uygulama aynı anda pencereleri taşıdığı için Miri durduruldu. Diğer uygulamadan çıkın, ardından Miri'yi yeniden başlatın."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri зупинився, оскільки інша програма одночасно переміщувала вікна. Закрийте іншу програму, а потім перезапустіть Miri."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri đã dừng vì một ứng dụng khác đang di chuyển cửa sổ cùng lúc. Hãy thoát ứng dụng kia rồi khởi động lại Miri."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri 已停止，因为另一个 App 正在同时移动窗口。退出该 App 后，再重新启动 Miri。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Miri 已停止，因為另一個 App 正在同時移動視窗。結束該 App 後，再重新啟動 Miri。"
-          }
-        }
-      }
-    },
     "Miri stopped to avoid a window clash": {
       "localizations": {
         "ar": {
@@ -61682,136 +61812,6 @@
         }
       }
     },
-    "Quit %@ and Miri will resume automatically.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "أغلق %@ وسيستأنف Miri العمل تلقائيًا."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Beende %@, dann startet Miri automatisch wieder."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Sal de %@ y Miri se reanudará automáticamente."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Quittez %@ et Miri reprendra automatiquement."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%@ को बंद करें और Miri अपने आप फिर शुरू हो जाएगा।"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tutup %@ dan Miri akan dilanjutkan secara otomatis."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Esci da %@ e Miri riprenderà automaticamente."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%@ を終了すると、Miri は自動的に再開します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%@을(를) 종료하면 Miri가 자동으로 다시 시작됩니다."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Sluit %@ af en Miri gaat automatisch verder."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Zamknij %@, a Miri wznowi działanie automatycznie."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Encerre %@ e o Miri retomará automaticamente."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Encerre %@ e o Miri retomará automaticamente."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Закройте %@, и Miri автоматически возобновит работу."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Avsluta %@ så återupptas Miri automatiskt."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ออกจาก %@ แล้ว Miri จะกลับมาทำงานต่อโดยอัตโนมัติ"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%@ uygulamasından çıkın, Miri otomatik olarak devam eder."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Закрийте %@, і Miri автоматично відновить роботу."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Thoát %@ và Miri sẽ tự động tiếp tục."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "退出 %@ 后，Miri 将自动恢复。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "結束 %@ 後，Miri 將自動恢復。"
-          }
-        }
-      }
-    },
     "Quit %@ before starting Miri. Miri leaves %@'s configuration untouched.": {
       "localizations": {
         "ar": {
@@ -61944,6 +61944,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "請在啟動Miri前結束%1$@。Miri不會更動%2$@的設定。"
+          }
+        }
+      }
+    },
+    "Quit %@ to resume.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أغلق %@ للاستئناف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beende %@, um fortzufahren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sal de %@ para reanudar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quittez %@ pour reprendre."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "फिर शुरू करने के लिए %@ को बंद करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutup %@ untuk melanjutkan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esci da %@ per riprendere."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開するには %@ を終了してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시작하려면 %@을(를) 종료하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sluit %@ af om verder te gaan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknij %@, aby wznowić."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerre %@ para retomar."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerre %@ para retomar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте %@, чтобы возобновить работу."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avsluta %@ för att återuppta."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ออกจาก %@ เพื่อทำงานต่อ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devam etmek için %@ uygulamasından çıkın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрийте %@, щоб відновити роботу."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát %@ để tiếp tục."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出 %@ 以恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束 %@ 以恢復。"
           }
         }
       }
@@ -62204,6 +62334,266 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "結束最前方的App"
+          }
+        }
+      }
+    },
+    "Quit the other app": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أغلق التطبيق الآخر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beende die andere App"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sal de la otra app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quittez l'autre app"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "दूसरे ऐप को बंद करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutup aplikasi lain tersebut"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esci dall'altra app"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアプリを終了してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 앱을 종료하세요"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sluit de andere app af"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknij drugą aplikację"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerre o outro app"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerre a outra app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте другое приложение"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avsluta den andra appen"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ออกจากแอปอื่นนั้น"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer uygulamadan çıkın"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрийте іншу програму"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy thoát ứng dụng kia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出该 App"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結束該 App"
+          }
+        }
+      }
+    },
+    "Quit the other app, then restart Miri.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "أغلق التطبيق الآخر ثم أعد تشغيل Miri."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Beende die andere App und starte Miri neu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sal de la otra app y reinicia Miri."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Quittez l'autre app, puis redémarrez Miri."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "दूसरे ऐप को बंद करें, फिर Miri को पुनः प्रारंभ करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tutup aplikasi lain tersebut, lalu mulai ulang Miri."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Esci dall'altra app, poi riavvia Miri."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "別のアプリを終了してから Miri を再起動してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "다른 앱을 종료한 다음 Miri를 다시 시작하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sluit de andere app af en start Miri opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zamknij drugą aplikację, a następnie uruchom Miri ponownie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Encerre o outro app e reinicie o Miri."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Encerre a outra app e reinicie o Miri."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Закройте другое приложение, затем перезапустите Miri."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Avsluta den andra appen och starta sedan om Miri."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ออกจากแอปอื่นนั้นแล้วเริ่ม Miri ใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Diğer uygulamadan çıkın, ardından Miri'yi yeniden başlatın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Закрийте іншу програму, а потім перезапустіть Miri."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hãy thoát ứng dụng kia rồi khởi động lại Miri."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "退出该 App 后，再重新启动 Miri。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "結束該 App 後，再重新啟動 Miri。"
           }
         }
       }
@@ -89259,142 +89649,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "正在等待條帶移動⋯"
-          }
-        }
-      }
-    },
-    "Waiting for the “%@” check. %@": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "بانتظار فحص «%1$@». %2$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Warten auf die Prüfung „%1$@“. %2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Waiting for the “%1$@” check. %2$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Esperando la comprobación “%1$@”. %2$@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "En attente de la vérification « %1$@ ». %2$@"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "“%1$@” जाँच की प्रतीक्षा। %2$@"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Menunggu pemeriksaan “%1$@”. %2$@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "In attesa del controllo “%1$@”. %2$@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "「%1$@」のチェックを待っています。%2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "“%1$@” 확인을 기다리는 중입니다. %2$@"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Wacht op de controle ‘%1$@’. %2$@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Czeka na test „%1$@”. %2$@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Aguardando a verificação “%1$@”. %2$@"
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "A aguardar a verificação “%1$@”. %2$@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Ожидание проверки «%1$@». %2$@"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Väntar på kontrollen ”%1$@”. %2$@"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "กำลังรอการตรวจสอบ “%1$@” %2$@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "“%1$@” denetimi bekleniyor. %2$@"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Очікування перевірки «%1$@». %2$@"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Đang chờ kiểm tra “%1$@”. %2$@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "正在等待“%1$@”检查。%2$@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "正在等待「%1$@」檢查。%2$@"
           }
         }
       }

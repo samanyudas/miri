@@ -424,7 +424,7 @@ struct Banner<Actions: View>: View {
                 NoticeGlyph(kind: kind, size: 20)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.rowTitle.weight(.semibold))
+                        .font(.rowTitle.weight(.medium))
                         .foregroundStyle(Palette.primaryText)
                         .accessibilityLabel(kind.spokenPrefix + title)
                         .modifier(StatusValue(value: accessibilityValue))

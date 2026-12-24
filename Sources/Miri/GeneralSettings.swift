@@ -91,7 +91,7 @@ struct GeneralSettings: View {
             }
         case .failed(let reason):
             Banner(
-                kind: .error, title: model.statusText, detail: reason,
+                kind: model.failureKind, title: model.statusText, detail: reason,
                 accessibilityValue: model.statusText
             ) {
                 Button("Show Logs in Finder") { model.showLogsInFinder() }
@@ -99,20 +99,13 @@ struct GeneralSettings: View {
                     .prominentButton()
             }
         case .stopped where !model.startBlockers.isEmpty:
-            if let blocker = model.startBlockers.first {
-                Banner(
-                    kind: .warning, title: String(localized: "Waiting for setup"),
-                    detail:
-                        String(
-                            localized:
-                                "Waiting for the \u{201C}\(blocker.title)\u{201D} check. \(AppModel.startsWhenReadySentence)"
-                        ),
-                    accessibilityValue: model.statusText
-                ) {
-                    Button(AppModel.cancelAutomaticStartTitle) { model.stop() }
-                    Button("Open Setup") { model.settingsPage = .setup }
-                        .prominentButton()
-                }
+            Banner(
+                kind: .warning, title: model.statusText, detail: AppModel.startsWhenReadySentence,
+                accessibilityValue: model.statusText
+            ) {
+                Button(AppModel.cancelAutomaticStartTitle) { model.stop() }
+                Button("Open Setup") { model.settingsPage = .setup }
+                    .prominentButton()
             }
         case .stopped:
             Banner(
