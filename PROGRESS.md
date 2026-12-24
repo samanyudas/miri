@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-24 on branch `feat/license-strip-hero`
+Updated: 2026-12-24 on branch `fix/window-rules-buttons-cut-off`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **24 Dec 2026 (Window Rules buttons in German, `fix/window-rules-buttons-cut-off`):** The two buttons at the top of Settings > Window Rules keep their full titles, and the subtitle wraps instead.
 - **24 Dec 2026 (License page matches the other Settings pages, `feat/license-strip-hero`):** Settings > License now uses the shared hero card, labelled sections, and standard buttons, with a strip picture that shows one column per Mac on the license.
   Sam chose this layout from five prototypes.
 - **24 Dec 2026 (1-click license activation deep link, `feat/license-activation-deep-link-775`, [#775](https://github.com/samanyudas/miri/issues/775)):** Registered the `miri://` URL scheme in `Info.plist` and added `miri://activate?key=MIR...` handling in `MiriCore` and the app.

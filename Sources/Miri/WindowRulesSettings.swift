@@ -44,6 +44,8 @@ struct WindowRulesSettings: View {
                     .prominentButton()
                     .buttonBorderShape(.roundedRectangle)
                 }
+                // Long button titles, as in German, stay whole and the subtitle wraps instead.
+                .fixedSize()
             }
         ) {
             ConfigurationIssueNotice(model: model)
