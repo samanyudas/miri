@@ -59,12 +59,14 @@ final class MiriDockController {
     private var initialRetryTask: Task<Void, Never>?
     private var lastVisibilityMode: MiriDockVisibility?
     private var scrollStepper = MiriDockScrollStepper()
+    private var hoveredColumnIndex: UInt32?
     /// Exact window-space hit rects (SwiftUI `.global`, top-left origin) for reliable non-key panel clicking.
-    private var dockSlotHitFrames: [String: CGRect] = [:]
+    private var dockSlotHitFrames: [UInt32: CGRect] = [:]
     private var dockScrollClipFrame: CGRect?
     var pickerRowHitFrames: [Int32: CGRect] = [:]
     var pickerScrollClipFrame: CGRect?
     var pressedPickerWindowId: Int32?
+    var openPickerAnchorRect: CGRect?
     /// Cached `(displayId, screen)` matched by display ID so high-rate mouse-move events never bridge `NSScreen.screens`.
     var cachedActiveScreen: (displayId: UInt32, screen: NSScreen)?
     /// Full latest snapshot including `leadingFrameX` for peek detection without forcing SwiftUI redraws on pixel steps or while hidden.
@@ -137,8 +139,8 @@ final class MiriDockController {
                 "non-fixture window(s) were in Dock state: \(excluded.prefix(3).joined(separator: ", "))")
         }
         commitLatestSnapshotToView()
-        if let openGroup = state.openPickerGroup,
-            openGroup.windows.contains(where: { !guardConfig.allowedWindowIds.contains($0.id) })
+        if let openColumn = state.openPickerColumn,
+            openColumn.allWindows.contains(where: { !guardConfig.allowedWindowIds.contains($0.id) })
         {
             closePicker(animated: false)
             // Not interface text
@@ -165,20 +167,21 @@ final class MiriDockController {
             iconForBundle: { [weak self] bundleId in
                 self?.icon(for: bundleId) ?? NSWorkspace.shared.icon(for: .applicationBundle)
             },
-            activateGroup: { [weak self] group in self?.activate(group: group) },
+            activateColumn: { [weak self] column in self?.activate(column: column) },
             focusWindow: { [weak self] id in self?.focusWindow(id: id) },
             onContentSizeChange: { [weak self] in self?.handleContentSizeChange() },
             setPointerInsideDock: { [weak self] inside in self?.setPointerInsideDock(inside) },
             setPointerInsidePicker: { [weak self] inside in self?.setPointerInsidePicker(inside) },
             setDockScrollClipFrame: { [weak self] rect in self?.dockScrollClipFrame = rect },
-            setSlotHitFrame: { [weak self] rect, groupId in
+            setSlotHitFrame: { [weak self] rect, columnIndex in
                 guard rect.width > 0, rect.height > 0 else { return }
-                self?.dockSlotHitFrames[groupId] = rect
+                self?.dockSlotHitFrames[columnIndex] = rect
             },
-            clearStaleSlotHitFrames: { [weak self] validIds in
-                self?.dockSlotHitFrames = self?.dockSlotHitFrames.filter { validIds.contains($0.key) } ?? [:]
+            clearStaleSlotHitFrames: { [weak self] validIndices in
+                self?.dockSlotHitFrames = self?.dockSlotHitFrames.filter { validIndices.contains($0.key) } ?? [:]
             },
-            setHoveredSlot: { [weak self] label, group in self?.setHoveredSlot(label, group: group) },
+            setHoveredColumn: { [weak self] column in self?.setHoveredColumn(column) },
+            clearHoveredColumn: { [weak self] columnIndex in self?.clearHoveredColumn(columnIndex) },
             setPickerScrollClipFrame: { [weak self] rect in self?.pickerScrollClipFrame = rect },
             setPickerRowHitFrame: { [weak self] rect, windowId in
                 guard rect.width > 0, rect.height > 0 else { return }
@@ -251,7 +254,8 @@ final class MiriDockController {
         pickerDismissTask = nil
         state.isPointerInsidePicker = false
         tooltipWarm = false
-        state.pressedGroupId = nil
+        state.pressedColumnIndex = nil
+        hoveredColumnIndex = nil
         pressedPickerWindowId = nil
         scrollStepper.reset()
         hideTooltip()
@@ -289,16 +293,23 @@ final class MiriDockController {
 
     // MARK: - Slot interactions
 
-    func activate(group: MiriDockAppGroup) {
-        if group.count <= 1 || !group.isFocused {
+    func activate(column: MiriDockColumn) {
+        // The click decides what shows, so a hover that still waits must not open the picker after it.
+        pickerHoverTask?.cancel()
+        pickerHoverTask = nil
+        switch MiriDockSlotClickAction.resolve(
+            for: column,
+            openPickerColumnIndex: state.openPickerColumn?.columnIndex)
+        {
+        case .focusWindow(let windowId):
             closePicker()
-            if let window = group.windows.first {
-                focusWindow(id: window.id)
-            }
-        } else if state.openPickerGroup?.id == group.id {
+            focusWindow(id: windowId)
+        case .openPicker:
+            showPicker(for: column, anchorRect: dockAnchoredRect(forColumnIndex: column.columnIndex))
+        case .closePicker:
             closePicker()
-        } else {
-            showPicker(for: group, anchorRect: dockAnchoredRectForPointer())
+        case .none:
+            closePicker()
         }
     }
 
@@ -320,31 +331,31 @@ final class MiriDockController {
         return pt
     }
 
-    private func hitDockGroup(windowPoint: CGPoint, contentHeight: CGFloat) -> MiriDockAppGroup? {
+    private func hitDockColumn(windowPoint: CGPoint, contentHeight: CGFloat) -> MiriDockColumn? {
         guard let pt = swiftUIPoint(from: windowPoint, contentHeight: contentHeight, clip: dockScrollClipFrame) else {
             return nil
         }
-        let liveGroups = Dictionary(
-            uniqueKeysWithValues: state.snapshot.columns.flatMap(\.appGroups).map { ($0.id, $0) })
-        let hits: [MiriDockAppGroup] = dockSlotHitFrames.compactMap { groupId, rect in
-            guard rect.contains(pt), let group = liveGroups[groupId] else { return nil }
-            return group
+        let liveColumns = Dictionary(
+            uniqueKeysWithValues: state.snapshot.columns.map { ($0.columnIndex, $0) })
+        let hits: [MiriDockColumn] = dockSlotHitFrames.compactMap { columnIndex, rect in
+            guard rect.contains(pt), let column = liveColumns[columnIndex] else { return nil }
+            return column
         }
         return hits.first(where: \.isFocused) ?? hits.first
     }
 
     func handleDockMouseDown(windowPoint: CGPoint, contentHeight: CGFloat) {
-        state.pressedGroupId = hitDockGroup(windowPoint: windowPoint, contentHeight: contentHeight)?.id
+        state.pressedColumnIndex = hitDockColumn(windowPoint: windowPoint, contentHeight: contentHeight)?.columnIndex
     }
 
     func clearDockPress() {
-        state.pressedGroupId = nil
+        state.pressedColumnIndex = nil
     }
 
     @discardableResult
     func handleDockClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
-        guard let target = hitDockGroup(windowPoint: windowPoint, contentHeight: contentHeight) else { return false }
-        activate(group: target)
+        guard let target = hitDockColumn(windowPoint: windowPoint, contentHeight: contentHeight) else { return false }
+        activate(column: target)
         return true
     }
 
@@ -368,12 +379,12 @@ final class MiriDockController {
         guard let hitId = hitPickerWindowId(windowPoint: windowPoint, contentHeight: contentHeight) else {
             return false
         }
-        // Require the mouse-up row to match the mouse-down row and still exist in the live picker group so a closing
+        // Require the mouse-up row to match the mouse-down row and still exist in the live picker column so a closing
         // window or a drag from the picker header never focuses a substitute row.
         guard let pressedId = pressedPickerWindowId, pressedId == hitId else {
             return false
         }
-        guard state.openPickerGroup?.windows.contains(where: { $0.id == hitId }) == true else { return false }
+        guard state.openPickerColumn?.allWindows.contains(where: { $0.id == hitId }) == true else { return false }
         focusWindow(id: hitId)
         return true
     }
@@ -393,58 +404,103 @@ final class MiriDockController {
         }
     }
 
-    func setHoveredSlot(_ label: String?, group: MiriDockAppGroup? = nil) {
+    func setHoveredColumn(_ column: MiriDockColumn) {
+        hoveredColumnIndex = column.columnIndex
         tooltipWarmupTask?.cancel()
         tooltipWarmupTask = nil
         pickerHoverTask?.cancel()
         pickerHoverTask = nil
-        guard let label, !state.isDraggingDock else {
+        guard !state.isDraggingDock else {
             hideTooltip()
-            tooltipWarmupTask = Task { [weak self] in
-                // Timer: keep tooltip warm briefly while pointer moves between dock slots.
-                try? await Task.sleep(for: Self.tooltipCooldownDelay)
-                guard !Task.isCancelled else { return }
-                self?.tooltipWarm = false
-            }
             return
         }
-        let anchor = dockAnchoredRectForPointer()
-        // Same-app stacks open the Stack Picker on deliberate hover (350 ms) in addition to 2nd click.
-        if let group, group.count > 1 {
+        let anchor = dockAnchoredRect(forColumnIndex: column.columnIndex)
+        // Every multi-window column (same app or mixed apps) opens the unified Column Stack Picker on hover.
+        if column.isStack {
             hideTooltip()
-            if state.openPickerGroup?.id != group.id {
+            if state.openPickerColumn?.columnIndex != column.columnIndex {
                 pickerHoverTask = Task { [weak self] in
-                    // Timer: require deliberate hover dwell before opening the Stack Picker.
+                    // Timer: require deliberate hover dwell before opening the Column Stack Picker.
                     try? await Task.sleep(for: Self.tooltipWarmupDelay)
-                    guard !Task.isCancelled, let self, !self.state.isDraggingDock, self.state.isPointerInsideDock
+                    guard !Task.isCancelled, let self,
+                        !self.state.isDraggingDock,
+                        self.state.isPointerInsideDock,
+                        self.hoveredColumnIndex == column.columnIndex,
+                        let liveColumn = self.state.snapshot.columns.first(where: {
+                            $0.columnIndex == column.columnIndex
+                        }),
+                        liveColumn.isStack
                     else { return }
-                    self.showPicker(for: group, anchorRect: anchor)
+                    let liveAnchor = self.dockAnchoredRect(forColumnIndex: liveColumn.columnIndex)
+                    self.showPicker(for: liveColumn, anchorRect: liveAnchor)
                 }
             }
             return
         }
-        guard state.openPickerGroup == nil else {
+        guard let tooltip = Self.singleWindowTooltip(for: column) else {
             hideTooltip()
             return
         }
-        let windowIds = group?.windows.map(\.id) ?? []
-        if tooltipWarm {
-            showTooltip(label, windowIds: windowIds, anchorRect: anchor, animateEntrance: false)
+        if tooltipWarm && state.openPickerColumn == nil {
+            showTooltip(tooltip.label, windowIds: tooltip.windowIds, anchorRect: anchor, animateEntrance: false)
         } else {
+            hideTooltip()
             tooltipWarmupTask = Task { [weak self] in
-                // Timer: require deliberate hover dwell before showing the slot tooltip.
+                // Timer: require deliberate hover dwell before showing the slot tooltip and dismissing any other column's open picker.
                 try? await Task.sleep(for: Self.tooltipWarmupDelay)
-                guard !Task.isCancelled, let self, !self.state.isDraggingDock, self.state.openPickerGroup == nil
+                guard !Task.isCancelled, let self,
+                    !self.state.isDraggingDock,
+                    self.state.isPointerInsideDock,
+                    !self.state.isPointerInsidePicker,
+                    self.hoveredColumnIndex == column.columnIndex,
+                    let liveColumn = self.state.snapshot.columns.first(where: {
+                        $0.columnIndex == column.columnIndex
+                    }),
+                    let liveTooltip = Self.singleWindowTooltip(for: liveColumn)
                 else { return }
+                if self.state.openPickerColumn != nil {
+                    self.closePicker()
+                }
                 self.tooltipWarm = true
-                self.showTooltip(label, windowIds: windowIds, anchorRect: anchor, animateEntrance: true)
+                let liveAnchor = self.dockAnchoredRect(forColumnIndex: liveColumn.columnIndex)
+                self.showTooltip(
+                    liveTooltip.label, windowIds: liveTooltip.windowIds, anchorRect: liveAnchor, animateEntrance: true)
             }
         }
     }
 
-    private func dockAnchoredRectForPointer() -> CGRect {
-        MiriDockGeometry.dockAnchoredRect(
-            forPointer: NSEvent.mouseLocation, dockFrame: dockPanel?.frame, placement: placement)
+    private static func singleWindowTooltip(for column: MiriDockColumn) -> (label: String, windowIds: [Int32])? {
+        let windows = column.orderedWindows
+        guard windows.count == 1, let singleWindow = windows.first else { return nil }
+        let cleaned = EngineQueryState.normalizedTitle(singleWindow.title)
+        let label = cleaned.isEmpty ? singleWindow.appName : "\(singleWindow.appName) - \(cleaned)"
+        return (label, [singleWindow.id])
+    }
+
+    func clearHoveredColumn(_ columnIndex: UInt32) {
+        guard hoveredColumnIndex == columnIndex else { return }
+        hoveredColumnIndex = nil
+        tooltipWarmupTask?.cancel()
+        tooltipWarmupTask = nil
+        pickerHoverTask?.cancel()
+        pickerHoverTask = nil
+        hideTooltip()
+        tooltipWarmupTask = Task { [weak self] in
+            // Timer: keep tooltip warm briefly while pointer moves between dock slots.
+            try? await Task.sleep(for: Self.tooltipCooldownDelay)
+            guard !Task.isCancelled else { return }
+            self?.tooltipWarm = false
+        }
+    }
+
+    private func dockAnchoredRect(forColumnIndex columnIndex: UInt32) -> CGRect {
+        let point: CGPoint =
+            if let panel = dockPanel, let slotRect = dockSlotHitFrames[columnIndex] {
+                CGPoint(x: panel.frame.minX + slotRect.midX, y: panel.frame.maxY - slotRect.midY)
+            } else {
+                NSEvent.mouseLocation
+            }
+        return MiriDockGeometry.dockAnchoredRect(forPointer: point, dockFrame: dockPanel?.frame, placement: placement)
     }
 
     func setPointerInsideDock(_ inside: Bool) {
@@ -465,7 +521,7 @@ final class MiriDockController {
             pickerDismissTask = nil
             return
         }
-        if state.openPickerGroup != nil && !state.isDraggingDock {
+        if state.openPickerColumn != nil && !state.isDraggingDock {
             pickerDismissTask?.cancel()
             pickerDismissTask = Task { [weak self] in
                 // Timer: grace period so pointer can cross the gap between dock and Stack Picker.
@@ -484,7 +540,7 @@ final class MiriDockController {
 
     func handleChromeDragBegan(screenPoint: CGPoint) {
         // Only start reposition drag tracking when the press begins on the outer chrome or drag handle, never on an app slot.
-        guard state.pressedGroupId == nil else {
+        guard state.pressedColumnIndex == nil else {
             dragStartScreenPoint = nil
             dragLastScreenPoint = nil
             dragActiveScreenFrame = nil
@@ -496,7 +552,7 @@ final class MiriDockController {
     }
 
     func handleChromeDragChanged(screenPoint: CGPoint) {
-        guard state.pressedGroupId == nil, let start = dragStartScreenPoint, let panel = dockPanel else { return }
+        guard state.pressedColumnIndex == nil, let start = dragStartScreenPoint, let panel = dockPanel else { return }
         if !state.isDraggingDock {
             guard MiriDockGeometry.exceedsDragThreshold(from: start, to: screenPoint) else { return }
             state.isDraggingDock = true
@@ -716,13 +772,24 @@ final class MiriDockController {
             if revealedPeek {
                 self.revealPeek()
             }
-            if let openGroup = self.state.openPickerGroup {
+            if let openColumn = self.state.openPickerColumn {
                 let sameWorkspace = self.openPickerWorkspaceId == finalSnapshot.nativeWorkspaceId
-                let updatedGroup =
+                let openWindowIds = Set(openColumn.allWindows.map(\.id))
+                // A stack that moves to another slot closes the picker, which stays over the slot it opened from.
+                let updatedColumn =
                     sameWorkspace
-                    ? finalSnapshot.columns.flatMap(\.appGroups).first(where: { $0.id == openGroup.id }) : nil
-                if let updatedGroup, updatedGroup.count > 1 {
-                    self.state.openPickerGroup = updatedGroup
+                    ? finalSnapshot.columns.first(where: {
+                        $0.columnIndex == openColumn.columnIndex
+                            && $0.allWindows.contains(where: { openWindowIds.contains($0.id) })
+                    }) : nil
+                if let updatedColumn, updatedColumn.isStack {
+                    let livePickerIds = Set(updatedColumn.allWindows.map(\.id))
+                    self.pickerRowHitFrames = self.pickerRowHitFrames.filter { livePickerIds.contains($0.key) }
+                    let rowsChanged = updatedColumn.allWindows != openColumn.allWindows
+                    self.state.openPickerColumn = updatedColumn
+                    if rowsChanged {
+                        self.resizeOpenPickerPanel()
+                    }
                 } else {
                     self.closePicker()
                 }
@@ -818,9 +885,10 @@ final class MiriDockController {
         repositionDockPanel(animated: false)
     }
 
-    func beginOpenPicker(group: MiriDockAppGroup) {
-        state.openPickerGroup = group
+    func beginOpenPicker(column: MiriDockColumn, anchorRect: CGRect) {
+        state.openPickerColumn = column
         openPickerWorkspaceId = state.snapshot.nativeWorkspaceId
+        openPickerAnchorRect = anchorRect
     }
 
     func clearOpenPickerState() {
@@ -830,7 +898,8 @@ final class MiriDockController {
         pickerRowHitFrames.removeAll()
         pickerScrollClipFrame = nil
         pressedPickerWindowId = nil
-        state.openPickerGroup = nil
+        state.openPickerColumn = nil
         openPickerWorkspaceId = nil
+        openPickerAnchorRect = nil
     }
 }

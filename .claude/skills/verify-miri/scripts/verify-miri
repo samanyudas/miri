@@ -1725,11 +1725,11 @@ def parse_rel(spec: str | None) -> tuple[float, float]:
 
 
 def dock_element_identifier(target: str) -> tuple[str, str] | None:
-    """Map `dock-slot:<index>[.<stack>]` or `picker-row:<index>` to `(panel_ax_id, element_ax_id)`."""
+    """Map `dock-slot:<index>` or `picker-row:<index>` to `(panel_ax_id, element_ax_id)`."""
     if target.startswith("dock-slot:"):
         raw = target.split(":", 1)[1]
-        if not re.fullmatch(r"\d+(?:\.\d+)?", raw):
-            raise Failure(f"Invalid dock-slot target {target!r}; expected dock-slot:<index> or dock-slot:<col>.<stack>.")
+        if not re.fullmatch(r"\d+", raw):
+            raise Failure(f"Invalid dock-slot target {target!r}; expected dock-slot:<non-negative integer>.")
         return "miri.dock.panel", f"miri.dock.slot.{raw}"
     if target.startswith("picker-row:"):
         raw = target.split(":", 1)[1]
