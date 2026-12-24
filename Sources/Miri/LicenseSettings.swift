@@ -118,8 +118,9 @@ struct LicenseSettings: View {
             eyebrow: [status, sandbox].compactMap(\.self).joined(separator: " · "),
             eyebrowColor: isActive ? Palette.greenText : Palette.orange,
             title: stored.planName ?? String(localized: "Miri License"),
+            // Directional isolates keep the email from pulling "Mac" away from its number in a right-to-left language.
             detail: [seatUsage(for: stored), stored.customerEmail].compactMap(\.self).filter { !$0.isEmpty }
-                .joined(separator: " · "),
+                .map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · "),
             tint: isActive ? Palette.heroTint : Palette.warningTint
         ) {
             SeatStripPicture(used: stored.activationUsage ?? 1, limit: stored.activationLimit ?? 1)
