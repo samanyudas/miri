@@ -95,8 +95,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 - **24 Dec 2026 (`fix/clash-notice-ui`):** `make lint`, `make swift-lint`, `make strings` (22 languages), and `make swift-test` (423 tests) pass.
   The new size tests fail in all 5 cases with the old sizing.
   Live runs `20261224-070333` (after) and `20261224-070415` (before), on this branch merged with `main` plus engine `fdde2038` and paneru#282: a real fight over two test windows stopped the engine, the whole banner showed, its close button and the popover's `Restart Engine` worked, and Miri resumed after a stand-in `yabai` quit.
-  These runs show the first wording. The one-line notices were rendered off screen only and need a new live capture.
-  Dark was rendered off screen only. Not checked yet: an engine launch with the Accessibility permission off (paneru#282).
+  Those runs show the first wording. Run `20261224-080006` repeated the check with the one-line notices, and the banner's own `Restart Engine` button worked too.
+  Dark was rendered off screen only.
+  Run `20261224-072650` (paneru#282): with the Accessibility permission off, the engine exited 4 times with 77 and opened no dialog of its own.
 - **23 Dec 2026 (`feat/auto-stop-window-clash`, engine pin `faa7a97b`):** Verified every engine CI command locally (`fmt`, all 4 `clippy` passes, `--no-default-features` and default-features workspace tests across [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [#278](https://github.com/samanyudas/paneru/pull/278), and [#279](https://github.com/samanyudas/paneru/pull/279)), `make check` (lint, Swift lint/build/tests, engine lint/build/tests, e2e selftests, DMG packaging), `make verify-engine-lifecycle` (19/19 rules across 18,375 states; 15/15 mutants), and `make verify-paneru-invariants` (7 specs + 57 mutants); live `verify-miri` run `20261223-172445` verified on `b0a2d856` (pending re-run on `faa7a97b` when Sam is hands-off).
 - **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
   Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
