@@ -160,8 +160,8 @@ Field summary:
 - `timestamp` (integer): Snapshot Unix timestamp in seconds from the engine.
 - `active` (object): Active display, Space, and focused window (`display_id`, `native_workspace_id`, `focused_window_id`, `focused_bundle_id`, `focused_app_name`, `focused_window_title`; nullable when absent).
 - `strips` (array): One entry per tracked macOS Space strip, each with `native_workspace_id`, `active`, `shown`, and `windows`.
-  Displays with no windows do not appear in `strips`.
-- `strips[].windows[]` (object): Tracked windows on that strip with `window_id`, `bundle_id`, `app_name`, `title`, `focused`, `floating`, `minimized`, `visible`, `display_id` (display ID or `null`), `column` (0-based or `null` when floating), `row` (0-based or `null` when floating), `column_active` (boolean or `null`), and `frame` (`{x, y, width, height}` or `null`).
+  A Space with no windows appears with an empty `windows` array, so its display ID is not available from that strip.
+- `strips[].windows[]` (object): Tracked windows on that strip with `window_id`, `bundle_id`, `app_name`, `title`, `focused`, `floating`, `minimized`, `visible`, `display_id` (the display showing the largest part of the window, or `null` when the window overlaps no display), `column` (0-based or `null` when floating), `row` (0-based or `null` when floating), `column_active` (boolean or `null`), and `frame` (`{x, y, width, height}` or `null`).
 
 Example using `jq` to focus the first Safari window:
 
