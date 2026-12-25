@@ -217,6 +217,7 @@ case "press":
         // Walk again before each press: the previous press can show another tab, sheet, or alert.
         var byIdentifier: [String: AXUIElement] = [:]
         var byLabel: [String: AXUIElement] = [:]
+        var byPlainLabel: [String: AXUIElement] = [:]
         for window in (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
             walk(window) { element, _ in
                 for (button, optionID) in segmentedOptionIdentifiers(element) {
@@ -230,11 +231,15 @@ case "press":
                 }
                 // A row's buttons can share a title. Their help text, such as "Add a shortcut for Focus column right", tells them apart.
                 for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
-                    if let key = text(element, name), !key.isEmpty, byLabel[key] == nil { byLabel[key] = element }
+                    if let key = text(element, name), !key.isEmpty {
+                        if byLabel[key] == nil { byLabel[key] = element }
+                        let plain = String(key.unicodeScalars.filter { !["\u{200E}", "\u{2068}", "\u{2069}"].contains($0) })
+                        if plain != key, byPlainLabel[plain] == nil { byPlainLabel[plain] = element }
+                    }
                 }
             }
         }
-        guard let element = byIdentifier[title] ?? byLabel[title] else {
+        guard let element = byIdentifier[title] ?? byLabel[title] ?? byPlainLabel[title] else {
             let keys = Set(byIdentifier.keys).union(byLabel.keys).sorted()
             print("no element titled \(title); have \(keys)")
             exit(1)
