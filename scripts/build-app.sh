@@ -132,7 +132,7 @@ cat "$swift_log"
 cat "$cargo_log"
 (( swift_status == 0 && cargo_status == 0 )) || exit 1
 if $release; then
-    if [[ -x "$PWD/.build/release/Miri" ]]; then
+    if [[ -x "$PWD/.build/release/Miri" && -x "$PWD/.build/release/MiriCLI" ]]; then
         bin="$PWD/.build/release"
     else
         bin=$(swift build -c release --show-bin-path)
@@ -147,7 +147,7 @@ if $release; then
     short_version="$version"
     bundle_version="$build_number"
 else
-    if [[ -x "$PWD/.build/debug/Miri" ]]; then
+    if [[ -x "$PWD/.build/debug/Miri" && -x "$PWD/.build/debug/MiriCLI" ]]; then
         bin="$PWD/.build/debug"
     else
         bin=$(swift build --show-bin-path)
@@ -236,6 +236,11 @@ linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" 
 cli_linked_sdk=$(vtool -show-build "$bundle/Contents/Resources/bin/miri" | awk '$1 == "sdk" {print $2}')
 [[ "$cli_linked_sdk" == "$sdk_version" ]] || {
     echo "miri records SDK $cli_linked_sdk, not the installed SDK. Check the -isysroot linker flag above." >&2
+    exit 1
+}
+engine_sdk=$(vtool -show-build "$bundle/Contents/Helpers/miri-engine" | awk '$1 == "sdk" {print $2}')
+[[ "$engine_sdk" == "$sdk_version" ]] || {
+    echo "miri-engine records SDK $engine_sdk, not the installed SDK $sdk_version." >&2
     exit 1
 }
 cp LICENSE "$bundle/Contents/Resources/Miri-AGPL-3.0.txt"

@@ -138,9 +138,12 @@ def observe(bundle, name, target):
             launch.kill()
         launch.wait(timeout=5)
 
+prebuilt_engine = os.environ.get('MIRI_PREBUILT_ENGINE') == '1'
 metadata = {
     'macOS': run('sw_vers'), 'swift': run('swift', '--version'),
-    'rust': run('rustc', '--version'), 'cargo': run('cargo', '--version'), 'appPath': str(app),
+    'rust': 'prebuilt' if prebuilt_engine else run('rustc', '--version'),
+    'cargo': 'prebuilt' if prebuilt_engine else run('cargo', '--version'),
+    'appPath': str(app),
     'engineArchitecture': run('file', str(engine)),
     'appArchitecture': run('file', str(app / 'Contents/MacOS/Miri')),
     'engineSource': (app / 'Contents/Resources/engine-revision.txt').read_text().strip(),

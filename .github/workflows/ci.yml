@@ -414,6 +414,10 @@ jobs:
         run: |
           rev=$(git -C vendor/paneru rev-parse HEAD)
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          xcode_plist="$(xcode-select -p)/../version.plist"
+          xcode_build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$xcode_plist" 2>/dev/null || xcrun --sdk macosx --show-sdk-version)
+          sdk_ver=$(xcrun --sdk macosx --show-sdk-version)
+          echo "xcode=${xcode_build}-sdk${sdk_ver}" >> "$GITHUB_OUTPUT"
           python3 - <<'PY'
           import os, subprocess
           ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
@@ -422,15 +426,15 @@ jobs:
               if os.path.exists(path) and not os.path.islink(path):
                   os.utime(path, (ts, ts))
           PY
-      # On an exact Paneru pin + build-config match, restore the compiled developer engine binary directly
+      # On an exact Paneru pin + Xcode/SDK + build-config match, restore the compiled developer engine binary directly
       # (~15 MB) and skip rustup, Swatinem/rust-cache (234 MB), sccache, and Cargo's dependency check.
-      # `scripts/build-app.sh` and `make e2e` still verify architecture, embedded bundle ID, signatures, and launch.
+      # `scripts/build-app.sh` and `make e2e` still verify architecture, linked SDK, embedded bundle ID, signatures, and launch.
       - name: Restore prebuilt Paneru developer binary
         id: paneru-bin-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: vendor/paneru/target/fast-release/paneru
-          key: v1-paneru-bin-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'scripts/build-app.sh') }}
+          key: v1-paneru-bin-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.xcode }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'scripts/build-app.sh') }}
       - name: Install pinned Rust
         id: rust
         if: steps.paneru-bin-cache.outputs.cache-hit != 'true'
@@ -516,6 +520,8 @@ jobs:
           key: ${{ steps.paneru-cache.outputs.cache-primary-key }}
       # Selftest and DMG packaging both only read `.build/app/Miri Developer.app` and write to separate paths.
       - name: Selftest and package DMG in parallel
+        env:
+          MIRI_PREBUILT_ENGINE: ${{ steps.paneru-bin-cache.outputs.cache-hit == 'true' && '1' || '' }}
         run: |
           e2e_log="$RUNNER_TEMP/e2e.log"
           pkg_log="$RUNNER_TEMP/package.log"
@@ -534,6 +540,16 @@ jobs:
           cat "$pkg_log"
           echo "::endgroup::"
           (( e2e_status == 0 && pkg_status == 0 ))
+      - name: Upload selftest and packaging logs on failure
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-e2e-package-logs
+          path: |
+            ${{ runner.temp }}/e2e.log
+            ${{ runner.temp }}/package.log
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: miri-developer-dmg
