@@ -83,7 +83,6 @@ struct MiriCLIBundleResolutionTests {
                 "CFBundleShortVersionString": "2.1.0",
             ])
         let releaseInfo = MiriCLIBundleInfo.resolve(executableURL: releaseBin)
-        #expect(releaseInfo.isBundled)
         #expect(releaseInfo.bundleID == AppIdentity.releaseBundleID)
         #expect(releaseInfo.machService == "io.github.samanyudas.miri.engine")
         #expect(releaseInfo.version == "2.1.0")
@@ -104,7 +103,6 @@ struct MiriCLIBundleResolutionTests {
                 "CFBundleShortVersionString": "0.0.1",
             ])
         let devInfo = MiriCLIBundleInfo.resolve(executableURL: devBin)
-        #expect(devInfo.isBundled)
         #expect(devInfo.bundleID == AppIdentity.developerBundleID)
         #expect(devInfo.machService == "io.github.samanyudas.miri.dev.engine")
         #expect(devInfo.version == "0.0.1")
@@ -121,30 +119,31 @@ struct MiriCLIBundleResolutionTests {
             at: unbundled.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data().write(to: unbundled)
         let unbundledInfo = MiriCLIBundleInfo.resolve(executableURL: unbundled)
-        #expect(!unbundledInfo.isBundled)
         #expect(unbundledInfo.bundleID == AppIdentity.developerBundleID)
         #expect(unbundledInfo.machService == "io.github.samanyudas.miri.dev.engine")
         #expect(unbundledInfo.version == MiriCLIBundleInfo.unbundledVersion)
 
         let missingPlistBin = try makeBundle(in: temp, appName: "NoPlist.app", infoPlist: nil)
         let missingPlistInfo = MiriCLIBundleInfo.resolve(executableURL: missingPlistBin)
-        #expect(!missingPlistInfo.isBundled)
+        #expect(missingPlistInfo.bundleID == AppIdentity.developerBundleID)
         #expect(missingPlistInfo.machService == "io.github.samanyudas.miri.dev.engine")
+        #expect(missingPlistInfo.version == MiriCLIBundleInfo.unbundledVersion)
 
         let emptyIDBin = try makeBundle(
             in: temp,
             appName: "EmptyID.app",
             infoPlist: ["CFBundleIdentifier": "   "])
         let emptyIDInfo = MiriCLIBundleInfo.resolve(executableURL: emptyIDBin)
-        #expect(!emptyIDInfo.isBundled)
+        #expect(emptyIDInfo.bundleID == AppIdentity.developerBundleID)
         #expect(emptyIDInfo.machService == "io.github.samanyudas.miri.dev.engine")
+        #expect(emptyIDInfo.version == MiriCLIBundleInfo.unbundledVersion)
 
         let noVersionBin = try makeBundle(
             in: temp,
             appName: "NoVersion.app",
             infoPlist: ["CFBundleIdentifier": AppIdentity.releaseBundleID])
         let noVersionInfo = MiriCLIBundleInfo.resolve(executableURL: noVersionBin)
-        #expect(noVersionInfo.isBundled)
+        #expect(noVersionInfo.bundleID == AppIdentity.releaseBundleID)
         #expect(noVersionInfo.machService == "io.github.samanyudas.miri.engine")
         #expect(noVersionInfo.version == MiriCLIBundleInfo.unbundledVersion)
     }
@@ -219,10 +218,10 @@ struct MiriCLIParserTests {
             (["window", "movedisplay", "south"], .moveToDisplay(.south)),
             (["window", "movedisplay", "west"], .moveToDisplay(.west)),
             (["window", "movedisplay", "east"], .moveToDisplay(.east)),
-            (["window", "focusedge", "west"], .focusEdge(.west, .display)),
-            (["window", "focusedge", "east"], .focusEdge(.east, .display)),
-            (["window", "moveedge", "west"], .moveEdge(.west, .display)),
-            (["window", "moveedge", "east"], .moveEdge(.east, .display)),
+            (["window", "focusedge", "west"], .focusEdge(.west)),
+            (["window", "focusedge", "east"], .focusEdge(.east)),
+            (["window", "moveedge", "west"], .moveEdge(.west)),
+            (["window", "moveedge", "east"], .moveEdge(.east)),
             (["window", "raise", "floating"], .raiseFloating),
             (["window", "togglefloatlayer"], .toggleFloatingLayer),
             (["window", "snap"], .snap),
@@ -358,8 +357,7 @@ struct MiriCLIParserTests {
 struct MiriCLIRunnerTests {
     private let sampleBundle = MiriCLIBundleInfo(
         bundleID: AppIdentity.releaseBundleID,
-        version: "2.0.0",
-        isBundled: true)
+        version: "2.0.0")
 
     @Test func helpAndVersionSucceedWithoutTouchingEngine() async {
         let transport = StubCLITransport(sendError: EngineClientError.transportFailed("should not be called"))
@@ -426,7 +424,8 @@ struct MiriCLIRunnerTests {
                             column: 0,
                             row: 0,
                             columnActive: true,
-                            frame: EngineQueryState.Frame(x: 10, y: 38, width: 1200, height: 900)
+                            frame: EngineQueryState.Frame(x: 10, y: 38, width: 1200, height: 900),
+                            displayId: 2
                         ),
                         EngineQueryState.Window(
                             windowId: 77,
@@ -440,12 +439,12 @@ struct MiriCLIRunnerTests {
                             column: nil,
                             row: nil,
                             columnActive: nil,
-                            frame: nil
+                            frame: nil,
+                            displayId: nil
                         ),
                     ]
                 )
             ],
-            version: 1,
             timestamp: 1_760_000_000
         )
 
@@ -501,6 +500,7 @@ struct MiriCLIRunnerTests {
             "floating",
             "minimized",
             "visible",
+            "display_id",
             "column",
             "row",
             "column_active",
@@ -508,6 +508,7 @@ struct MiriCLIRunnerTests {
         ]
         #expect(Set(windows[0].keys) == expectedWindowKeys)
         #expect(windows[0]["window_id"] as? Int == 55)
+        #expect(windows[0]["display_id"] as? Int == 2)
         #expect(windows[0]["column"] as? Int == 0)
         #expect(windows[0]["row"] as? Int == 0)
         #expect(windows[0]["column_active"] as? Bool == true)
@@ -519,17 +520,67 @@ struct MiriCLIRunnerTests {
 
         #expect(Set(windows[1].keys) == expectedWindowKeys)
         #expect(windows[1]["floating"] as? Bool == true)
+        #expect(windows[1]["display_id"] is NSNull)
         #expect(windows[1]["column"] is NSNull)
         #expect(windows[1]["row"] is NSNull)
         #expect(windows[1]["column_active"] is NSNull)
         #expect(windows[1]["frame"] is NSNull)
     }
 
+    @Test func decodesWindowDisplayIdAcrossJSONAndMessagePack() throws {
+        let payload = MessagePack.encode(
+            .map([
+                .init(
+                    .string("Query"),
+                    .map([
+                        .init(
+                            .string("State"),
+                            .map([
+                                .init(.string("timestamp"), .uint(42)),
+                                .init(
+                                    .string("virtual_workspaces"),
+                                    .array([
+                                        .map([
+                                            .init(.string("number"), .uint(1)),
+                                            .init(.string("native_workspace_id"), .uint(11)),
+                                            .init(.string("active"), .bool(true)),
+                                            .init(.string("shown"), .bool(true)),
+                                            .init(
+                                                .string("windows"),
+                                                .array([
+                                                    .map([
+                                                        .init(.string("window_id"), .int(10)),
+                                                        .init(.string("display_id"), .uint(69_733_248)),
+                                                    ]),
+                                                    .map([
+                                                        .init(.string("window_id"), .int(11)),
+                                                        .init(.string("display_id"), .nil),
+                                                    ]),
+                                                    .map([
+                                                        .init(.string("window_id"), .int(12))
+                                                    ]),
+                                                ])
+                                            ),
+                                        ])
+                                    ])
+                                ),
+                            ])
+                        )
+                    ])
+                )
+            ]))
+
+        let direct = try PaneruWire.decodeQueryState(payload)
+        let viaJSON = try EngineQueryState(json: PaneruWire.decodeQueryStateJSON(payload))
+        #expect(direct == viaJSON)
+        let windows = try #require(direct.virtualWorkspaces.first?.windows)
+        #expect(windows.map(\.displayId) == [69_733_248, nil, nil])
+    }
+
     @Test func reportsMiriOwnedErrorWhenEngineIsUnavailableOrTimesOut() async {
         let missingService = MiriCLIBundleInfo(
             bundleID: "io.github.samanyudas.miri.nonexistent.\(UUID().uuidString)",
-            version: "2.0.0",
-            isBundled: true)
+            version: "2.0.0")
 
         for arguments in [["window", "center"], ["query", "state"]] {
             let result = await MiriCLI.run(arguments: arguments, bundleInfo: missingService)

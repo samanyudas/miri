@@ -20,6 +20,7 @@ Miri bundles the binary at `/Applications/Miri.app/Contents/Resources/bin/miri`.
 Link it into a directory on your `PATH`, such as `/usr/local/bin`:
 
 ```sh
+sudo mkdir -p /usr/local/bin
 sudo ln -sf /Applications/Miri.app/Contents/Resources/bin/miri /usr/local/bin/miri
 ```
 
@@ -58,15 +59,17 @@ miri window <command> [args...]
 ```
 
 The command words match the `[bindings]` keys in `config.toml` (with spaces instead of underscores).
+Direct `miri window focus west|east` and `miri window swap west|east` commands stay within the current strip, matching [Keybinding reference](../decisions/keybinding%20reference.md).
+To cross between displays from the CLI, use `focusdisplay`, `movedisplay`, `focusedge`, `moveedge`, `nextdisplay`, `nextdisplaysend`, `displaymove`, or `displaysend`.
 
 | Command | Action |
 | --- | --- |
-| `miri window focus <west\|east\|north\|south\|first\|last>` | Focus a window in the given direction or strip end. |
+| `miri window focus <west\|east\|north\|south\|first\|last>` | Focus a window in the given direction or strip end within the current strip. |
 | `miri window focus <1..N>` | Jump to 1-based column `N` on the active strip. |
 | `miri window focus <previous\|back\|forward>` | Focus the previous window or step backward/forward in focus history. |
 | `miri window focus <managed\|unmanaged>` | Focus the last-focused tiled (`managed`) or floating (`unmanaged`) window. |
 | `miri window focus id <window-id>` | Focus a tracked window by its positive window ID. |
-| `miri window swap <west\|east\|north\|south\|first\|last>` | Move the focused column or stacked window. |
+| `miri window swap <west\|east\|north\|south\|first\|last>` | Move the focused column or stacked window within the current strip. |
 | `miri window center` | Center the focused column on its display. |
 | `miri window resize [grow\|shrink]` | Cycle preset column widths forward (`grow`, default) or backward (`shrink`). |
 | `miri window grow` / `miri window shrink` | Shorthand for `miri window resize grow` and `miri window resize shrink`. |
@@ -128,6 +131,7 @@ Other query subcommands are not supported and exit `2`.
           "bundle_id": "com.apple.Safari",
           "column": 0,
           "column_active": true,
+          "display_id": 1,
           "floating": false,
           "focused": true,
           "frame": {
@@ -156,7 +160,8 @@ Field summary:
 - `timestamp` (integer): Snapshot Unix timestamp in seconds from the engine.
 - `active` (object): Active display, Space, and focused window (`display_id`, `native_workspace_id`, `focused_window_id`, `focused_bundle_id`, `focused_app_name`, `focused_window_title`; nullable when absent).
 - `strips` (array): One entry per tracked macOS Space strip, each with `native_workspace_id`, `active`, `shown`, and `windows`.
-- `strips[].windows[]` (object): Tracked windows on that strip with `window_id`, `bundle_id`, `app_name`, `title`, `focused`, `floating`, `minimized`, `visible`, `column` (0-based or `null` when floating), `row` (0-based or `null` when floating), `column_active` (boolean or `null`), and `frame` (`{x, y, width, height}` or `null`).
+  Displays with no windows do not appear in `strips`.
+- `strips[].windows[]` (object): Tracked windows on that strip with `window_id`, `bundle_id`, `app_name`, `title`, `focused`, `floating`, `minimized`, `visible`, `display_id` (display ID or `null`), `column` (0-based or `null` when floating), `row` (0-based or `null` when floating), `column_active` (boolean or `null`), and `frame` (`{x, y, width, height}` or `null`).
 
 Example using `jq` to focus the first Safari window:
 

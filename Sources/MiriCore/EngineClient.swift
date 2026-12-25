@@ -40,11 +40,6 @@ public enum EngineWindowOperation: Equatable, Sendable {
         case east
     }
 
-    public enum Reach: String, Equatable, Sendable {
-        case display
-        case strip
-    }
-
     public enum ResizeDirection: String, Equatable, Sendable {
         case grow
         case shrink
@@ -81,8 +76,8 @@ public enum EngineWindowOperation: Equatable, Sendable {
     case toDisplay(UInt32, MoveFocus)
     case focusDisplay(CompassDirection)
     case moveToDisplay(CompassDirection)
-    case focusEdge(Side, Reach)
-    case moveEdge(Side, Reach)
+    case focusEdge(Side)
+    case moveEdge(Side)
     case raiseFloating
     case toggleFloatingLayer
     case snap

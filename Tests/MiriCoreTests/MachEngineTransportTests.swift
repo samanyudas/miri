@@ -363,7 +363,6 @@ struct MessagePackCodecTests {
         let decodedState = try EngineQueryState(json: stateJSON)
         let directState = try PaneruWire.decodeQueryState(rustState)
         #expect(directState == decodedState)
-        #expect(directState.version == 1)
         #expect(directState.timestamp == 1_700_000_000)
         #expect(directState.active.displayId == 2)
         #expect(directState.active.focusedWindowId == 55)
@@ -372,6 +371,7 @@ struct MessagePackCodecTests {
         #expect(directState.active.focusedWindowTitle == "Win 1")
         let window = try #require(directState.virtualWorkspaces.first?.windows.first)
         #expect(window.windowId == 55)
+        #expect(window.displayId == 2)
         #expect(window.focused == true)
         #expect(window.minimized == false)
         #expect(window.visible == true)
@@ -481,11 +481,11 @@ struct MessagePackCodecTests {
             (.focusDisplay(.north), "81a7436f6d6d616e6481a677696e646f7781ad666f6375735f646973706c6179a56e6f727468"),
             (.moveToDisplay(.east), "81a7436f6d6d616e6481a677696e646f7781af6d6f76655f746f5f646973706c6179a465617374"),
             (
-                .focusEdge(.west, .display),
+                .focusEdge(.west),
                 "81a7436f6d6d616e6481a677696e646f7781aa666f6375735f6564676592a477657374a7646973706c6179"
             ),
             (
-                .moveEdge(.east, .display),
+                .moveEdge(.east),
                 "81a7436f6d6d616e6481a677696e646f7781a96d6f76655f6564676592a465617374a7646973706c6179"
             ),
             (.raiseFloating, "81a7436f6d6d616e6481a677696e646f77ae72616973655f666c6f6174696e67"),

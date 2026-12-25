@@ -9,13 +9,11 @@ public struct MiriCLIBundleInfo: Equatable, Sendable {
     public let bundleID: String
     public let machService: String
     public let version: String
-    public let isBundled: Bool
 
-    public init(bundleID: String, version: String, isBundled: Bool) {
+    public init(bundleID: String, version: String) {
         self.bundleID = bundleID
         self.machService = AppIdentity.engineServiceName(for: bundleID)
         self.version = version
-        self.isBundled = isBundled
     }
 
     /// Resolves bundle identity from `_NSGetExecutablePath()`, walking up from
@@ -54,14 +52,13 @@ public struct MiriCLIBundleInfo: Equatable, Sendable {
         let rawVersion = (plist["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let version = (rawVersion?.isEmpty == false ? rawVersion : nil) ?? unbundledVersion
-        return MiriCLIBundleInfo(bundleID: bundleID, version: version, isBundled: true)
+        return MiriCLIBundleInfo(bundleID: bundleID, version: version)
     }
 
     private static func unbundledDefault() -> MiriCLIBundleInfo {
         MiriCLIBundleInfo(
             bundleID: AppIdentity.developerBundleID,
-            version: unbundledVersion,
-            isBundled: false)
+            version: unbundledVersion)
     }
 
     static func currentExecutableURL() -> URL? {
@@ -187,6 +184,7 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
         public let floating: Bool
         public let minimized: Bool
         public let visible: Bool
+        public let displayId: UInt32?
         public let column: UInt32?
         public let row: UInt32?
         public let columnActive: Bool?
@@ -201,6 +199,7 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
             floating: Bool,
             minimized: Bool,
             visible: Bool,
+            displayId: UInt32?,
             column: UInt32?,
             row: UInt32?,
             columnActive: Bool?,
@@ -214,6 +213,7 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
             self.floating = floating
             self.minimized = minimized
             self.visible = visible
+            self.displayId = displayId
             self.column = column
             self.row = row
             self.columnActive = columnActive
@@ -229,6 +229,7 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
             case floating
             case minimized
             case visible
+            case displayId = "display_id"
             case column
             case row
             case columnActive = "column_active"
@@ -245,6 +246,7 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
             try container.encode(floating, forKey: .floating)
             try container.encode(minimized, forKey: .minimized)
             try container.encode(visible, forKey: .visible)
+            try container.encode(displayId, forKey: .displayId)
             try container.encode(column, forKey: .column)
             try container.encode(row, forKey: .row)
             try container.encode(columnActive, forKey: .columnActive)
@@ -303,6 +305,7 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
                         floating: window.floating,
                         minimized: window.minimized,
                         visible: window.visible,
+                        displayId: window.displayId,
                         column: window.column,
                         row: window.row,
                         columnActive: window.columnActive,
@@ -670,10 +673,10 @@ public enum MiriCLI {
             return .moveToDisplay(try parseCompassDirection(dir, command: commandName))
         case "focusedge":
             let side = try requireSingleArgument(args, command: commandName)
-            return .focusEdge(try parseSide(side, command: commandName), .display)
+            return .focusEdge(try parseSide(side, command: commandName))
         case "moveedge":
             let side = try requireSingleArgument(args, command: commandName)
-            return .moveEdge(try parseSide(side, command: commandName), .display)
+            return .moveEdge(try parseSide(side, command: commandName))
         case "raise":
             let target = try requireSingleArgument(args, command: commandName)
             guard target == "floating" else {

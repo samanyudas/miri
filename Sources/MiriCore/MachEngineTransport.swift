@@ -777,10 +777,10 @@ enum PaneruWire {
                 .map([.init(.string("focus_display"), .string(direction.rawValue))])
             case .moveToDisplay(let direction):
                 .map([.init(.string("move_to_display"), .string(direction.rawValue))])
-            case .focusEdge(let side, let reach):
-                .map([.init(.string("focus_edge"), .array([.string(side.rawValue), .string(reach.rawValue)]))])
-            case .moveEdge(let side, let reach):
-                .map([.init(.string("move_edge"), .array([.string(side.rawValue), .string(reach.rawValue)]))])
+            case .focusEdge(let side):
+                .map([.init(.string("focus_edge"), .array([.string(side.rawValue), .string("display")]))])
+            case .moveEdge(let side):
+                .map([.init(.string("move_edge"), .array([.string(side.rawValue), .string("display")]))])
             case .raiseFloating:
                 .string("raise_floating")
             case .toggleFloatingLayer:
