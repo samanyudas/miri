@@ -105,6 +105,19 @@ struct SetupCheckerTests {
         }
     }
 
+    @Test func everyCompetingManagerHasAProcessNameForBackgroundPolling() {
+        for manager in SetupChecker.competingManagers {
+            #expect(!manager.processNames.isEmpty)
+            for processName in manager.processNames {
+                #expect(SetupChecker.competingProcessNames.contains(processName))
+            }
+        }
+        #expect(
+            SetupChecker.runningCompetingManagers(
+                runningBundleIdentifiers: [],
+                runningProcessNames: ["Amethyst"]) == ["Amethyst"])
+    }
+
     @Test func warnsWithoutBlockingWhileASnappingAppRuns() {
         var observation = ready
         observation.runningBundleIdentifiers.insert("com.knollsoft.Rectangle")
@@ -159,6 +172,9 @@ struct SetupCheckerTests {
         #expect(readyChecks[.threeFingerGesture]?.settingsButtonTitle == "Open Trackpad Settings")
         #expect(readyChecks[.competingManagers]?.settingsButtonTitle == nil)
         #expect(readyChecks[.competingManagers]?.settingsButtonHelp == nil)
+        #expect(SetupChecker.competingBundleIdentifiers.contains("com.github.karinushka.paneru"))
+        #expect(SetupChecker.competingProcessNames.contains("yabai"))
+        #expect(SetupChecker.competingProcessNames.contains("paneru"))
         #expect(readyChecks[.snappingApps]?.settingsButtonTitle == nil)
         #expect(readyChecks[.snappingApps]?.settingsButtonHelp == nil)
 

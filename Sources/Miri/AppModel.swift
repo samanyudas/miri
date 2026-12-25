@@ -45,7 +45,8 @@ enum SettingsTab: String, CaseIterable {
     private static let lastTrustRelaunchKey = "lastTrustRelaunchAt"
     private static let setupPollInterval: Duration = .seconds(2)
     /// How often Miri verifies Accessibility trust while window management is active or restarting.
-    private static let accessibilityPollInterval: Duration = .milliseconds(500)
+    /// `com.apple.accessibility.api` and the engine's own 500 ms revocation exit handle instant transitions.
+    private static let accessibilityPollInterval: Duration = .seconds(1)
     static let gestureVerificationKey = "gestureVerification"
     static let initialSetupKey = "initialSetupDone"
     /// How often Miri rereads the macOS gesture settings while a strip swipe is selected.
@@ -317,7 +318,17 @@ enum SettingsTab: String, CaseIterable {
         workspaceObservers.append(
             workspaceCenter.addObserver(
                 forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
-            ) { [weak self] _ in MainActor.assumeIsolated { self?.checkCompetingManagers() } })
+            ) { [weak self] notification in
+                let launched = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let bundleId = launched?.bundleIdentifier
+                let executableName = launched?.executableURL?.lastPathComponent
+                let matchesKnownCompetitor =
+                    launched == nil
+                    || bundleId.map(SetupChecker.competingBundleIdentifiers.contains) == true
+                    || executableName.map(SetupChecker.competingProcessNames.contains) == true
+                guard matchesKnownCompetitor else { return }
+                MainActor.assumeIsolated { self?.checkCompetingManagers() }
+            })
         if license.configuration.enforcementActive {
             workspaceObservers.append(
                 workspaceCenter.addObserver(
@@ -586,13 +597,13 @@ enum SettingsTab: String, CaseIterable {
             accessibilityPoll = Task { [weak self] in
                 var tick = 0
                 while !Task.isCancelled {
-                    // Poll: fallback Accessibility check and periodic CLI competing-WM check (yabai, paneru).
+                    // Poll: fallback Accessibility check and periodic off-main-actor CLI competing-WM check (yabai, paneru).
                     try? await Task.sleep(for: Self.accessibilityPollInterval)
                     guard let self, !Task.isCancelled else { return }
                     self.checkAccessibilityTrust()
                     tick += 1
                     if tick.isMultiple(of: 4) {
-                        self.checkCompetingManagers()
+                        await self.checkCompetingCLIProcesses()
                     }
                 }
             }
@@ -681,6 +692,28 @@ enum SettingsTab: String, CaseIterable {
         else { return }
         let names = SetupProbe.runningCompetingManagers
         guard !names.isEmpty else { return }
+        enforceCompetingManager(names: names)
+    }
+
+    private func checkCompetingCLIProcesses() async {
+        guard
+            EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true,
+                isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser,
+                isLicenseBlockingStart: isLicenseBlockingStart,
+                engineState: engineState)
+        else { return }
+        let names = await SetupProbe.detectCompetingCLIProcesses()
+        guard !Task.isCancelled, !names.isEmpty else { return }
+        guard
+            EngineLifecycleDecision.shouldStopForCompetingManager(
+                hasCompetingManager: true,
+                isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser,
+                isLicenseBlockingStart: isLicenseBlockingStart,
+                engineState: engineState)
+        else { return }
         enforceCompetingManager(names: names)
     }
 

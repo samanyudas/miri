@@ -17,8 +17,8 @@ final class MiriDockController {
     private static let tooltipWarmupDelay: Duration = .milliseconds(350)
     private static let tooltipCooldownDelay: Duration = .milliseconds(250)
     private static let pickerDismissGraceDelay: Duration = .milliseconds(220)
-    /// Minimum spacing between consecutive full state queries during continuous 60 Hz scroll streams; first events run at 0 ms.
-    private static let refreshMinInterval: Duration = .milliseconds(50)
+    /// Minimum spacing between consecutive full state queries during continuous scroll streams; first events run at 0 ms.
+    private static let refreshMinInterval: Duration = .milliseconds(80)
     /// Above third-party bottom-edge HUDs (e.g. Wispr Flow at layer 1000) so middle dock slots never lose clicks.
     static let dockWindowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
     static let dockAuxiliaryWindowLevel = NSWindow.Level(
@@ -41,6 +41,7 @@ final class MiriDockController {
     private var pendingRefreshThrottle: Bool?
     private var lastThrottledRefreshCompletedAt: ContinuousClock.Instant?
     private var autoHideTask: Task<Void, Never>?
+    private var autoHideDeadline: ContinuousClock.Instant?
     var dockFrameAnimationGeneration: UInt64 = 0
     var activeDockFrameAnimation: UInt64?
     var pendingRepositionAfterSnap = false
@@ -219,6 +220,7 @@ final class MiriDockController {
         if visibilityMode == .always {
             autoHideTask?.cancel()
             autoHideTask = nil
+            autoHideDeadline = nil
             updatePanelPresentation(show: !latestSnapshot.columns.isEmpty)
         } else if enteredContextualPeek {
             updatePanelPresentation(show: isVisible && isDockActive && !latestSnapshot.columns.isEmpty)
@@ -243,6 +245,7 @@ final class MiriDockController {
         lastThrottledRefreshCompletedAt = nil
         autoHideTask?.cancel()
         autoHideTask = nil
+        autoHideDeadline = nil
         dockFrameAnimationGeneration &+= 1
         activeDockFrameAnimation = nil
         pendingRepositionAfterSnap = false
@@ -517,6 +520,7 @@ final class MiriDockController {
         if state.isPointerInsideDock || state.isPointerInsidePicker {
             autoHideTask?.cancel()
             autoHideTask = nil
+            autoHideDeadline = nil
             pickerDismissTask?.cancel()
             pickerDismissTask = nil
             return
@@ -559,6 +563,8 @@ final class MiriDockController {
             hideTooltip()
             closePicker(animated: false)
             autoHideTask?.cancel()
+            autoHideTask = nil
+            autoHideDeadline = nil
             showMagneticOverlay()
         }
         dragLastScreenPoint = screenPoint
@@ -662,8 +668,11 @@ final class MiriDockController {
 
     func commitLatestSnapshotToView() {
         if !latestSnapshot.hasSameVisualState(as: state.snapshot) {
+            let displayChanged = state.snapshot.displayId != latestSnapshot.displayId
             state.snapshot = latestSnapshot
-            syncViewState()
+            if displayChanged {
+                syncViewState()
+            }
         }
     }
 
@@ -671,8 +680,12 @@ final class MiriDockController {
         switch event {
         case .windowFocused(let windowId):
             // Update the focused highlight immediately in 0 ms; a single keyboard focus tap never flashes a hidden dock open.
+            let isKnownOnStrip =
+                windowId.map { id in
+                    latestSnapshot.columns.contains { $0.allWindows.contains { $0.id == id } }
+                } ?? false
             applySnapshot(latestSnapshot.updatingFocus(windowId: windowId))
-            scheduleRefresh()
+            scheduleRefresh(throttle: isKnownOnStrip)
         case .onScreenChanged(let focusedWindowId):
             // Paneru's on_screen_changed payload includes off-screen parked sliver windows without display-bound
             // filtering; applying it directly would flip-flop column visibility against `MiriDockSnapshot.project`
@@ -869,12 +882,21 @@ final class MiriDockController {
     }
 
     func scheduleAutoHide() {
-        autoHideTask?.cancel()
-        let delay = peekAutoHideDelay
+        autoHideDeadline = .now + peekAutoHideDelay
+        guard autoHideTask == nil else { return }
         autoHideTask = Task { [weak self] in
-            // Timer: user-configured contextual peek auto-hide countdown.
-            try? await Task.sleep(for: delay)
+            while !Task.isCancelled {
+                guard let self, let deadline = self.autoHideDeadline else { return }
+                let remaining = deadline - .now
+                if remaining <= .zero {
+                    break
+                }
+                // Timer: user-configured contextual peek auto-hide countdown, extended in-place without Task churn.
+                try? await Task.sleep(for: remaining)
+            }
             guard !Task.isCancelled, let self else { return }
+            self.autoHideTask = nil
+            self.autoHideDeadline = nil
             guard self.visibilityMode == .contextualPeek, !self.isDockActive else { return }
             self.updatePanelPresentation(show: false)
         }
