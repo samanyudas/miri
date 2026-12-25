@@ -39,7 +39,7 @@ struct ShortcutsSettings: View {
             if let shortcuts = model.shortcuts {
                 SettingsSection(String(localized: "Cheat sheet")) {
                     SettingsRow(
-                        title: String(localized: "Hold ⌃⌥ to show shortcut cheat sheet"),
+                        title: String(localized: "Hold \(KeyLayout.isolated("⌃⌥")) to show shortcut cheat sheet"),
                         detail: String(
                             localized:
                                 "Shows your active shortcuts after holding Control-Option. Off while VoiceOver is on."
