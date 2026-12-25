@@ -240,7 +240,8 @@ cli_linked_sdk=$(vtool -show-build "$bundle/Contents/Resources/bin/miri" | awk '
 }
 engine_sdk=$(vtool -show-build "$bundle/Contents/Helpers/miri-engine" | awk '$1 == "sdk" {print $2}')
 [[ "$engine_sdk" == "$sdk_version" ]] || {
-    echo "miri-engine records SDK $engine_sdk, not the installed SDK $sdk_version." >&2
+    engine_profile=$(if $release; then echo release; else echo fast-release; fi)
+    echo "miri-engine records SDK $engine_sdk, not the installed SDK $sdk_version. Clean and rebuild it with: cargo clean --manifest-path vendor/paneru/Cargo.toml -p paneru --profile $engine_profile" >&2
     exit 1
 }
 cp LICENSE "$bundle/Contents/Resources/Miri-AGPL-3.0.txt"

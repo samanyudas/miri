@@ -147,6 +147,8 @@ class BuildAppProfileTests(unittest.TestCase):
         workflow = CI_WORKFLOW.read_text(encoding="utf-8")
         app_job = job_block(workflow, "app")
         self.assertIn("key: v1-paneru-bin-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.xcode }}-", app_job)
+        self.assertIn("key: v3-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.xcode }}-", app_job)
+        self.assertIn("key: v1-swift-app-", app_job)
         self.assertIn("scripts/build-app.sh --prebuilt-engine vendor/paneru/target/fast-release/paneru", app_job)
         self.assertIn("scripts/doctor.sh native --no-rust", app_job)
         self.assertIn("MIRI_PREBUILT_ENGINE:", app_job)

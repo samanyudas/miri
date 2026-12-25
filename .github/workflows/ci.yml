@@ -406,17 +406,22 @@ jobs:
             .build
             !.build/app
             !.build/*.dmg
-          key: v0-swift-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'assets/AppIcon-Developer.icon/**') }}
+          key: v1-swift-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'assets/AppIcon-Developer.icon/**') }}
           restore-keys: |
+            v1-swift-app-${{ runner.os }}-${{ runner.arch }}-
             v0-swift-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Pin Paneru timestamps and revision
         id: paneru
         run: |
           rev=$(git -C vendor/paneru rev-parse HEAD)
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
-          xcode_plist="$(xcode-select -p)/../version.plist"
-          xcode_build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$xcode_plist" 2>/dev/null || xcrun --sdk macosx --show-sdk-version)
           sdk_ver=$(xcrun --sdk macosx --show-sdk-version)
+          xcode_plist="$(xcode-select -p)/../version.plist"
+          if [[ -f "$xcode_plist" ]]; then
+            xcode_build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$xcode_plist")
+          else
+            xcode_build="$sdk_ver"
+          fi
           echo "xcode=${xcode_build}-sdk${sdk_ver}" >> "$GITHUB_OUTPUT"
           python3 - <<'PY'
           import os, subprocess
@@ -452,14 +457,14 @@ jobs:
           workspaces: vendor/paneru
           key: fast-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin matches so Cargo checks freshness and skips unchanged rebuilds.
+      # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin + Xcode/SDK matches so Cargo relinks after an SDK bump instead of reporting Fresh on a stale SDK binary.
       - name: Restore Paneru crate cache
         id: paneru-cache
         if: steps.paneru-bin-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
-          key: v3-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          key: v3-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.xcode }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Check prerequisites
         env:
           PREBUILT_HIT: ${{ steps.paneru-bin-cache.outputs.cache-hit || 'false' }}
