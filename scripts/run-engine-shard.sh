@@ -52,7 +52,15 @@ case "$shard" in
         # across the suites without wall-clock budget assertions (perf_budget lives in lifecycle_and_invariants).
         threads="${ENGINE_TEST_THREADS:-6}"
         env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" --workspace --lib --bins -- --test-threads="$threads"
-        env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" --workspace --exclude paneru --tests -- --test-threads="$threads"
+        # Only run `--workspace --exclude paneru --tests` if a member crate actually defines integration tests;
+        # excluding `paneru` drops `paneru-engine/test-support` feature unification and forces a ~71s rebuild.
+        crate_tests=()
+        while IFS= read -r crate_test; do
+            crate_tests+=("$crate_test")
+        done < <(find vendor/paneru/crates -maxdepth 3 -path '*/tests/*.rs' 2>/dev/null | sort)
+        if [[ ${#crate_tests[@]} -gt 0 ]]; then
+            env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" --workspace --exclude paneru --tests -- --test-threads="$threads"
+        fi
         if [[ ${#other_tests[@]} -gt 0 ]]; then
             env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" -p paneru "${other_tests[@]}" -- --test-threads="$threads"
         fi
