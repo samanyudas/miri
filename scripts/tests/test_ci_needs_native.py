@@ -252,12 +252,14 @@ class CiNeedsNativeTest(unittest.TestCase):
             ),
         )
 
-    def test_ci_workflow_filters_push_events_and_fails_open(self):
+    def test_ci_workflow_filters_push_events_against_last_successful_run_and_fails_open(self):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("BEFORE: ${{ github.event.before }}", workflow)
+        self.assertIn("actions: read", workflow)
         self.assertIn('if [ "$EVENT" = pull_request ]; then', workflow)
-        self.assertIn('elif [ "$EVENT" = push ]', workflow)
-        self.assertIn('python3 scripts/ci-needs-native.py "$BEFORE" >> "$GITHUB_OUTPUT"', workflow)
+        self.assertIn('elif [ "$EVENT" = push ]; then', workflow)
+        self.assertIn("status=success", workflow)
+        self.assertIn('git merge-base --is-ancestor "$BASE_SHA" HEAD', workflow)
+        self.assertIn('python3 scripts/ci-needs-native.py "$BASE_SHA" >> "$GITHUB_OUTPUT"', workflow)
         self.assertIn("all_jobs", workflow)
 
 

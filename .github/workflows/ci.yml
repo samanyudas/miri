@@ -114,6 +114,9 @@ jobs:
     name: Decide which CI jobs run
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       swift: ${{ steps.decide.outputs.swift }}
       strings: ${{ steps.decide.outputs.strings }}
@@ -127,12 +130,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A pull request checks out its merge commit, whose first parent is the base branch.
-          fetch-depth: 2
+          # Depth 50 covers recent main pushes (including cancelled/failed runs) for ancestor checks without fetching full history.
+          fetch-depth: 50
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           all_jobs() {
             {
@@ -148,14 +153,16 @@ jobs:
           }
           if [ "$EVENT" = pull_request ]; then
             python3 scripts/ci-needs-native.py HEAD^1 >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = push ] && [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
-            if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null || true
-            fi
-            if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-              python3 scripts/ci-needs-native.py "$BEFORE" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = push ]; then
+            # Diff against the last successful CI push run on this branch (not github.event.before),
+            # so a cancelled or failed prior push is never silently skipped by a follow-up push.
+            BASE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=${REF_NAME}&event=push&status=success&per_page=10" \
+              --jq "[.workflow_runs[] | select(.id != ${RUN_ID})][0].head_sha // \"\"" 2>/dev/null || true)
+            if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
+              echo "Diffing against last successful CI push run: $BASE_SHA" >&2
+              python3 scripts/ci-needs-native.py "$BASE_SHA" >> "$GITHUB_OUTPUT"
             else
-              echo "Base commit $BEFORE unavailable; running all CI jobs." >&2
+              echo "No reachable ancestor from a prior successful CI push run (got '${BASE_SHA:-none}'); running all CI jobs." >&2
               all_jobs
             fi
           else
