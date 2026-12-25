@@ -446,7 +446,7 @@ private struct ShortcutChip: View {
                 )
         }
         .buttonStyle(.plain)
-        .help("Except in… for \(label)")
+        .help("Except in… for \(KeyLayout.isolated(label))")
         .accessibilityHint("Except in apps")
         .contextMenu {
             Button("Except in…") { isEditingExceptions = true }
@@ -472,7 +472,7 @@ private struct ShortcutChip: View {
             // and VoiceOver, Full Keyboard Access, and the test tools must still reach this button.
             .opacity(showsRemove || removeFocused ? 1 : 0.01)
             .offset(x: 6, y: -7)
-            .help("Remove \(label)")
+            .help("Remove \(KeyLayout.isolated(label))")
             .accessibilityLabel("Remove \(KeyCap.spoken(label)) from \(action)")
             .onChange(of: removeFocused) { if removeFocused { focused() } }
         }
@@ -506,7 +506,7 @@ private struct ExcludedAppPill: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .help("Remove \(app.name) from \(chordLabel) exceptions")
+            .help("Remove \(app.name) from \(KeyLayout.isolated(chordLabel)) exceptions")
             .accessibilityLabel("Remove \(app.name) from \(KeyCap.spoken(chordLabel))")
         }
         .padding(.leading, 6)
@@ -569,7 +569,7 @@ private struct ShortcutExceptionsPopover: View {
                                     .contentShape(.rect)
                             }
                             .buttonStyle(.borderless)
-                            .help("Remove \(app.name) from \(label) exceptions")
+                            .help("Remove \(app.name) from \(KeyLayout.isolated(label)) exceptions")
                             .accessibilityLabel("Remove \(app.name) from \(KeyCap.spoken(label))")
                         }
                         .padding(.horizontal, 8)

@@ -230,7 +230,11 @@ case "press":
                 }
                 // A row's buttons can share a title. Their help text, such as "Add a shortcut for Focus column right", tells them apart.
                 for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
-                    if let key = text(element, name), !key.isEmpty, byLabel[key] == nil { byLabel[key] = element }
+                    if let key = text(element, name), !key.isEmpty {
+                        if byLabel[key] == nil { byLabel[key] = element }
+                        let plain = String(key.unicodeScalars.filter { !["\u{200E}", "\u{2068}", "\u{2069}"].contains($0) })
+                        if plain != key, byLabel[plain] == nil { byLabel[plain] = element }
+                    }
                 }
             }
         }
