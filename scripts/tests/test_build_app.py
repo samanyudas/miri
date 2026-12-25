@@ -57,6 +57,7 @@ class BuildAppProfileTests(unittest.TestCase):
         self.assertIn('engine_bin="vendor/paneru/target/fast-release/paneru"', bundle_dev)
         self.assertIn('bundle_id="io.github.samanyudas.miri.dev"', bundle_dev)
         self.assertIn('engine_id="io.github.samanyudas.miri.dev.engine"', bundle_dev)
+        self.assertIn('cli_id="io.github.samanyudas.miri.dev.cli"', bundle_dev)
 
         # Release build: completely unchanged full release Rust + Swift builds.
         self.assertIn("swift build -c release", compile_release)
@@ -67,6 +68,13 @@ class BuildAppProfileTests(unittest.TestCase):
         self.assertIn('engine_bin="vendor/paneru/target/release/paneru"', bundle_release)
         self.assertIn('bundle_id="io.github.samanyudas.miri"', bundle_release)
         self.assertIn('engine_id="io.github.samanyudas.miri.engine"', bundle_release)
+        self.assertIn('cli_id="io.github.samanyudas.miri.cli"', bundle_release)
+
+        # Both builds bundle, verify, and sign Contents/Resources/bin/miri before signing the outer bundle.
+        self.assertIn('cp "$bin/MiriCLI" "$bundle/Contents/Resources/bin/miri"', script)
+        self.assertIn('[[ "$(lipo -archs "$bundle/Contents/Resources/bin/miri")" == arm64 ]]', script)
+        self.assertIn('codesign "${sign_flags[@]}" --identifier "$cli_id" "$bundle/Contents/Resources/bin/miri"', script)
+        self.assertIn('codesign --verify --strict --verbose=2 "$bundle/Contents/Resources/bin/miri"', script)
 
     def test_dev_engine_env_precedence(self):
         script = BUILD_APP.read_text(encoding="utf-8")

@@ -153,11 +153,12 @@ Three crashes within five minutes stop automatic retries and expose a manual res
 The guided shortcut tutorial is deferred to v2.
 Choose the shortcuts it teaches when designing that tutorial.
 
-A CLI, a URL scheme, and Raycast commands remain v2 automation candidates.
-Their syntax and supported actions remain unresolved.
+A thin public `miri` CLI is accepted for v2 ([#802](https://github.com/samanyudas/miri/issues/802)), bundled at `Contents/Resources/bin/miri` and linked by Homebrew.
+It sends allowlisted `miri window ...` commands over direct Mach IPC (fire-and-forget exit `0`), prints versioned JSON from `miri query state`, keeps `Miri` and `Miri Developer` isolated per bundle with no `--dev` flag, and covers Raycast through Script Command examples in [docs/cli.md](../docs/cli.md).
+`miri://` action routes, `Miri.app` IPC, `subscribe`, AppleScript / App Intents, and a TypeScript Raycast Store extension remain deferred.
 
 ## Open decisions
 
 - Choose the shortcuts taught on first run and the minimap fade timing for v2.
-- Define Miri's automation interface before implementation.
+- Decide later whether deferred automation surfaces (`miri://` action routes, `Miri.app` IPC, `subscribe`, AppleScript / App Intents, or a TypeScript Raycast Store extension) are needed beyond the `miri` CLI.
 - Verify animation, focus, gesture, and window-rule behavior in Miri before treating proposals as tested behavior.

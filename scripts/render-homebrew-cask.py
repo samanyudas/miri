@@ -48,6 +48,7 @@ def render_cask(
   depends_on macos: :sequoia
 
   app "Miri.app"
+  binary "#{{appdir}}/Miri.app/Contents/Resources/bin/miri"
 
   uninstall quit: "io.github.samanyudas.miri"
 
