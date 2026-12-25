@@ -252,6 +252,14 @@ class CiNeedsNativeTest(unittest.TestCase):
             ),
         )
 
+    def test_ci_workflow_filters_push_events_and_fails_open(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("BEFORE: ${{ github.event.before }}", workflow)
+        self.assertIn('if [ "$EVENT" = pull_request ]; then', workflow)
+        self.assertIn('elif [ "$EVENT" = push ]', workflow)
+        self.assertIn('python3 scripts/ci-needs-native.py "$BEFORE" >> "$GITHUB_OUTPUT"', workflow)
+        self.assertIn("all_jobs", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

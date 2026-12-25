@@ -132,10 +132,9 @@ jobs:
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            python3 scripts/ci-needs-native.py HEAD^1 >> "$GITHUB_OUTPUT"
-          else
+          all_jobs() {
             {
               echo swift=true
               echo strings=true
@@ -146,6 +145,21 @@ jobs:
               echo verify_license_manager=true
               echo verify_paneru=true
             } >> "$GITHUB_OUTPUT"
+          }
+          if [ "$EVENT" = pull_request ]; then
+            python3 scripts/ci-needs-native.py HEAD^1 >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = push ] && [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null || true
+            fi
+            if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              python3 scripts/ci-needs-native.py "$BEFORE" >> "$GITHUB_OUTPUT"
+            else
+              echo "Base commit $BEFORE unavailable; running all CI jobs." >&2
+              all_jobs
+            fi
+          else
+            all_jobs
           fi
 
   # The macOS stages of `make native` run as parallel jobs, so a pull request waits only for the slowest one.
