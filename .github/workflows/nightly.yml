@@ -63,6 +63,7 @@ jobs:
           os.utime("vendor/Sparkle.xcframework", (ts, ts))
           PY
       - name: Restore Swift build cache
+        id: swift-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
@@ -74,7 +75,16 @@ jobs:
         env:
           MIRI_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
           MIRI_PROP_SEED: ${{ env.PROP_SEED }}
-        run: swift test --filter MiriCorePropertyTests
+          MATCHED_CACHE_KEY: ${{ steps.swift-cache.outputs.cache-matched-key }}
+        run: |
+          # Match PR #793's compiler flags when reusing a v1-swift-test cache so SwiftPM avoids a full rebuild.
+          if [[ "$MATCHED_CACHE_KEY" == v1-swift-test-* ]]; then
+            mkdir -p "$RUNNER_TEMP/stringsdata"
+            swift test --filter MiriCorePropertyTests \
+              -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$RUNNER_TEMP/stringsdata"
+          else
+            swift test --filter MiriCorePropertyTests
+          fi
 
   engine-deep-properties:
     name: Engine deep property and fuzz tests
@@ -124,19 +134,21 @@ jobs:
               if os.path.exists(path) and not os.path.islink(path):
                   os.utime(path, (ts, ts))
           PY
-      # Share the exact `line-tables` rust-cache and Paneru crate overlay saved by CI on main.
+      # Keep this job's own rust-cache (Swatinem/rust-cache namespaces by job ID) and overlay CI's exact-pin Paneru crates.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
           key: line-tables
-          save-if: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Restore Paneru crate cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
-          key: v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          key: v2-paneru-crate-engine-unit-and-integration-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: |
+            v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Set up sccache (Cloudflare R2)
         id: sccache
         uses: ./.github/actions/setup-sccache-r2
@@ -175,7 +187,8 @@ jobs:
         id: nightly_rust
         run: |
           rustup toolchain install nightly --profile minimal --component llvm-tools-preview
-          echo "version=$(rustc +nightly --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          # Include the nightly build date so a newer nightly saves a fresh cache instead of hitting a stale exact key.
+          echo "version=$(rustc +nightly --version | awk '{print $2 "-" $4}' | tr -d ')')" >> "$GITHUB_OUTPUT"
       - name: Cache cargo-fuzz binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -190,9 +203,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: vendor/paneru/fuzz/target
-          key: v0-paneru-fuzz-target-${{ runner.os }}-${{ runner.arch }}-${{ steps.nightly_rust.outputs.version }}-${{ hashFiles('vendor/paneru/fuzz/Cargo.lock', 'vendor/paneru/Cargo.lock') }}
+          key: v1-paneru-fuzz-target-${{ runner.os }}-${{ runner.arch }}-${{ steps.nightly_rust.outputs.version }}-${{ hashFiles('vendor/paneru/fuzz/Cargo.lock', 'vendor/paneru/Cargo.lock') }}
           restore-keys: |
-            v0-paneru-fuzz-target-${{ runner.os }}-${{ runner.arch }}-${{ steps.nightly_rust.outputs.version }}-
+            v1-paneru-fuzz-target-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache libFuzzer corpus
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -200,14 +213,15 @@ jobs:
           key: v0-paneru-fuzz-corpus-${{ github.run_id }}
           restore-keys: |
             v0-paneru-fuzz-corpus-
-      # Build all targets once, then run all 3 fuzzers concurrently (one per core) instead of serially.
+      # Build all targets once (cargo-fuzz accepts at most one target argument, and builds all targets with none),
+      # then run all 3 fuzzers concurrently (one per core) instead of serially.
       - name: Run time-boxed libFuzzer targets in parallel
         env:
           FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '45' }}
         run: |
           cd vendor/paneru
           targets=(fuzz_argv fuzz_wire fuzz_windowset)
-          env -u CARGO_BUILD_TARGET cargo +nightly fuzz build "${targets[@]}"
+          env -u CARGO_BUILD_TARGET cargo +nightly fuzz build
           log_dir=$(mktemp -d)
           pids=()
           for target in "${targets[@]}"; do
@@ -261,19 +275,6 @@ jobs:
         run: |
           rustup toolchain install
           echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-      - name: Pin Paneru timestamps and revision
-        id: paneru
-        run: |
-          rev=$(git -C vendor/paneru rev-parse HEAD)
-          echo "rev=$rev" >> "$GITHUB_OUTPUT"
-          python3 - <<'PY'
-          import os, subprocess
-          ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
-          for rel in subprocess.check_output(["git", "-C", "vendor/paneru", "ls-files"], text=True).splitlines():
-              path = os.path.join("vendor/paneru", rel)
-              if os.path.exists(path) and not os.path.islink(path):
-                  os.utime(path, (ts, ts))
-          PY
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
@@ -281,29 +282,6 @@ jobs:
           workspaces: vendor/paneru
           key: mutants-debug0
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.worker == 0 }}
-      # Restore unmutated workspace artifacts on exact Paneru pin matches so both workers skip the ~3m baseline build.
-      - name: Restore Paneru mutation baseline cache
-        id: paneru-mutants-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            vendor/paneru/target/debug/paneru
-            vendor/paneru/target/debug/paneru.d
-            vendor/paneru/target/debug/libpaneru*
-            vendor/paneru/target/debug/deps/paneru-*
-            vendor/paneru/target/debug/deps/paneru_*
-            vendor/paneru/target/debug/deps/libpaneru*
-            vendor/paneru/target/debug/deps/displays_and_spaces-*
-            vendor/paneru/target/debug/deps/drag_and_stacks-*
-            vendor/paneru/target/debug/deps/interaction_and_input-*
-            vendor/paneru/target/debug/deps/layout_and_tiling-*
-            vendor/paneru/target/debug/deps/lifecycle_and_invariants-*
-            vendor/paneru/target/debug/deps/strip_cover_and_slices-*
-            vendor/paneru/target/debug/.fingerprint/paneru-*
-            vendor/paneru/target/debug/.fingerprint/paneru_*
-            vendor/paneru/target/debug/build/paneru-*
-            vendor/paneru/target/debug/build/paneru_*
-          key: v0-paneru-crate-mutants-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Cache cargo-mutants binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -320,29 +298,7 @@ jobs:
       - name: Test the unmutated engine
         env:
           CARGO_INCREMENTAL: "1"
-        run: env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml --workspace --lib --bins --tests --no-default-features --no-fail-fast
-      - name: Save Paneru mutation baseline cache
-        if: github.ref == 'refs/heads/main' && matrix.worker == 0 && steps.paneru-mutants-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            vendor/paneru/target/debug/paneru
-            vendor/paneru/target/debug/paneru.d
-            vendor/paneru/target/debug/libpaneru*
-            vendor/paneru/target/debug/deps/paneru-*
-            vendor/paneru/target/debug/deps/paneru_*
-            vendor/paneru/target/debug/deps/libpaneru*
-            vendor/paneru/target/debug/deps/displays_and_spaces-*
-            vendor/paneru/target/debug/deps/drag_and_stacks-*
-            vendor/paneru/target/debug/deps/interaction_and_input-*
-            vendor/paneru/target/debug/deps/layout_and_tiling-*
-            vendor/paneru/target/debug/deps/lifecycle_and_invariants-*
-            vendor/paneru/target/debug/deps/strip_cover_and_slices-*
-            vendor/paneru/target/debug/.fingerprint/paneru-*
-            vendor/paneru/target/debug/.fingerprint/paneru_*
-            vendor/paneru/target/debug/build/paneru-*
-            vendor/paneru/target/debug/build/paneru_*
-          key: ${{ steps.paneru-mutants-cache.outputs.cache-primary-key }}
+        run: env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml --workspace --no-default-features --no-fail-fast
       # The engine code lives in workspace crates, and cargo-mutants finds nothing there without --workspace.
       # --in-place keeps the build below .cargo/config.toml, whose optimized dependencies keep the tests fast.
       # Exit codes 2 and 3 mean that mutants survived or timed out, which the report step lists.
