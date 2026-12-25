@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-24 on branch `fix/window-rules-buttons-cut-off`
+Updated: 2026-12-25 on branch `feat/localized-license-pricing-776`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **25 Dec 2026 (Localized license pricing with offline fallback, `feat/localized-license-pricing-776`, [#776](https://github.com/samanyudas/miri/issues/776)):** The Buy a lifetime license cards in `Activate Miri` now fetch localized prices from Kelviq's `monetization/product-offering` endpoint on sheet open using the build's environment (`sandbox` or `production`) and format them for the active locale.
+  Bundled USD defaults (`$13.99`, `$24.99`, `$39.99`, `$139.99`) render on frame one, successful responses cache `{ currency, prices, fetchedAt }` per environment and product in `UserDefaults`, and network failures show a subtle offline note with automatic 5-second retry while the sheet stays open.
 - **24 Dec 2026 (Window Rules buttons in German, `fix/window-rules-buttons-cut-off`):** The two buttons at the top of Settings > Window Rules keep their full titles, and the subtitle wraps instead.
 - **24 Dec 2026 (License page matches the other Settings pages, `feat/license-strip-hero`):** Settings > License now uses the shared hero card, labelled sections, and standard buttons, with a strip picture that shows one column per Mac on the license.
   Sam chose this layout from five prototypes.
@@ -45,27 +47,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 - **24 Dec 2026 (Clash guard stopped Miri with no other window manager, `chore/pin-clash-tuck-281`, engine PR [#281](https://github.com/samanyudas/paneru/pull/281)):** The engine tucked hidden columns at 5 pt, macOS lifted them to 32 pt, and the guard read that as another app moving windows.
   The engine now tucks at 32 pt. Pinned `vendor/paneru` to `22f82019` and moved `sync-commit` to it.
   Live run `20261224-043041` (engine `e18ce134`, which contains the fix): 250 fast scroll steps over Miri dock on two displays, 0 stops.
-- **23 Dec 2026 (Auto-stop on competing window managers and external window clashes, `feat/auto-stop-window-clash`, [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [engine PR #278](https://github.com/samanyudas/paneru/pull/278), [engine PR #279](https://github.com/samanyudas/paneru/pull/279)):** Added ChainYourMac (`com.ahmedgagan.paneru`, `ChainYourMac`, `PaneruHelper`) to `SetupChecker.competingManagers`, runtime competing-WM watching (`NSWorkspace.didLaunchApplicationNotification` plus a 2 s CLI process check) that yields hands-off into Waiting for setup and auto-resumes when the competing app quits, an always-on engine `WindowConflictGuard` circuit breaker (exit code `78`) that stops without auto-restarting or repositioning windows when another app repeatedly fights Miri's writes, a 5 s non-activating floating conflict banner with 22-language translations, and `ConflictDoesNotRestart` / `CompetingManagerStops` rules in `EngineLifecycle.tla`.
-  Pinned `vendor/paneru` to `faa7a97b` and moved `sync-commit` to it.
-- **23 Dec 2026 (Permanent latest DMG download URL on R2, `feat/latest-dmg-url`):** Updated `.github/workflows/publish-release.yml` to upload a mutable `latest/Miri.dmg` copy (`public, max-age=60, must-revalidate` with a versioned `Content-Disposition` filename) alongside `appcast.xml` on every stable release, documented it in `docs/release.md`, and added coverage in `scripts/tests/test_release_tooling.py`.
-- **23 Dec 2026 (Smooth fade when unfocused windows dim and brighten, `feat/smooth-dim-fade-752`, [#752](https://github.com/samanyudas/miri/issues/752), [engine PR #276](https://github.com/samanyudas/paneru/pull/276)):** Unfocused window dimming now crossfades smoothly over 150 ms with a quadratic ease-out curve when animations are enabled, continues from current brightness on mid-fade reversals, snaps in one step when animations are off or Reduce Motion is on, and restores full brightness immediately on disable, stop, or quit.
-  Pinned `vendor/paneru` to `e0c2e607` and moved `sync-commit` to it.
-- **23 Dec 2026 (Focus test that failed on a busy machine, `test/pin-late-focus-click`, [engine PR #275](https://github.com/samanyudas/paneru/pull/275)):** `deferred_focus_question_from_back_frame_does_not_overwrite_back_or_swallow_fresh_click` failed once in CI on `main`.
-  Only the test changed.
-- **23 Dec 2026 (Config saves the engine ignored, `fix/config-replaced-file-765`, [#765](https://github.com/samanyudas/miri/issues/765), [engine PR #274](https://github.com/samanyudas/paneru/pull/274)):** The engine ignored a `config.toml` that a program replaced, and after `git checkout` or `ln -f` it stopped watching the file, so changes in Settings did nothing until a restart.
-  It now reloads whenever the file is there after a change, and keeps watching a file that is gone.
-  Pinned `vendor/paneru` to `ed246c0b` and moved `sync-commit` to it.
-- **23 Dec 2026 (Maximize preview stretches to a width the app refuses, `fix/maximize-preview-refused-width`, [engine PR #273](https://github.com/samanyudas/paneru/pull/273)):** Maximize, restore, and maximize again under one cover moved the preview to full width without waiting for the window.
-  A maximize that turns a resting cover now waits, as the first one does, and no fresh picture shows on a waiting cover.
-  Pinned `vendor/paneru` to `ce03b91b`, moved `sync-commit` to it, and added both rules to `CoverMorph.tla`.
-- **23 Dec 2026 (Nightly checks that test nothing, `ci/nightly-checks-run`):** The nightly mutation jobs built 0 mutants and still passed, and the property tests used the same seeds every night.
-  `.github/workflows/nightly.yml` now mutates the engine crates, fails when no mutant reaches the tests, and starts the property tests at a new seed each night (`gh workflow run nightly.yml -f seed=<N>` repeats one).
-  Pinned `vendor/paneru` to `d921e34d` ([engine PR #268](https://github.com/samanyudas/paneru/pull/268), [#270](https://github.com/samanyudas/paneru/pull/270), [#271](https://github.com/samanyudas/paneru/pull/271)) and moved `sync-commit` to it.
-- **23 Dec 2026 (Empty `WriteSink::begin` step removed, `refactor/writer-drop-begin`, [#758](https://github.com/samanyudas/miri/issues/758), [engine PR #269](https://github.com/samanyudas/paneru/pull/269)):** Removed the window writer's `begin` step, which had done nothing since [#751](https://github.com/samanyudas/miri/issues/751), from the engine, its tests, and `WindowWriter.tla`.
-  Pinned `vendor/paneru` to `7ea3b1d5` and moved `sync-commit` to it.
-- **22 Dec 2026 (`v0.1.6` release and [#698](https://github.com/samanyudas/miri/issues/698) closed):** Published [`v0.1.6`](https://github.com/samanyudas/miri/releases/tag/v0.1.6) (`4443500d`, build `18`, engine `b515599a`, `KELVIQ_ENV=sandbox`) with [#740](https://github.com/samanyudas/miri/pull/740)-[#748](https://github.com/samanyudas/miri/pull/748).
-  Closed [#698](https://github.com/samanyudas/miri/issues/698) (Sparkle update windows behind Settings, fixed in [#699](https://github.com/samanyudas/miri/pull/699)) after Sam's check on the signed `v0.1.5` to `v0.1.6` update.
-- **12-22 Dec 2026 (Earlier milestones):** Trackpadless setup ([#759](https://github.com/samanyudas/miri/issues/759)), VoiceOver Caps Lock note ([#755](https://github.com/samanyudas/miri/issues/755)), per-display auto-center ([#586](https://github.com/samanyudas/miri/issues/586)), clean-copy UI pass ([#747](https://github.com/samanyudas/miri/pull/747)), Window by window + Always center swipes ([#748](https://github.com/samanyudas/miri/pull/748)), Find a Window Spotlight redesign ([#743](https://github.com/samanyudas/miri/pull/743)), menu bar popover, Window Rules sheet, CoverMorph fix ([#736](https://github.com/samanyudas/miri/issues/736)), runtime perf wave ([#734](https://github.com/samanyudas/miri/pull/734)-[#739](https://github.com/samanyudas/miri/pull/739)), formal verification Waves 1-2 ([#727](https://github.com/samanyudas/miri/pull/727)-[#731](https://github.com/samanyudas/miri/pull/731)), direct Mach IPC ([#718](https://github.com/samanyudas/miri/pull/718)), and earlier milestones live in `git log`.
+- **12-23 Dec 2026 (Earlier milestones):** `v0.1.6` release and [#698](https://github.com/samanyudas/miri/issues/698), `WriteSink::begin` removal ([#758](https://github.com/samanyudas/miri/issues/758)), nightly checks, maximize preview fix, replaced-config reload ([#765](https://github.com/samanyudas/miri/issues/765)), smooth dim fade ([#752](https://github.com/samanyudas/miri/issues/752)), permanent latest DMG URL, auto-stop on competing window managers and external window clashes, trackpadless setup ([#759](https://github.com/samanyudas/miri/issues/759)), VoiceOver Caps Lock note ([#755](https://github.com/samanyudas/miri/issues/755)), per-display auto-center ([#586](https://github.com/samanyudas/miri/issues/586)), clean-copy UI pass ([#747](https://github.com/samanyudas/miri/pull/747)), Window by window + Always center swipes ([#748](https://github.com/samanyudas/miri/pull/748)), Find a Window Spotlight redesign ([#743](https://github.com/samanyudas/miri/pull/743)), and earlier milestones live in `git log`.
 
 ## Next
 
@@ -91,6 +73,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **25 Dec 2026 (`feat/localized-license-pricing-776`, [#776](https://github.com/samanyudas/miri/issues/776)):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, signed app build, 447 Swift tests including 12 pricing and view tests, `e2e` selftests, DMG package) and `make verify-license-manager` (2,729 states) pass.
+  Live run `20261225-083158` on `Miri Developer.app` verified the `origin/main` USD baseline, offline USD fallback with the offline note (`sandbox-exec` outbound IP deny), live Kelviq sandbox `AED` fetch and `UserDefaults` cache persistence, offline cached `AED` display with the offline note, and byte-for-byte `license.dat` and 6-window layout restoration.
+  Opus review loop (`claude-opus-5-6` on `high`) approved in 3 rounds.
 - **24 Dec 2026 (`feat/license-activation-deep-link-775`, [#775](https://github.com/samanyudas/miri/issues/775)):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, 433 Swift tests including 8 deep-link tests, e2e selftests, DMG package) and `make verify-license-manager` (2,729 states) pass.
   Live runs `20261224-204354` and `20261224-205936` on `Miri Developer.app` verified cold-launch and warm-launch `miri://activate?key=...`, invalid-key rejection, 1-click replacement confirmation with retry preservation on error and Cancel dismissal, and byte-for-byte `license.dat` and 7-window layout restoration.
   Opus review loop (`claude-opus-5-6` on `high`) approved in 2 rounds.
@@ -107,11 +92,5 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   Live runs `20261224-120135` (12 slides, landed in 258 to 295 ms) and `20261224-120352` (picker for 2, 3, and 5 apps and 5 windows of one app) used test windows, and Sam approved the pace.
   Sam checked that a fast two-finger scroll over Miri dock no longer brings up the clash message.
   A 3-round review with `gpt-6.3-astra` ended in approval.
-- **23 Dec 2026 (`feat/auto-stop-window-clash`, engine pin `faa7a97b`):** Verified every engine CI command locally (`fmt`, all 4 `clippy` passes, `--no-default-features` and default-features workspace tests across [engine PR #277](https://github.com/samanyudas/paneru/pull/277), [#278](https://github.com/samanyudas/paneru/pull/278), and [#279](https://github.com/samanyudas/paneru/pull/279)), `make check` (lint, Swift lint/build/tests, engine lint/build/tests, e2e selftests, DMG packaging), `make verify-engine-lifecycle` (19/19 rules across 18,375 states; 15/15 mutants), and `make verify-paneru-invariants` (7 specs + 57 mutants); live `verify-miri` run `20261223-172445` verified on `b0a2d856` (pending re-run on `faa7a97b` when Sam is hands-off).
-- **23 Dec 2026 (`feat/latest-dmg-url`):** Verified `make lint` (docs, harness tests including `test_release_tooling.py`, ShellCheck, actionlint, compat, swift-invariants) and `scripts/ci-needs-native.py` (`lint`-only).
-  Live R2 upload of `latest/Miri.dmg` requires running `Publish Release (R2 & Homebrew)` via `workflow_dispatch` after merge (Sam owns release runs and R2 credentials).
-- **22 Dec 2026 (`v0.1.6`, `4443500d`, engine `b515599a`):** [Release run 50967887458](https://github.com/samanyudas/miri/actions/runs/50967887458) passed signing, notarization, Gatekeeper, and release selftests (`observed-ungranted` on the runner), and [Publish Release run 50971198286](https://github.com/samanyudas/miri/actions/runs/50971198286) passed.
-  The public DMG checksum, appcast (build `18`), Homebrew cask, and `CHANGELOG.md` all match `v0.1.6`.
-  Sam updated a Mac from `v0.1.5` through Sparkle: the update dialog and progress window opened in front of Settings, and Miri reopened as `0.1.6`.
-  No acceptance-ledger checks ran on `v0.1.6`.
-  Earlier verification entries (`#586`, `#677`-`#748`, `#751`-`#759`, `v0.1.4`-`v0.1.5`) live in `git log`.
+- **22 Dec 2026 (`v0.1.6`, `4443500d`, engine `b515599a`):** [Release run 50967887458](https://github.com/samanyudas/miri/actions/runs/50967887458) and [Publish Release run 50971198286](https://github.com/samanyudas/miri/actions/runs/50971198286) passed, and Sam verified the Sparkle update from `v0.1.5` to `v0.1.6`.
+  Earlier verification entries (`feat/auto-stop-window-clash`, `feat/latest-dmg-url`, `#586`, `#677`-`#759`, `v0.1.4`-`v0.1.5`) live in `git log`.

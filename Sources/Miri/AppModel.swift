@@ -111,6 +111,7 @@ enum SettingsTab: String, CaseIterable {
     var gestureTestFingers: GestureFingers?
     var screenRecordingTracker = ScreenRecordingAccessTracker()
     let license: LicenseManager
+    let licensePricing: LicensePricingStore
     let licenseDeepLink = LicenseDeepLinkHandler()
     @ObservationIgnored var onLicenseGateChanged: ((LicenseGateState) -> Void)?
 
@@ -178,6 +179,10 @@ enum SettingsTab: String, CaseIterable {
             appVersion: Self.shortVersion(in: bundle)
         )
         license = licenseManager
+        licensePricing = LicensePricingStore(
+            configuration: licenseConfig,
+            cache: UserDefaultsLicensePricingCache(defaults: defaults)
+        )
         menuIconAnimator = MenuIconAnimator(
             initialState: (stopped || licenseManager.isBlockingStart) ? .stopped : .managing,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
@@ -536,6 +541,7 @@ enum SettingsTab: String, CaseIterable {
         conflictBanner.close()
         miriDock?.teardown()
         license.stopMonitoring()
+        licensePricing.cancel()
         gesturePoll?.cancel()
         gesturePoll = nil
         cancelSetupPoll()

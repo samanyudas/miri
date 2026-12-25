@@ -29,6 +29,10 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
 
     func show(_ kind: Kind) {
         let target: Kind = model.isLicenseBlockingStart ? .licenseGate : kind
+        let wasVisible = windows[target]?.isVisible ?? false
+        if target == .licenseGate && (!wasVisible || model.licensePricing.isOffline) {
+            model.licensePricing.refresh()
+        }
         let window = windows[target] ?? makeWindow(target)
         windows[target] = window
         // A closed window keeps its frame on the display it was last on, so open it on the display in use.
@@ -116,6 +120,12 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         return true
     }
 
+    func windowWillClose(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, window === windows[.licenseGate] {
+            model.licensePricing.cancel()
+        }
+    }
+
     private func finishInitialSetupIfNeeded(for kind: Kind) {
         if kind == .initialSetup, !model.isLicenseBlockingStart {
             model.finishInitialSetup()
@@ -148,7 +158,11 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
     @ViewBuilder private func content(for kind: Kind) -> some View {
         switch kind {
         case .licenseGate:
-            LicenseGateView(license: model.license, deepLink: model.licenseDeepLink)
+            LicenseGateView(
+                license: model.license,
+                pricing: model.licensePricing,
+                deepLink: model.licenseDeepLink
+            )
         case .settings: SettingsView(model: model)
         case .diagnostics: DiagnosticsView(model: model)
         case .initialSetup: InitialSetupView(model: model)
@@ -206,7 +220,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
             window.setFrame(WindowPlacement.enforcingMinimum(frame, minimum: designSize), display: false)
             enforceMinimumSize(designSize, on: window)
         }
-        if kind == .initialSetup {
+        if kind == .initialSetup || kind == .licenseGate {
             window.delegate = self
         }
         return window

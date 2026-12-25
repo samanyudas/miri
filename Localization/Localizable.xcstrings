@@ -58042,6 +58042,136 @@
         }
       }
     },
+    "Offline. Connect to the internet to open checkout and activate.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "غير متصل بالإنترنت. اتصل بالإنترنت لفتح صفحة الدفع وتفعيل Miri."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Verbinde dich mit dem Internet, um zur Kasse zu gehen und zu aktivieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sin conexión. Conéctate a Internet para abrir el pago y activar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hors ligne. Connectez-vous à Internet pour ouvrir le paiement et activer."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ऑफ़लाइन। चेकआउट खोलने और सक्रिय करने के लिए इंटरनेट से कनेक्ट करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Hubungkan ke internet untuk membuka pembayaran dan mengaktifkan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Connettiti a Internet per aprire il pagamento e attivare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "オフラインです。購入ページを開いて有効化するには、インターネットに接続してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "오프라인 상태입니다. 결제 페이지를 열고 활성화하려면 인터넷에 연결하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Maak verbinding met internet om af te rekenen en te activeren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Połącz się z internetem, aby otworzyć stronę zakupu i aktywować."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Conecte-se à internet para abrir o pagamento e ativar."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Ligue-se à internet para abrir o pagamento e ativar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Нет подключения. Подключитесь к интернету, чтобы перейти к оплате и выполнить активацию."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Offline. Anslut till internet för att öppna kassan och aktivera."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ออฟไลน์ เชื่อมต่ออินเทอร์เน็ตเพื่อเปิดหน้าชำระเงินและเปิดใช้งาน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Çevrimdışı. Ödeme sayfasını açmak ve etkinleştirmek için internete bağlanın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Немає підключення. Підключіться до інтернету, щоб перейти до оплати та активувати."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ngoại tuyến. Kết nối internet để mở trang thanh toán và kích hoạt."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "处于离线状态。请连接网络以打开结账页面并激活。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "處於離線狀態。請連線至網路以開啟結帳頁面並啟用。"
+          }
+        }
+      }
+    },
     "On": {
       "localizations": {
         "ar": {
