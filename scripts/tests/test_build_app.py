@@ -134,6 +134,23 @@ class BuildAppProfileTests(unittest.TestCase):
         self.assertIn("key: line-tables", engine_job)
         self.assertIn("key: v2-paneru-crate-engine-", engine_job)
 
+    def test_release_build_rejects_prebuilt_engine(self):
+        result = subprocess.run(
+            ["bash", str(BUILD_APP), "--release", "--version", "1.0.0", "--prebuilt-engine", "/usr/bin/true"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--prebuilt-engine", result.stderr)
+
+    def test_ci_app_caches_prebuilt_developer_binary_and_overlaps_e2e_package(self):
+        workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+        app_job = job_block(workflow, "app")
+        self.assertIn("key: v1-paneru-bin-app-", app_job)
+        self.assertIn("scripts/build-app.sh --prebuilt-engine vendor/paneru/target/fast-release/paneru", app_job)
+        self.assertIn("scripts/doctor.sh native --no-rust", app_job)
+        self.assertIn("compression-level: 0", app_job)
+
 
 if __name__ == "__main__":
     unittest.main()

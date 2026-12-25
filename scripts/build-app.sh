@@ -7,11 +7,12 @@ allow_adhoc=false
 version=""
 build_number=""
 sign_identity=""
+prebuilt_engine=""
 
 usage() {
     cat >&2 <<'USAGE'
 Usage:
-  scripts/build-app.sh [--allow-dirty-engine]
+  scripts/build-app.sh [--allow-dirty-engine] [--prebuilt-engine <path>]
   scripts/build-app.sh --release --version <x.y.z> [--build-number <n>] [--sign-identity <id>] [--allow-adhoc]
 USAGE
     exit 2
@@ -22,6 +23,11 @@ while [[ $# -gt 0 ]]; do
         --allow-dirty-engine)
             development=true
             shift
+            ;;
+        --prebuilt-engine)
+            [[ $# -ge 2 ]] || usage
+            prebuilt_engine="$2"
+            shift 2
             ;;
         --release)
             release=true
@@ -54,11 +60,16 @@ done
 
 if $release; then
     $development && { echo "Release builds cannot use --allow-dirty-engine." >&2; exit 2; }
+    [[ -z "$prebuilt_engine" ]] || { echo "Release builds cannot use --prebuilt-engine." >&2; exit 2; }
     [[ -n "$version" ]] || { echo "Release builds require --version <x.y.z>." >&2; exit 2; }
     [[ -n "$build_number" ]] || build_number="${GITHUB_RUN_NUMBER:-1}"
 else
     [[ -z "$version" && -z "$build_number" && -z "$sign_identity" ]] || usage
     $allow_adhoc && usage
+fi
+if [[ -n "$prebuilt_engine" && ! -x "$prebuilt_engine" ]]; then
+    echo "Prebuilt engine binary not found or not executable: $prebuilt_engine" >&2
+    exit 1
 fi
 [[ "$(uname -m)" == arm64 ]] || { echo "Miri requires an arm64 Mac." >&2; exit 1; }
 scripts/fetch-sparkle.sh
@@ -98,23 +109,34 @@ else
     dev_engine_incremental="${CARGO_PROFILE_FAST_RELEASE_INCREMENTAL:-true}"
     swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
-    env -u CARGO_BUILD_TARGET \
-        CARGO_PROFILE_FAST_RELEASE_DEBUG="$dev_engine_debug" \
-        CARGO_PROFILE_FAST_RELEASE_INCREMENTAL="$dev_engine_incremental" \
-        cargo build --profile fast-release --manifest-path vendor/paneru/Cargo.toml \
-        --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
-    cargo_pid=$!
+    if [[ -n "$prebuilt_engine" ]]; then
+        printf 'Using prebuilt developer engine: %s\n' "$prebuilt_engine" >"$cargo_log"
+        cargo_pid=""
+    else
+        env -u CARGO_BUILD_TARGET \
+            CARGO_PROFILE_FAST_RELEASE_DEBUG="$dev_engine_debug" \
+            CARGO_PROFILE_FAST_RELEASE_INCREMENTAL="$dev_engine_incremental" \
+            cargo build --profile fast-release --manifest-path vendor/paneru/Cargo.toml \
+            --target-dir "$PWD/vendor/paneru/target" --locked --bin paneru --no-default-features --features miri-developer >"$cargo_log" 2>&1 &
+        cargo_pid=$!
+    fi
 fi
 
 swift_status=0
 wait "$swift_pid" || swift_status=$?
 cargo_status=0
-wait "$cargo_pid" || cargo_status=$?
+if [[ -n "$cargo_pid" ]]; then
+    wait "$cargo_pid" || cargo_status=$?
+fi
 cat "$swift_log"
 cat "$cargo_log"
 (( swift_status == 0 && cargo_status == 0 )) || exit 1
 if $release; then
-    bin=$(swift build -c release --show-bin-path)
+    if [[ -x "$PWD/.build/release/Miri" ]]; then
+        bin="$PWD/.build/release"
+    else
+        bin=$(swift build -c release --show-bin-path)
+    fi
     engine_bin="vendor/paneru/target/release/paneru"
     bundle="$PWD/.build/app/Miri.app"
     icon_name=AppIcon
@@ -125,8 +147,15 @@ if $release; then
     short_version="$version"
     bundle_version="$build_number"
 else
-    bin=$(swift build --show-bin-path)
+    if [[ -x "$PWD/.build/debug/Miri" ]]; then
+        bin="$PWD/.build/debug"
+    else
+        bin=$(swift build --show-bin-path)
+    fi
     engine_bin="vendor/paneru/target/fast-release/paneru"
+    if [[ -n "$prebuilt_engine" ]]; then
+        engine_bin="$prebuilt_engine"
+    fi
     bundle="$PWD/.build/app/Miri Developer.app"
     # Miri Developer uses the yellow icon so it never passes for the released Miri, which uses the blue AppIcon.icon.
     icon_name=AppIcon-Developer
@@ -140,7 +169,7 @@ fi
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources/bin" "$bundle/Contents/Frameworks"
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
-# Cache by icon contents, flags, and SDK/actool versions so unchanged icons skip ibtoold's cold compile.
+# Cache by icon contents, flags, and SDK/Xcode versions so unchanged icons skip ibtoold's cold compile (~9s on CI).
 actool_flags=(
     --platform macosx
     --target-device mac
@@ -148,7 +177,12 @@ actool_flags=(
     --enable-on-demand-resources NO
 )
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
-actool_version=$(xcrun actool --version)
+xcode_plist="$(xcode-select -p)/../version.plist"
+if [[ -f "$xcode_plist" ]]; then
+    actool_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :ProductBuildVersion' "$xcode_plist")
+else
+    actool_version=$(xcrun actool --version)
+fi
 icon_cache_key=$(
     {
         printf '%s\n' "$sdk_version" "$actool_version" "${actool_flags[@]}"

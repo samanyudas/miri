@@ -1,8 +1,22 @@
 #!/bin/bash
-# Reports missing or mismatched prerequisites. Usage: scripts/doctor.sh lint|native|all
+# Reports missing or mismatched prerequisites. Usage: scripts/doctor.sh lint|native|all [--no-rust]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 profile=${1:-all}
+shift || true
+check_rust=true
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-rust)
+            check_rust=false
+            shift
+            ;;
+        *)
+            echo "Usage: scripts/doctor.sh lint|native|all [--no-rust]" >&2
+            exit 2
+            ;;
+    esac
+done
 failures=0
 
 # check <label> <fix> <command...>
@@ -37,8 +51,10 @@ if [[ "$profile" != lint ]]; then
     check "Apple silicon Mac" "Native checks need an arm64 Mac." test "$(uname -sm)" = "Darwin arm64"
     check "macOS 27 or newer" "Update macOS." test "$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)" -ge 27
     check "swift: $(version swift)" "Install Xcode 27 and run xcode-select --switch." command -v swift
-    check "rustc $pinned_rust from rust-toolchain.toml" "rustup toolchain install" \
-        test "$(rustc --version 2>/dev/null | cut -d" " -f2)" = "$pinned_rust"
+    if $check_rust; then
+        check "rustc $pinned_rust from rust-toolchain.toml" "rustup toolchain install" \
+            test "$(rustc --version 2>/dev/null | cut -d" " -f2)" = "$pinned_rust"
+    fi
 fi
 
 # CI checkouts have no hooks, so only a full local setup checks this.
