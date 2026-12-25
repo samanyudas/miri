@@ -309,6 +309,29 @@ struct MessagePackCodecTests {
             ]))
         let eventJSON = try PaneruWire.decodeSubscribeEventJSON(eventBytes)
         #expect(MiriDockEngineEvent.parse(line: eventJSON) == .windowFocused(windowId: 12))
+
+        for (visible, shift, command) in [
+            (true, false, false),
+            (true, true, false),
+            (true, false, true),
+            (true, true, true),
+            (false, false, false),
+        ] {
+            let holdBytes = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("cheat_sheet_hold"),
+                        .map([
+                            .init(.string("visible"), .bool(visible)),
+                            .init(.string("shift"), .bool(shift)),
+                            .init(.string("command"), .bool(command)),
+                        ])
+                    )
+                ]))
+            let expected = MiriDockEngineEvent.cheatSheetHold(visible: visible, shift: shift, command: command)
+            #expect(try PaneruWire.decodeSubscribeEvent(holdBytes) == expected)
+            #expect(MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(holdBytes)) == expected)
+        }
     }
 
     @Test func paneruWireMatchesRustGoldenMessagePackBytes() throws {
@@ -709,9 +732,33 @@ struct MachEngineTransportTests {
                         ])
                     )
                 ]))
+            let ev3 = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("cheat_sheet_hold"),
+                        .map([
+                            .init(.string("visible"), .bool(true)),
+                            .init(.string("shift"), .bool(true)),
+                            .init(.string("command"), .bool(false)),
+                        ])
+                    )
+                ]))
+            let ev4 = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("cheat_sheet_hold"),
+                        .map([
+                            .init(.string("visible"), .bool(false)),
+                            .init(.string("shift"), .bool(false)),
+                            .init(.string("command"), .bool(false)),
+                        ])
+                    )
+                ]))
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: ev1) == KERN_SUCCESS)
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: bad) == KERN_SUCCESS)
             #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: ev2) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: ev3) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: ev4) == KERN_SUCCESS)
             // Dropping the only send right triggers MACH_NOTIFY_NO_SENDERS and closes the stream cleanly.
             mach_port_deallocate(mach_task_self_, subscriberPort)
         }
@@ -725,6 +772,8 @@ struct MachEngineTransportTests {
             decoded == [
                 .windowFocused(windowId: 101),
                 .onScreenChanged(focusedWindowId: 101),
+                .cheatSheetHold(visible: true, shift: true, command: false),
+                .cheatSheetHold(visible: false, shift: false, command: false),
             ])
     }
 

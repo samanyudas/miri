@@ -962,4 +962,28 @@ final class GestureConfigurationTests {
                 WindowRule(bundleID: "com.example.app", matcher: .allWindows, placement: .float)))
         #expect(store.issue == nil)
     }
+
+    @Test func persistsAndValidatesCheatSheetHoldSetting() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.settings.cheatSheetHold == true)
+        #expect(try TOMLDocument(contents()).value(at: ["miri", "cheat_sheet_hold"]) == .boolean(true))
+
+        try store.update(reduceMotion: false) { $0.cheatSheetHold = false }
+        #expect(store.settings.cheatSheetHold == false)
+        #expect(try TOMLDocument(contents()).value(at: ["miri", "cheat_sheet_hold"]) == .boolean(false))
+
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(store.settings.cheatSheetHold == false)
+
+        try "[miri]\ncheat_sheet_hold = \"yes\"\n".write(to: url, atomically: true, encoding: .utf8)
+        store.load(reduceMotion: false)
+        guard case .invalidValue(let key, _) = store.issue else {
+            Issue.record("Expected invalidValue for miri.cheat_sheet_hold, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(key == "miri.cheat_sheet_hold")
+    }
 }

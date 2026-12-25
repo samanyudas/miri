@@ -387,15 +387,86 @@ class VerifyMiriTest(unittest.TestCase):
     def test_capture_notice_refuses_other_capture_options(self):
         vm = self.vm
         plain = {"label": "x", "notice": True, "menu_bar": False, "settings": False, "dock": False,
-                 "disposable_window": [], "display": None}
+                 "cheat_sheet": False, "disposable_window": [], "display": None}
         with mock.patch.object(vm, "load_run", return_value={"test_pid": 1}), \
                 mock.patch.object(vm, "media_folder", return_value=Path("/nonexistent")), \
                 mock.patch.object(vm, "tool") as tool:
             for option, value in (("menu_bar", True), ("settings", True), ("dock", True),
-                                  ("disposable_window", [7]), ("display", 1)):
+                                  ("cheat_sheet", True), ("disposable_window", [7]), ("display", 1)):
                 with self.subTest(option), self.assertRaisesRegex(vm.Failure, "without the other capture options"):
                     vm.cmd_capture(argparse.Namespace(**{**plain, option: value}))
             tool.assert_not_called()
+
+    def test_cheat_sheet_window_and_capture_only_select_cheatsheet_panel(self):
+        vm = self.vm
+        listing = (
+            "501 layer=3 frame=[100, 100, 880, 640] title=Miri Settings\n"
+            "502 layer=25 frame=[0, 0, 24, 24] title=\n"
+            "503 layer=3 frame=[200, 200, 940, 480] title=Miri Shortcut Cheat Sheet\n"
+            "504 layer=3 frame=[0, 0, 440, 74] title=\n"
+        )
+        self.assertEqual(vm.cheat_sheet_window(listing), 503)
+        with self.assertRaisesRegex(vm.Failure, "found 0"):
+            vm.cheat_sheet_window("501 layer=3 frame=[100, 100, 880, 640] title=Miri Settings\n")
+
+        with tempfile.TemporaryDirectory() as home:
+            media = Path(home) / "media"
+            media.mkdir()
+            calls = []
+
+            def fake_tool(name, *args, **kwargs):
+                calls.append((name, args))
+                if name == "axdo":
+                    return listing
+                if name == "fixturecap":
+                    Path(args[1]).write_bytes(b"png")
+                    return args[1]
+                return ""
+
+            args = argparse.Namespace(
+                label="hud", notice=False, menu_bar=False, settings=False, dock=False,
+                cheat_sheet=True, disposable_window=[], display=None,
+            )
+            import contextlib, io
+            with mock.patch.object(vm, "load_run", return_value={"dir": home, "test_pid": 99}), \
+                    mock.patch.object(vm, "test_pid", return_value=99), \
+                    mock.patch.object(vm, "media_folder", return_value=media), \
+                    mock.patch.object(vm, "log"), \
+                    mock.patch.object(vm, "tool", side_effect=fake_tool), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(vm.cmd_capture(args), 0)
+            self.assertEqual(calls[1][0], "fixturecap")
+            self.assertEqual(calls[1][1][0], "cheat-sheet-still")
+            self.assertEqual(calls[1][1][2:], ("99", "503"))
+
+    def test_parse_modifiers_and_hold_key_flags(self):
+        vm = self.vm
+        self.assertEqual(vm.parse_modifiers("ctrl+alt"), 0x40000 | 0x1 | 0x80000 | 0x20)
+        self.assertEqual(vm.parse_modifiers("ctrl+alt+shift"), 0x40000 | 0x1 | 0x80000 | 0x20 | 0x20000 | 0x2)
+        with self.assertRaises(vm.Failure):
+            vm.parse_modifiers("")
+        with self.assertRaises(vm.Failure):
+            vm.parse_modifiers("ctrl+hyper")
+
+        calls = []
+
+        def fake_tool(name, *args, **kwargs):
+            calls.append((name, args, kwargs))
+            return "held flags"
+
+        args = argparse.Namespace(
+            chord=None, hold_modifiers="ctrl+alt", hold_ms=700,
+            then_modifiers="ctrl+alt+shift", then_ms=400,
+        )
+        with mock.patch.object(vm, "load_run", return_value={"dir": "/tmp", "test_pid": 99}), \
+                mock.patch.object(vm, "test_pid", return_value=99), \
+                mock.patch.object(vm, "log"), \
+                mock.patch.object(vm, "tool", side_effect=fake_tool):
+            self.assertEqual(vm.cmd_key(args), 0)
+        self.assertEqual(
+            calls[0][:2],
+            ("key", ("--hold-flags", format(0xC0021, "x"), "700", "--then-flags", format(0xE0023, "x"), "400")),
+        )
 
     def test_ax_logs_set_value_calls(self):
         vm = self.vm

@@ -7,11 +7,13 @@ public enum ShortcutAction: Hashable, Sendable {
     /// Stop window manager, which Miri registers itself from `[miri].stop_shortcut`.
     case stop
     case findWindow
+    /// Shortcut cheat sheet toggle, which Miri registers itself from `[miri].cheat_sheet_shortcut`.
+    case cheatSheet
 
-    /// Miri's actions in the keybinding reference's order, then Stop.
+    /// Miri's actions in the keybinding reference's order, then app actions.
     public static let editable: [ShortcutAction] =
         DefaultBinding.table.map { .engine(command: EngineCommand.canonical($0.command) ?? $0.command) }
-        + [.findWindow, .stop]
+        + [.findWindow, .cheatSheet, .stop]
 
     /// Cycle preset widths forward, which the Layout settings page names below the width presets.
     public static let cyclePresetWidths = ShortcutAction.engine(
@@ -21,6 +23,7 @@ public enum ShortcutAction: Hashable, Sendable {
         switch $0 {
         case .stop: .stop
         case .findWindow: .findWindow
+        case .cheatSheet: .cheatSheet
         }
     }
 
@@ -29,6 +32,7 @@ public enum ShortcutAction: Hashable, Sendable {
         case .engine: nil
         case .stop: .stop
         case .findWindow: .findWindow
+        case .cheatSheet: .cheatSheet
         }
     }
 
@@ -37,6 +41,7 @@ public enum ShortcutAction: Hashable, Sendable {
     var defaultApplicationChords: [Chord] { applicationShortcut?.defaultChords ?? [] }
 
     private static let findWindowTitle = LocalizedStringResource("Find a window")
+    private static let cheatSheetTitle = LocalizedStringResource("Shortcut cheat sheet")
     private static let stopTitleResource = LocalizedStringResource("Stop window manager")
 
     public var title: String {
@@ -44,6 +49,7 @@ public enum ShortcutAction: Hashable, Sendable {
         case .engine(let command): DefaultBinding.row(for: command)?.action ?? command
         case .stop: String(localized: Self.stopTitleResource)
         case .findWindow: String(localized: Self.findWindowTitle)
+        case .cheatSheet: String(localized: Self.cheatSheetTitle)
         }
     }
 
@@ -52,6 +58,7 @@ public enum ShortcutAction: Hashable, Sendable {
         case .engine(let command): DefaultBinding.row(for: command)?.titleResource
         case .stop: Self.stopTitleResource
         case .findWindow: Self.findWindowTitle
+        case .cheatSheet: Self.cheatSheetTitle
         }
     }
 }
@@ -140,7 +147,7 @@ public struct Shortcuts: Sendable {
             (keysByCommand[command] ?? []).flatMap {
                 Self.chords(in: document.value(at: ["bindings", $0]), layout: layout) ?? []
             }
-        case .stop, .findWindow:
+        case .stop, .findWindow, .cheatSheet:
             action.applicationKey.flatMap { document.value(at: ["miri", $0]) }.map {
                 Self.chords(in: $0, layout: layout) ?? []
             } ?? action.defaultApplicationChords
@@ -195,7 +202,7 @@ public struct Shortcuts: Sendable {
             }
             let texts = DefaultBinding.shortcutTexts(in: document.value(at: ["bindings", key])) + [chord.description]
             return try document.setting(DefaultBinding.encodedTexts(texts), table: ["bindings"], key: key)
-        case .stop, .findWindow:
+        case .stop, .findWindow, .cheatSheet:
             guard let key = action.applicationKey else { return document }
             let texts = chords(for: action).map(\.description) + [chord.description]
             return try document.setting(DefaultBinding.encodedTexts(texts), table: ["miri"], key: key)
@@ -275,7 +282,7 @@ public struct Shortcuts: Sendable {
                     ? try result.removing(table: ["bindings"], key: key)
                     : try result.setting(DefaultBinding.encodedTexts(kept), table: ["bindings"], key: key)
             }
-        case .stop, .findWindow:
+        case .stop, .findWindow, .cheatSheet:
             guard let key = action.applicationKey else { return result }
             let kept = chords(for: action).filter { $0 != chord }.map(\.description)
             result = try result.setting(
@@ -348,14 +355,20 @@ public struct Shortcuts: Sendable {
         return changes + additions
     }
 
-    /// An engine binding takes the key press first. Stop takes precedence over Find a window.
+    /// An engine binding takes the key press first, then Stop, then Find a window, then Shortcut cheat sheet.
     func chordsToRegister(for action: ShortcutAction) -> [Chord] {
         let engineChords =
             keysByCommand.values.joined().flatMap {
                 Self.chords(in: document.value(at: ["bindings", $0]), layout: layout) ?? []
             }
             + others.flatMap(\.chords)
-        let reserved = action == .findWindow ? engineChords + chords(for: .stop) : engineChords
+        let reserved: [Chord] =
+            switch action {
+            case .engine: []
+            case .stop: engineChords
+            case .findWindow: engineChords + chords(for: .stop)
+            case .cheatSheet: engineChords + chords(for: .stop) + chords(for: .findWindow)
+            }
         return chords(for: action).filter { chord in !reserved.contains { layout.conflicts($0, chord) } }
     }
 

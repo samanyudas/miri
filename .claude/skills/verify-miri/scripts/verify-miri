@@ -214,9 +214,9 @@ def build_tools(quiet: bool = False) -> None:
             print(f"compiled {TOOLS / name}")
 
 
-def tool(name: str, *args: str, check: bool = True) -> str:
+def tool(name: str, *args: str, check: bool = True, timeout: float = 30) -> str:
     build_tools(quiet=True)
-    result = subprocess.run([str(TOOLS / name), *args], capture_output=True, text=True, timeout=30)
+    result = subprocess.run([str(TOOLS / name), *args], capture_output=True, text=True, timeout=timeout)
     if check and result.returncode:
         raise Failure(f"{name} {' '.join(args)} failed: {result.stdout}{result.stderr}")
     return result.stdout
@@ -999,6 +999,19 @@ def cmd_show(args) -> int:
     return 1
 
 
+def parse_modifiers(spec: str) -> int:
+    """Parse modifier names such as 'ctrl+alt' or 'ctrl+alt+shift' into CGEventFlags with side bits."""
+    names = [name for name in re.split(r"[+]", spec.lower().strip()) if name]
+    if not names:
+        raise Failure(f"Empty modifier list {spec!r}. Use ctrl, alt, shift, or cmd.")
+    flags = 0
+    for name in names:
+        if name not in MODIFIERS:
+            raise Failure(f"Unknown modifier {name!r}. Use ctrl, alt, shift, or cmd.")
+        flags |= MODIFIERS[name]
+    return flags
+
+
 def parse_chord(chord: str) -> tuple[int, int]:
     """Parse Miri's chord format, such as "ctrl+alt-leftarrow" or "ctrl+alt+shift-h"."""
     modifiers, _, key = chord.lower().rpartition("-")
@@ -1017,6 +1030,29 @@ def parse_chord(chord: str) -> tuple[int, int]:
 def cmd_key(args) -> int:
     run = load_run()
     test_pid(run)
+    hold_modifiers = getattr(args, "hold_modifiers", None)
+    if hold_modifiers:
+        if args.chord:
+            raise Failure("Pass either a chord or --hold-modifiers, not both.")
+        hold_ms = getattr(args, "hold_ms", 700)
+        if hold_ms < 0:
+            raise Failure("--hold-ms must be non-negative.")
+        flags = parse_modifiers(hold_modifiers)
+        key_args = ["--hold-flags", format(flags, "x"), str(hold_ms)]
+        total_ms = hold_ms
+        then_modifiers = getattr(args, "then_modifiers", None)
+        if then_modifiers:
+            then_ms = getattr(args, "then_ms", 400)
+            if then_ms < 0:
+                raise Failure("--then-ms must be non-negative.")
+            then_flags = parse_modifiers(then_modifiers)
+            key_args += ["--then-flags", format(then_flags, "x"), str(then_ms)]
+            total_ms += then_ms
+        output = tool("key", *key_args, timeout=max(30.0, total_ms / 1000.0 + 10.0)).strip()
+        log(run, f"held {hold_modifiers} ({hold_ms} ms): {output}")
+        return 0
+    if not args.chord:
+        raise Failure('Pass a chord (such as "ctrl+alt-leftarrow") or --hold-modifiers.')
     code, flags = parse_chord(args.chord)
     output = tool("key", str(code), format(flags, "x")).strip()
     log(run, f"pressed {args.chord}: {output}")
@@ -1071,6 +1107,8 @@ ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9a-f-]+
 SETTINGS_WINDOW_LAYERS = frozenset({0, 3})
 DOCK_WINDOW_LAYERS = frozenset({1001, 1002})
 NOTICE_WINDOW_LAYERS = frozenset({3, 101})
+CHEAT_SHEET_TITLE = "Miri Shortcut Cheat Sheet"
+CHEAT_SHEET_LAYER = 3
 OWNED_MIRI_WINDOW_LAYERS = SETTINGS_WINDOW_LAYERS | DOCK_WINDOW_LAYERS
 CLICK_THROUGH_DOCK_TITLES = frozenset({"Miri Dock Tooltip", "Miri Dock Magnetic Overlay"})
 DOCK_ALLOWLIST_FILE = "verify-dock-allowlist.txt"
@@ -1345,9 +1383,13 @@ def capture_targets(run: dict, args) -> tuple[str, list[str]]:
                 wid_str = str(win["window_id"])
                 if wid_str not in windows:
                     windows.append(wid_str)
+    if getattr(args, "cheat_sheet", False):
+        wid_str = str(cheat_sheet_window(tool("axdo", str(run["test_pid"]), "windows")))
+        if wid_str not in windows:
+            windows.append(wid_str)
     if not windows:
         raise Failure(
-            "No visible fixture window to capture. Open one with `fixture`, or pass --settings, --dock, or --disposable-window."
+            "No visible fixture window to capture. Open one with `fixture`, or pass --settings, --dock, --cheat-sheet, or --disposable-window."
         )
     return display, windows
 
@@ -1363,7 +1405,7 @@ def record_fixturecap_args(
     allowed_windows: list[int] | None = None,
     guard_extra: list[str] | None = None,
 ) -> list[str]:
-    """Build `fixturecap record` arguments with static IDs kept separate from dynamic owned dock layers."""
+    """Build `fixturecap record` arguments with static IDs kept separate from dynamic owned dock/cheat-sheet layers."""
     cmd = [str(TOOLS / "fixturecap"), "record", str(movie), str(args.max_seconds), display]
     if getattr(args, "dock", False):
         layers = ",".join(str(layer) for layer in sorted(DOCK_WINDOW_LAYERS))
@@ -1375,6 +1417,8 @@ def record_fixturecap_args(
                 cmd += ["--allowed-display-pids", ",".join(str(p) for p in allowed_pids)]
             if allowed_windows is not None:
                 cmd += ["--allowed-display-windows", ",".join(str(w) for w in allowed_windows)]
+    if getattr(args, "cheat_sheet", False):
+        cmd += ["--pid-title", f"{run['test_pid']}:{CHEAT_SHEET_LAYER}:{CHEAT_SHEET_TITLE}"]
     return [*cmd, *static_windows]
 
 
@@ -1402,18 +1446,40 @@ def notice_window(listing: str) -> int:
     return rows[0]["window_id"]
 
 
+def cheat_sheet_window(listing: str) -> int:
+    """Return the ID of the test build's open Shortcut Cheat Sheet HUD panel."""
+    rows = [
+        w for w in parse_axdo_windows(listing)
+        if w["layer"] == CHEAT_SHEET_LAYER and w["title"].strip() == CHEAT_SHEET_TITLE
+    ]
+    if len(rows) != 1:
+        raise Failure(f"Expected one open Shortcut Cheat Sheet panel, found {len(rows)}.")
+    return rows[0]["window_id"]
+
+
 def cmd_capture(args) -> int:
     run = load_run()
     folder = media_folder(run)
     image = folder / f"{args.label}.png"
+    include_cheat_sheet = bool(getattr(args, "cheat_sheet", False))
     if getattr(args, "notice", False):
-        if args.menu_bar or args.settings or args.dock or args.disposable_window or args.display is not None:
+        if args.menu_bar or args.settings or args.dock or include_cheat_sheet or args.disposable_window or args.display is not None:
             raise Failure("--notice draws one Miri window alone. Run it without the other capture options.")
         # Asks the engine nothing, because the clash notices show only after the engine stopped.
         window = str(notice_window(tool("axdo", str(test_pid(run)), "windows")))
         tool("fixturecap", "notice-still", str(image), window)
         add_to_manifest(folder, image, [window])
         log(run, f"capture {image.name}: notice window {window}")
+        print(image)
+        return 0
+    if include_cheat_sheet and not (args.settings or args.dock or args.disposable_window or args.display is not None):
+        if args.menu_bar:
+            raise Failure("--cheat-sheet cannot be combined with --menu-bar.")
+        pid = test_pid(run)
+        window = str(cheat_sheet_window(tool("axdo", str(pid), "windows")))
+        tool("fixturecap", "cheat-sheet-still", str(image), str(pid), window)
+        add_to_manifest(folder, image, [window])
+        log(run, f"capture {image.name}: cheat sheet window {window}")
         print(image)
         return 0
     if args.menu_bar:
@@ -1463,6 +1529,7 @@ def cmd_record(args) -> int:
         dock_display: int | None = None
         disposable_ids = getattr(args, "disposable_window", None) or []
         include_dock = bool(getattr(args, "dock", False)) and not bool(args.menu_bar)
+        include_cheat_sheet = bool(getattr(args, "cheat_sheet", False)) and not bool(args.menu_bar)
         with dock_guard_lock(run):
             run = reload_same_run_under_lock(run)
             if run.get("recording") and alive(run["recording"]["pid"]):
@@ -1489,14 +1556,17 @@ def cmd_record(args) -> int:
                     )
                     windows = [*static_windows, "dock-layers:1001,1002"]
                 else:
-                    if not static_windows:
+                    if not static_windows and not include_cheat_sheet:
                         raise Failure(
-                            "No visible fixture window to record. Open one with `fixture`, or pass --settings, --dock, or --disposable-window."
+                            "No visible fixture window to record. Open one with `fixture`, or pass --settings, --dock, --cheat-sheet, or --disposable-window."
                         )
-                    windows = static_windows
+                    windows = list(static_windows)
+                if include_cheat_sheet:
+                    windows.append(f"cheat-sheet:{CHEAT_SHEET_LAYER}")
                 cmd = record_fixturecap_args(run, args, movie, display, static_windows, guard_extra=guard_extra)
                 dock_note = " (tracking dock layers 1001,1002)" if include_dock else ""
-                summary = f"display {display}, windows {' '.join(static_windows) or '(dock-only)'}{dock_note}"
+                sheet_note = " (tracking shortcut cheat sheet)" if include_cheat_sheet else ""
+                summary = f"display {display}, windows {' '.join(static_windows) or '(dynamic-only)'}{dock_note}{sheet_note}"
             # The recorder outlives this command, so it writes to a file rather than to a pipe that closes when V exits.
             with open(output, "w") as file:
                 process = subprocess.Popen(cmd, stdout=file, stderr=subprocess.STDOUT, start_new_session=True)
@@ -3033,8 +3103,12 @@ def main() -> int:
     p.add_argument("name", help="the fixture, such as fixture-1")
     p.add_argument("--timeout", type=float, default=2)
     p.set_defaults(func=cmd_show)
-    p = sub.add_parser("key", help='press a chord in Miri\'s format, such as "ctrl+alt-leftarrow"')
-    p.add_argument("chord")
+    p = sub.add_parser("key", help='press a chord in Miri\'s format, or hold modifier keys with --hold-modifiers')
+    p.add_argument("chord", nargs="?", help='chord such as "ctrl+alt-leftarrow"')
+    p.add_argument("--hold-modifiers", help='hold modifier keys without pressing a key, such as "ctrl+alt"')
+    p.add_argument("--hold-ms", type=int, default=700, help="milliseconds to hold --hold-modifiers (default 700)")
+    p.add_argument("--then-modifiers", help='optional second modifier set while still held, such as "ctrl+alt+shift"')
+    p.add_argument("--then-ms", type=int, default=400, help="milliseconds to hold --then-modifiers (default 400)")
     p.set_defaults(func=cmd_key)
     p = sub.add_parser("pointer", help="move, hover, or click inside this run's fixtures or Miri's own windows only")
     p.add_argument("action", choices=["move", "hover", "click"])
@@ -3069,6 +3143,8 @@ def main() -> int:
         p.add_argument("--settings", action="store_true", help="also show the test build's Settings window")
         p.add_argument("--dock", action="store_true",
                        help="also show the test build's Miri dock HUD and Stack Picker panels (layers 1001 and 1002)")
+        p.add_argument("--cheat-sheet", action="store_true",
+                       help="capture only the test build's open Shortcut Cheat Sheet HUD panel (or include it alongside fixtures)")
         p.add_argument("--menu-bar", action="store_true",
                        help="capture only the test build's own menu bar status item via ScreenCaptureKit")
         p.add_argument("--disposable-window", action="append", type=int, default=[], metavar="WINDOW_ID",

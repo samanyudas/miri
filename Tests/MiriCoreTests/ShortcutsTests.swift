@@ -189,6 +189,45 @@ import Testing
         #expect(reset.chordsToRegister(for: .findWindow).isEmpty)
     }
 
+    @Test func cheatSheetShortcutDefaultsToCtrlAltSlashAndFollowsPrecedence() throws {
+        let original = try shortcuts("[miri]\ninner_gap = 8\n")
+        #expect(original.chords(for: .cheatSheet) == [DefaultBinding.cheatSheetChord])
+        #expect(original.chordsToRegister(for: .cheatSheet) == [DefaultBinding.cheatSheetChord])
+        #expect(
+            original.rejection(adding: DefaultBinding.cheatSheetChord, to: focusWest)
+                == .usedBy(.action(.cheatSheet)))
+
+        // Removing the default writes an empty array so it stays unbound across reloads.
+        let unboundDoc = try original.removing(DefaultBinding.cheatSheetChord, from: .cheatSheet)
+        #expect(unboundDoc.text.contains("cheat_sheet_shortcut = []\n"))
+        #expect(Shortcuts(document: unboundDoc, layout: us).chords(for: .cheatSheet).isEmpty)
+
+        // Resetting restores the default by removing the custom [miri].cheat_sheet_shortcut key.
+        let resetDoc = try Shortcuts(document: unboundDoc, layout: us).resettingToDefaults()
+        #expect(resetDoc.value(at: ["miri", "cheat_sheet_shortcut"]) == nil)
+        #expect(Shortcuts(document: resetDoc, layout: us).chords(for: .cheatSheet) == [DefaultBinding.cheatSheetChord])
+
+        // Precedence: engine > stop > findWindow > cheatSheet.
+        let precedence = try shortcuts(
+            """
+            [bindings]
+            window_center = "ctrl+alt-1"
+            [miri]
+            stop_shortcut = "ctrl+alt-2"
+            find_window_shortcut = "ctrl+alt-3"
+            cheat_sheet_shortcut = ["ctrl+alt-1", "ctrl+alt-2", "ctrl+alt-3", "ctrl+alt-slash"]
+            """)
+        #expect(precedence.chordsToRegister(for: .cheatSheet) == [DefaultBinding.cheatSheetChord])
+
+        let badIssue = Shortcuts.applicationShortcutIssue(
+            .cheatSheet, in: try TOMLDocument("[miri]\ncheat_sheet_shortcut = 42\n"))
+        guard case .invalidValue(let key, _) = badIssue else {
+            Issue.record("expected invalidValue for cheat_sheet_shortcut, got \(String(describing: badIssue))")
+            return
+        }
+        #expect(key == "miri.cheat_sheet_shortcut")
+    }
+
     @Test func removingTheLastChordRemovesTheKey() throws {
         let file = try shortcuts(
             "[bindings]\nwindow_focus_west = [\"ctrl+alt-leftarrow\", \"ctrl+alt-h\"]\nquit = \"f5\"\n")
@@ -532,6 +571,25 @@ import Testing
         #expect(store.shortcuts == nil)
         #expect(store.stopChordExclusions[stop] == [ghostty])
         #expect(store.findWindowChordExclusions[stop] == [finder])
+    }
+
+    @Test func storeTracksAndPreservesCheatSheetShortcutAndExclusions() throws {
+        let store = try store("")
+        #expect(store.cheatSheetChordsToRegister == [DefaultBinding.cheatSheetChord])
+        let terminal = "com.apple.Terminal"
+        try store.apply(.addExclusion(bundleID: terminal, for: DefaultBinding.cheatSheetChord))
+        #expect(store.cheatSheetChordExclusions[DefaultBinding.cheatSheetChord] == [terminal])
+
+        // Malformed cheat_sheet_shortcut keeps previous valid registration and exclusions.
+        try "[miri]\ncheat_sheet_shortcut = 123\n".write(to: url, atomically: true, encoding: .utf8)
+        store.load(reduceMotion: false)
+        guard case .invalidValue(let key, _) = store.issue else {
+            Issue.record("expected invalidValue, got \(String(describing: store.issue))")
+            return
+        }
+        #expect(key == "miri.cheat_sheet_shortcut")
+        #expect(store.cheatSheetChordsToRegister == [DefaultBinding.cheatSheetChord])
+        #expect(store.cheatSheetChordExclusions[DefaultBinding.cheatSheetChord] == [terminal])
     }
 
     @Test func listsUnboundPresetShrinkBalanceAndFocusFloatingActions() throws {

@@ -696,6 +696,7 @@ enum PaneruWire {
     private enum SubscribeEventTag {
         case windowFocused
         case onScreenChanged
+        case cheatSheetHold
         case other
     }
 
@@ -927,6 +928,8 @@ enum PaneruWire {
                     event = .windowFocused(windowId: nil)
                 } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
                     event = .onScreenChanged(focusedWindowId: nil)
+                } else if tag.count == 16, MessagePackReader.equalsASCII(tag, "cheat_sheet_hold") {
+                    event = .cheatSheetHold(visible: false, shift: false, command: false)
                 } else {
                     guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
                     event = .layoutChanged
@@ -962,6 +965,8 @@ enum PaneruWire {
                     tagKind = .windowFocused
                 } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
                     tagKind = .onScreenChanged
+                } else if tag.count == 16, MessagePackReader.equalsASCII(tag, "cheat_sheet_hold") {
+                    tagKind = .cheatSheetHold
                 } else {
                     guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
                     tagKind = .other
@@ -976,6 +981,7 @@ enum PaneruWire {
                         switch tagKind {
                         case .windowFocused: .windowFocused(windowId: nil)
                         case .onScreenChanged: .onScreenChanged(focusedWindowId: nil)
+                        case .cheatSheetHold: .cheatSheetHold(visible: false, shift: false, command: false)
                         case .other: .layoutChanged
                         }
                 }
@@ -1037,6 +1043,25 @@ enum PaneruWire {
                 }
             }
             return .onScreenChanged(focusedWindowId: focusedWindowId)
+        case .cheatSheetHold:
+            var visible = false
+            var shift = false
+            var command = false
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                switch key.count {
+                case 5 where MessagePackReader.equalsASCII(key, "shift"):
+                    shift = try reader.consumeNilIfPresent() ? false : reader.readBool()
+                case 7 where MessagePackReader.equalsASCII(key, "visible"):
+                    visible = try reader.consumeNilIfPresent() ? false : reader.readBool()
+                case 7 where MessagePackReader.equalsASCII(key, "command"):
+                    command = try reader.consumeNilIfPresent() ? false : reader.readBool()
+                default:
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            return .cheatSheetHold(visible: visible, shift: shift, command: command)
         case .other:
             for _ in 0..<count {
                 let key = try reader.readMapKeySlice(depth: fieldDepth)

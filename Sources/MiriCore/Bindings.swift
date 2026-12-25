@@ -15,11 +15,13 @@ enum BindingInspection {
 enum ApplicationShortcut: CaseIterable, Sendable {
     case stop
     case findWindow
+    case cheatSheet
 
     var configKey: String {
         switch self {
         case .stop: "stop_shortcut"
         case .findWindow: "find_window_shortcut"
+        case .cheatSheet: "cheat_sheet_shortcut"
         }
     }
 
@@ -27,6 +29,7 @@ enum ApplicationShortcut: CaseIterable, Sendable {
         switch self {
         case .stop: [DefaultBinding.stopChord]
         case .findWindow: []
+        case .cheatSheet: [DefaultBinding.cheatSheetChord]
         }
     }
 }
@@ -242,6 +245,9 @@ struct DefaultBinding: Sendable {
     /// The default Stop window manager shortcut, used when `[miri].stop_shortcut` is absent. Miri owns Stop instead of
     /// the engine, because the engine's `quit` makes Miri restart the engine (miri#25).
     static let stopChord = ctrlAlt("q")
+
+    /// The default Shortcut cheat sheet toggle shortcut, used when `[miri].cheat_sheet_shortcut` is absent.
+    static let cheatSheetChord = ctrlAlt("slash")
 
     private static func ctrlAlt(_ key: String, _ extra: ChordModifier...) -> Chord {
         Chord(Set([.control, .option] + extra), key)

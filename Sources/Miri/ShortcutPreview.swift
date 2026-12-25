@@ -96,6 +96,11 @@ private struct SketchView: View {
                         .scaleEffect(sketch.showsPicker ? 1 : 0.94)
                         .position(x: box.midX, y: box.midY)
                         .zIndex(2)
+                    cheatSheetOverlay(in: box)
+                        .opacity(sketch.showsCheatSheet ? 1 : 0)
+                        .scaleEffect(sketch.showsCheatSheet ? 1 : 0.94)
+                        .position(x: box.midX, y: box.midY)
+                        .zIndex(2)
                 }
             }
         }
@@ -139,6 +144,55 @@ private struct SketchView: View {
         .frame(width: box.width * 0.62)
         .background(Palette.group, in: RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.heroTileBorder, lineWidth: 0.75))
+        .shadow(color: .black.opacity(0.22), radius: 3, y: 1.5)
+    }
+
+    private func cheatSheetOverlay(in box: CGRect) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 3) {
+                Circle()
+                    .fill(Palette.accent)
+                    .frame(width: 4, height: 4)
+                Capsule()
+                    .fill(Palette.primaryText.opacity(0.5))
+                    .frame(width: box.width * 0.16, height: 2.5)
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(Palette.heroTile)
+                    .frame(width: box.width * 0.1, height: 3.5)
+            }
+            .padding(.horizontal, 5)
+            .padding(.top, 4.5)
+            Rectangle()
+                .fill(Palette.heroTileBorder)
+                .frame(height: 0.75)
+            HStack(alignment: .top, spacing: 5) {
+                ForEach(0..<3, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Capsule()
+                            .fill(Palette.secondaryText.opacity(0.45))
+                            .frame(width: box.width * 0.1, height: 2)
+                        ForEach(0..<3, id: \.self) { _ in
+                            HStack(spacing: 2) {
+                                Capsule()
+                                    .fill(Palette.primaryText.opacity(0.32))
+                                    .frame(width: box.width * 0.11, height: 2)
+                                Spacer(minLength: 0)
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(Palette.heroTile)
+                                    .frame(width: box.width * 0.06, height: 3.5)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 5)
+            .padding(.bottom, 5)
+        }
+        .frame(width: box.width * 0.74)
+        .background(Palette.group, in: RoundedRectangle(cornerRadius: 4.5))
+        .overlay(RoundedRectangle(cornerRadius: 4.5).strokeBorder(Palette.heroTileBorder, lineWidth: 0.75))
         .shadow(color: .black.opacity(0.22), radius: 3, y: 1.5)
     }
 

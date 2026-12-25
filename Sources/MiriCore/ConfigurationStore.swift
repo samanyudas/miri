@@ -34,10 +34,13 @@ public final class ConfigurationStore {
     /// When the engine would reject `[bindings]`, this keeps its previous value, as the engine keeps its old bindings.
     public private(set) var stopChordsToRegister = [DefaultBinding.stopChord]
     public private(set) var findWindowChordsToRegister: [Chord] = []
+    public private(set) var cheatSheetChordsToRegister = [DefaultBinding.cheatSheetChord]
     /// Last valid per-chord app exclusions for Stop, kept if a later file edit is malformed.
     public private(set) var stopChordExclusions: [Chord: Set<String>] = [:]
     /// Last valid per-chord app exclusions for Find a window, kept if a later file edit is malformed.
     public private(set) var findWindowChordExclusions: [Chord: Set<String>] = [:]
+    /// Last valid per-chord app exclusions for Shortcut cheat sheet, kept if a later file edit is malformed.
+    public private(set) var cheatSheetChordExclusions: [Chord: Set<String>] = [:]
     /// The default chords that an upgrade could not give an action, because another binding holds them.
     public private(set) var keptDefaults: [KeptDefault] = []
     /// The current file, when it was read correctly. Writes require it.
@@ -74,11 +77,13 @@ public final class ConfigurationStore {
             let bindings = DefaultBinding.inspect(in: parsed, layout: layout)
             let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
             let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
+            let cheatSheetIssue = Shortcuts.applicationShortcutIssue(.cheatSheet, in: parsed, layout: layout)
             if case .usable = bindings {
-                syncApplicationShortcuts(from: parsed, stopIssue: stopIssue, findIssue: findIssue)
+                syncApplicationShortcuts(
+                    from: parsed, stopIssue: stopIssue, findIssue: findIssue, cheatSheetIssue: cheatSheetIssue)
             }
             let read = try MiriSettings(document: parsed)
-            if let issue = bindings.issue ?? stopIssue ?? findIssue { throw issue }
+            if let issue = bindings.issue ?? stopIssue ?? findIssue ?? cheatSheetIssue { throw issue }
             document = parsed
             settings = read
             issue = nil
@@ -227,7 +232,8 @@ public final class ConfigurationStore {
     }
 
     private func syncShortcutState(from document: TOMLDocument) {
-        let shortcuts = syncApplicationShortcuts(from: document, stopIssue: nil, findIssue: nil)
+        let shortcuts = syncApplicationShortcuts(
+            from: document, stopIssue: nil, findIssue: nil, cheatSheetIssue: nil)
         keptDefaults = shortcuts.keptDefaults()
     }
 
@@ -235,7 +241,8 @@ public final class ConfigurationStore {
     private func syncApplicationShortcuts(
         from document: TOMLDocument,
         stopIssue: ConfigurationIssue?,
-        findIssue: ConfigurationIssue?
+        findIssue: ConfigurationIssue?,
+        cheatSheetIssue: ConfigurationIssue?
     ) -> Shortcuts {
         let shortcuts = Shortcuts(document: document, layout: layout)
         if stopIssue == nil {
@@ -245,6 +252,10 @@ public final class ConfigurationStore {
         if findIssue == nil {
             findWindowChordsToRegister = shortcuts.chordsToRegister(for: .findWindow)
             findWindowChordExclusions = Self.exclusions(for: findWindowChordsToRegister, using: shortcuts)
+        }
+        if cheatSheetIssue == nil {
+            cheatSheetChordsToRegister = shortcuts.chordsToRegister(for: .cheatSheet)
+            cheatSheetChordExclusions = Self.exclusions(for: cheatSheetChordsToRegister, using: shortcuts)
         }
         return shortcuts
     }

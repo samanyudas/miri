@@ -38,6 +38,11 @@ struct ShortcutSceneTests {
             #expect(before.focused != after.focused)
             return
         }
+        if action == .cheatSheet {
+            #expect(before.displays == after.displays && before.focused == after.focused)
+            #expect(!before.showsCheatSheet && after.showsCheatSheet && after.managed)
+            return
+        }
         guard case .engine(let command) = action else {
             // Stop leaves every window where it is.
             #expect(before.displays == after.displays && !after.managed)

@@ -7,6 +7,7 @@ extension ShortcutAction {
         switch self {
         case .stop: Scenes.stop
         case .findWindow: Scenes.findWindow
+        case .cheatSheet: Scenes.cheatSheet
         case .engine(let command): Scenes.forCommand(command)
         }
     }
@@ -404,6 +405,14 @@ private enum Scenes {
         StripSketch(
             [Display([Column("a"), Column("b"), Column("c"), Column("d")], offset: -0.27)], focused: "d"),
         String(localized: "Search by window title or app name, then focus the selected window."))
+
+    static let cheatSheet = scene(
+        strip(Column("a"), Column("b"), Column("c"), focused: "b"),
+        StripSketch([Display([Column("a"), Column("b"), Column("c")])], focused: "b", showsCheatSheet: true),
+        String(
+            localized:
+                "Shows a floating cheat sheet of your active shortcuts without moving focus. Press again or press Escape to close."
+        ))
 
     static let stop = scene(
         strip(Column("a"), Column("b"), Column("c"), focused: "b"),
