@@ -67,6 +67,7 @@ class CheckStringsTest(unittest.TestCase):
     def test_scans_only_the_app_folders(self):
         code, lines = self.run_checker({
             "Sources/AXFixture/F.swift": 'let b = "Fixture window"\n',
+            "Sources/MiriCLI/MiriCLIMain.swift": 'let cli = "Miri is not managing windows."\n',
             "Sources/MiriCore/Checks.swift": 'let c = "Stage Manager"\n',
         })
         self.assertEqual((code, lines), (0, ["Sources/MiriCore/Checks.swift:1: Stage Manager"]))

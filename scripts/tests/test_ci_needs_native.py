@@ -96,7 +96,8 @@ class CiNeedsNativeTest(unittest.TestCase):
         self.assertEqual(self.decide(changes), self.expect_jobs())
 
     def test_swift_sources_run_swift_strings_and_app_without_engine(self):
-        for code in ["Sources/MiriCore/Bindings.swift", "Localization/Localizable.xcstrings",
+        for code in ["Sources/MiriCore/Bindings.swift", "Sources/MiriCLI/MiriCLIMain.swift",
+                     "Localization/Localizable.xcstrings",
                      "Package.swift", "scripts/fetch-sparkle.sh"]:
             with self.subTest(code=code):
                 self.assertEqual(

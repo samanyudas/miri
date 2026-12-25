@@ -363,10 +363,15 @@ struct MessagePackCodecTests {
         let decodedState = try EngineQueryState(json: stateJSON)
         let directState = try PaneruWire.decodeQueryState(rustState)
         #expect(directState == decodedState)
+        #expect(directState.timestamp == 1_700_000_000)
         #expect(directState.active.displayId == 2)
         #expect(directState.active.focusedWindowId == 55)
+        #expect(directState.active.focusedBundleId == "org.miri.fixture")
+        #expect(directState.active.focusedAppName == "Fixture")
+        #expect(directState.active.focusedWindowTitle == "Win 1")
         let window = try #require(directState.virtualWorkspaces.first?.windows.first)
         #expect(window.windowId == 55)
+        #expect(window.displayId == 2)
         #expect(window.focused == true)
         #expect(window.minimized == false)
         #expect(window.visible == true)
@@ -403,6 +408,99 @@ struct MessagePackCodecTests {
         #expect(displayObject["display_id"] is NSNull)
         #expect(MiriDockEngineEvent.parse(line: displayJSON) == .layoutChanged)
         #expect(try PaneruWire.decodeSubscribeEvent(rustDisplay) == .layoutChanged)
+    }
+
+    @Test func paneruWireWindowOperationsMatchRustGoldenMessagePackBytes() throws {
+        func hexData(_ hex: String) throws -> Data {
+            let chars = Array(hex.utf8)
+            try #require(chars.count.isMultiple(of: 2))
+            var out = Data(capacity: chars.count / 2)
+            for idx in stride(from: 0, to: chars.count, by: 2) {
+                let pair = String(decoding: chars[idx..<(idx + 2)], as: UTF8.self)
+                let byte = try #require(UInt8(pair, radix: 16))
+                out.append(byte)
+            }
+            return out
+        }
+
+        // Exact bytes produced by `paneru_types::types::wire::MessagePack::encode` (`rmp_serde::to_vec_named`)
+        // for `Request::Command(Command::Window(op))` at the pinned engine revision.
+        let cases: [(EngineWindowOperation, String)] = [
+            (.focus(.west), "81a7436f6d6d616e6481a677696e646f7781a5666f637573a477657374"),
+            (.focus(.east), "81a7436f6d6d616e6481a677696e646f7781a5666f637573a465617374"),
+            (.focus(.north), "81a7436f6d6d616e6481a677696e646f7781a5666f637573a56e6f727468"),
+            (.focus(.south), "81a7436f6d6d616e6481a677696e646f7781a5666f637573a5736f757468"),
+            (.focus(.first), "81a7436f6d6d616e6481a677696e646f7781a5666f637573a56669727374"),
+            (.focus(.last), "81a7436f6d6d616e6481a677696e646f7781a5666f637573a46c617374"),
+            (.focus(.nth(0)), "81a7436f6d6d616e6481a677696e646f7781a5666f63757381a36e746800"),
+            (.focus(.nth(2)), "81a7436f6d6d616e6481a677696e646f7781a5666f63757381a36e746802"),
+            (.focusPrevious, "81a7436f6d6d616e6481a677696e646f77ae666f6375735f70726576696f7573"),
+            (.focusBack, "81a7436f6d6d616e6481a677696e646f77aa666f6375735f6261636b"),
+            (.focusForward, "81a7436f6d6d616e6481a677696e646f77ad666f6375735f666f7277617264"),
+            (.focusManaged, "81a7436f6d6d616e6481a677696e646f77ad666f6375735f6d616e61676564"),
+            (.focusUnmanaged, "81a7436f6d6d616e6481a677696e646f77af666f6375735f756e6d616e61676564"),
+            (.focusId(42), "81a7436f6d6d616e6481a677696e646f7781a8666f6375735f69642a"),
+            (.swap(.west), "81a7436f6d6d616e6481a677696e646f7781a473776170a477657374"),
+            (.swap(.first), "81a7436f6d6d616e6481a677696e646f7781a473776170a56669727374"),
+            (.center, "81a7436f6d6d616e6481a677696e646f77a663656e746572"),
+            (.resize(.grow), "81a7436f6d6d616e6481a677696e646f7781a6726573697a65a467726f77"),
+            (.resize(.shrink), "81a7436f6d6d616e6481a677696e646f7781a6726573697a65a6736872696e6b"),
+            (.resizeVertical(.grow), "81a7436f6d6d616e6481a677696e646f7781af726573697a655f766572746963616ca467726f77"),
+            (
+                .resizeVertical(.shrink),
+                "81a7436f6d6d616e6481a677696e646f7781af726573697a655f766572746963616ca6736872696e6b"
+            ),
+            (.resizeStep(.grow), "81a7436f6d6d616e6481a677696e646f7781ab726573697a655f73746570a467726f77"),
+            (.resizeStep(.shrink), "81a7436f6d6d616e6481a677696e646f7781ab726573697a655f73746570a6736872696e6b"),
+            (
+                .resizeVerticalStep(.grow),
+                "81a7436f6d6d616e6481a677696e646f7781b4726573697a655f766572746963616c5f73746570a467726f77"
+            ),
+            (
+                .resizeVerticalStep(.shrink),
+                "81a7436f6d6d616e6481a677696e646f7781b4726573697a655f766572746963616c5f73746570a6736872696e6b"
+            ),
+            (.maximize, "81a7436f6d6d616e6481a677696e646f77a86d6178696d697a65"),
+            (.manage, "81a7436f6d6d616e6481a677696e646f77a66d616e616765"),
+            (.floatId(99), "81a7436f6d6d616e6481a677696e646f7781a8666c6f61745f696463"),
+            (.equalize, "81a7436f6d6d616e6481a677696e646f77a8657175616c697a65"),
+            (.balance, "81a7436f6d6d616e6481a677696e646f77a762616c616e6365"),
+            (.stack(.west), "81a7436f6d6d616e6481a677696e646f7781a5737461636ba477657374"),
+            (.stack(.east), "81a7436f6d6d616e6481a677696e646f7781a5737461636ba465617374"),
+            (.unstack(.west), "81a7436f6d6d616e6481a677696e646f7781a7756e737461636ba477657374"),
+            (.unstack(.east), "81a7436f6d6d616e6481a677696e646f7781a7756e737461636ba465617374"),
+            (.consume, "81a7436f6d6d616e6481a677696e646f77a7636f6e73756d65"),
+            (.expel, "81a7436f6d6d616e6481a677696e646f77a5657870656c"),
+            (
+                .toNextDisplay(.follow),
+                "81a7436f6d6d616e6481a677696e646f7781af746f5f6e6578745f646973706c6179a6666f6c6c6f77"
+            ),
+            (.toNextDisplay(.stay), "81a7436f6d6d616e6481a677696e646f7781af746f5f6e6578745f646973706c6179a473746179"),
+            (.toDisplay(2, .follow), "81a7436f6d6d616e6481a677696e646f7781aa746f5f646973706c61799202a6666f6c6c6f77"),
+            (.toDisplay(300, .stay), "81a7436f6d6d616e6481a677696e646f7781aa746f5f646973706c617992cd012ca473746179"),
+            (.focusDisplay(.north), "81a7436f6d6d616e6481a677696e646f7781ad666f6375735f646973706c6179a56e6f727468"),
+            (.moveToDisplay(.east), "81a7436f6d6d616e6481a677696e646f7781af6d6f76655f746f5f646973706c6179a465617374"),
+            (
+                .focusEdge(.west),
+                "81a7436f6d6d616e6481a677696e646f7781aa666f6375735f6564676592a477657374a7646973706c6179"
+            ),
+            (
+                .moveEdge(.east),
+                "81a7436f6d6d616e6481a677696e646f7781a96d6f76655f6564676592a465617374a7646973706c6179"
+            ),
+            (.raiseFloating, "81a7436f6d6d616e6481a677696e646f77ae72616973655f666c6f6174696e67"),
+            (.toggleFloatingLayer, "81a7436f6d6d616e6481a677696e646f77b5746f67676c655f666c6f6174696e675f6c61796572"),
+            (.snap, "81a7436f6d6d616e6481a677696e646f77a4736e6170"),
+            (.copyRule, "81a7436f6d6d616e6481a677696e646f77a9636f70795f72756c65"),
+        ]
+
+        for (operation, expectedHex) in cases {
+            let encoded = try PaneruWire.encodeRequest(.window(operation))
+            #expect(!encoded.expectsReply)
+            #expect(encoded.payload == (try hexData(expectedHex)), "Mismatch for \(operation)")
+            let decoded = try MessagePack.decode(encoded.payload)
+            #expect(MessagePack.encode(decoded) == encoded.payload)
+        }
     }
 }
 
@@ -489,6 +587,8 @@ struct MachEngineTransportTests {
 
         try await client.focusWindow(id: 42)
         try await client.floatWindow(id: 99)
+        try await client.sendWindowOperation(.focus(.nth(2)))
+        try await client.sendWindowOperation(.toDisplay(300, .stay))
 
         let first = try #require(server.receive())
         #expect(first.replyPort == nil)
@@ -508,6 +608,34 @@ struct MachEngineTransportTests {
                     .init(
                         .string("Command"),
                         .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
+                ]))
+
+        let third = try #require(server.receive())
+        #expect(third.replyPort == nil)
+        #expect(
+            try MessagePack.decode(third.payload)
+                == .map([
+                    .init(
+                        .string("Command"),
+                        .map([
+                            .init(
+                                .string("window"),
+                                .map([.init(.string("focus"), .map([.init(.string("nth"), .uint(2))]))]))
+                        ]))
+                ]))
+
+        let fourth = try #require(server.receive())
+        #expect(fourth.replyPort == nil)
+        #expect(
+            try MessagePack.decode(fourth.payload)
+                == .map([
+                    .init(
+                        .string("Command"),
+                        .map([
+                            .init(
+                                .string("window"),
+                                .map([.init(.string("to_display"), .array([.uint(300), .string("stay")]))]))
+                        ]))
                 ]))
     }
 

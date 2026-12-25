@@ -6,10 +6,89 @@ public enum EngineClientError: Error, Equatable, Sendable {
     case transportFailed(String)
 }
 
+/// Allowlisted Miri window operations supported over `miri-engine`'s Mach IPC protocol.
+public enum EngineWindowOperation: Equatable, Sendable {
+    public enum FocusDirection: Equatable, Sendable {
+        case north
+        case south
+        case west
+        case east
+        case first
+        case last
+        /// Zero-based column index (`1` on the CLI encodes as `.nth(0)`).
+        case nth(UInt64)
+    }
+
+    public enum Direction: String, Equatable, Sendable {
+        case north
+        case south
+        case west
+        case east
+        case first
+        case last
+    }
+
+    public enum CompassDirection: String, Equatable, Sendable {
+        case north
+        case south
+        case west
+        case east
+    }
+
+    public enum Side: String, Equatable, Sendable {
+        case west
+        case east
+    }
+
+    public enum ResizeDirection: String, Equatable, Sendable {
+        case grow
+        case shrink
+    }
+
+    public enum MoveFocus: String, Equatable, Sendable {
+        case follow
+        case stay
+    }
+
+    case focus(FocusDirection)
+    case focusPrevious
+    case focusBack
+    case focusForward
+    case focusManaged
+    case focusUnmanaged
+    case focusId(Int32)
+    case swap(Direction)
+    case center
+    case resize(ResizeDirection)
+    case resizeVertical(ResizeDirection)
+    case resizeStep(ResizeDirection)
+    case resizeVerticalStep(ResizeDirection)
+    case maximize
+    case manage
+    case floatId(Int32)
+    case equalize
+    case balance
+    case stack(Side)
+    case unstack(Side)
+    case consume
+    case expel
+    case toNextDisplay(MoveFocus)
+    case toDisplay(UInt32, MoveFocus)
+    case focusDisplay(CompassDirection)
+    case moveToDisplay(CompassDirection)
+    case focusEdge(Side)
+    case moveEdge(Side)
+    case raiseFloating
+    case toggleFloatingLayer
+    case snap
+    case copyRule
+}
+
 enum EngineRequest: Equatable, Sendable {
     case queryState
     case focusWindow(id: Int32)
     case floatWindow(id: Int32)
+    case window(EngineWindowOperation)
 }
 
 protocol EngineTransport: Sendable {
@@ -67,6 +146,10 @@ public struct EngineClient: Sendable {
             throw EngineClientError.transportFailed("Invalid window id: \(id)")
         }
         try await transport.send(.floatWindow(id: targetId), timeout: requestTimeout)
+    }
+
+    public func sendWindowOperation(_ operation: EngineWindowOperation) async throws {
+        try await transport.send(.window(operation), timeout: requestTimeout)
     }
 
     /// Streams decoded engine state events, reconnecting with bounded exponential backoff until cancelled.

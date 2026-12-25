@@ -135,6 +135,7 @@ class ReleaseToolingTests(unittest.TestCase):
         self.assertIn('url "https://releases.miriwm.app/v#{version}/Miri-#{version}.dmg"', rendered)
         self.assertIn('homepage "https://miriwm.app"', rendered)
         self.assertIn('app "Miri.app"', rendered)
+        self.assertIn('binary "#{appdir}/Miri.app/Contents/Resources/bin/miri"', rendered)
         self.assertIn("depends_on arch: :arm64", rendered)
         self.assertIn("depends_on macos: :sequoia", rendered)
         self.assertIn('uninstall quit: "io.github.samanyudas.miri"', rendered)

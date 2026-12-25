@@ -7,17 +7,26 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
         public var nativeWorkspaceId: UInt64?
         public var virtualWorkspaceNumber: UInt32?
         public var focusedWindowId: Int32?
+        public var focusedBundleId: String?
+        public var focusedAppName: String?
+        public var focusedWindowTitle: String?
 
         public init(
             displayId: UInt32? = nil,
             nativeWorkspaceId: UInt64? = nil,
             virtualWorkspaceNumber: UInt32? = nil,
-            focusedWindowId: Int32? = nil
+            focusedWindowId: Int32? = nil,
+            focusedBundleId: String? = nil,
+            focusedAppName: String? = nil,
+            focusedWindowTitle: String? = nil
         ) {
             self.displayId = displayId
             self.nativeWorkspaceId = nativeWorkspaceId
             self.virtualWorkspaceNumber = virtualWorkspaceNumber
             self.focusedWindowId = focusedWindowId
+            self.focusedBundleId = focusedBundleId
+            self.focusedAppName = focusedAppName
+            self.focusedWindowTitle = focusedWindowTitle
         }
     }
 
@@ -61,6 +70,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
         public var floating: Bool
         public var minimized: Bool
         public var visible: Bool
+        public var displayId: UInt32?
         public var column: UInt32?
         public var row: UInt32?
         public var columnActive: Bool?
@@ -86,7 +96,8 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             columnActive: Bool? = nil,
             frame: Frame? = nil,
             autoFloats: Bool? = nil,
-            manualOverride: Bool? = nil
+            manualOverride: Bool? = nil,
+            displayId: UInt32? = nil
         ) {
             self.windowId = windowId
             self.bundleId = bundleId
@@ -98,6 +109,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             self.floating = floating
             self.minimized = minimized
             self.visible = visible
+            self.displayId = displayId
             self.column = column
             self.row = row
             self.columnActive = columnActive
@@ -117,6 +129,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             case floating
             case minimized
             case visible
+            case displayId
             case column
             case row
             case columnActive
@@ -137,6 +150,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
             floating = try container.decodeIfPresent(Bool.self, forKey: .floating) ?? false
             minimized = try container.decodeIfPresent(Bool.self, forKey: .minimized) ?? false
             visible = try container.decodeIfPresent(Bool.self, forKey: .visible) ?? false
+            displayId = try container.decodeIfPresent(UInt32.self, forKey: .displayId)
             column = try container.decodeIfPresent(UInt32.self, forKey: .column)
             row = try container.decodeIfPresent(UInt32.self, forKey: .row)
             columnActive = try container.decodeIfPresent(Bool.self, forKey: .columnActive)
@@ -185,21 +199,29 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
         }
     }
 
+    public var timestamp: UInt64
     public var active: Active
     public var virtualWorkspaces: [Workspace]
 
-    public init(active: Active = Active(), virtualWorkspaces: [Workspace] = []) {
+    public init(
+        active: Active = Active(),
+        virtualWorkspaces: [Workspace] = [],
+        timestamp: UInt64 = 0
+    ) {
+        self.timestamp = timestamp
         self.active = active
         self.virtualWorkspaces = virtualWorkspaces
     }
 
     private enum CodingKeys: String, CodingKey {
+        case timestamp
         case active
         case virtualWorkspaces
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        timestamp = try container.decodeIfPresent(UInt64.self, forKey: .timestamp) ?? 0
         active = try container.decodeIfPresent(Active.self, forKey: .active) ?? Active()
         virtualWorkspaces = try container.decode([Workspace].self, forKey: .virtualWorkspaces)
     }
@@ -267,6 +289,7 @@ extension EngineQueryState {
     static func decode(from reader: inout MessagePackReader, depth: Int) throws -> EngineQueryState {
         let count = try reader.readMapCount(depth: depth)
         let fieldDepth = depth + 1
+        var timestamp: UInt64 = 0
         var active = Active()
         var virtualWorkspaces: [Workspace]?
 
@@ -275,6 +298,8 @@ extension EngineQueryState {
             switch key.count {
             case 6 where MessagePackReader.equalsASCII(key, "active"):
                 active = try reader.consumeNilIfPresent() ? Active() : Active.decode(from: &reader, depth: fieldDepth)
+            case 9 where MessagePackReader.equalsASCII(key, "timestamp"):
+                timestamp = try reader.consumeNilIfPresent() ? 0 : reader.readInteger(UInt64.self)
             case 18 where MessagePackReader.equalsASCII(key, "virtual_workspaces"):
                 let wsCount = try reader.readArrayCount(depth: fieldDepth)
                 var workspaces: [Workspace] = []
@@ -292,7 +317,10 @@ extension EngineQueryState {
         guard let virtualWorkspaces else {
             throw MessagePackDecodeError.missingField("virtual_workspaces")
         }
-        return EngineQueryState(active: active, virtualWorkspaces: virtualWorkspaces)
+        return EngineQueryState(
+            active: active,
+            virtualWorkspaces: virtualWorkspaces,
+            timestamp: timestamp)
     }
 }
 
@@ -307,10 +335,16 @@ extension EngineQueryState.Active {
             switch key.count {
             case 10 where MessagePackReader.equalsASCII(key, "display_id"):
                 active.displayId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
+            case 16 where MessagePackReader.equalsASCII(key, "focused_app_name"):
+                active.focusedAppName = try reader.consumeNilIfPresent() ? nil : reader.readString()
             case 17 where MessagePackReader.equalsASCII(key, "focused_window_id"):
                 active.focusedWindowId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(Int32.self)
+            case 17 where MessagePackReader.equalsASCII(key, "focused_bundle_id"):
+                active.focusedBundleId = try reader.consumeNilIfPresent() ? nil : reader.readString()
             case 19 where MessagePackReader.equalsASCII(key, "native_workspace_id"):
                 active.nativeWorkspaceId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt64.self)
+            case 20 where MessagePackReader.equalsASCII(key, "focused_window_title"):
+                active.focusedWindowTitle = try reader.consumeNilIfPresent() ? nil : reader.readString()
             case 24 where MessagePackReader.equalsASCII(key, "virtual_workspace_number"):
                 active.virtualWorkspaceNumber =
                     try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
@@ -386,6 +420,7 @@ extension EngineQueryState.Window {
         var floating = false
         var minimized = false
         var visible = false
+        var displayId: UInt32?
         var column: UInt32?
         var row: UInt32?
         var columnActive: Bool?
@@ -424,6 +459,8 @@ extension EngineQueryState.Window {
                 bundleId = try reader.consumeNilIfPresent() ? "" : reader.readString()
             case 9 where MessagePackReader.equalsASCII(key, "minimized"):
                 minimized = try reader.consumeNilIfPresent() ? false : reader.readBool()
+            case 10 where MessagePackReader.equalsASCII(key, "display_id"):
+                displayId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
             case 11 where MessagePackReader.equalsASCII(key, "auto_floats"):
                 autoFloats = try reader.consumeNilIfPresent() ? nil : reader.readBool()
             case 13 where MessagePackReader.equalsASCII(key, "column_active"):
@@ -455,7 +492,8 @@ extension EngineQueryState.Window {
             columnActive: columnActive,
             frame: frame,
             autoFloats: autoFloats,
-            manualOverride: manualOverride)
+            manualOverride: manualOverride,
+            displayId: displayId)
     }
 }
 

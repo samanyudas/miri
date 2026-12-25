@@ -48,6 +48,7 @@ The configuration file is `~/Library/Application Support/Miri Developer/config.t
 Development builds use the name Miri Developer and their own bundle identifier, so they never replace or share permissions with an installed Miri release.
 The local signing identity keeps the Accessibility grant across rebuilds.
 The [permission procedure](docs/prototypes/helper-permission.md) explains what the prototype observes.
+See the [CLI reference](docs/cli.md) for controlling and querying a running Miri session with `miri`.
 
 ## Verify
 

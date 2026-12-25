@@ -79,6 +79,7 @@ if ! $release; then
     retry hdiutil verify -quiet "$dmg"
     retry hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$dmg"
     codesign --verify --strict "$mount/Miri Developer.app"
+    codesign --verify --strict "$mount/Miri Developer.app/Contents/Resources/bin/miri"
     codesign --verify --strict "$mount/Miri Developer.app/Contents/Helpers/miri-engine"
     cmp "$app/Contents/Resources/engine-revision.txt" "$mount/Miri Developer.app/Contents/Resources/engine-revision.txt"
     printf 'Packaged %s (%s)\n' "$dmg" "$(du -h "$dmg" | cut -f1)"
@@ -138,6 +139,7 @@ retry hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$dmg"
 compgen -G "$mount/.background*" >/dev/null || { echo "Mounted DMG is missing .background image." >&2; exit 1; }
 
 codesign --verify --deep --strict --verbose=2 "$mount/Miri.app"
+codesign --verify --strict --verbose=2 "$mount/Miri.app/Contents/Resources/bin/miri"
 codesign --verify --strict --verbose=2 "$mount/Miri.app/Contents/Helpers/miri-engine"
 cmp "$app/Contents/Resources/engine-revision.txt" "$mount/Miri.app/Contents/Resources/engine-revision.txt"
 

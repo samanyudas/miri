@@ -712,25 +712,114 @@ enum PaneruWire {
         case .queryState:
             return EncodedRequest(payload: queryStatePayload, expectsReply: true)
         case .focusWindow(let id):
-            return try encodeWindowCommand(operationKey: "focus_id", id: id)
+            return try encodeWindowOperation(.focusId(id))
         case .floatWindow(let id):
-            return try encodeWindowCommand(operationKey: "float_id", id: id)
+            return try encodeWindowOperation(.floatId(id))
+        case .window(let operation):
+            return try encodeWindowOperation(operation)
         }
     }
 
-    private static func encodeWindowCommand(operationKey: String, id: Int32) throws -> EncodedRequest {
+    private static func encodeWindowOperation(_ operation: EngineWindowOperation) throws -> EncodedRequest {
+        let encodedOperation: MessagePackValue =
+            switch operation {
+            case .focus(let direction):
+                .map([.init(.string("focus"), encodeFocusDirection(direction))])
+            case .focusPrevious:
+                .string("focus_previous")
+            case .focusBack:
+                .string("focus_back")
+            case .focusForward:
+                .string("focus_forward")
+            case .focusManaged:
+                .string("focus_managed")
+            case .focusUnmanaged:
+                .string("focus_unmanaged")
+            case .focusId(let id):
+                try encodeWindowIdOperation(key: "focus_id", id: id)
+            case .swap(let direction):
+                .map([.init(.string("swap"), .string(direction.rawValue))])
+            case .center:
+                .string("center")
+            case .resize(let direction):
+                .map([.init(.string("resize"), .string(direction.rawValue))])
+            case .resizeVertical(let direction):
+                .map([.init(.string("resize_vertical"), .string(direction.rawValue))])
+            case .resizeStep(let direction):
+                .map([.init(.string("resize_step"), .string(direction.rawValue))])
+            case .resizeVerticalStep(let direction):
+                .map([.init(.string("resize_vertical_step"), .string(direction.rawValue))])
+            case .maximize:
+                .string("maximize")
+            case .manage:
+                .string("manage")
+            case .floatId(let id):
+                try encodeWindowIdOperation(key: "float_id", id: id)
+            case .equalize:
+                .string("equalize")
+            case .balance:
+                .string("balance")
+            case .stack(let side):
+                .map([.init(.string("stack"), .string(side.rawValue))])
+            case .unstack(let side):
+                .map([.init(.string("unstack"), .string(side.rawValue))])
+            case .consume:
+                .string("consume")
+            case .expel:
+                .string("expel")
+            case .toNextDisplay(let moveFocus):
+                .map([.init(.string("to_next_display"), .string(moveFocus.rawValue))])
+            case .toDisplay(let displayId, let moveFocus):
+                .map([
+                    .init(.string("to_display"), .array([.uint(UInt64(displayId)), .string(moveFocus.rawValue)]))
+                ])
+            case .focusDisplay(let direction):
+                .map([.init(.string("focus_display"), .string(direction.rawValue))])
+            case .moveToDisplay(let direction):
+                .map([.init(.string("move_to_display"), .string(direction.rawValue))])
+            case .focusEdge(let side):
+                .map([.init(.string("focus_edge"), .array([.string(side.rawValue), .string("display")]))])
+            case .moveEdge(let side):
+                .map([.init(.string("move_edge"), .array([.string(side.rawValue), .string("display")]))])
+            case .raiseFloating:
+                .string("raise_floating")
+            case .toggleFloatingLayer:
+                .string("toggle_floating_layer")
+            case .snap:
+                .string("snap")
+            case .copyRule:
+                .string("copy_rule")
+            }
+        let payload = MessagePack.encode(
+            .map([.init(.string(commandTag), .map([.init(.string("window"), encodedOperation)]))]))
+        return EncodedRequest(payload: payload, expectsReply: false)
+    }
+
+    private static func encodeWindowIdOperation(key: String, id: Int32) throws -> MessagePackValue {
         guard id > 0 else {
             // Not interface text
             throw EngineClientError.transportFailed("Invalid window id: \(id)")
         }
-        let payload = MessagePack.encode(
-            .map([
-                .init(
-                    .string(commandTag),
-                    .map([.init(.string("window"), .map([.init(.string(operationKey), .int(Int64(id)))]))])
-                )
-            ]))
-        return EncodedRequest(payload: payload, expectsReply: false)
+        return .map([.init(.string(key), .int(Int64(id)))])
+    }
+
+    private static func encodeFocusDirection(_ direction: EngineWindowOperation.FocusDirection) -> MessagePackValue {
+        switch direction {
+        case .north:
+            return .string("north")
+        case .south:
+            return .string("south")
+        case .west:
+            return .string("west")
+        case .east:
+            return .string("east")
+        case .first:
+            return .string("first")
+        case .last:
+            return .string("last")
+        case .nth(let zeroBasedIndex):
+            return .map([.init(.string("nth"), .uint(zeroBasedIndex))])
+        }
     }
 
     static func decodeQueryState(_ payload: Data) throws -> EngineQueryState {

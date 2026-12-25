@@ -120,6 +120,7 @@ if $release; then
     icon_name=AppIcon
     bundle_id="io.github.samanyudas.miri"
     engine_id="io.github.samanyudas.miri.engine"
+    cli_id="io.github.samanyudas.miri.cli"
     bundle_name="Miri"
     short_version="$version"
     bundle_version="$build_number"
@@ -131,12 +132,13 @@ else
     icon_name=AppIcon-Developer
     bundle_id="io.github.samanyudas.miri.dev"
     engine_id="io.github.samanyudas.miri.dev.engine"
+    cli_id="io.github.samanyudas.miri.dev.cli"
     bundle_name="Miri Developer"
     short_version="0.0.1"
     bundle_version="1"
 fi
 rm -rf "$bundle"
-mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources" "$bundle/Contents/Frameworks"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources/bin" "$bundle/Contents/Frameworks"
 # actool compiles the Icon Composer file into Assets.car, which holds the Light, Dark, and tinted icons, and an .icns fallback.
 # Cache by icon contents, flags, and SDK/actool versions so unchanged icons skip ibtoold's cold compile.
 actool_flags=(
@@ -177,6 +179,7 @@ else
 fi
 cp assets/menubar-icon.svg assets/menubar-icon-stopped.svg "$bundle/Contents/Resources/"
 cp "$bin/Miri" "$bundle/Contents/MacOS/Miri"
+cp "$bin/MiriCLI" "$bundle/Contents/Resources/bin/miri"
 cp "$engine_bin" "$bundle/Contents/Helpers/miri-engine"
 sparkle_src="$bin/Sparkle.framework"
 if [[ ! -d "$sparkle_src" ]]; then
@@ -189,10 +192,16 @@ if ! grep -Fq "@executable_path/../Frameworks" <<< "$load_commands"; then
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$bundle/Contents/MacOS/Miri"
 fi
 [[ "$(lipo -archs "$bundle/Contents/MacOS/Miri")" == arm64 ]]
+[[ "$(lipo -archs "$bundle/Contents/Resources/bin/miri")" == arm64 ]]
 [[ "$(lipo -archs "$bundle/Contents/Helpers/miri-engine")" == arm64 ]]
 linked_sdk=$(vtool -show-build "$bundle/Contents/MacOS/Miri" | awk '$1 == "sdk" {print $2}')
 [[ "$linked_sdk" == "$sdk_version" ]] || {
     echo "Miri records SDK $linked_sdk, not the installed SDK. Check the -isysroot linker flag above." >&2
+    exit 1
+}
+cli_linked_sdk=$(vtool -show-build "$bundle/Contents/Resources/bin/miri" | awk '$1 == "sdk" {print $2}')
+[[ "$cli_linked_sdk" == "$sdk_version" ]] || {
+    echo "miri records SDK $cli_linked_sdk, not the installed SDK. Check the -isysroot linker flag above." >&2
     exit 1
 }
 cp LICENSE "$bundle/Contents/Resources/Miri-AGPL-3.0.txt"
@@ -307,6 +316,7 @@ if $release; then
         sign_flags+=(--options runtime --timestamp)
     fi
     sign_sparkle
+    codesign "${sign_flags[@]}" --identifier "$cli_id" "$bundle/Contents/Resources/bin/miri"
     codesign "${sign_flags[@]}" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
     codesign "${sign_flags[@]}" "$bundle"
 else
@@ -319,10 +329,12 @@ else
     fi
     sign_flags=(--force --sign "$identity")
     sign_sparkle
+    codesign "${sign_flags[@]}" --identifier "$cli_id" "$bundle/Contents/Resources/bin/miri"
     codesign "${sign_flags[@]}" --identifier "$engine_id" "$bundle/Contents/Helpers/miri-engine"
     codesign "${sign_flags[@]}" "$bundle"
 fi
 codesign --verify --strict --verbose=2 "$bundle/Contents/Frameworks/Sparkle.framework"
+codesign --verify --strict --verbose=2 "$bundle/Contents/Resources/bin/miri"
 codesign --verify --strict --verbose=2 "$bundle/Contents/Helpers/miri-engine"
 codesign --verify --deep --strict --verbose=2 "$bundle"
 if ! $release && [[ "$identity" == - ]]; then
