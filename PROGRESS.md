@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-25 on branch `feat/public-miri-cli-802`
+Updated: 2026-12-26 on branch `feat/shortcut-cheat-sheet-801-land`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **26 Dec 2026 (On-demand shortcut cheat sheet HUD, `feat/shortcut-cheat-sheet-801-land`, [#801](https://github.com/samanyudas/miri/issues/801), [engine PR #289](https://github.com/samanyudas/paneru/pull/289), [#290](https://github.com/samanyudas/paneru/pull/290)):** Added an on-demand floating shortcut cheat sheet HUD (`CheatSheet.swift`, `CheatSheetController.swift`, `CheatSheetView.swift`) that opens after holding `⌃⌥` alone for 500 ms (via the new `cheat_sheet_hold` engine event in `vendor/paneru`) or immediately on `⌃⌥/` (`[miri].cheat_sheet_shortcut`) without stealing window focus.
+  Shows active bindings in a 3-column grouped layout with live modifier highlighting when `⇧` or `⌘` is added while holding, hides per-app excluded chords, disables hold-to-show while VoiceOver, `ShortcutRecorder`, or paused management is active, supports transient `Escape` and click-outside dismissal in toggle mode, and adds the **Hold ⌃⌥ to show shortcut cheat sheet** setting (`[miri].cheat_sheet_hold`) across all 22 languages.
+  Hoisted `engineClient.subscribeEvents()` into a single shared `AppModel` stream for Miri dock and cheat sheet hold events, extended `verify-miri` with `--cheat-sheet` capture and `--hold-modifiers`, pinned `vendor/paneru` to `fdbb0e14`, and moved `sync-commit` to it.
 - **25 Dec 2026 (Public `miri` CLI, `feat/public-miri-cli-802`, [#802](https://github.com/samanyudas/miri/issues/802)):** Shipped a thin, Miri-owned `miri` CLI (`MiriCLI` target bundled at `Contents/Resources/bin/miri` in `Miri.app` and `Miri Developer.app`, with Homebrew cask `binary` stanza in `scripts/render-homebrew-cask.py`) communicating directly over Mach IPC with the bundle's own `miri-engine` (`io.github.samanyudas.miri.engine` vs `.dev.engine`, no `--dev` flag and no new `Miri.app` IPC).
   Supports allowlisted `miri window ...` commands (fire-and-forget exit `0`, rejecting non-`window`, `virtual*`, and `tabbeddisplay` commands with exit `2`), `miri query state` versioned JSON (`version: 1`, `strips`, and nullable `display_id` per window), and Miri-owned runtime error wording (`Miri is not managing windows. Open Miri to see why.`), plus [docs/cli.md](docs/cli.md) with Raycast Script Command examples.
 - **25 Dec 2026 (Profile Miri and reduce CPU/wakeups, `perf/profile-hotspots`, [engine PR #287](https://github.com/samanyudas/paneru/pull/287), [#288](https://github.com/samanyudas/paneru/pull/288)):** Profiled idle and 25-cycle `bench-scroll` runs on `Miri Developer.app` and cut combined idle CPU from 1.02% to 0.24-0.27% (-74% to -76%) and combined active `bench-scroll` CPU from 25.11% to 12.99-13.45% (-46% to -48%), with `Miri` app active CPU down 70% (11.14% to 3.30-3.36%), instructions/cycle down 51% (307.9M to 149.3M), and wakeups down 78% (2,476 to 534-557).
@@ -37,23 +40,7 @@ The current milestone is the remaining open v1 work, such as [release delivery (
   The menu bar popover and the banner now use the macOS layout, text colors, symbols, accent color, and buttons (Sam's request), and a window clash is a warning instead of a crash.
   The popover header keeps the Miri icon (Sam, 24 Dec).
   Each popover notice is one line with one button, and titles are one weight lighter (Sam, 24 Dec). **Cancel Automatic Start** and **Show Logs in Finder** moved to **More options**.
-- **24 Dec 2026 (Late window slides, `fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), [engine PR #285](https://github.com/samanyudas/paneru/pull/285)):** With **Slide pictures of windows** on, some slides started late and jumped most of the way.
-  Pictures now rest one frame while macOS draws the cover, and routine window pictures wait while a modifier key is held.
-  A slide can still start late when no key is held or right as the keys go down.
-  Pinned `vendor/paneru` to `663ede79` and moved `sync-commit` to it.
-- **24 Dec 2026 (Full-height stacks and one Column Stack Picker, `feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), [engine PR #280](https://github.com/samanyudas/paneru/pull/280)):** Added **Stack layout** (`Split height` / `Full height`) to Settings with a live preview, and one **Column Stack Picker** in Miri dock, the wider list with a tinted **Active** row that Sam chose.
-  With **Slide pictures of windows** on, `⌃⌥↑` and `⌃⌥↓` slide the windows of a full-height stack, and layout changes and moves beside it slide pictures too.
-  Pictures now show the focus each window has and sit in shared memory.
-  Pinned `vendor/paneru` to `0edb88cf` and moved `sync-commit` to it.
-- **24 Dec 2026 (Random engine tests with misbehaving apps and displays, `test/random-faults-760`, [#760](https://github.com/samanyudas/miri/issues/760), [engine PR #283](https://github.com/samanyudas/paneru/pull/283)):** Random engine tests only pressed Miri's own commands, so they never tried a hung app, a late move, or a display unplugged at a bad moment.
-  They do now, and they find [#754](https://github.com/samanyudas/miri/issues/754), [#657](https://github.com/samanyudas/miri/issues/657), and [#377](https://github.com/samanyudas/miri/issues/377) again when those fixes are turned off.
-  The pin fixes the bugs they found: [#769](https://github.com/samanyudas/miri/issues/769), [#770](https://github.com/samanyudas/miri/issues/770), [#771](https://github.com/samanyudas/miri/issues/771), [#779](https://github.com/samanyudas/miri/issues/779), [#780](https://github.com/samanyudas/miri/issues/780), and 17 that were not reproduced in the app.
-  Known gap: about 1 in 6,000 random sequences still fails, so about one nightly run in 25 can fail with a seed to replay.
-  Pinned `vendor/paneru` to `fdde2038` and moved `sync-commit` to it.
-- **24 Dec 2026 (Clash guard stopped Miri with no other window manager, `chore/pin-clash-tuck-281`, engine PR [#281](https://github.com/samanyudas/paneru/pull/281)):** The engine tucked hidden columns at 5 pt, macOS lifted them to 32 pt, and the guard read that as another app moving windows.
-  The engine now tucks at 32 pt. Pinned `vendor/paneru` to `22f82019` and moved `sync-commit` to it.
-  Live run `20261224-043041` (engine `e18ce134`, which contains the fix): 250 fast scroll steps over Miri dock on two displays, 0 stops.
-- **12-23 Dec 2026 (Earlier milestones):** `v0.1.6` release and [#698](https://github.com/samanyudas/miri/issues/698), `WriteSink::begin` removal ([#758](https://github.com/samanyudas/miri/issues/758)), nightly checks, maximize preview fix, replaced-config reload ([#765](https://github.com/samanyudas/miri/issues/765)), smooth dim fade ([#752](https://github.com/samanyudas/miri/issues/752)), permanent latest DMG URL, auto-stop on competing window managers and external window clashes, trackpadless setup ([#759](https://github.com/samanyudas/miri/issues/759)), VoiceOver Caps Lock note ([#755](https://github.com/samanyudas/miri/issues/755)), per-display auto-center ([#586](https://github.com/samanyudas/miri/issues/586)), clean-copy UI pass ([#747](https://github.com/samanyudas/miri/pull/747)), Window by window + Always center swipes ([#748](https://github.com/samanyudas/miri/pull/748)), Find a Window Spotlight redesign ([#743](https://github.com/samanyudas/miri/pull/743)), and earlier milestones live in `git log`.
+- **12-24 Dec 2026 (Earlier milestones):** Random engine fault tests ([#760](https://github.com/samanyudas/miri/issues/760), [engine PR #283](https://github.com/samanyudas/paneru/pull/283)), clash-tuck 32 pt fix ([engine PR #281](https://github.com/samanyudas/paneru/pull/281)), full-height stacks and Column Stack Picker ([#777](https://github.com/samanyudas/miri/issues/777), [engine PR #280](https://github.com/samanyudas/paneru/pull/280)), late window slide fix ([#785](https://github.com/samanyudas/miri/issues/785), [engine PR #285](https://github.com/samanyudas/paneru/pull/285)), `v0.1.6` release, and earlier milestones live in `git log`.
 
 ## Next
 
@@ -79,6 +66,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **26 Dec 2026 (`feat/shortcut-cheat-sheet-801-land`, [#801](https://github.com/samanyudas/miri/issues/801), engine `fdbb0e14`):** `make check` (lint, 188 harness tests, Swift lint, 22-language strings, engine lint/tests, signed app build, 469 `MiriCoreTests` + 7 `MiriTests`, `e2e` selftests, DMG package), `make verify` (all TLA+ models), and the full local `paneru` CI matrix (`fmt`, all 4 `clippy` passes, `fuzz` check, `--no-default-features` and default-feature tests) pass.
+  Live `verify-miri` runs `20261226-000940` (Before `main` baseline), `20261226-001111` (all 14 live checks), and `20261226-001330` (German `cutoff` 0 cut off + German HUD capture) verified `⌃⌥/` toggle without stealing focus, transient `Escape` (`S7`) and click-outside dismissal, 500 ms `⌃⌥` hold + live `⇧` highlight + immediate release hide, `S1` hold-to-toggle promotion, normal chords without popping the sheet, `[miri].cheat_sheet_hold` toggle off/on, `S3` `ShortcutRecorder` hold suppression, paused-management suppression, English/German `cutoff` (0 cut off), and 5-window layout restoration.
+  Opus review loops (`claude-opus-5-6` on `high`) approved both the engine (`paneru#289`, 2 rounds) and Swift app (2 rounds).
 - **25 Dec 2026 (`feat/public-miri-cli-802`, [#802](https://github.com/samanyudas/miri/issues/802)):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, signed app build with `Contents/Resources/bin/miri`, 457 `MiriCoreTests` + 5 `MiriTests`, `e2e` selftests, DMG package with CLI signature verification) passes.
   Live `verify-miri` run `20261225-224020` on `Miri Developer.app` verified pre-begin bundle isolation against running `/Applications/Miri.app`, symlink invocation (`miri 0.0.1`), `miri query state` (`version: 1`, `strips`, `display_id`), `miri window focus west|east|id`, `maximize` toggle (`1021 -> 2042 -> 1021`), `center`, exit-`2` rejections (`quit`, `restart`, `state`, `window tabbeddisplay`, `window virtual 1`, `--dev`, `query active`), paused-management exit-`1` Miri error, resume, and 6-window layout restoration.
   Opus review loop (`claude-opus-5-6` on `high`) approved code in 2 rounds (`S1`-`S4`, `S6` fixed; `S5` release-workflow smoke check deferred as follow-up).
@@ -91,17 +81,4 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 - **24 Dec 2026 (`feat/license-activation-deep-link-775`, [#775](https://github.com/samanyudas/miri/issues/775)):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, 433 Swift tests including 8 deep-link tests, e2e selftests, DMG package) and `make verify-license-manager` (2,729 states) pass.
   Live runs `20261224-204354` and `20261224-205936` on `Miri Developer.app` verified cold-launch and warm-launch `miri://activate?key=...`, invalid-key rejection, 1-click replacement confirmation with retry preservation on error and Cancel dismissal, and byte-for-byte `license.dat` and 7-window layout restoration.
   Opus review loop (`claude-opus-5-6` on `high`) approved in 2 rounds.
-- **24 Dec 2026 (`fix/clash-notice-ui`):** `make lint`, `make swift-lint`, `make strings` (22 languages), and `make swift-test` (425 tests) pass.
-  The new size tests fail in all 5 cases with the old sizing.
-  Live runs `20261224-070333` (after) and `20261224-070415` (before), on this branch merged with `main` plus engine `fdde2038` and paneru#282: a real fight over two test windows stopped the engine, the whole banner showed, its close button and the popover's `Restart Engine` worked, and Miri resumed after a stand-in `yabai` quit.
-  Those runs show the first wording. Run `20261224-080006` repeated the check with the one-line notices, and the banner's own `Restart Engine` button worked too.
-  Runs `20261224-174829` and `20261224-182013` checked the final popover and the banner in Dark, also in German and Russian (395 of at most 400 pt wide).
-  `gpt-6.3-astra` approved after 2 rounds.
-  Run `20261224-072650` (paneru#282): with the Accessibility permission off, the engine exited 4 times with 77 and opened no dialog of its own.
-- **24 Dec 2026 (`fix/late-slide-start-785`, [#785](https://github.com/samanyudas/miri/issues/785), engine `663ede79`):** Every engine CI command passes on Sam's Mac (2,194 tests, 2,302 with default features), as GitHub had no free macOS runner for one job.
-  Slides filmed with test windows: 3 of 70 started late before (`20261224-145802`, `20261224-151711`), and 0 of 100 after (`20261224-150106`, `20261224-150349`, `20261224-151936`).
-- **24 Dec 2026 (`feat/full-height-stacks-dock-picker-777`, [#777](https://github.com/samanyudas/miri/issues/777), engine `0edb88cf`):** Engine tests pass (2,191 and 2,299 with default features), and so do all Paneru models.
-  Live runs `20261224-120135` (12 slides, landed in 258 to 295 ms) and `20261224-120352` (picker for 2, 3, and 5 apps and 5 windows of one app) used test windows, and Sam approved the pace.
-  Sam checked that a fast two-finger scroll over Miri dock no longer brings up the clash message.
-  A 3-round review with `gpt-6.3-astra` ended in approval.
-- **22-23 Dec 2026 (`v0.1.6`, `feat/auto-stop-window-clash`, `feat/latest-dmg-url`, and earlier):** Earlier verification entries live in `git log`.
+- **22-24 Dec 2026 (Earlier verifications):** Clash notice UI, late slide start ([#785](https://github.com/samanyudas/miri/issues/785)), full-height stacks ([#777](https://github.com/samanyudas/miri/issues/777)), `v0.1.6`, and earlier verification entries live in `git log`.
