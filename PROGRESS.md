@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-25 on branch `perf/profile-hotspots`
+Updated: 2026-12-25 on branch `feat/public-miri-cli-802`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **25 Dec 2026 (Public `miri` CLI, `feat/public-miri-cli-802`, [#802](https://github.com/samanyudas/miri/issues/802)):** Shipped a thin, Miri-owned `miri` CLI (`MiriCLI` target bundled at `Contents/Resources/bin/miri` in `Miri.app` and `Miri Developer.app`, with Homebrew cask `binary` stanza in `scripts/render-homebrew-cask.py`) communicating directly over Mach IPC with the bundle's own `miri-engine` (`io.github.samanyudas.miri.engine` vs `.dev.engine`, no `--dev` flag and no new `Miri.app` IPC).
+  Supports allowlisted `miri window ...` commands (fire-and-forget exit `0`, rejecting non-`window`, `virtual*`, and `tabbeddisplay` commands with exit `2`), `miri query state` versioned JSON (`version: 1`, `strips`, and nullable `display_id` per window), and Miri-owned runtime error wording (`Miri is not managing windows. Open Miri to see why.`), plus [docs/cli.md](docs/cli.md) with Raycast Script Command examples.
 - **25 Dec 2026 (Profile Miri and reduce CPU/wakeups, `perf/profile-hotspots`, [engine PR #287](https://github.com/samanyudas/paneru/pull/287), [#288](https://github.com/samanyudas/paneru/pull/288)):** Profiled idle and 25-cycle `bench-scroll` runs on `Miri Developer.app` and cut combined idle CPU from 1.02% to 0.24-0.27% (-74% to -76%) and combined active `bench-scroll` CPU from 25.11% to 12.99-13.45% (-46% to -48%), with `Miri` app active CPU down 70% (11.14% to 3.30-3.36%), instructions/cycle down 51% (307.9M to 149.3M), and wakeups down 78% (2,476 to 534-557).
   Engine changes: cached `screen_locked()` via `WorkspaceObserver` lock/unlock notifications with a 2 s TTL and added an uncached `screen_locked_fresh()` re-check right before destructive window removal, cached display UUIDs and gated `showing_edge_slices`/`present_slices` when shared edge slices or DEBUG logging are off, coalesced mid-motion geometry-only `OnScreenChanged` broadcasts (80 ms), added fast paths for disabled covers and window dimming, switched CLI `QueryPayload` rendering to direct `serde_json::to_string`, and skipped `tracing_subscriber` setup for pure client CLI subcommands.
   App changes: moved periodic competing-WM process scanning off `@MainActor` with zero per-PID string allocations (covering all competing managers including `Amethyst`), filtered `didLaunchApplicationNotification` in O(1), raised fallback trust poll to 1 s, moved Miri dock lens and focus-rail spring animations from SwiftUI's 120 Hz CPU loop to GPU-composited `CALayer` `CASpringAnimation` with dynamic Light/Dark color resolution, isolated outer chrome shadows onto the backdrop pill, made `DockColumnSlotView` `Equatable`, and coalesced same-strip dock refreshes.
@@ -77,6 +79,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **25 Dec 2026 (`feat/public-miri-cli-802`, [#802](https://github.com/samanyudas/miri/issues/802)):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, signed app build with `Contents/Resources/bin/miri`, 457 `MiriCoreTests` + 5 `MiriTests`, `e2e` selftests, DMG package with CLI signature verification) passes.
+  Live `verify-miri` run `20261225-224020` on `Miri Developer.app` verified pre-begin bundle isolation against running `/Applications/Miri.app`, symlink invocation (`miri 0.0.1`), `miri query state` (`version: 1`, `strips`, `display_id`), `miri window focus west|east|id`, `maximize` toggle (`1021 -> 2042 -> 1021`), `center`, exit-`2` rejections (`quit`, `restart`, `state`, `window tabbeddisplay`, `window virtual 1`, `--dev`, `query active`), paused-management exit-`1` Miri error, resume, and 6-window layout restoration.
+  Opus review loop (`claude-opus-5-6` on `high`) approved code in 2 rounds (`S1`-`S4`, `S6` fixed; `S5` release-workflow smoke check deferred as follow-up).
 - **25 Dec 2026 (`perf/profile-hotspots`, [engine PR #287](https://github.com/samanyudas/paneru/pull/287), [#288](https://github.com/samanyudas/paneru/pull/288), engine `76657a74`):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, signed app build, 445 `MiriCoreTests` + 5 `MiriTests`, 2,201 engine tests, `e2e` selftests, DMG package), default-feature engine CI (2,309 tests, fuzz check), `make verify-engine-lifecycle` (18,726 states), and `make verify-paneru-invariants` (all 7 models) pass.
   Live `verify-miri` runs `20261225-082108`, `20261225-083340`, `20261225-093359`, and `20261225-093519` verified `bench-scroll` (25 cycles, 150 keys on emptied Display 1, 0 failures), 10 s idle `procrusage`, before/after `--dock` video recordings, and 7-window layout restoration.
   Opus review loop (`claude-opus-5-6` on `high`) approved in 2 rounds (`S1`, `S2`, `S4`, `S5` fixed in Miri; `S3` fixed in [#288](https://github.com/samanyudas/paneru/pull/288)).
