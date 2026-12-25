@@ -245,11 +245,15 @@ jobs:
           key: ${{ steps.swift-cache.outputs.cache-primary-key }}
 
   engine:
-    name: Engine lint and tests on macOS 27
+    name: Engine (${{ matrix.shard }}) on macOS 27
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [lint-and-lifecycle, unit-and-integration]
     env:
       # Keep external deps (such as Bevy) at opt-level=1 from .cargo/config.toml while workspace crates stay at opt-level=0 and CI drops full DWARF.
       CARGO_INCREMENTAL: "0"
@@ -298,9 +302,8 @@ jobs:
               if os.path.exists(path) and not os.path.islink(path):
                   os.utime(path, (ts, ts))
           PY
-      # Only main saves, and pull requests restore main's cache. GitHub scopes a cache to the branch that saved it,
-      # so pull request saves would never be read by other pull requests and would evict main's cache.
-      # Engine lint and tests share one runner to cut macOS queue contention and duplicate Rust setup.
+      # Only main saves, and pull requests restore main's cache. Only one shard saves the shared Swatinem/rust-cache
+      # so the two shards do not race writing the same external-crate cache key.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         env:
           # The action runs cargo inside vendor/paneru, where the engine's own rust-toolchain.toml asks for stable.
@@ -308,14 +311,17 @@ jobs:
         with:
           workspaces: vendor/paneru
           key: line-tables
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 'lint-and-lifecycle' }}
       # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin matches.
+      # Fall back to the pre-shard exact-pin key so the transition stays warm on first run.
       - name: Restore Paneru crate cache
         id: paneru-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
-          key: v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          key: v2-paneru-crate-engine-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: |
+            v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Set up sccache (Cloudflare R2)
         id: sccache
         uses: ./.github/actions/setup-sccache-r2
@@ -326,8 +332,8 @@ jobs:
           access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
           secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
           gh-token: ${{ github.token }}
-      - run: make engine-lint
-      - run: make engine-test
+      - name: Run engine shard
+        run: scripts/run-engine-shard.sh "${{ matrix.shard }}"
       - name: Log Paneru pin cache hit
         if: always()
         run: echo "paneru_pin_cache_hit=${{ steps.paneru-cache.outputs.cache-hit || 'false' }}"
