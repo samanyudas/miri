@@ -33,6 +33,15 @@ LINT_ONLY_FILES = {
 }
 VERIFY_ENGINE_LIFECYCLE_PREFIXES = ("verification/engine-lifecycle/",)
 VERIFY_LICENSE_MANAGER_PREFIXES = ("verification/license-manager/",)
+VERIFY_PANERU_PREFIXES = (
+    "verification/capture-access/",
+    "verification/cover-morph/",
+    "verification/display-reconcile/",
+    "verification/drag-tiling/",
+    "verification/focus-history/",
+    "verification/swipe-settle/",
+    "verification/window-writer/",
+)
 VERIFY_LICENSE_MANAGER_FILES = {"scripts/verify-license-manager.py"}
 VERIFY_PANERU_FILES = {"scripts/verify-paneru-invariants.py"}
 # scripts/verify-engine-lifecycle.py provides shared TLC/Java download helpers imported by all verify scripts.
@@ -115,11 +124,9 @@ def jobs_for_path(path: str) -> frozenset[str]:
         return frozenset({"verify", "verify_engine_lifecycle"})
     if path.startswith(VERIFY_LICENSE_MANAGER_PREFIXES) or path in VERIFY_LICENSE_MANAGER_FILES:
         return frozenset({"verify", "verify_license_manager"})
-    if path in VERIFY_PANERU_FILES:
+    if path.startswith(VERIFY_PANERU_PREFIXES) or path in VERIFY_PANERU_FILES:
         return frozenset({"verify", "verify_paneru"})
     if path.startswith(VERIFY_ONLY_PREFIXES):
-        if path.startswith("verification/"):
-            return frozenset({"verify", "verify_paneru"})
         return frozenset({"verify"}) | VERIFY_DOMAIN_JOBS
     if path.startswith(SWIFT_ONLY_PREFIXES) or path in SWIFT_ONLY_FILES:
         return frozenset({"swift"})

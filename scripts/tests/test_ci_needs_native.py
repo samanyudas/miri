@@ -241,6 +241,17 @@ class CiNeedsNativeTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
 
+    def test_unknown_verification_subdir_runs_all_verify_domains(self):
+        self.assertEqual(
+            self.decide({"verification/new-model/NewModel.tla": "x\n"}),
+            self.expect_jobs(
+                verify=True,
+                verify_engine_lifecycle=True,
+                verify_license_manager=True,
+                verify_paneru=True,
+            ),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
