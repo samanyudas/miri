@@ -190,5 +190,23 @@ class TranslationCheckTest(unittest.TestCase):
                          (1, ["ru: plural form other missing: %lld displays"]))
 
 
+class SyncStringsPrebuiltTest(unittest.TestCase):
+    def test_sync_strings_rejects_incomplete_stringsdata_dir(self):
+        script = Path(__file__).resolve().parents[1] / "sync-strings.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                ["bash", str(script), "--check", "--stringsdata", tmp],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Missing .stringsdata", result.stderr)
+
+    def test_ci_swift_job_emits_stringsdata_in_swift_test(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("-emit-localized-strings-path", workflow)
+        self.assertIn("scripts/sync-strings.sh --check --stringsdata .build/stringsdata", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,18 +39,78 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # Reuse main's Swift test build cache (read-only) so nightly skips cold recompilation.
+      - name: Restore Swift source timestamps
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          for path in subprocess.check_output(["git", "ls-files", "Package.swift", "Sources", "Tests"], text=True).splitlines():
+              ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
+              os.utime(path, (ts, ts))
+          PY
+      - name: Prepare Sparkle framework
+        run: |
+          scripts/fetch-sparkle.sh
+          python3 - <<'PY'
+          import os, subprocess
+          ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", "scripts/fetch-sparkle.sh"], text=True).strip())
+          for root, dirs, files in os.walk("vendor/Sparkle.xcframework", topdown=False):
+              for name in files + dirs:
+                  path = os.path.join(root, name)
+                  if not os.path.islink(path):
+                      os.utime(path, (ts, ts))
+          os.utime("vendor/Sparkle.xcframework", (ts, ts))
+          PY
+      - name: Restore Swift build cache
+        id: swift-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: v1-swift-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'Tests/**/*.swift') }}
+          restore-keys: |
+            v1-swift-test-${{ runner.os }}-${{ runner.arch }}-
+            v0-swift-test-${{ runner.os }}-${{ runner.arch }}-
       - name: Run scaled MiriCore property tests
         env:
           MIRI_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
           MIRI_PROP_SEED: ${{ env.PROP_SEED }}
+          MATCHED_CACHE_KEY: ${{ steps.swift-cache.outputs.cache-matched-key }}
         run: |
-          scripts/fetch-sparkle.sh
-          swift test --filter MiriCorePropertyTests
+          # Match PR #793's compiler flags when reusing a v1-swift-test cache so SwiftPM avoids a full rebuild.
+          if [[ "$MATCHED_CACHE_KEY" == v1-swift-test-* ]]; then
+            mkdir -p "$RUNNER_TEMP/stringsdata"
+            swift test --filter MiriCorePropertyTests \
+              -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$RUNNER_TEMP/stringsdata"
+          else
+            swift test --filter MiriCorePropertyTests
+          fi
 
   engine-deep-properties:
     name: Engine deep property and fuzz tests
     runs-on: xcode-27
     timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      PANERU_CRATE_CACHE_PATHS: |
+        vendor/paneru/target/debug/paneru
+        vendor/paneru/target/debug/paneru.d
+        vendor/paneru/target/debug/libpaneru*
+        vendor/paneru/target/debug/deps/paneru-*
+        vendor/paneru/target/debug/deps/paneru_*
+        vendor/paneru/target/debug/deps/libpaneru*
+        vendor/paneru/target/debug/deps/displays_and_spaces-*
+        vendor/paneru/target/debug/deps/drag_and_stacks-*
+        vendor/paneru/target/debug/deps/interaction_and_input-*
+        vendor/paneru/target/debug/deps/layout_and_tiling-*
+        vendor/paneru/target/debug/deps/lifecycle_and_invariants-*
+        vendor/paneru/target/debug/deps/strip_cover_and_slices-*
+        vendor/paneru/target/debug/.fingerprint/paneru-*
+        vendor/paneru/target/debug/.fingerprint/paneru_*
+        vendor/paneru/target/debug/build/paneru-*
+        vendor/paneru/target/debug/build/paneru_*
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,11 +121,44 @@ jobs:
         run: |
           rustup toolchain install
           echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - name: Pin Paneru timestamps and revision
+        id: paneru
+        run: |
+          rev=$(git -C vendor/paneru rev-parse HEAD)
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import os, subprocess
+          ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
+          for rel in subprocess.check_output(["git", "-C", "vendor/paneru", "ls-files"], text=True).splitlines():
+              path = os.path.join("vendor/paneru", rel)
+              if os.path.exists(path) and not os.path.islink(path):
+                  os.utime(path, (ts, ts))
+          PY
+      # Keep this job's own rust-cache (Swatinem/rust-cache namespaces by job ID) and overlay CI's exact-pin Paneru crates.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
+          key: line-tables
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Restore Paneru crate cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
+          key: v2-paneru-crate-engine-unit-and-integration-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: |
+            v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
+      - name: Set up sccache (Cloudflare R2)
+        id: sccache
+        uses: ./.github/actions/setup-sccache-r2
+        with:
+          account-id: ${{ vars.R2_ACCOUNT_ID }}
+          bucket: ${{ vars.SCCACHE_R2_BUCKET }}
+          rw-mode: READ_ONLY
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+          gh-token: ${{ github.token }}
       # Every randomized engine test is named prop_*, in whichever crate or suite it lives.
       # Cargo passes when a filter matches no test, so the last line checks that some ran.
       - name: Run scaled Paneru property and parser fuzz tests
@@ -77,6 +170,9 @@ jobs:
           env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml \
             --target-dir vendor/paneru/target --locked --no-default-features --no-fail-fast prop_ | tee prop.log
           grep -Eq '^test result: ok\. [1-9]' prop.log || { echo "::error::No property test ran"; exit 1; }
+      - name: Stop sccache and check R2 stats
+        if: always() && steps.sccache.outputs.enabled == 'true'
+        uses: ./.github/actions/stop-sccache-r2
 
   engine-libfuzzer:
     name: Engine libFuzzer sweep
@@ -88,7 +184,11 @@ jobs:
           persist-credentials: false
           submodules: true
       - name: Install nightly Rust for libFuzzer
-        run: rustup toolchain install nightly --profile minimal --component llvm-tools-preview
+        id: nightly_rust
+        run: |
+          rustup toolchain install nightly --profile minimal --component llvm-tools-preview
+          # Include the nightly build date so a newer nightly saves a fresh cache instead of hitting a stale exact key.
+          echo "version=$(rustc +nightly --version | awk '{print $2 "-" $4}' | tr -d ')')" >> "$GITHUB_OUTPUT"
       - name: Cache cargo-fuzz binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -99,6 +199,13 @@ jobs:
           if ! command -v cargo-fuzz >/dev/null 2>&1; then
             cargo +nightly install --locked cargo-fuzz
           fi
+      - name: Cache libFuzzer build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor/paneru/fuzz/target
+          key: v1-paneru-fuzz-target-${{ runner.os }}-${{ runner.arch }}-${{ steps.nightly_rust.outputs.version }}-${{ hashFiles('vendor/paneru/fuzz/Cargo.lock', 'vendor/paneru/Cargo.lock') }}
+          restore-keys: |
+            v1-paneru-fuzz-target-${{ runner.os }}-${{ runner.arch }}-
       - name: Cache libFuzzer corpus
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -106,16 +213,35 @@ jobs:
           key: v0-paneru-fuzz-corpus-${{ github.run_id }}
           restore-keys: |
             v0-paneru-fuzz-corpus-
-      - name: Run time-boxed libFuzzer targets
+      # Build all targets once (cargo-fuzz accepts at most one target argument, and builds all targets with none),
+      # then run all 3 fuzzers concurrently (one per core) instead of serially.
+      - name: Run time-boxed libFuzzer targets in parallel
         env:
           FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '45' }}
         run: |
           cd vendor/paneru
-          for target in fuzz_argv fuzz_wire fuzz_windowset; do
-            echo "::group::Fuzzing $target (${FUZZ_SECONDS}s)"
-            env -u CARGO_BUILD_TARGET cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS"
-            echo "::endgroup::"
+          targets=(fuzz_argv fuzz_wire fuzz_windowset)
+          env -u CARGO_BUILD_TARGET cargo +nightly fuzz build
+          log_dir=$(mktemp -d)
+          pids=()
+          for target in "${targets[@]}"; do
+            env -u CARGO_BUILD_TARGET cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS" >"$log_dir/$target.log" 2>&1 &
+            pids+=($!)
           done
+          failed=0
+          for i in "${!targets[@]}"; do
+            target="${targets[$i]}"
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::Fuzzing $target (${FUZZ_SECONDS}s, exit $status)"
+            cat "$log_dir/$target.log"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::Fuzz target $target failed with exit code $status"
+              failed=1
+            fi
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -154,6 +280,8 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.toolchain }}
         with:
           workspaces: vendor/paneru
+          key: mutants-debug0
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.worker == 0 }}
       - name: Cache cargo-mutants binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -170,7 +298,7 @@ jobs:
       - name: Test the unmutated engine
         env:
           CARGO_INCREMENTAL: "1"
-        run: env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml --workspace --no-default-features
+        run: env -u CARGO_BUILD_TARGET cargo test --manifest-path vendor/paneru/Cargo.toml --workspace --no-default-features --no-fail-fast
       # The engine code lives in workspace crates, and cargo-mutants finds nothing there without --workspace.
       # --in-place keeps the build below .cargo/config.toml, whose optimized dependencies keep the tests fast.
       # Exit codes 2 and 3 mean that mutants survived or timed out, which the report step lists.
