@@ -150,14 +150,59 @@ def run_tlc_rules(
         )
 
 
-# Short-lived single-worker TLC JVMs run in parallel; SerialGC + C1-only + bounded heap avoid GC/JIT thread contention.
+# Short-lived single-worker TLC JVMs run in parallel for invariants and mutants; SerialGC + C1-only + bounded heap
+# avoid startup overhead. Baseline temporal properties explore the full state graph and Büchi tableau, where C2 JIT
+# + ParallelGC + multi-worker TLC cuts wall time by ~4x.
 JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
+PROPERTY_JVM_FLAGS = ["-XX:+UseParallelGC", "-Xms64m", "-Xmx512m"]
+# Ordered heaviest-first so round-robin sharding balances CI shards evenly.
+HEAVY_PROPERTIES_ORDER = (
+    "BlockedPollResumes",
+    "CompetingManagerStops",
+    "RecoveryPollStops",
+    "BlockedEngineStops",
+    "PendingRecoveryCompletes",
+    "BlockedPollStops",
+    "QuitFinishes",
+)
 DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
+
+
+def parse_shard(raw: str | None) -> tuple[int, int] | None:
+    if raw is None:
+        return None
+    match = re.fullmatch(r"(\d+)/(\d+)", raw)
+    if not match:
+        raise ValueError(f"invalid --shard {raw!r}; expected K/N (for example 1/3)")
+    index, total = int(match.group(1)), int(match.group(2))
+    if total < 1 or not (1 <= index <= total):
+        raise ValueError(f"invalid --shard {raw!r}; K must be in 1..N")
+    return index, total
+
+
+def _ordered_properties() -> list[str]:
+    rank = {name: i for i, name in enumerate(HEAVY_PROPERTIES_ORDER)}
+    return sorted(PROPERTIES, key=lambda name: (rank.get(name, len(rank)), PROPERTIES.index(name)))
+
+
+def _select_shard(items: list, shard: tuple[int, int] | None) -> list:
+    if shard is None:
+        return items
+    index, total = shard
+    return [item for i, item in enumerate(items) if (i % total) == (index - 1)]
+
+
+def _tlc_jvm_and_workers(properties: list[str], mutant: str) -> tuple[list[str], int]:
+    if properties and mutant == "none":
+        workers = max(1, min(4, os.cpu_count() or 1))
+        return PROPERTY_JVM_FLAGS, workers
+    return JVM_FLAGS, 1
 
 
 def _run_tlc_rules(
     java: str, jar: str, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
+    jvm_flags, workers = _tlc_jvm_and_workers(properties, mutant)
     with tempfile.TemporaryDirectory() as tmp:
         # TLC looks for the config next to the spec, so both go in the scratch folder.
         (Path(tmp) / SPEC.name).write_bytes(SPEC.read_bytes())
@@ -166,8 +211,8 @@ def _run_tlc_rules(
         cfg_lines += [f"PROPERTY {rule}" for rule in properties]
         (Path(tmp) / "check.cfg").write_text("\n".join(cfg_lines) + "\n")
         result = subprocess.run(
-            [java, *JVM_FLAGS, f"-Djava.io.tmpdir={tmp}", "-cp", jar, "tlc2.TLC",
-             "-workers", "1", "-metadir", "states", "-config", "check.cfg", SPEC.name],
+            [java, *jvm_flags, f"-Djava.io.tmpdir={tmp}", "-cp", jar, "tlc2.TLC",
+             "-workers", str(workers), "-metadir", "states", "-config", "check.cfg", SPEC.name],
             cwd=tmp, capture_output=True, text=True, timeout=TLC_TIMEOUT,
         )
     output = result.stdout + result.stderr
@@ -184,45 +229,61 @@ def check_all_rules(
     include_mutants: bool,
     runner=run_tlc_rules,
     single_runner=run_tlc,
+    shard: tuple[int, int] | None = None,
 ) -> list[tuple[str, str, str, str]]:
     """Checks all baseline rules (batching invariants into one JVM when no findings are expected) plus mutants."""
     all_rules = INVARIANTS + PROPERTIES
-    mutant_jobs = [(rule, mutant) for mutant, rule in MUTANTS.items()] if include_mutants else []
+    all_mutant_jobs = [(rule, mutant) for mutant, rule in MUTANTS.items()] if include_mutants else []
+    mutant_jobs = _select_shard(all_mutant_jobs, shard)
+    run_invariants = shard is None or shard[0] == 1
     batch_none = not KNOWN_FINDINGS and bool(INVARIANTS)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        if batch_none:
-            # Batch multiple temporal properties only when there is at most one; checking 4 liveness tableaux
-            # in a single worker serializes them onto one core and becomes the critical-path straggler.
-            batched_properties = PROPERTIES if len(PROPERTIES) <= 1 else []
-            parallel_properties = [] if batched_properties else PROPERTIES
-            batched_rules = INVARIANTS + batched_properties
+    if batch_none:
+        # Batch multiple temporal properties only when there is at most one; checking multiple liveness tableaux
+        # in one JVM serializes them. Each baseline property uses multi-worker C2 TLC, so run properties sequentially
+        # to give TLC all available cores without oversubscribing, then fan out fast single-worker invariants/mutants.
+        batched_properties = PROPERTIES if len(PROPERTIES) <= 1 else []
+        parallel_properties = [] if batched_properties else _select_shard(_ordered_properties(), shard)
+        batched_rules = (INVARIANTS + batched_properties) if run_invariants else []
 
-            combined_future = pool.submit(runner, java, jar, INVARIANTS, batched_properties, "none")
-            property_futures = [
-                (prop, pool.submit(single_runner, java, jar, prop, "none"))
-                for prop in parallel_properties
-            ]
+        property_results = [
+            ("none", *single_runner(java, jar, prop, "none"))
+            for prop in parallel_properties
+        ]
+        # Restore original PROPERTIES order when unsharded so output order matches existing expectations.
+        if shard is None and parallel_properties:
+            by_prop = {rule: entry for entry in property_results for _, rule, _, _ in [entry]}
+            property_results = [by_prop[prop] for prop in PROPERTIES]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+            combined_future = (
+                pool.submit(runner, java, jar, INVARIANTS, batched_properties, "none")
+                if run_invariants
+                else None
+            )
             mutant_futures = [
                 (mutant, rule, pool.submit(single_runner, java, jar, rule, mutant))
                 for rule, mutant in mutant_jobs
             ]
-            verdict, output = combined_future.result()
-            if verdict == "holds":
-                none_results = [("none", rule, "holds", output) for rule in batched_rules]
-            elif verdict == "error":
-                none_results = [("none", batched_rules[0], "error", output)]
-            else:
-                # Combined run found a violation; isolate per-rule verdicts and counterexample traces.
-                none_results = [
-                    ("none", *res)
-                    for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), batched_rules)
-                ]
-            property_results = [("none", *future.result()) for _, future in property_futures]
+            none_results: list[tuple[str, str, str, str]] = []
+            if combined_future is not None:
+                verdict, output = combined_future.result()
+                if verdict == "holds":
+                    none_results = [("none", rule, "holds", output) for rule in batched_rules]
+                elif verdict == "error":
+                    none_results = [("none", batched_rules[0], "error", output)]
+                else:
+                    # Combined run found a violation; isolate per-rule verdicts and counterexample traces.
+                    none_results = [
+                        ("none", *res)
+                        for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), batched_rules)
+                    ]
             mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
-            return none_results + property_results + mutant_results
+        return none_results + property_results + mutant_results
 
-        jobs = [(rule, "none") for rule in all_rules] + mutant_jobs
+    selected_rules = _select_shard(all_rules, shard)
+    jobs = [(rule, "none") for rule in selected_rules] + mutant_jobs
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         return list(pool.map(lambda job: (job[1], *single_runner(java, jar, *job)), jobs))
 
 
@@ -290,10 +351,16 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true", help="leave counterexamples out")
     parser.add_argument("--traces", action="store_true", help="also print the path of each mutant")
     parser.add_argument("--summary-md", type=Path, help="append a Markdown verification summary row to this path")
+    parser.add_argument("--shard", help="run only shard K/N of the rules and mutants (for example 1/3)")
     args = parser.parse_args()
 
+    try:
+        shard = parse_shard(args.shard)
+    except ValueError as error:
+        parser.error(str(error))
+
     java, jar = tools()
-    results = check_all_rules(java, jar, include_mutants=args.mutants)
+    results = check_all_rules(java, jar, include_mutants=args.mutants, shard=shard)
 
     unexpected = False
     for mutant, rule, verdict, output in results:
@@ -323,11 +390,12 @@ def main() -> int:
 
     if args.summary_md:
         rules_ok = sum(1 for m, _, v, _ in results if m == "none" and v == "holds")
-        rules_total = len(INVARIANTS) + len(PROPERTIES)
+        rules_total = sum(1 for m, _, _, _ in results if m == "none")
         mutants_ok = sum(1 for m, _, v, _ in results if m != "none" and v == "breaks")
-        mutants_total = len(MUTANTS) if args.mutants else 0
+        mutants_total = sum(1 for m, _, _, _ in results if m != "none")
+        shard_suffix = f" (shard {shard[0]}/{shard[1]})" if shard else ""
         with args.summary_md.open("a", encoding="utf-8") as fh:
-            fh.write("\n### Miri TLA+ models\n\n")
+            fh.write(f"\n### Miri TLA+ models{shard_suffix}\n\n")
             fh.write("| Model | Distinct states | Rules | Mutants caught |\n")
             fh.write("| --- | ---: | ---: | ---: |\n")
             fh.write(f"| `engine-lifecycle` (`EngineLifecycle.tla`) | {distinct_states} | {rules_ok}/{rules_total} | {mutants_ok}/{mutants_total} |\n")

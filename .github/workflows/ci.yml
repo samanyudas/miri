@@ -48,10 +48,32 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: make lint
 
-  verify:
-    name: Formal verification models
+  verify-engine-lifecycle:
+    name: Verify engine lifecycle (${{ matrix.shard }}/3)
     needs: changes
-    if: needs.changes.outputs.verify == 'true'
+    if: needs.changes.outputs.verify_engine_lifecycle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache TLC and Java runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/miri/verification
+          key: v0-verification-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/verify-engine-lifecycle.py') }}
+      - name: Run EngineLifecycle TLA+ model shard
+        run: python3 scripts/verify-engine-lifecycle.py --mutants --shard ${{ matrix.shard }}/3 --summary-md "$GITHUB_STEP_SUMMARY"
+
+  verify-license-manager:
+    name: Verify license manager
+    needs: changes
+    if: needs.changes.outputs.verify_license_manager == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -63,11 +85,30 @@ jobs:
         with:
           path: ~/.cache/miri/verification
           key: v0-verification-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/verify-engine-lifecycle.py') }}
-      - name: Run formal verification models
-        run: |
-          python3 scripts/verify-engine-lifecycle.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
-          python3 scripts/verify-license-manager.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
-          python3 scripts/verify-paneru-invariants.py --summary-md "$GITHUB_STEP_SUMMARY"
+      - name: Run LicenseManager TLA+ model
+        run: python3 scripts/verify-license-manager.py --mutants --summary-md "$GITHUB_STEP_SUMMARY"
+
+  verify-paneru:
+    name: Verify Paneru invariants (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.verify_paneru == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache TLC and Java runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/miri/verification
+          key: v0-verification-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/verify-engine-lifecycle.py') }}
+      - name: Run Paneru TLA+ models shard
+        run: python3 scripts/verify-paneru-invariants.py --shard ${{ matrix.shard }}/2 --summary-md "$GITHUB_STEP_SUMMARY"
 
   changes:
     name: Decide which CI jobs run
@@ -79,6 +120,9 @@ jobs:
       engine: ${{ steps.decide.outputs.engine }}
       app: ${{ steps.decide.outputs.app }}
       verify: ${{ steps.decide.outputs.verify }}
+      verify_engine_lifecycle: ${{ steps.decide.outputs.verify_engine_lifecycle }}
+      verify_license_manager: ${{ steps.decide.outputs.verify_license_manager }}
+      verify_paneru: ${{ steps.decide.outputs.verify_paneru }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +142,9 @@ jobs:
               echo engine=true
               echo app=true
               echo verify=true
+              echo verify_engine_lifecycle=true
+              echo verify_license_manager=true
+              echo verify_paneru=true
             } >> "$GITHUB_OUTPUT"
           fi
 
