@@ -56,9 +56,15 @@ import Testing
         let appSection = try #require(sheet.columns[2].sections.first { $0.id == "app" })
         #expect(appSection.entries.map(\.id) == ["app_cheat_sheet", "app_stop"])
         let toggle = try #require(appSection.entries.first { $0.id == "app_cheat_sheet" })
-        #expect(toggle.chordGroups.first?.singleKeyLabel == "⌃⌥/")
+        #expect(
+            toggle.chordGroups == [
+                CheatSheetChordGroup(modifiers: [.control, .option], modifierLabel: "⌃⌥", keyLabels: ["/"])
+            ])
         let stop = try #require(appSection.entries.first { $0.id == "app_stop" })
-        #expect(stop.chordGroups.first?.singleKeyLabel == "⌃⌥Q")
+        #expect(
+            stop.chordGroups == [
+                CheatSheetChordGroup(modifiers: [.control, .option], modifierLabel: "⌃⌥", keyLabels: ["Q"])
+            ])
     }
 
     @Test func unevenOrPartiallyExcludedNumberedJumpsExpandToActiveIndividualRows() throws {
@@ -153,7 +159,10 @@ import Testing
         let sheet = CheatSheetLayout.build(
             shortcuts: Shortcuts(document: doc, layout: french), layout: french, frontmostBundleID: nil)
         let entry = try #require(sheet.columns.first?.sections.first?.entries.first)
-        #expect(entry.chordGroups.first?.singleKeyLabel == "⌃⌥)")
+        #expect(
+            entry.chordGroups == [
+                CheatSheetChordGroup(modifiers: [.control, .option], modifierLabel: "⌃⌥", keyLabels: [")"])
+            ])
     }
 
     @Test func activeHoldModifiersMatchingHelperDistinguishesModifierLayers() throws {
@@ -199,7 +208,7 @@ import Testing
         let emptySheet = CheatSheetLayout.build(
             shortcuts: Shortcuts(document: emptyDoc, layout: us), layout: us, frontmostBundleID: nil)
         #expect(emptySheet.isEmpty)
-        #expect(emptySheet.totalEntryCount == 0)
+        #expect(emptySheet.columns.isEmpty)
 
         // Engine binding takes ctrl+alt-slash over Shortcut cheat sheet, so the overridden app row is hidden.
         let overrideDoc = try TOMLDocument(
@@ -294,6 +303,57 @@ import Testing
         #expect(holdCmd)
         let voDismissed = machine.sync(isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: true)
         #expect(voDismissed)
+        #expect(!machine.isVisible)
+
+        // Pressing toggle while in hold mode deterministically transitions to toggle regardless of event ordering.
+        // Ordering A: hold -> toggle() -> hold(visible: false) stays in toggle.
+        let holdBeforeToggle = machine.handleHoldEvent(
+            visible: true, shift: false, command: false,
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false)
+        #expect(holdBeforeToggle)
+        let promotedToToggle = machine.toggle(isEngineRunning: true)
+        #expect(promotedToToggle)
+        #expect(machine.mode == .toggle)
+        #expect(machine.needsToggleDismissHandlers)
+        let lateHoldRelease = machine.handleHoldEvent(
+            visible: false, shift: false, command: false,
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false)
+        #expect(!lateHoldRelease)
+        #expect(machine.mode == .toggle)
+        _ = machine.dismiss()
+
+        // Ordering B: hold -> hold(visible: false) -> toggle() also lands in toggle.
+        let holdBeforeRelease = machine.handleHoldEvent(
+            visible: true, shift: false, command: false,
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false)
+        #expect(holdBeforeRelease)
+        let earlyHoldRelease = machine.handleHoldEvent(
+            visible: false, shift: false, command: false,
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false)
+        #expect(earlyHoldRelease)
+        let toggledAfterRelease = machine.toggle(isEngineRunning: true)
+        #expect(toggledAfterRelease)
+        #expect(machine.mode == .toggle)
+        _ = machine.dismiss()
+
+        // Recording a shortcut suppresses hold events and dismisses any active hold sheet immediately.
+        let holdWhileRecording = machine.handleHoldEvent(
+            visible: true, shift: false, command: false,
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false,
+            isRecordingShortcut: true)
+        #expect(!holdWhileRecording)
+        #expect(!machine.isVisible)
+
+        let activeHold = machine.handleHoldEvent(
+            visible: true, shift: false, command: false,
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false,
+            isRecordingShortcut: false)
+        #expect(activeHold)
+        #expect(machine.isVisible)
+        let dismissedByRecording = machine.sync(
+            isEngineRunning: true, holdEnabled: true, isVoiceOverEnabled: false,
+            isRecordingShortcut: true)
+        #expect(dismissedByRecording)
         #expect(!machine.isVisible)
     }
 }

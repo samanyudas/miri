@@ -436,8 +436,8 @@ class VerifyMiriTest(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(vm.cmd_capture(args), 0)
             self.assertEqual(calls[1][0], "fixturecap")
-            self.assertEqual(calls[1][1][0], "cheat-sheet-still")
-            self.assertEqual(calls[1][1][2:], ("99", "503"))
+            self.assertEqual(calls[1][1][0], "notice-still")
+            self.assertEqual(calls[1][1][2:], ("503", "--pid", "99", "--margin", "32"))
 
     def test_parse_modifiers_and_hold_key_flags(self):
         vm = self.vm

@@ -33,6 +33,7 @@ import Testing
         #expect(panel.canBecomeKey == false)
         #expect(panel.canBecomeMain == false)
         #expect(panel.level == .floating)
+        #expect(panel.collectionBehavior.contains(.canJoinAllSpaces))
         #expect(panel.title == CheatSheetController.windowTitle)
         #expect(panel.accessibilityIdentifier() == "miri.cheatsheet.panel")
 

@@ -1477,7 +1477,7 @@ def cmd_capture(args) -> int:
             raise Failure("--cheat-sheet cannot be combined with --menu-bar.")
         pid = test_pid(run)
         window = str(cheat_sheet_window(tool("axdo", str(pid), "windows")))
-        tool("fixturecap", "cheat-sheet-still", str(image), str(pid), window)
+        tool("fixturecap", "notice-still", str(image), window, "--pid", str(pid), "--margin", "32")
         add_to_manifest(folder, image, [window])
         log(run, f"capture {image.name}: cheat sheet window {window}")
         print(image)

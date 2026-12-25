@@ -51,7 +51,8 @@ final class ApplicationShortcuts {
         actions = [:]
         guard !resolved.isEmpty, installHandler() else { return }
         for entry in resolved {
-            let identifier = EventHotKeyID(signature: Self.signature, id: allocateID())
+            let identifier = EventHotKeyID(signature: Self.signature, id: nextID)
+            nextID &+= 1
             var hotKey: EventHotKeyRef?
             if RegisterEventHotKey(
                 entry.registration.keyCode, Self.carbonModifiers(entry.registration.modifiers), identifier,
@@ -79,23 +80,14 @@ final class ApplicationShortcuts {
             return
         }
         guard installHandler() else { return }
-        let identifier = EventHotKeyID(signature: Self.signature, id: allocateID())
+        let identifier = EventHotKeyID(signature: Self.signature, id: nextID)
+        nextID &+= 1
         var hotKey: EventHotKeyRef?
         if RegisterEventHotKey(
             UInt32(kVK_Escape), 0, identifier, GetEventDispatcherTarget(), 0, &hotKey) == noErr,
             let hotKey
         {
             transientEscape = TransientHotKey(id: identifier.id, hotKey: hotKey, action: action)
-        }
-    }
-
-    private func allocateID() -> UInt32 {
-        while true {
-            let id = nextID
-            nextID &+= 1
-            if id != 0 && id != transientEscape?.id && actions[id] == nil {
-                return id
-            }
         }
     }
 

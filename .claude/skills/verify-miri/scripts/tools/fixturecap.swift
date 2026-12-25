@@ -3,8 +3,7 @@
 //   fixturecap still <out.png> <display id> [--pid-layers <pid>:<l1,l2>] [--pid-title <pid>:<layer>:<title>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
 //   fixturecap record <out.mov> <max seconds> <display id> [--pid-layers <pid>:<l1,l2>] [--pid-title <pid>:<layer>:<title>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
 //   fixturecap sync-dock-guard
-//   fixturecap notice-still <out.png> <window id>
-//   fixturecap cheat-sheet-still <out.png> <pid> <window id>
+//   fixturecap notice-still <out.png> <window id> [--pid <pid>] [--margin <pt>]
 //   fixturecap menu-bar-still <out.png> <x> <y> <w> <h>
 //   fixturecap menu-bar-record <out.mov> <max seconds> <x> <y> <w> <h>
 //
@@ -845,19 +844,28 @@ case "record":
   }
   print(out.path)
 case "notice-still":
-  let (contentFilter, config) = try await noticeFilter(windowID: number(arguments[3]))
-  let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
-  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-    fail("cannot write \(out.path)")
+  var expectedPID: pid_t?
+  var margin: CGFloat = 24
+  var index = 4
+  while index < arguments.count {
+    let flag = arguments[index]
+    guard index + 1 < arguments.count else {
+      fail("\(flag) requires a value")
+    }
+    let value = arguments[index + 1]
+    switch flag {
+    case "--pid":
+      guard let pid = pid_t(value) else { fail("not a pid: \(value)") }
+      expectedPID = pid
+    case "--margin":
+      margin = CGFloat(double(value))
+    default:
+      fail("unknown option for notice-still: \(flag)")
+    }
+    index += 2
   }
-  CGImageDestinationAddImage(destination, image, nil)
-  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
-  print(out.path)
-case "cheat-sheet-still":
-  guard arguments.count == 5, let expectedPID = pid_t(arguments[3]) else {
-    fail("cheat-sheet-still needs <out.png> <pid> <window id>")
-  }
-  let (contentFilter, config) = try await noticeFilter(windowID: number(arguments[4]), expectedPID: expectedPID, margin: 32)
+  let (contentFilter, config) = try await noticeFilter(
+    windowID: number(arguments[3]), expectedPID: expectedPID, margin: margin)
   let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
   guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
     fail("cannot write \(out.path)")

@@ -40,12 +40,6 @@ public struct CheatSheetChordGroup: Equatable, Hashable, Sendable {
         self.modifierLabel = modifierLabel
         self.keyLabels = keyLabels
     }
-
-    /// Compact combined label when the group holds a single key (e.g. `⌃⌥R` or `⌃⌥1-9`).
-    public var singleKeyLabel: String? {
-        guard keyLabels.count == 1, let key = keyLabels.first else { return nil }
-        return modifierLabel + key
-    }
 }
 
 /// One row in the shortcut cheat sheet.
@@ -102,12 +96,6 @@ public struct CheatSheetLayout: Equatable, Sendable {
     public static let empty = CheatSheetLayout(columns: [])
 
     public var isEmpty: Bool { columns.isEmpty }
-
-    public var totalEntryCount: Int {
-        columns.reduce(0) { total, column in
-            total + column.sections.reduce(0) { $0 + $1.entries.count }
-        }
-    }
 
     public init(columns: [CheatSheetColumn]) {
         self.columns = columns
@@ -431,7 +419,7 @@ public struct CheatSheetStateMachine: Equatable, Sendable {
             mode = nil
             return mode != previous
         }
-        mode = mode == nil ? .toggle : nil
+        mode = mode == .toggle ? nil : .toggle
         return mode != previous
     }
 
@@ -443,7 +431,8 @@ public struct CheatSheetStateMachine: Equatable, Sendable {
         command: Bool,
         isEngineRunning: Bool,
         holdEnabled: Bool,
-        isVoiceOverEnabled: Bool
+        isVoiceOverEnabled: Bool,
+        isRecordingShortcut: Bool = false
     ) -> Bool {
         let previous = mode
         guard visible else {
@@ -452,7 +441,7 @@ public struct CheatSheetStateMachine: Equatable, Sendable {
             }
             return mode != previous
         }
-        guard isEngineRunning, holdEnabled, !isVoiceOverEnabled else {
+        guard isEngineRunning, holdEnabled, !isVoiceOverEnabled, !isRecordingShortcut else {
             return false
         }
         if case .toggle = mode {
@@ -462,19 +451,20 @@ public struct CheatSheetStateMachine: Equatable, Sendable {
         return mode != previous
     }
 
-    /// Reconciles live state when engine running state, `cheat_sheet_hold`, or VoiceOver changes.
+    /// Reconciles live state when engine running state, `cheat_sheet_hold`, VoiceOver, or shortcut recording changes.
     @discardableResult
     public mutating func sync(
         isEngineRunning: Bool,
         holdEnabled: Bool,
-        isVoiceOverEnabled: Bool
+        isVoiceOverEnabled: Bool,
+        isRecordingShortcut: Bool = false
     ) -> Bool {
         let previous = mode
         guard isEngineRunning else {
             mode = nil
             return mode != previous
         }
-        if case .hold = mode, !holdEnabled || isVoiceOverEnabled {
+        if case .hold = mode, !holdEnabled || isVoiceOverEnabled || isRecordingShortcut {
             mode = nil
         }
         return mode != previous

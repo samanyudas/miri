@@ -337,6 +337,7 @@ struct ShortcutsSettings: View {
         notice = nil
         heldModifiers = []
         recording = action
+        model.isRecordingShortcut = true
         AccessibilityNotification.Announcement(
             String(localized: "Recording a shortcut for \(action.title). Press the keys, or Escape to cancel.")
         ).post()
@@ -345,6 +346,7 @@ struct ShortcutsSettings: View {
         } onCancel: {
             recording = nil
             heldModifiers = []
+            model.isRecordingShortcut = false
         }
     }
 
@@ -352,6 +354,7 @@ struct ShortcutsSettings: View {
         recorder.stop()
         recording = nil
         heldModifiers = []
+        model.isRecordingShortcut = false
     }
 
     private func handle(_ event: ShortcutRecorder.Event, for action: ShortcutAction) {

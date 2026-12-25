@@ -48,17 +48,30 @@ if arguments.count >= 4, arguments[1] == "--hold-flags" {
     }
 
     let keyCode = modifierKeyCode(for: flags)
-    postFlags(flags, virtualKey: keyCode, source: source)
-    if holdMs > 0 {
-        Thread.sleep(forTimeInterval: Double(holdMs) / 1000.0)
+    let stopSem = DispatchSemaphore(value: 0)
+    let signalSources = [SIGINT, SIGTERM].map { sig in
+        signal(sig, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: sig, queue: .global())
+        src.setEventHandler { stopSem.signal() }
+        src.resume()
+        return src
     }
-    if let thenSpec {
+    postFlags(flags, virtualKey: keyCode, source: source)
+    var interrupted = false
+    if holdMs > 0, stopSem.wait(timeout: .now() + .milliseconds(holdMs)) == .success {
+        interrupted = true
+    }
+    if !interrupted, let thenSpec {
         postFlags(thenSpec.flags, virtualKey: modifierKeyCode(for: thenSpec.flags), source: source)
-        if thenSpec.ms > 0 {
-            Thread.sleep(forTimeInterval: Double(thenSpec.ms) / 1000.0)
+        if thenSpec.ms > 0, stopSem.wait(timeout: .now() + .milliseconds(thenSpec.ms)) == .success {
+            interrupted = true
         }
     }
     postFlags(0, virtualKey: keyCode, source: source)
+    signalSources.forEach { $0.cancel() }
+    if interrupted {
+        exit(130)
+    }
     if let thenSpec {
         print(
             "held flags 0x\(String(flags, radix: 16)) for \(holdMs) ms then 0x\(String(thenSpec.flags, radix: 16)) for \(thenSpec.ms) ms at \(Date().timeIntervalSince1970)"

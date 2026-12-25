@@ -11,6 +11,7 @@ struct CheatSheetHost {
     let frontmostBundleID: () -> String?
     let reduceMotion: () -> Bool
     let isVoiceOverEnabled: () -> Bool
+    let isRecordingShortcut: () -> Bool
     let setTransientEscape: ((() -> Void)?) -> Void
 }
 
@@ -57,9 +58,14 @@ final class CheatSheetController {
             command: command,
             isEngineRunning: host.isEngineRunning(),
             holdEnabled: host.settings().cheatSheetHold,
-            isVoiceOverEnabled: host.isVoiceOverEnabled())
+            isVoiceOverEnabled: host.isVoiceOverEnabled(),
+            isRecordingShortcut: host.isRecordingShortcut())
         guard changed else { return }
         applyStateMachineTransition(wasVisible: wasVisible, animated: true)
+    }
+
+    func handleEventStreamDisconnected() {
+        handleHoldEvent(visible: false, shift: false, command: false)
     }
 
     func sync() {
@@ -67,7 +73,8 @@ final class CheatSheetController {
         let changed = stateMachine.sync(
             isEngineRunning: host.isEngineRunning(),
             holdEnabled: host.settings().cheatSheetHold,
-            isVoiceOverEnabled: host.isVoiceOverEnabled())
+            isVoiceOverEnabled: host.isVoiceOverEnabled(),
+            isRecordingShortcut: host.isRecordingShortcut())
         if changed {
             applyStateMachineTransition(wasVisible: wasVisible, animated: false)
             return
@@ -157,7 +164,7 @@ final class CheatSheetController {
             allowsKeyWindow: false,
             hasShadow: true,
             ignoresMouseEvents: false,
-            collectionBehavior: [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle])
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle])
         panel.title = windowTitle
         panel.setAccessibilityIdentifier("miri.cheatsheet.panel")
         panel.contentView = visualEffect
@@ -345,11 +352,7 @@ final class CheatSheetController {
     }
 
     private static func targetScreen() -> NSScreen? {
-        let mouse = NSEvent.mouseLocation
-        if let pointerScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
-            return pointerScreen
-        }
-        return NSScreen.main ?? NSScreen.screens.first
+        NSScreen.main ?? NSScreen.screens.first
     }
 
     private static func roundedMaskImage(cornerRadius: CGFloat) -> NSImage {

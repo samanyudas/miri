@@ -145,6 +145,13 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored private var engineEventSubscriptionPID: Int32?
     @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored var cheatSheet: CheatSheetController?
+    @ObservationIgnored var isRecordingShortcut = false {
+        didSet {
+            if isRecordingShortcut != oldValue {
+                cheatSheet?.sync()
+            }
+        }
+    }
     @ObservationIgnored lazy var settingsGuide = SettingsGuideController()
     @ObservationIgnored lazy var conflictBanner = ConflictBannerController()
     @ObservationIgnored var openSetup: () -> Void = {}
@@ -290,6 +297,7 @@ enum SettingsTab: String, CaseIterable {
                 frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
                 reduceMotion: { [weak self] in self?.reduceMotion ?? false },
                 isVoiceOverEnabled: { NSWorkspace.shared.isVoiceOverEnabled },
+                isRecordingShortcut: { [weak self] in self?.isRecordingShortcut ?? false },
                 setTransientEscape: { [weak self] action in
                     self?.applicationShortcuts.setTransientEscape(action)
                 }))
@@ -561,8 +569,14 @@ enum SettingsTab: String, CaseIterable {
         stopEngineEventSubscription()
         engineEventSubscriptionPID = pid
         let client = engineClient
+        let onDisconnect: @Sendable () -> Void = { [weak self] in
+            guard let model = self else { return }
+            Task { @MainActor in
+                model.cheatSheet?.handleEventStreamDisconnected()
+            }
+        }
         engineEventSubscription = Task { [weak self] in
-            for await event in client.subscribeEvents() {
+            for await event in client.subscribeEvents(onDisconnect: onDisconnect) {
                 guard !Task.isCancelled, let self else { break }
                 self.handleEngineEvent(event)
             }
