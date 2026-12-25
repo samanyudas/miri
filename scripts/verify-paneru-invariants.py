@@ -195,7 +195,41 @@ MODELS = {
 
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
 JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
+LARGE_LIVENESS_JVM_FLAGS = ["-XX:+UseParallelGC", "-Xms64m", "-Xmx512m"]
+# Heaviest models first (cover-morph has 119k states, swipe-settle has 2 liveness properties) so 2 shards balance well.
+HEAVY_MODELS_ORDER = (
+    "cover-morph",
+    "swipe-settle",
+    "window-writer",
+    "capture-access",
+    "focus-history",
+    "display-reconcile",
+    "drag-tiling",
+)
 DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
+
+
+def parse_shard(raw: str | None) -> tuple[int, int] | None:
+    if raw is None:
+        return None
+    match = re.fullmatch(r"(\d+)/(\d+)", raw)
+    if not match:
+        raise ValueError(f"invalid --shard {raw!r}; expected K/N (for example 1/2)")
+    index, total = int(match.group(1)), int(match.group(2))
+    if total < 1 or not (1 <= index <= total):
+        raise ValueError(f"invalid --shard {raw!r}; K must be in 1..N")
+    return index, total
+
+
+def select_models(shard: tuple[int, int] | None) -> list[str]:
+    names = list(MODELS.keys())
+    if shard is None:
+        return names
+    rank = {name: i for i, name in enumerate(HEAVY_MODELS_ORDER)}
+    ordered = sorted(names, key=lambda name: (rank.get(name, len(rank)), names.index(name)))
+    index, total = shard
+    picked = {name for i, name in enumerate(ordered) if (i % total) == (index - 1)}
+    return [name for name in names if name in picked]
 
 
 def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) -> tuple[str, str]:
@@ -207,6 +241,10 @@ def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) 
 def run_tlc_rules(
     java: str, jar: str, spec: Path, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
+    # CoverMorph explores 119k states with a liveness property; C2 + ParallelGC speeds it up cleanly.
+    use_c2 = mutant == "none" and bool(properties) and spec.name == "CoverMorph.tla"
+    jvm_flags = LARGE_LIVENESS_JVM_FLAGS if use_c2 else JVM_FLAGS
+    workers = max(1, min(4, os.cpu_count() or 1)) if use_c2 else 1
     try:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / spec.name).write_bytes(spec.read_bytes())
@@ -217,13 +255,13 @@ def run_tlc_rules(
             result = subprocess.run(
                 [
                     java,
-                    *JVM_FLAGS,
+                    *jvm_flags,
                     f"-Djava.io.tmpdir={tmp}",
                     "-cp",
                     jar,
                     "tlc2.TLC",
                     "-workers",
-                    "1",
+                    str(workers),
                     "-metadir",
                     "states",
                     "-config",
@@ -247,11 +285,18 @@ def run_tlc_rules(
     return "error", output
 
 
-def check_all_models(java: str, jar: str, runner=run_tlc_rules, single_runner=run_tlc):
-    """Checks all models in MODELS, batching Mutant=none rules per model into one TLC JVM."""
+def check_all_models(
+    java: str,
+    jar: str,
+    runner=run_tlc_rules,
+    single_runner=run_tlc,
+    shard: tuple[int, int] | None = None,
+):
+    """Checks selected models in MODELS, batching Mutant=none rules per model into one TLC JVM."""
     single_jobs = []
     combined_specs = []
-    for name, cfg in MODELS.items():
+    for name in select_models(shard):
+        cfg = MODELS[name]
         spec = cfg["spec"]
         rules = [(r, "INVARIANT") for r in cfg["invariants"]] + [
             (r, "PROPERTY") for r in cfg["properties"]
@@ -368,14 +413,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--traces", action="store_true", help="print state values for every counterexample step")
     parser.add_argument("--summary-md", type=Path, help="append a Markdown verification summary table to this path")
+    parser.add_argument("--shard", help="run only shard K/N of the models (for example 1/2)")
     args = parser.parse_args()
 
+    try:
+        shard = parse_shard(args.shard)
+    except ValueError as error:
+        parser.error(str(error))
+
     java, jar = load_tools()
-    results = check_all_models(java, jar)
+    selected_models = select_models(shard)
+    results = check_all_models(java, jar, shard=shard)
 
     unexpected = False
     summary_rows: list[str] = []
-    for model_name in MODELS:
+    for model_name in selected_models:
         cfg = MODELS[model_name]
         print(f"\n=== {model_name} ({cfg['spec'].name}) ===")
         states_printed = False
@@ -430,8 +482,9 @@ def main() -> int:
         )
 
     if args.summary_md:
+        shard_suffix = f" (shard {shard[0]}/{shard[1]})" if shard else ""
         with args.summary_md.open("a", encoding="utf-8") as fh:
-            fh.write("\n### Paneru TLA+ models\n\n")
+            fh.write(f"\n### Paneru TLA+ models{shard_suffix}\n\n")
             fh.write("| Model | Distinct states | Rules | Mutants caught |\n")
             fh.write("| --- | ---: | ---: | ---: |\n")
             for row in summary_rows:

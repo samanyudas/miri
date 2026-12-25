@@ -196,6 +196,15 @@ s = [ writerAlive |-> FALSE,
             }.issubset(mutant_names)
         )
 
+    def test_shards_partition_every_model_exactly_once(self):
+        shard1 = verify.select_models((1, 2))
+        shard2 = verify.select_models((2, 2))
+        self.assertEqual(len(shard1) + len(shard2), len(verify.MODELS))
+        self.assertEqual(set(shard1) | set(shard2), set(verify.MODELS))
+        self.assertEqual(set(shard1) & set(shard2), set())
+        # The two largest models (cover-morph and swipe-settle) must land on separate shards.
+        self.assertNotEqual("cover-morph" in shard1, "swipe-settle" in shard1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -115,6 +115,37 @@ s = [ app |-> "open",
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), "3636")
 
+    def test_shards_partition_every_rule_and_mutant_exactly_once(self):
+        seen_none = []
+        seen_mutants = []
+        for idx in (1, 2, 3):
+            results = verify.check_all_rules(
+                "java",
+                "jar",
+                include_mutants=True,
+                runner=lambda _j, _jar, _invs, _props, _m: ("holds", "Model checking completed. No error has been found."),
+                single_runner=lambda _j, _jar, rule, mutant: (rule, "holds" if mutant == "none" else "breaks", ""),
+                shard=(idx, 3),
+            )
+            seen_none.extend(rule for mutant, rule, _, _ in results if mutant == "none")
+            seen_mutants.extend(mutant for mutant, _, _, _ in results if mutant != "none")
+        self.assertEqual(len(seen_none), len(verify.INVARIANTS) + len(verify.PROPERTIES))
+        self.assertEqual(set(seen_none), set(verify.INVARIANTS + verify.PROPERTIES))
+        self.assertEqual(len(seen_mutants), len(verify.MUTANTS))
+        self.assertEqual(set(seen_mutants), set(verify.MUTANTS))
+
+    def test_baseline_properties_use_c2_parallel_gc_while_invariants_and_mutants_use_c1(self):
+        flags_prop, workers_prop = verify._tlc_jvm_and_workers(["CompetingManagerStops"], "none")
+        self.assertEqual(flags_prop, verify.PROPERTY_JVM_FLAGS)
+        self.assertGreaterEqual(workers_prop, 1)
+        self.assertLessEqual(workers_prop, 4)
+
+        flags_inv, workers_inv = verify._tlc_jvm_and_workers([], "none")
+        self.assertEqual((flags_inv, workers_inv), (verify.JVM_FLAGS, 1))
+
+        flags_mut, workers_mut = verify._tlc_jvm_and_workers(["CompetingManagerStops"], "no_competing_monitor")
+        self.assertEqual((flags_mut, workers_mut), (verify.JVM_FLAGS, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

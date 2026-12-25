@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Decide which optional CI jobs need to run for the diff since the given revision.
 
-Outputs `swift`, `strings`, `engine`, `app`, and `verify` booleans for GITHUB_OUTPUT.
+Outputs `swift`, `strings`, `engine`, `app`, `verify`, `verify_engine_lifecycle`,
+`verify_license_manager`, and `verify_paneru` booleans for GITHUB_OUTPUT.
 Any unrecognized path or empty diff enables all jobs so CI never silently skips a check.
 """
 import subprocess
@@ -30,6 +31,21 @@ LINT_ONLY_FILES = {
     ".github/workflows/publish-release.yml",
     ".github/workflows/release.yml",
 }
+VERIFY_ENGINE_LIFECYCLE_PREFIXES = ("verification/engine-lifecycle/",)
+VERIFY_LICENSE_MANAGER_PREFIXES = ("verification/license-manager/",)
+VERIFY_PANERU_PREFIXES = (
+    "verification/capture-access/",
+    "verification/cover-morph/",
+    "verification/display-reconcile/",
+    "verification/drag-tiling/",
+    "verification/focus-history/",
+    "verification/swipe-settle/",
+    "verification/window-writer/",
+)
+VERIFY_LICENSE_MANAGER_FILES = {"scripts/verify-license-manager.py"}
+VERIFY_PANERU_FILES = {"scripts/verify-paneru-invariants.py"}
+# scripts/verify-engine-lifecycle.py provides shared TLC/Java download helpers imported by all verify scripts.
+VERIFY_SHARED_FILES = {"scripts/verify-engine-lifecycle.py"}
 VERIFY_ONLY_PREFIXES = (
     "verification/",
     "scripts/verify-",
@@ -47,7 +63,7 @@ SWIFT_AND_APP_FILES = {"Package.swift", "scripts/fetch-sparkle.sh"}
 # Swift files modeled by verification/engine-lifecycle/EngineLifecycle.tla and
 # verification/license-manager/LicenseManager.tla. `scripts/check-compat.py` verifies
 # that every path listed under `### Modeled code` in those skills stays covered here.
-VERIFY_MODELED_SWIFT_FILES = {
+VERIFY_ENGINE_LIFECYCLE_SWIFT_FILES = {
     "Sources/MiriCore/Engine.swift",
     "Sources/MiriCore/EngineProcess.swift",
     "Sources/MiriCore/AppLifecyclePolicy.swift",
@@ -70,6 +86,15 @@ VERIFY_MODELED_SWIFT_FILES = {
     "Sources/Miri/DiagnosticsSettings.swift",
     "Sources/Miri/InitialSetup.swift",
 }
+VERIFY_LICENSE_MANAGER_SWIFT_FILES = {
+    "Sources/MiriCore/KelviqLicense.swift",
+    "Sources/MiriCore/LicenseManager.swift",
+    "Sources/Miri/LicenseSettings.swift",
+    "Sources/Miri/LicenseGateView.swift",
+    "Sources/Miri/AppModel.swift",
+    "Sources/Miri/AppModelSetup.swift",
+}
+VERIFY_MODELED_SWIFT_FILES = VERIFY_ENGINE_LIFECYCLE_SWIFT_FILES | VERIFY_LICENSE_MANAGER_SWIFT_FILES
 
 ENGINE_VERIFY_PREFIXES = ("vendor/paneru/",)
 ENGINE_VERIFY_FILES = {"vendor/paneru"}
@@ -86,24 +111,38 @@ APP_ONLY_FILES = {
     "scripts/live-lock.py",
 }
 
-ALL_JOBS = frozenset({"swift", "strings", "engine", "app", "verify"})
+VERIFY_DOMAIN_JOBS = frozenset({"verify_engine_lifecycle", "verify_license_manager", "verify_paneru"})
+ALL_JOBS = frozenset({"swift", "strings", "engine", "app", "verify"}) | VERIFY_DOMAIN_JOBS
 
 
 def jobs_for_path(path: str) -> frozenset[str]:
     if path.endswith(".md") or path.startswith(LINT_ONLY_PREFIXES) or path in LINT_ONLY_FILES:
         return frozenset()
+    if path in VERIFY_SHARED_FILES:
+        return frozenset({"verify"}) | VERIFY_DOMAIN_JOBS
+    if path.startswith(VERIFY_ENGINE_LIFECYCLE_PREFIXES):
+        return frozenset({"verify", "verify_engine_lifecycle"})
+    if path.startswith(VERIFY_LICENSE_MANAGER_PREFIXES) or path in VERIFY_LICENSE_MANAGER_FILES:
+        return frozenset({"verify", "verify_license_manager"})
+    if path.startswith(VERIFY_PANERU_PREFIXES) or path in VERIFY_PANERU_FILES:
+        return frozenset({"verify", "verify_paneru"})
     if path.startswith(VERIFY_ONLY_PREFIXES):
-        return frozenset({"verify"})
+        return frozenset({"verify"}) | VERIFY_DOMAIN_JOBS
     if path.startswith(SWIFT_ONLY_PREFIXES) or path in SWIFT_ONLY_FILES:
         return frozenset({"swift"})
     if path in SWIFT_AND_STRINGS_FILES:
         return frozenset({"swift", "strings"})
     if path in VERIFY_MODELED_SWIFT_FILES:
-        return frozenset({"swift", "strings", "app", "verify"})
+        jobs = {"swift", "strings", "app", "verify"}
+        if path in VERIFY_ENGINE_LIFECYCLE_SWIFT_FILES:
+            jobs.add("verify_engine_lifecycle")
+        if path in VERIFY_LICENSE_MANAGER_SWIFT_FILES:
+            jobs.add("verify_license_manager")
+        return frozenset(jobs)
     if path.startswith(SWIFT_AND_APP_PREFIXES) or path in SWIFT_AND_APP_FILES:
         return frozenset({"swift", "strings", "app"})
     if path.startswith(ENGINE_VERIFY_PREFIXES) or path in ENGINE_VERIFY_FILES:
-        return frozenset({"engine", "app", "verify"})
+        return frozenset({"engine", "app", "verify", "verify_paneru"})
     if path.startswith(ENGINE_AND_APP_PREFIXES) or path in ENGINE_AND_APP_FILES:
         return frozenset({"engine", "app"})
     if path.startswith(APP_ONLY_PREFIXES) or path in APP_ONLY_FILES:
@@ -120,6 +159,9 @@ def needed_jobs(paths: list[str]) -> set[str]:
     # `make strings` runs as a conditional step inside the `swift` job in ci.yml.
     assert "strings" not in selected or "swift" in selected, (
         f"`strings` requires `swift` to run, got {sorted(selected)}"
+    )
+    assert ("verify" in selected) == bool(selected & VERIFY_DOMAIN_JOBS), (
+        f"`verify` aggregate must agree with domain flags, got {sorted(selected)}"
     )
     return selected
 
@@ -140,7 +182,16 @@ def main() -> int:
         jobs = sorted(jobs_for_path(path))
         label = ",".join(jobs) if jobs else "none"
         print(f"runs {label}: {path}", file=sys.stderr)
-    for job in ("swift", "strings", "engine", "app", "verify"):
+    for job in (
+        "swift",
+        "strings",
+        "engine",
+        "app",
+        "verify",
+        "verify_engine_lifecycle",
+        "verify_license_manager",
+        "verify_paneru",
+    ):
         print(f"{job}={'true' if job in selected else 'false'}")
     return 0
 
