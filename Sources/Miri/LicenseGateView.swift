@@ -4,6 +4,7 @@ import SwiftUI
 
 struct LicenseGateView: View {
     let license: LicenseManager
+    let pricing: LicensePricingStore
     let deepLink: LicenseDeepLinkHandler
     @State private var keyInput = ""
     @State private var pasteError: String?
@@ -109,25 +110,31 @@ struct LicenseGateView: View {
 
                     Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                         GridRow {
-                            TierCardButton(
-                                name: String(localized: "1 Mac"), price: MiriLicensePlan.oneMac.usdPriceLabel,
-                                badge: nil
-                            ) { openCheckout(.oneMac) }
-                            TierCardButton(
-                                name: String(localized: "3 Macs"), price: MiriLicensePlan.threeMacs.usdPriceLabel,
+                            tierCard(for: .oneMac, name: String(localized: "1 Mac"))
+                            tierCard(
+                                for: .threeMacs,
+                                name: String(localized: "3 Macs"),
                                 badge: String(localized: "Most popular")
-                            ) { openCheckout(.threeMacs) }
+                            )
                         }
                         GridRow {
-                            TierCardButton(
-                                name: String(localized: "5 Macs"), price: MiriLicensePlan.fiveMacs.usdPriceLabel,
-                                badge: nil
-                            ) { openCheckout(.fiveMacs) }
-                            TierCardButton(
-                                name: String(localized: "20 Macs"), price: MiriLicensePlan.twentyMacs.usdPriceLabel,
-                                badge: nil
-                            ) { openCheckout(.twentyMacs) }
+                            tierCard(for: .fiveMacs, name: String(localized: "5 Macs"))
+                            tierCard(for: .twentyMacs, name: String(localized: "20 Macs"))
                         }
+                    }
+
+                    if pricing.isOffline {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "wifi.slash")
+                                .font(.small)
+                                .foregroundStyle(Palette.tertiaryText)
+                                .accessibilityHidden(true)
+                            Text(String(localized: "Offline. Connect to the internet to open checkout and activate."))
+                                .font(.small)
+                                .foregroundStyle(Palette.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityIdentifier("miri.license.offline_note")
                     }
                 }
 
@@ -287,6 +294,17 @@ struct LicenseGateView: View {
             return String(localized: "Verify your Miri license")
         }
         return String(localized: "Activate Miri")
+    }
+
+    private func tierCard(for plan: MiriLicensePlan, name: String, badge: String? = nil) -> some View {
+        TierCardButton(
+            name: name,
+            price: pricing.priceLabel(for: plan),
+            badge: badge
+        ) {
+            openCheckout(plan)
+        }
+        .accessibilityIdentifier("miri.license.tier.\(plan.rawValue)")
     }
 
     private func openCheckout(_ plan: MiriLicensePlan) {
@@ -516,6 +534,7 @@ private struct TierCardButton: View {
                     .font(.heroTitle.monospacedDigit())
                     .foregroundStyle(Palette.primaryText)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)

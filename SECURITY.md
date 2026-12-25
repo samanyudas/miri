@@ -27,5 +27,5 @@ These areas are in scope:
 - Diagnostics that leak window titles, document paths, usernames, or raw configuration.
 
 Miri sends no telemetry or window-management data.
-Signed release builds connect only to Cloudflare R2 (`releases.miriwm.app`) for Sparkle 2 updates and to Kelviq (`api.kelviq.com`, or `sandboxapi.kelviq.com` for pre-launch `v0.1.x` builds) for license activation, validation, and deactivation.
+Signed release builds connect only to Cloudflare R2 (`releases.miriwm.app`) for Sparkle 2 updates and to Kelviq (`api.kelviq.com`, or `sandboxapi.kelviq.com` for pre-launch `v0.1.x` builds) for license activation, validation, deactivation, and localized license prices when the license sheet opens.
 Any other network request is a bug worth reporting.
