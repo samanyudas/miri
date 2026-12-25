@@ -38610,6 +38610,136 @@
         }
       }
     },
+    "Hold %@ to show shortcut cheat sheet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "اضغط مطولًا على %@ لإظهار دليل الاختصارات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ gedrückt halten, um die Kurzbefehl-Übersicht anzuzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mantén pulsado %@ para mostrar la guía de atajos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Maintenir %@ pour afficher l’aide-mémoire des raccourcis"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "शॉर्टकट सूची दिखाने के लिए %@ दबाए रखें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tahan %@ untuk menampilkan panduan pintasan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tieni premuto %@ per mostrare la guida alle scorciatoie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@を長押ししてショートカットチートシートを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@를 길게 눌러 단축키 요약표 보기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Houd %@ ingedrukt om het toetscombinatie-overzicht te tonen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przytrzymaj %@, aby pokazać ściągawkę skrótów"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manter %@ pressionado para mostrar o guia de atalhos"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Manter %@ premido para mostrar o guia de atalhos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Удерживайте %@ для показа шпаргалки сочетаний клавиш"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Håll ned %@ för att visa översikten för kortkommandon"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "กด %@ ค้างไว้เพื่อแสดงแผ่นสรุปปุ่มลัด"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kestirme özetini göstermek için %@ tuşlarını basılı tut"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Утримуйте %@, щоб показати шпаргалку скорочень"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Giữ %@ để hiện bảng phím tắt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按住 %@ 显示快捷键速查表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按住 %@ 以顯示快速鍵速查表"
+          }
+        }
+      }
+    },
     "Hold Control-Option to show shortcut cheat sheet": {
       "localizations": {
         "ar": {
@@ -38736,136 +38866,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "按住 Control-Option 以顯示快速鍵速查表"
-          }
-        }
-      }
-    },
-    "Hold ⌃⌥ to show shortcut cheat sheet": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "اضغط مطولًا على ⌃⌥ لإظهار دليل الاختصارات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "⌃⌥ gedrückt halten, um die Kurzbefehl-Übersicht anzuzeigen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Mantén pulsado ⌃⌥ para mostrar la guía de atajos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Maintenir ⌃⌥ pour afficher l’aide-mémoire des raccourcis"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "शॉर्टकट सूची दिखाने के लिए ⌃⌥ दबाए रखें"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tahan ⌃⌥ untuk menampilkan panduan pintasan"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tieni premuto ⌃⌥ per mostrare la guida alle scorciatoie"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "⌃⌥を長押ししてショートカットチートシートを表示"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "⌃⌥를 길게 눌러 단축키 요약표 보기"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Houd ⌃⌥ ingedrukt om het toetscombinatie-overzicht te tonen"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Przytrzymaj ⌃⌥, aby pokazać ściągawkę skrótów"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Manter ⌃⌥ pressionado para mostrar o guia de atalhos"
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Manter ⌃⌥ premido para mostrar o guia de atalhos"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Удерживайте ⌃⌥ для показа шпаргалки сочетаний клавиш"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Håll ned ⌃⌥ för att visa översikten för kortkommandon"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "กด ⌃⌥ ค้างไว้เพื่อแสดงแผ่นสรุปปุ่มลัด"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Kestirme özetini göstermek için ⌃⌥ tuşlarını basılı tut"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Утримуйте ⌃⌥, щоб показати шпаргалку скорочень"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Giữ ⌃⌥ để hiện bảng phím tắt"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "按住 ⌃⌥ 显示快捷键速查表"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "按住 ⌃⌥ 以顯示快速鍵速查表"
           }
         }
       }

@@ -73,6 +73,7 @@ import Testing
         #expect(try layout("French").label(for: Chord([.control, .option], "minus")) == "⌃⌥)")
         #expect(try layout("French").label(for: Chord([.control, .option], "1")) == "⌃⌥&")
         #expect(try layout("French").label(for: Chord([.control, .option], "keypad1")) == "⌃⌥Keypad 1")
+        #expect(KeyLayout.isolated("⌃⌥") == "\u{200E}⌃⌥\u{200E}")
     }
 
     @Test func chordsConflictWhenTheyPressTheSameKeys() throws {
