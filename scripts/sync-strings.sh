@@ -39,18 +39,17 @@ if [[ -n "$prebuilt_stringsdata" ]]; then
     stringsdata="$work/stringsdata"
     mkdir -p "$stringsdata"
     # Filter pre-emitted .stringsdata files (for example from `swift test -Xswiftc -emit-localized-strings`) to
-    # Sources/Miri and Sources/MiriCore only, prune deleted sources from the cache dir, and verify complete coverage.
+    # shipped app/core Swift sources (every Sources/**/*.swift except Sources/AXFixture), prune deleted sources
+    # from the cache dir, and verify complete coverage.
     python3 - "$prebuilt_stringsdata" "$stringsdata" <<'PY'
 import glob, json, os, shutil, subprocess, sys
 src_dir, dst_dir = sys.argv[1], sys.argv[2]
 repo_root = os.path.realpath(".")
-expected = set(
-    subprocess.check_output(
-        ["git", "ls-files", "Sources/Miri", "Sources/MiriCore"],
-        text=True,
-    ).splitlines()
-)
-expected = {p for p in expected if p.endswith(".swift")}
+tracked = subprocess.check_output(["git", "ls-files", "Sources"], text=True).splitlines()
+expected = {
+    p for p in tracked
+    if p.endswith(".swift") and not p.startswith("Sources/AXFixture/")
+}
 covered = set()
 for path in sorted(glob.glob(os.path.join(src_dir, "*.stringsdata"))):
     with open(path, encoding="utf-8") as handle:
