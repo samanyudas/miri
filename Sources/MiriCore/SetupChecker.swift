@@ -138,7 +138,7 @@ public enum SetupChecker {
         ("Paneru", ["com.github.karinushka.paneru", "com.github.karinushka.paneru.launcher"], ["paneru"]),
         ("ChainYourMac", ["com.ahmedgagan.paneru"], ["ChainYourMac", "PaneruHelper"]),
         ("AeroSpace", ["bobko.aerospace"], ["AeroSpace"]),
-        ("Amethyst", ["com.amethyst.Amethyst"], []),
+        ("Amethyst", ["com.amethyst.Amethyst"], ["Amethyst"]),
         ("yabai", [], ["yabai"]),
     ]
 
@@ -147,7 +147,8 @@ public enum SetupChecker {
         $0.formUnion($1.bundleIdentifiers)
     }
 
-    /// Flat set of competing window manager process names for allocation-free periodic CLI checks.
+    /// Flat set of competing window manager process names for allocation-free periodic process checks
+    /// (covering CLI tools and `LSUIElement` menu-bar apps that do not emit `didLaunchApplicationNotification`).
     public static let competingProcessNames: Set<String> = competingManagers.reduce(into: []) {
         $0.formUnion($1.processNames)
     }

@@ -105,6 +105,19 @@ struct SetupCheckerTests {
         }
     }
 
+    @Test func everyCompetingManagerHasAProcessNameForBackgroundPolling() {
+        for manager in SetupChecker.competingManagers {
+            #expect(!manager.processNames.isEmpty)
+            for processName in manager.processNames {
+                #expect(SetupChecker.competingProcessNames.contains(processName))
+            }
+        }
+        #expect(
+            SetupChecker.runningCompetingManagers(
+                runningBundleIdentifiers: [],
+                runningProcessNames: ["Amethyst"]) == ["Amethyst"])
+    }
+
     @Test func warnsWithoutBlockingWhileASnappingAppRuns() {
         var observation = ready
         observation.runningBundleIdentifiers.insert("com.knollsoft.Rectangle")

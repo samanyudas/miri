@@ -82,9 +82,14 @@ extension MiriDockPlacement {
 
 /// GPU-composited `CALayer` pill driven by native `CASpringAnimation` so the viewport lens and focus rail
 /// animate at 120 FPS in `WindowServer` with zero SwiftUI CPU frames between focus or scroll updates.
-private final class DockAnimatedPillHostView: NSView {
-    private let pillLayer = CALayer()
+final class DockAnimatedPillHostView: NSView {
+    let pillLayer = CALayer()
     private var lastRect: CGRect?
+    private var currentFillColor: NSColor = .clear
+    private var currentFillAlpha: CGFloat = 1
+    private var currentStrokeColor: NSColor?
+    private var currentStrokeAlpha: CGFloat = 1
+    private var currentStrokeWidth: CGFloat = 0
 
     override var isFlipped: Bool { true }
 
@@ -104,29 +109,51 @@ private final class DockAnimatedPillHostView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    private func applyColors() {
+        var fillCG: CGColor?
+        var strokeCG: CGColor?
+        // Resolve `.withAlphaComponent(...)` inside the active appearance block because calling it earlier on a
+        // dynamic catalog color such as `NSColor.labelColor` freezes it to a static RGB color.
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            fillCG = currentFillColor.withAlphaComponent(currentFillAlpha).cgColor
+            strokeCG = currentStrokeColor?.withAlphaComponent(currentStrokeAlpha).cgColor
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pillLayer.backgroundColor = fillCG
+        pillLayer.borderColor = strokeCG
+        pillLayer.borderWidth = currentStrokeColor == nil ? 0 : currentStrokeWidth
+        CATransaction.commit()
+    }
+
     func update(
         rect: CGRect?,
         cornerRadius: CGFloat,
         fillColor: NSColor,
+        fillAlpha: CGFloat,
         strokeColor: NSColor?,
+        strokeAlpha: CGFloat,
         strokeWidth: CGFloat,
         shouldAnimate: Bool,
         springDuration: Double
     ) {
-        var fillCG: CGColor?
-        var strokeCG: CGColor?
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            fillCG = fillColor.cgColor
-            strokeCG = strokeColor?.cgColor
-        }
+        currentFillColor = fillColor
+        currentFillAlpha = fillAlpha
+        currentStrokeColor = strokeColor
+        currentStrokeAlpha = strokeAlpha
+        currentStrokeWidth = strokeWidth
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        pillLayer.backgroundColor = fillCG
-        pillLayer.borderColor = strokeCG
-        pillLayer.borderWidth = strokeColor == nil ? 0 : strokeWidth
+        applyColors()
 
         guard let rect, rect.width > 0, rect.height > 0 else {
             pillLayer.removeAllAnimations()
@@ -149,6 +176,8 @@ private final class DockAnimatedPillHostView: NSView {
                 anim.toValue = NSValue(point: targetPosition)
                 anim.duration = anim.settlingDuration
                 pillLayer.add(anim, forKey: "position")
+            } else {
+                pillLayer.removeAnimation(forKey: "position")
             }
             if fromBounds.size != targetBounds.size {
                 let anim = CASpringAnimation(perceptualDuration: springDuration, bounce: 0)
@@ -157,6 +186,8 @@ private final class DockAnimatedPillHostView: NSView {
                 anim.toValue = NSValue(rect: targetBounds)
                 anim.duration = anim.settlingDuration
                 pillLayer.add(anim, forKey: "bounds")
+            } else {
+                pillLayer.removeAnimation(forKey: "bounds")
             }
         } else if !shouldAnimate || lastRect == nil {
             pillLayer.removeAllAnimations()
@@ -173,7 +204,9 @@ private struct DockAnimatedPillView: NSViewRepresentable {
     let rect: CGRect?
     let cornerRadius: CGFloat
     let fillColor: NSColor
+    let fillAlpha: CGFloat
     let strokeColor: NSColor?
+    let strokeAlpha: CGFloat
     let strokeWidth: CGFloat
     let shouldAnimate: Bool
     let springDuration: Double
@@ -189,7 +222,9 @@ private struct DockAnimatedPillView: NSViewRepresentable {
             rect: rect,
             cornerRadius: cornerRadius,
             fillColor: fillColor,
+            fillAlpha: fillAlpha,
             strokeColor: strokeColor,
+            strokeAlpha: strokeAlpha,
             strokeWidth: strokeWidth,
             shouldAnimate: shouldAnimate,
             springDuration: springDuration)
@@ -427,8 +462,10 @@ struct MiriDockView: View {
             DockAnimatedPillView(
                 rect: liquidViewportLensRect,
                 cornerRadius: Self.slotCornerRadius,
-                fillColor: NSColor.labelColor.withAlphaComponent(0.095),
-                strokeColor: NSColor.labelColor.withAlphaComponent(0.22),
+                fillColor: .labelColor,
+                fillAlpha: 0.095,
+                strokeColor: .labelColor,
+                strokeAlpha: 0.22,
                 strokeWidth: 1.0,
                 shouldAnimate: shouldAnimate,
                 springDuration: DockMotion.lensDuration
@@ -439,8 +476,10 @@ struct MiriDockView: View {
             DockAnimatedPillView(
                 rect: focusRailRect,
                 cornerRadius: 1.5,
-                fillColor: NSColor.controlAccentColor,
+                fillColor: .controlAccentColor,
+                fillAlpha: 1.0,
                 strokeColor: nil,
+                strokeAlpha: 0,
                 strokeWidth: 0,
                 shouldAnimate: shouldAnimate,
                 springDuration: DockMotion.settleDuration

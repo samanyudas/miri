@@ -73,8 +73,9 @@ enum SetupProbe {
             runningProcessNames: runningCompetingProcessNames())
     }
 
-    /// Background check for CLI-only competing window managers (such as `yabai` or `paneru`) without touching
-    /// `NSWorkspace.shared.runningApplications` or blocking `@MainActor`.
+    /// Background process-name check for competing window managers (both CLI tools like `yabai`/`paneru` and
+    /// `LSUIElement` menu-bar apps like `Amethyst` that do not emit `didLaunchApplicationNotification`) without
+    /// touching `NSWorkspace.shared.runningApplications` or blocking `@MainActor`.
     @concurrent
     static func detectCompetingCLIProcesses() async -> [String] {
         SetupChecker.runningCompetingManagers(
