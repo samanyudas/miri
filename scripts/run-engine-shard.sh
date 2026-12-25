@@ -36,10 +36,7 @@ case "$shard" in
         fi
         make engine-lint
         env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" -p paneru --test lifecycle_and_invariants
-        # Run doc-tests if any Rust doc-test fence exists in the Paneru workspace.
-        if grep -rqE '^[[:space:]]*///[[:space:]]*```' vendor/paneru/src vendor/paneru/crates/*/src; then
-            env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" --workspace --doc
-        fi
+        env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" --workspace --doc
         ;;
     unit-and-integration)
         if $list_only; then
