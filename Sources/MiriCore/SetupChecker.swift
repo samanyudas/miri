@@ -142,6 +142,16 @@ public enum SetupChecker {
         ("yabai", [], ["yabai"]),
     ]
 
+    /// Flat set of competing window manager bundle identifiers for O(1) launch-notification filtering.
+    public static let competingBundleIdentifiers: Set<String> = competingManagers.reduce(into: []) {
+        $0.formUnion($1.bundleIdentifiers)
+    }
+
+    /// Flat set of competing window manager process names for allocation-free periodic CLI checks.
+    public static let competingProcessNames: Set<String> = competingManagers.reduce(into: []) {
+        $0.formUnion($1.processNames)
+    }
+
     /// Apps that move a window when you use one of their window actions, by bundle identifier. Each identifier comes
     /// from the app's signed bundle.
     // Not interface text: app names stay as the apps spell them.

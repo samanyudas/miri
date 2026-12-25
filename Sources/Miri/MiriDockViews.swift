@@ -80,6 +80,122 @@ extension MiriDockPlacement {
     }
 }
 
+/// GPU-composited `CALayer` pill driven by native `CASpringAnimation` so the viewport lens and focus rail
+/// animate at 120 FPS in `WindowServer` with zero SwiftUI CPU frames between focus or scroll updates.
+private final class DockAnimatedPillHostView: NSView {
+    private let pillLayer = CALayer()
+    private var lastRect: CGRect?
+
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        pillLayer.cornerCurve = .continuous
+        pillLayer.isHidden = true
+        layer?.addSublayer(pillLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func update(
+        rect: CGRect?,
+        cornerRadius: CGFloat,
+        fillColor: NSColor,
+        strokeColor: NSColor?,
+        strokeWidth: CGFloat,
+        shouldAnimate: Bool,
+        springDuration: Double
+    ) {
+        var fillCG: CGColor?
+        var strokeCG: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            fillCG = fillColor.cgColor
+            strokeCG = strokeColor?.cgColor
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        pillLayer.backgroundColor = fillCG
+        pillLayer.borderColor = strokeCG
+        pillLayer.borderWidth = strokeColor == nil ? 0 : strokeWidth
+
+        guard let rect, rect.width > 0, rect.height > 0 else {
+            pillLayer.removeAllAnimations()
+            pillLayer.isHidden = true
+            lastRect = nil
+            return
+        }
+
+        pillLayer.cornerRadius = min(cornerRadius, min(rect.width, rect.height) / 2)
+        let targetBounds = CGRect(origin: .zero, size: rect.size)
+        let targetPosition = CGPoint(x: rect.midX, y: rect.midY)
+
+        if let previous = lastRect, previous != rect, shouldAnimate, !pillLayer.isHidden {
+            let fromBounds = pillLayer.presentation()?.bounds ?? pillLayer.bounds
+            let fromPosition = pillLayer.presentation()?.position ?? pillLayer.position
+            if fromPosition != targetPosition {
+                let anim = CASpringAnimation(perceptualDuration: springDuration, bounce: 0)
+                anim.keyPath = "position"
+                anim.fromValue = NSValue(point: fromPosition)
+                anim.toValue = NSValue(point: targetPosition)
+                anim.duration = anim.settlingDuration
+                pillLayer.add(anim, forKey: "position")
+            }
+            if fromBounds.size != targetBounds.size {
+                let anim = CASpringAnimation(perceptualDuration: springDuration, bounce: 0)
+                anim.keyPath = "bounds"
+                anim.fromValue = NSValue(rect: fromBounds)
+                anim.toValue = NSValue(rect: targetBounds)
+                anim.duration = anim.settlingDuration
+                pillLayer.add(anim, forKey: "bounds")
+            }
+        } else if !shouldAnimate || lastRect == nil {
+            pillLayer.removeAllAnimations()
+        }
+
+        pillLayer.bounds = targetBounds
+        pillLayer.position = targetPosition
+        pillLayer.isHidden = false
+        lastRect = rect
+    }
+}
+
+private struct DockAnimatedPillView: NSViewRepresentable {
+    let rect: CGRect?
+    let cornerRadius: CGFloat
+    let fillColor: NSColor
+    let strokeColor: NSColor?
+    let strokeWidth: CGFloat
+    let shouldAnimate: Bool
+    let springDuration: Double
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeNSView(context: Context) -> DockAnimatedPillHostView {
+        DockAnimatedPillHostView(frame: .zero)
+    }
+
+    func updateNSView(_ nsView: DockAnimatedPillHostView, context: Context) {
+        _ = colorScheme
+        nsView.update(
+            rect: rect,
+            cornerRadius: cornerRadius,
+            fillColor: fillColor,
+            strokeColor: strokeColor,
+            strokeWidth: strokeWidth,
+            shouldAnimate: shouldAnimate,
+            springDuration: springDuration)
+    }
+}
+
 struct MiriDockView: View {
     fileprivate static let slotCornerRadius: CGFloat = 10
     private static let chromePadding: CGFloat = 8
@@ -172,6 +288,14 @@ struct MiriDockView: View {
         .background(
             DockVisualEffect()
                 .clipShape(RoundedRectangle(cornerRadius: Self.dockCornerRadius, style: .continuous))
+                .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
+                .shadow(
+                    color: Color.black.opacity(
+                        state.isDraggingDock ? 0.34 : (state.isPointerInsideDock ? 0.26 : 0.20)),
+                    radius: state.isDraggingDock ? 18 : (state.isPointerInsideDock ? 15 : 13),
+                    x: 0,
+                    y: state.isDraggingDock ? 8 : 5
+                )
         )
         .overlay(
             RoundedRectangle(cornerRadius: Self.dockCornerRadius, style: .continuous)
@@ -180,14 +304,6 @@ struct MiriDockView: View {
                         ? Color.white.opacity(0.75)
                         : (state.isPointerInsideDock ? Color.primary.opacity(0.24) : Color.primary.opacity(0.14)),
                     lineWidth: state.isDraggingDock ? 1.5 : 0.75)
-        )
-        .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
-        .shadow(
-            color: Color.black.opacity(
-                state.isDraggingDock ? 0.34 : (state.isPointerInsideDock ? 0.26 : 0.20)),
-            radius: state.isDraggingDock ? 18 : (state.isPointerInsideDock ? 15 : 13),
-            x: 0,
-            y: state.isDraggingDock ? 8 : 5
         )
         .scaleEffect(state.isDraggingDock && state.shouldAnimate ? 0.96 : 1.0)
         .opacity(state.dimInactive && !state.isDockActive ? 0.68 : 1.0)
@@ -262,55 +378,74 @@ struct MiriDockView: View {
         }
     }
 
+    private var focusRailRect: CGRect? {
+        guard let rect = focusedSlotRect else { return nil }
+        let offset = focusRailOffset(for: rect)
+        return CGRect(
+            x: offset.width,
+            y: offset.height,
+            width: isVertical ? 3 : 18,
+            height: isVertical ? 18 : 3)
+    }
+
     private var slotsContainer: some View {
         let columns = state.snapshot.columns
         let visibleRange = state.snapshot.visibleColumnRange
         let spacing = MiriDockGeometry.slotSpacing
+        let pressedColumnIndex = state.pressedColumnIndex
+        let shouldAnimate = state.shouldAnimate
+        let effectivePlacement = activePlacement
         let layout =
             isVertical
             ? AnyLayout(VStackLayout(spacing: spacing))
             : AnyLayout(HStackLayout(spacing: spacing))
 
-        return ZStack(alignment: .topLeading) {
-            if let lensRect = liquidViewportLensRect, lensRect.width > 0, lensRect.height > 0 {
-                RoundedRectangle(cornerRadius: Self.slotCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(0.095))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Self.slotCornerRadius, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.0)
-                    )
-                    .frame(width: lensRect.width, height: lensRect.height)
-                    .offset(x: lensRect.minX, y: lensRect.minY)
-                    .allowsHitTesting(false)
-                    .animation(
-                        state.shouldAnimate ? DockMotion.spring(DockMotion.lensDuration) : nil,
-                        value: lensRect)
-            }
-            layout {
-                ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
-                    let inLens = visibleRange?.contains(index) ?? false
-                    DockColumnSlotView(
-                        columnIndex: index, column: column, inViewportLens: inLens, state: state, actions: actions
-                    )
-                    .id(column.id)
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .named("dockSlots"))
-                    } action: { rect in
+        return layout {
+            ForEach(Array(columns.enumerated()), id: \.element.id) { index, column in
+                let inLens = visibleRange?.contains(index) ?? false
+                DockColumnSlotView(
+                    columnIndex: index,
+                    column: column,
+                    inViewportLens: inLens,
+                    isPressed: pressedColumnIndex == column.columnIndex,
+                    shouldAnimate: shouldAnimate,
+                    effectivePlacement: effectivePlacement,
+                    actions: actions
+                )
+                .equatable()
+                .id(column.id)
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .named("dockSlots"))
+                } action: { rect in
+                    if slotFrames[index] != rect {
                         slotFrames[index] = rect
                     }
                 }
             }
-            if let focusedRect = focusedSlotRect {
-                let offset = focusRailOffset(for: focusedRect)
-                Capsule(style: .continuous)
-                    .fill(Color.accentColor)
-                    .frame(width: isVertical ? 3 : 18, height: isVertical ? 18 : 3)
-                    .offset(x: offset.width, y: offset.height)
-                    .allowsHitTesting(false)
-                    .animation(
-                        state.shouldAnimate ? DockMotion.spring() : nil,
-                        value: focusedRect)
-            }
+        }
+        .background {
+            DockAnimatedPillView(
+                rect: liquidViewportLensRect,
+                cornerRadius: Self.slotCornerRadius,
+                fillColor: NSColor.labelColor.withAlphaComponent(0.095),
+                strokeColor: NSColor.labelColor.withAlphaComponent(0.22),
+                strokeWidth: 1.0,
+                shouldAnimate: shouldAnimate,
+                springDuration: DockMotion.lensDuration
+            )
+            .allowsHitTesting(false)
+        }
+        .overlay {
+            DockAnimatedPillView(
+                rect: focusRailRect,
+                cornerRadius: 1.5,
+                fillColor: NSColor.controlAccentColor,
+                strokeColor: nil,
+                strokeWidth: 0,
+                shouldAnimate: shouldAnimate,
+                springDuration: DockMotion.settleDuration
+            )
+            .allowsHitTesting(false)
         }
         .coordinateSpace(name: "dockSlots")
         .onChange(of: columns.map(\.id)) { _, newIDs in
@@ -324,14 +459,25 @@ struct MiriDockView: View {
     }
 }
 
-private struct DockColumnSlotView: View {
+private struct DockColumnSlotView: View, Equatable {
     let columnIndex: Int
     let column: MiriDockColumn
     let inViewportLens: Bool
-    let state: MiriDockState
+    let isPressed: Bool
+    let shouldAnimate: Bool
+    let effectivePlacement: MiriDockPlacement
     let actions: MiriDockActions
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.columnIndex == rhs.columnIndex
+            && lhs.column == rhs.column
+            && lhs.inViewportLens == rhs.inViewportLens
+            && lhs.isPressed == rhs.isPressed
+            && lhs.shouldAnimate == rhs.shouldAnimate
+            && lhs.effectivePlacement == rhs.effectivePlacement
+    }
 
     private var focusedSurfaceFill: Color {
         colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.86)
@@ -355,8 +501,8 @@ private struct DockColumnSlotView: View {
     }
 
     private func hoverLiftOffset(isHovered: Bool) -> CGSize {
-        guard isHovered && state.shouldAnimate else { return .zero }
-        switch state.effectivePlacement {
+        guard isHovered && shouldAnimate else { return .zero }
+        switch effectivePlacement {
         case .bottom: return CGSize(width: 0, height: -2.5)
         case .topLeft: return CGSize(width: 0, height: 2.5)
         case .left: return CGSize(width: 2.5, height: 0)
@@ -374,9 +520,8 @@ private struct DockColumnSlotView: View {
     }
 
     var body: some View {
-        let isPressed = state.pressedColumnIndex == column.columnIndex
-        let hoverScale: CGFloat = isHovered && state.shouldAnimate ? 1.09 : 1.0
-        let tileScale: CGFloat = isPressed && state.shouldAnimate ? 0.96 : hoverScale
+        let hoverScale: CGFloat = isHovered && shouldAnimate ? 1.09 : 1.0
+        let tileScale: CGFloat = isPressed && shouldAnimate ? 0.96 : hoverScale
 
         Button {
             actions.activateColumn(column)
@@ -385,11 +530,11 @@ private struct DockColumnSlotView: View {
                 .scaleEffect(tileScale)
                 .offset(hoverLiftOffset(isHovered: isHovered && !isPressed))
                 .animation(
-                    state.shouldAnimate ? DockMotion.easeOut(DockMotion.pressDuration) : nil,
+                    shouldAnimate ? DockMotion.easeOut(DockMotion.pressDuration) : nil,
                     value: isPressed
                 )
                 .animation(
-                    state.shouldAnimate ? DockMotion.easeOut() : nil,
+                    shouldAnimate ? DockMotion.easeOut() : nil,
                     value: isHovered
                 )
                 // Full-slot Fitts's Law hit target across the entire column button.
@@ -424,12 +569,8 @@ private struct DockColumnSlotView: View {
         .opacity(slotOpacity)
         .saturation(column.visibility.isOffScreen && !isHovered ? 0.25 : 1.0)
         .animation(
-            state.shouldAnimate ? DockMotion.easeOut() : nil,
+            shouldAnimate ? DockMotion.easeOut() : nil,
             value: isHovered
-        )
-        .animation(
-            state.shouldAnimate ? DockMotion.easeOut(DockMotion.visibilityDuration) : nil,
-            value: column.visibility
         )
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
@@ -476,11 +617,11 @@ private struct DockColumnSlotView: View {
                 }
             }
             .animation(
-                state.shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
+                shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
                 value: frontGroupId
             )
             .animation(
-                state.shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
+                shouldAnimate ? DockMotion.easeOut(DockMotion.quickDuration) : nil,
                 value: column.isFocused
             )
         } else if let group = groups.first, group.count > 1 {
@@ -509,7 +650,7 @@ private struct DockColumnSlotView: View {
             .frame(width: MiriDockGeometry.iconSize, height: MiriDockGeometry.iconSize)
             .scaleEffect(recessed ? 0.94 : 1.0)
             .opacity(recessed ? 0.82 : 1.0)
-            .offset(y: promoted && state.shouldAnimate ? -1.5 : 0)
+            .offset(y: promoted && shouldAnimate ? -1.5 : 0)
             .shadow(
                 color: castShadow ? Color.black.opacity(0.28) : .clear,
                 radius: castShadow ? 3 : 0,

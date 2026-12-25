@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-25 on branch `feat/localized-license-pricing-776`
+Updated: 2026-12-25 on branch `perf/profile-hotspots`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,10 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **25 Dec 2026 (Profile Miri and reduce CPU/wakeups, `perf/profile-hotspots`, [engine PR #287](https://github.com/samanyudas/paneru/pull/287)):** Profiled idle and 25-cycle `bench-scroll` runs on `Miri Developer.app` and cut combined idle CPU from 1.02% to 0.24-0.27% (-74% to -76%) and combined active `bench-scroll` CPU from 25.11% to 12.99-13.45% (-46% to -48%), with `Miri` app active CPU down 70% (11.14% to 3.30-3.36%), instructions/cycle down 51% (307.9M to 149.3M), and wakeups down 78% (2,476 to 534-557).
+  Engine changes: cached `screen_locked()` via `WorkspaceObserver` lock/unlock notifications with a 2 s TTL, cached display UUIDs and gated `showing_edge_slices`/`present_slices` when shared edge slices or DEBUG logging are off, coalesced mid-motion geometry-only `OnScreenChanged` broadcasts (80 ms), added fast paths for disabled covers and window dimming, switched CLI `QueryPayload` rendering to direct `serde_json::to_string`, and skipped `tracing_subscriber` setup for pure client CLI subcommands.
+  App changes: moved periodic competing-CLI process scanning off `@MainActor` with zero per-PID string allocations, filtered `didLaunchApplicationNotification` in O(1), raised fallback trust poll to 1 s, moved Miri dock lens and focus-rail spring animations from SwiftUI's 120 Hz CPU loop to GPU-composited `CALayer` `CASpringAnimation`, isolated outer chrome shadows onto the backdrop pill, made `DockColumnSlotView` `Equatable`, and coalesced same-strip dock refreshes.
+  Pinned `vendor/paneru` to `41c2c735` and moved `sync-commit` to it.
 - **25 Dec 2026 (Localized license pricing with offline fallback, `feat/localized-license-pricing-776`, [#776](https://github.com/samanyudas/miri/issues/776)):** The Buy a lifetime license cards in `Activate Miri` now fetch localized prices from Kelviq's `monetization/product-offering` endpoint on sheet open using the build's environment (`sandbox` or `production`) and format them for the active locale.
   Bundled USD defaults (`$13.99`, `$24.99`, `$39.99`, `$139.99`) render on frame one, successful responses cache `{ currency, prices, fetchedAt }` per environment and product in `UserDefaults`, and network failures show a subtle offline note with automatic 5-second retry while the sheet stays open.
 - **24 Dec 2026 (Window Rules buttons in German, `fix/window-rules-buttons-cut-off`):** The two buttons at the top of Settings > Window Rules keep their full titles, and the subtitle wraps instead.
@@ -73,6 +77,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **25 Dec 2026 (`perf/profile-hotspots`, [engine PR #287](https://github.com/samanyudas/paneru/pull/287), engine `41c2c735`):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, signed app build, 444 Swift tests, 2,198 engine tests, `e2e` selftests, DMG package), default-feature engine CI (2,306 tests, fuzz check), `make verify-engine-lifecycle` (18,726 states), and `make verify-paneru-invariants` (all 7 models) pass.
+  Live `verify-miri` runs `20261225-082108`, `20261225-083340`, `20261225-093359`, and `20261225-093519` verified `bench-scroll` (25 cycles, 150 keys on emptied Display 1, 0 failures), 10 s idle `procrusage`, before/after `--dock` video recordings, and 7-window layout restoration.
 - **25 Dec 2026 (`feat/localized-license-pricing-776`, [#776](https://github.com/samanyudas/miri/issues/776)):** `make check` (lint, Swift lint, 22-language strings, engine lint/tests, signed app build, 447 Swift tests including 12 pricing and view tests, `e2e` selftests, DMG package) and `make verify-license-manager` (2,729 states) pass.
   Live run `20261225-083158` on `Miri Developer.app` verified the `origin/main` USD baseline, offline USD fallback with the offline note (`sandbox-exec` outbound IP deny), live Kelviq sandbox `AED` fetch and `UserDefaults` cache persistence, offline cached `AED` display with the offline note, and byte-for-byte `license.dat` and 6-window layout restoration.
   Opus review loop (`claude-opus-5-6` on `high`) approved in 3 rounds.
@@ -92,5 +98,4 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   Live runs `20261224-120135` (12 slides, landed in 258 to 295 ms) and `20261224-120352` (picker for 2, 3, and 5 apps and 5 windows of one app) used test windows, and Sam approved the pace.
   Sam checked that a fast two-finger scroll over Miri dock no longer brings up the clash message.
   A 3-round review with `gpt-6.3-astra` ended in approval.
-- **22 Dec 2026 (`v0.1.6`, `4443500d`, engine `b515599a`):** [Release run 50967887458](https://github.com/samanyudas/miri/actions/runs/50967887458) and [Publish Release run 50971198286](https://github.com/samanyudas/miri/actions/runs/50971198286) passed, and Sam verified the Sparkle update from `v0.1.5` to `v0.1.6`.
-  Earlier verification entries (`feat/auto-stop-window-clash`, `feat/latest-dmg-url`, `#586`, `#677`-`#759`, `v0.1.4`-`v0.1.5`) live in `git log`.
+- **22-23 Dec 2026 (`v0.1.6`, `feat/auto-stop-window-clash`, `feat/latest-dmg-url`, and earlier):** Earlier verification entries live in `git log`.

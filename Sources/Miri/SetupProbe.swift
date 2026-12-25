@@ -70,7 +70,16 @@ enum SetupProbe {
         let bundles = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         return SetupChecker.runningCompetingManagers(
             runningBundleIdentifiers: bundles,
-            runningProcessNames: processNames())
+            runningProcessNames: runningCompetingProcessNames())
+    }
+
+    /// Background check for CLI-only competing window managers (such as `yabai` or `paneru`) without touching
+    /// `NSWorkspace.shared.runningApplications` or blocking `@MainActor`.
+    @concurrent
+    static func detectCompetingCLIProcesses() async -> [String] {
+        SetupChecker.runningCompetingManagers(
+            runningBundleIdentifiers: [],
+            runningProcessNames: runningCompetingProcessNames())
     }
 
     /// Runs `process` and awaits its exit via `terminationHandler`, returning `true` if it finished before `timeout`.
@@ -278,6 +287,36 @@ enum SetupProbe {
     private static func domainExists(_ domain: String) -> Bool {
         (CFPreferencesCopyKeyList(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String])
             .map { !$0.isEmpty } ?? false
+    }
+
+    /// Pre-encoded UTF-8 byte tables for known competing WM process names so periodic scans allocate nothing when clear.
+    private nonisolated static let competingProcessNameBytes: [(name: String, bytes: [UInt8])] =
+        SetupChecker.competingProcessNames.sorted().map { ($0, Array($0.utf8)) }
+
+    /// Matches only known competing window manager process names directly against raw `proc_name` bytes,
+    /// avoiding ~600 `String` heap allocations per scan.
+    nonisolated static func runningCompetingProcessNames() -> Set<String> {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 32)
+        let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        let selfPid = getpid()
+        let targets = competingProcessNameBytes
+        var matched = Set<String>()
+        var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+        for pid in pids.prefix(Int(max(0, filled))) where pid > 0 && pid != selfPid {
+            let length = buffer.withUnsafeMutableBytes { raw in
+                Int(proc_name(pid, raw.baseAddress, UInt32(raw.count)))
+            }
+            guard length > 0 else { continue }
+            for target in targets where target.bytes.count == length {
+                if buffer.prefix(length).elementsEqual(target.bytes) {
+                    matched.insert(target.name)
+                    break
+                }
+            }
+        }
+        return matched
     }
 
     /// The names of the current user's processes, so command-line window managers are found too.

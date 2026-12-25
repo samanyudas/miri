@@ -159,6 +159,9 @@ struct SetupCheckerTests {
         #expect(readyChecks[.threeFingerGesture]?.settingsButtonTitle == "Open Trackpad Settings")
         #expect(readyChecks[.competingManagers]?.settingsButtonTitle == nil)
         #expect(readyChecks[.competingManagers]?.settingsButtonHelp == nil)
+        #expect(SetupChecker.competingBundleIdentifiers.contains("com.github.karinushka.paneru"))
+        #expect(SetupChecker.competingProcessNames.contains("yabai"))
+        #expect(SetupChecker.competingProcessNames.contains("paneru"))
         #expect(readyChecks[.snappingApps]?.settingsButtonTitle == nil)
         #expect(readyChecks[.snappingApps]?.settingsButtonHelp == nil)
 
