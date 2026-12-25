@@ -21,6 +21,11 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   Each bundle's `miri` binary talks directly to its own engine Mach service (`io.github.samanyudas.miri.engine` vs `io.github.samanyudas.miri.dev.engine`) with no `--dev` flag and no new `Miri.app` IPC server.
   It exposes allowlisted `miri window ...` commands (fire-and-forget exit `0`), versioned `miri query state` JSON (`version: 1`), Miri-owned errors when Miri is not managing windows, and Raycast Script Command examples in [docs/cli.md](../docs/cli.md).
   `miri://` action routes, `Miri.app` IPC, `subscribe`, AppleScript / App Intents, and a TypeScript Raycast Store extension remain deferred.
+- An on-demand shortcut cheat sheet HUD shows active Miri shortcuts on the active display without stealing focus or entering the tiling strip ([#801](https://github.com/samanyudas/miri/issues/801), accepted on 25 December 2026).
+  Holding exact `⌃⌥` alone for 500 ms while Miri manages windows shows the sheet, keeps it open if `⇧` or `⌘` is added while `⌃⌥` remains held, hides it immediately on release, and cancels the hold on any key press, click, or scroll until both `⌃⌥` keys lift.
+  Hold-`⌃⌥` is enabled by default via `[miri].cheat_sheet_hold` in Settings > Shortcuts, turns off while paused, and disables itself automatically while VoiceOver runs.
+  A customizable toggle shortcut (`⌃⌥/` by default via `[miri].cheat_sheet_shortcut`) toggles the sheet while Miri manages windows (including under VoiceOver) and dismisses on a second press, `Escape` (intercepted temporarily without stealing focus or leaking `Escape` to the active app), or clicking outside.
+  The sheet shows bound shortcuts only, collapses directional aliases and uniform `Jump to column 1-9` rows, hides chords excluded for the active app, respects Reduce Motion, and needs neither Screen Recording nor Input Monitoring permission.
 - Portable display layouts carry a workspace between monitor setups, such as university, home, and work ([#584](https://github.com/samanyudas/miri/issues/584)).
   The goal is to help people resume work by carrying their window arrangement between those setups.
   Miri already restores the window layout on engine startup, with [limits for disconnected displays](../docs/limitations.md#finding-and-restoring-windows).

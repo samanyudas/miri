@@ -153,7 +153,9 @@ public struct EngineClient: Sendable {
     }
 
     /// Streams decoded engine state events, reconnecting with bounded exponential backoff until cancelled.
-    public func subscribeEvents() -> AsyncStream<MiriDockEngineEvent> {
+    public func subscribeEvents(
+        onDisconnect: (@Sendable () -> Void)? = nil
+    ) -> AsyncStream<MiriDockEngineEvent> {
         let transport = self.transport
         let initialBackoff = self.subscribeInitialBackoff
         let maxBackoff = self.subscribeMaxBackoff
@@ -174,6 +176,7 @@ public struct EngineClient: Sendable {
                         continuation.yield(event)
                     }
                     if Task.isCancelled { break }
+                    onDisconnect?()
                     let stayedHealthy = receivedEvent || (now() - openedAt) >= healthyDuration
                     if stayedHealthy {
                         backoff = initialBackoff

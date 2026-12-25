@@ -50,6 +50,7 @@ Sam chose this rule in [issue #79](https://github.com/samanyudas/miri/issues/79)
 | Move column to display above | ⌃⌥⌘⇧↑ | ⌃⌥⌘⇧K, ⌃⌥⌘⇧W |
 | Move column to display below | ⌃⌥⌘⇧↓ | ⌃⌥⌘⇧J, ⌃⌥⌘⇧S |
 | Send column to next display | ⌃⌥N | |
+| Shortcut cheat sheet | ⌃⌥/ | |
 | Stop window manager | ⌃⌥Q | |
 
 These actions have no default shortcut, and Settings lists them for custom shortcuts:
@@ -127,6 +128,11 @@ An absent key means ⌃⌥Q, and an empty array means Stop has no shortcut.
 If the engine can load `[bindings]` and an accepted shortcut assigns a Stop chord to an engine command, that binding wins.
 Miri then leaves that chord out of Stop.
 If the engine rejects the binding section, or `[miri].stop_shortcut` is invalid, Miri keeps the previous Stop shortcuts.
+Shortcut cheat sheet toggles a non-activating floating HUD showing your active bound shortcuts while Miri manages windows ([#801](https://github.com/samanyudas/miri/issues/801)).
+Its shortcuts live in `[miri].cheat_sheet_shortcut`, where an absent key means ⌃⌥/ and an empty array means no toggle shortcut.
+Pressing it again, pressing Escape, or clicking outside dismisses the sheet without stealing focus or leaking Escape to the active app.
+Holding exact ⌃⌥ alone for 500 ms while managing also shows the sheet when `[miri].cheat_sheet_hold` is `true` (default), keeping it open if ⇧ or ⌘ is added while ⌃⌥ stays held, and closing immediately when ⌃⌥ lifts or any key, click, or scroll runs.
+The sheet hides chords excluded for the active app, collapses directional aliases and uniform column 1-9 jumps, and turns off hold-⌃⌥ automatically while VoiceOver runs while keeping ⌃⌥/ available.
 
 ## Width, height, and centering
 
@@ -224,6 +230,7 @@ Any action not listed here maps directly, and the live run confirmed it.
 | Focus display above, left, below, or right | `window_focusdisplay_north`, `_west`, `_south`, `_east` | None. Focus goes to the display's last-focused window when it is visible, otherwise to its most visible window. A display with no visible window gets its desktop focused, so its menu bar becomes active and shows Finder. The pointer stays where it is. |
 | Move column to display above, left, below, or right | `window_movedisplay_north`, `_west`, `_south`, `_east` | None. Focus follows the column. |
 | Send column to next display | `window_nextdisplay` | None. The next display follows screen order, and focus follows the column. |
+| Shortcut cheat sheet | | Miri's own shortcut, toggling the on-demand shortcut cheat sheet HUD while Miri manages windows ([#801](https://github.com/samanyudas/miri/issues/801)). |
 | Stop window manager | | Miri's own shortcut, because the engine `quit` command ends the engine, and the app treats that exit as a crash and restarts it. |
 | Toggle column between stacked and tabbed | | Dropped in favor of Settings > Layout > Stacks > **Stack layout** (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock, with no per-column tab bar UI ([#777](https://github.com/samanyudas/miri/issues/777)). |
 

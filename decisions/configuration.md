@@ -272,6 +272,9 @@ window_manage = "ctrl+alt-t"
 `[miri].default_bindings_version` records which defaults Miri has offered.
 Miri adds a default only when the action has no binding and every chord it adds is free, and it never changes a user binding.
 Miri offers each default once, so a binding the user deletes stays deleted.
+Miri owns three application shortcuts under `[miri]`: `stop_shortcut` (absent means `ctrl+alt-q`), `find_window_shortcut` (absent means unbound), and `cheat_sheet_shortcut` (absent means `ctrl+alt-slash`, `[]` means unbound; [#801](https://github.com/samanyudas/miri/issues/801)).
+Each supports standard conflict checks and per-chord `bindings_passthrough` app exclusions in Settings > Shortcuts, with engine bindings taking precedence over Stop, Stop over Find a window, and Find a window over Shortcut cheat sheet.
+`[miri].cheat_sheet_hold` (`true` by default) controls whether holding exact `⌃⌥` alone for 500 ms opens the shortcut cheat sheet while Miri manages windows, independently of `[miri].cheat_sheet_shortcut` ([#801](https://github.com/samanyudas/miri/issues/801)).
 The proposed `window_tabbed`, `window_wider`, `window_narrower`, `window_taller`, and `window_shorter` names are not engine commands.
 
 ## App settings and lifecycle

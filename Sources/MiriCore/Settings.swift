@@ -70,6 +70,8 @@ public struct MiriSettings: Equatable, Sendable {
     public var miriDockHideDelayMs = 500
     /// Dims the Miri dock chrome when inactive-window dimming is enabled, distinct from off-screen slot dimming.
     public var miriDockDimInactive = false
+    /// Shows the on-demand shortcut cheat sheet when holding Control-Option.
+    public var cheatSheetHold = true
     /// What the engine does with window layouts when a monitor connects or disconnects.
     public var displayLayoutPolicy = DisplayLayoutPolicy.restore
     /// Under the restore policy, carries a replaced monitor's columns and stacks to a different physical monitor that
@@ -101,6 +103,7 @@ public struct MiriSettings: Equatable, Sendable {
             ["miri", "miri_dock_hide_delay_ms"], in: Self.dockHideDelayMsRange, from: document,
             into: &miriDockHideDelayMs, issue: Self.dockHideDelayIssue)
         try Self.readBool(["miri", "miri_dock_dim_inactive"], from: document, into: &miriDockDimInactive)
+        try Self.readBool(["miri", "cheat_sheet_hold"], from: document, into: &cheatSheetHold)
         try Self.readBool(["miri", "dim_inactive_windows"], from: document, into: &dimInactiveWindows)
         try Self.readInt(
             ["miri", "dim_inactive_percent"], in: Self.dimInactivePercentRange, from: document,
@@ -270,6 +273,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.string(miriDockVisibility.rawValue), ["miri"], "miri_dock_visibility")
         try set(.integer(Int64(miriDockHideDelayMs)), ["miri"], "miri_dock_hide_delay_ms")
         try set(.boolean(miriDockDimInactive), ["miri"], "miri_dock_dim_inactive")
+        try set(.boolean(cheatSheetHold), ["miri"], "cheat_sheet_hold")
         let wasMiriDimEnabled = result.value(at: ["miri", "dim_inactive_windows"]) == .boolean(true)
         try set(.boolean(dimInactiveWindows), ["miri"], "dim_inactive_windows")
         try set(.integer(Int64(dimInactivePercent)), ["miri"], "dim_inactive_percent")

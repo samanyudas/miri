@@ -77,14 +77,18 @@ enum SettingsTab: String, CaseIterable {
     private(set) var engineState: EngineState = .stopped {
         didSet {
             syncMenuIcon()
+            syncEngineEventSubscription()
             miriDock?.sync()
+            cheatSheet?.sync()
         }
     }
     /// The Dock icon follows every new value, from launch, a file edit, or Settings, so a login launch follows it too.
     var settings = MiriSettings() {
         didSet {
             showDockIcon(settings.showInDock)
+            syncEngineEventSubscription()
             miriDock?.sync()
+            cheatSheet?.sync()
         }
     }
     var settingsPage: SettingsTab {
@@ -137,7 +141,17 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored private(set) var isQuitting = false
     @ObservationIgnored var trustTracker = AccessibilityTrustTracker()
     @ObservationIgnored let applicationShortcuts = ApplicationShortcuts()
+    @ObservationIgnored private var engineEventSubscription: Task<Void, Never>?
+    @ObservationIgnored private var engineEventSubscriptionPID: Int32?
     @ObservationIgnored private var miriDock: MiriDockController?
+    @ObservationIgnored var cheatSheet: CheatSheetController?
+    @ObservationIgnored var isRecordingShortcut = false {
+        didSet {
+            if isRecordingShortcut != oldValue {
+                cheatSheet?.sync()
+            }
+        }
+    }
     @ObservationIgnored lazy var settingsGuide = SettingsGuideController()
     @ObservationIgnored lazy var conflictBanner = ConflictBannerController()
     @ObservationIgnored var openSetup: () -> Void = {}
@@ -274,6 +288,19 @@ enum SettingsTab: String, CaseIterable {
                 updatePlacement: { [weak self] placement in
                     self?.update { $0.miriDockPlacement = placement }
                 }))
+        cheatSheet = CheatSheetController(
+            host: CheatSheetHost(
+                isEngineRunning: { [weak self] in self?.engineState.isRunning ?? false },
+                settings: { [weak self] in self?.settings ?? MiriSettings() },
+                shortcuts: { [weak self] in self?.shortcuts },
+                keyLayout: { [weak self] in self?.keyLayout ?? KeyLayout.current },
+                frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
+                reduceMotion: { [weak self] in self?.reduceMotion ?? false },
+                isVoiceOverEnabled: { NSWorkspace.shared.isVoiceOverEnabled },
+                isRecordingShortcut: { [weak self] in self?.isRecordingShortcut ?? false },
+                setTransientEscape: { [weak self] action in
+                    self?.applicationShortcuts.setTransientEscape(action)
+                }))
         let stoppedOrphans = stopOrphanedEngines()
         let hadInterruptedSession = defaults.bool(forKey: Self.recoveryPendingKey)
         // The first write of the file needs the gesture settings and conflicts, so the swipe stays on across launches.
@@ -309,12 +336,18 @@ enum SettingsTab: String, CaseIterable {
                     self.reloadConfiguration()
                     self.menuIconAnimator.syncReduceMotion(self.reduceMotion)
                     self.miriDock?.sync()
+                    self.cheatSheet?.sync()
                 }
             })
         workspaceObservers.append(
             workspaceCenter.addObserver(
                 forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-            ) { [weak self] _ in MainActor.assumeIsolated { self?.registerApplicationShortcuts() } })
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.registerApplicationShortcuts()
+                    self?.cheatSheet?.refreshIfVisible()
+                }
+            })
         workspaceObservers.append(
             workspaceCenter.addObserver(
                 forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
@@ -346,6 +379,7 @@ enum SettingsTab: String, CaseIterable {
                 MainActor.assumeIsolated {
                     self?.screenNames = NSScreen.screens.map(\.localizedName)
                     self?.miriDock?.sync()
+                    self?.cheatSheet?.refreshIfVisible()
                 }
             })
         appObservers.append(
@@ -517,6 +551,53 @@ enum SettingsTab: String, CaseIterable {
         stop()
     }
 
+    func toggleCheatSheet() {
+        guard engineState.isRunning else { return }
+        cheatSheet?.toggle()
+    }
+
+    private func syncEngineEventSubscription() {
+        guard case .running(let pid) = engineState, !isQuitting,
+            settings.miriDock || settings.cheatSheetHold
+        else {
+            stopEngineEventSubscription()
+            return
+        }
+        if engineEventSubscription != nil && engineEventSubscriptionPID == pid {
+            return
+        }
+        stopEngineEventSubscription()
+        engineEventSubscriptionPID = pid
+        let client = engineClient
+        let onDisconnect: @Sendable () -> Void = { [weak self] in
+            guard let model = self else { return }
+            Task { @MainActor in
+                model.cheatSheet?.handleEventStreamDisconnected()
+            }
+        }
+        engineEventSubscription = Task { [weak self] in
+            for await event in client.subscribeEvents(onDisconnect: onDisconnect) {
+                guard !Task.isCancelled, let self else { break }
+                self.handleEngineEvent(event)
+            }
+        }
+    }
+
+    private func stopEngineEventSubscription() {
+        engineEventSubscription?.cancel()
+        engineEventSubscription = nil
+        engineEventSubscriptionPID = nil
+    }
+
+    private func handleEngineEvent(_ event: MiriDockEngineEvent) {
+        switch event {
+        case .cheatSheetHold(let visible, let shift, let command):
+            cheatSheet?.handleHoldEvent(visible: visible, shift: shift, command: command)
+        case .windowFocused, .onScreenChanged, .layoutChanged:
+            miriDock?.handleEngineEvent(event)
+        }
+    }
+
     func restart() {
         guard !isQuitting else { return }
         conflictBanner.close()
@@ -550,6 +631,8 @@ enum SettingsTab: String, CaseIterable {
         removeNonAccessibilityObservers()
         settingsGuide.close()
         conflictBanner.close()
+        stopEngineEventSubscription()
+        cheatSheet?.teardown()
         miriDock?.teardown()
         license.stopMonitoring()
         licensePricing.cancel()

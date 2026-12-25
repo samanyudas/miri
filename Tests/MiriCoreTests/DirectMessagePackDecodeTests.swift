@@ -344,6 +344,7 @@ struct DirectMessagePackDecodeTests {
         let tags = [
             "window_focused",
             "on_screen_changed",
+            "cheat_sheet_hold",
             "virtual_workspace_changed",
             "windows_changed",
             "window_title_changed",
@@ -399,6 +400,17 @@ struct DirectMessagePackDecodeTests {
                                 .init(.string("focused_window_id"), .int(Int64(rng.next() % 10_000))))
                         }
                         fields.append(.init(.string("active"), .map(activeFields)))
+                    }
+                case "cheat_sheet_hold":
+                    for field in ["visible", "shift", "command"] {
+                        switch rng.nextInt(3) {
+                        case 0: break
+                        case 1: fields.append(.init(.string(field), .nil))
+                        default: fields.append(.init(.string(field), .bool(rng.nextBool())))
+                        }
+                    }
+                    if rng.nextBool() {
+                        fields.append(.init(.string("extra"), .uint(rng.next() % 10)))
                     }
                 default:
                     fields.append(.init(.string("display_id"), rng.nextBool() ? .nil : .uint(2)))
@@ -757,6 +769,11 @@ struct DirectMessagePackDecodeTests {
                             .map([.init(.string("active"), .map([.init(.string("focused_window_id"), .string("bad"))]))]
                             ))
                     ])))
+        }
+        #expect(throws: EngineClientError.self) {
+            _ = try PaneruWire.decodeSubscribeEvent(
+                MessagePack.encode(
+                    .map([.init(.string("cheat_sheet_hold"), .map([.init(.string("visible"), .string("yes"))]))])))
         }
     }
 

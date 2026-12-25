@@ -37,6 +37,21 @@ struct ShortcutsSettings: View {
         SettingsPage(title: String(localized: "Shortcuts")) {
             ConfigurationIssueNotice(model: model)
             if let shortcuts = model.shortcuts {
+                SettingsSection(String(localized: "Cheat sheet")) {
+                    SettingsRow(
+                        title: String(localized: "Hold ⌃⌥ to show shortcut cheat sheet"),
+                        detail: String(
+                            localized:
+                                "Shows your active shortcuts after holding Control-Option. Off while VoiceOver is on."
+                        )
+                    ) {
+                        RowSwitch(
+                            label: String(localized: "Hold Control-Option to show shortcut cheat sheet"),
+                            isOn: model.setting(\.cheatSheetHold)
+                        )
+                        .accessibilityIdentifier("miri.shortcuts.cheat_sheet_hold")
+                    }
+                }
                 HStack(spacing: 10) {
                     SearchField(text: $filter, prompt: String(localized: "Search actions or shortcuts"))
                     Button("Reset to Defaults…") { confirmingReset = true }
@@ -322,6 +337,7 @@ struct ShortcutsSettings: View {
         notice = nil
         heldModifiers = []
         recording = action
+        model.isRecordingShortcut = true
         AccessibilityNotification.Announcement(
             String(localized: "Recording a shortcut for \(action.title). Press the keys, or Escape to cancel.")
         ).post()
@@ -330,6 +346,7 @@ struct ShortcutsSettings: View {
         } onCancel: {
             recording = nil
             heldModifiers = []
+            model.isRecordingShortcut = false
         }
     }
 
@@ -337,6 +354,7 @@ struct ShortcutsSettings: View {
         recorder.stop()
         recording = nil
         heldModifiers = []
+        model.isRecordingShortcut = false
     }
 
     private func handle(_ event: ShortcutRecorder.Event, for action: ShortcutAction) {

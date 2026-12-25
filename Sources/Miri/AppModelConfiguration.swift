@@ -9,6 +9,7 @@ extension AppModel {
         shortcuts = store.shortcuts
         windowRules = store.windowRules
         keptDefaults = store.keptDefaults
+        cheatSheet?.refreshIfVisible()
     }
 
     func reloadConfiguration(syncLoginItemIfChanged: Bool = true) {
@@ -37,7 +38,14 @@ extension AppModel {
             exclusions: store.findWindowChordExclusions,
             frontmostBundleIdentifier: frontmost
         ).map { ($0, findWindow) }
-        applicationShortcuts.register(stop + find, layout: keyLayout)
+        let cheatSheet = ApplicationShortcutFilter.activeChords(
+            from: store.cheatSheetChordsToRegister,
+            exclusions: store.cheatSheetChordExclusions,
+            frontmostBundleIdentifier: frontmost
+        ).map { chord -> (Chord, () -> Void) in
+            (chord, { [weak self] in self?.toggleCheatSheet() })
+        }
+        applicationShortcuts.register(stop + find + cheatSheet, layout: keyLayout)
     }
 
     func keyboardLayoutChanged() {

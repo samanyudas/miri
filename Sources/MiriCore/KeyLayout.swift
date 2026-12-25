@@ -156,7 +156,12 @@ public struct KeyLayout: Equatable, Sendable {
 
     /// The chord as macOS menus show it, such as `⌃⌥←` or `⌃⌥⇧H`.
     public func label(for chord: Chord) -> String {
-        Self.label(for: chord.modifiers) + keyLabel(chord.key)
+        Self.label(for: chord.modifiers) + keyLabel(for: chord.key)
+    }
+
+    /// The key cap label for a single engine key name under this keyboard layout, such as `←`, `H`, `=`, or `Space`.
+    public func keyLabel(for name: String) -> String {
+        keyLabel(name)
     }
 
     public func sentenceLabel(for chord: Chord) -> String {

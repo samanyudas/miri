@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import MiriCore
 
@@ -994,13 +995,17 @@ struct EngineClientTests {
                 await Task.yield()
             })
 
+        let disconnects = OSAllocatedUnfairLock(initialState: 0)
         var received: [MiriDockEngineEvent] = []
-        for await event in client.subscribeEvents() {
+        for await event in client.subscribeEvents(onDisconnect: {
+            disconnects.withLock { $0 += 1 }
+        }) {
             received.append(event)
             if received.count == 2 { break }
         }
 
         #expect(received == [.windowFocused(windowId: 12), .layoutChanged])
+        #expect(disconnects.withLock { $0 } == 5)
         #expect(
             sleeps.recorded == [
                 .milliseconds(10),

@@ -10,18 +10,27 @@ final class ApplicationShortcuts {
         let hotKey: EventHotKeyRef
     }
 
+    private struct TransientHotKey {
+        let id: UInt32
+        let hotKey: EventHotKeyRef
+        var action: () -> Void
+    }
+
     private var actions: [UInt32: () -> Void] = [:]
     private var nextID: UInt32 = 1
     private var registered: [RegisteredHotKey] = []
+    private var transientEscape: TransientHotKey?
     private var handler: EventHandlerRef?
 
     isolated deinit {
         for entry in registered { UnregisterEventHotKey(entry.hotKey) }
+        if let transientEscape { UnregisterEventHotKey(transientEscape.hotKey) }
         if let handler { RemoveEventHandler(handler) }
     }
 
     /// Replaces the registered shortcuts only when the resolved Carbon hotkey bindings change.
     /// A chord with fn, or with a key the layout cannot place, is skipped, because Carbon hot keys have no fn modifier.
+    /// Any active transient Escape hotkey registered via `setTransientEscape(_:)` is preserved across updates.
     func register(_ shortcuts: [(chord: Chord, action: () -> Void)], layout: KeyLayout) {
         let resolved: [(registration: ApplicationShortcutRegistration, action: () -> Void)] = shortcuts.compactMap {
             guard let registration = ApplicationShortcutRegistration(chord: $0.chord, layout: layout) else {
@@ -56,6 +65,32 @@ final class ApplicationShortcuts {
         }
     }
 
+    /// Registers or clears a temporary Escape hotkey on this shared instance (for example while the toggle-mode
+    /// shortcut cheat sheet is open), so Escape closes the HUD without stealing focus or leaking to the active app.
+    func setTransientEscape(_ action: (() -> Void)?) {
+        guard let action else {
+            if let existing = transientEscape {
+                UnregisterEventHotKey(existing.hotKey)
+                transientEscape = nil
+            }
+            return
+        }
+        if transientEscape != nil {
+            transientEscape?.action = action
+            return
+        }
+        guard installHandler() else { return }
+        let identifier = EventHotKeyID(signature: Self.signature, id: nextID)
+        nextID &+= 1
+        var hotKey: EventHotKeyRef?
+        if RegisterEventHotKey(
+            UInt32(kVK_Escape), 0, identifier, GetEventDispatcherTarget(), 0, &hotKey) == noErr,
+            let hotKey
+        {
+            transientEscape = TransientHotKey(id: identifier.id, hotKey: hotKey, action: action)
+        }
+    }
+
     private func installHandler() -> Bool {
         guard handler == nil else { return true }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -80,7 +115,14 @@ final class ApplicationShortcuts {
     }
 
     private func handle(_ identifier: EventHotKeyID) -> OSStatus {
-        guard identifier.signature == Self.signature, let action = actions[identifier.id] else {
+        guard identifier.signature == Self.signature else {
+            return OSStatus(eventNotHandledErr)
+        }
+        if let escape = transientEscape, escape.id == identifier.id {
+            escape.action()
+            return noErr
+        }
+        guard let action = actions[identifier.id] else {
             return OSStatus(eventNotHandledErr)
         }
         action()

@@ -251,6 +251,7 @@ public struct EngineQueryState: Decodable, Equatable, Sendable {
 public enum MiriDockEngineEvent: Equatable, Sendable {
     case windowFocused(windowId: Int32?)
     case onScreenChanged(focusedWindowId: Int32?)
+    case cheatSheetHold(visible: Bool, shift: Bool, command: Bool)
     case layoutChanged
 
     public static func parse(line: Data) -> MiriDockEngineEvent? {
@@ -265,11 +266,17 @@ public enum MiriDockEngineEvent: Equatable, Sendable {
             let event: String
             let windowId: Int32?
             let active: ActiveRef?
+            let visible: Bool?
+            let shift: Bool?
+            let command: Bool?
 
             enum CodingKeys: String, CodingKey {
                 case event
                 case windowId = "window_id"
                 case active
+                case visible
+                case shift
+                case command
             }
         }
         let decoder = JSONDecoder()
@@ -278,6 +285,11 @@ public enum MiriDockEngineEvent: Equatable, Sendable {
         case "window_focused": .windowFocused(windowId: envelope.windowId)
         case "on_screen_changed":
             .onScreenChanged(focusedWindowId: envelope.active?.focusedWindowId)
+        case "cheat_sheet_hold":
+            .cheatSheetHold(
+                visible: envelope.visible ?? false,
+                shift: envelope.shift ?? false,
+                command: envelope.command ?? false)
         default: .layoutChanged
         }
     }

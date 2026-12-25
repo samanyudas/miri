@@ -10,12 +10,18 @@ public struct StripSketch: Equatable, Sendable {
     public var managed = true
     /// True while the Find a window search picker sits over the display.
     public var showsPicker = false
+    /// True while the Shortcut cheat sheet HUD sits over the display.
+    public var showsCheatSheet = false
 
-    init(_ displays: [SketchDisplay], focused: String?, managed: Bool = true, showsPicker: Bool = false) {
+    init(
+        _ displays: [SketchDisplay], focused: String?, managed: Bool = true, showsPicker: Bool = false,
+        showsCheatSheet: Bool = false
+    ) {
         self.displays = displays
         self.focused = focused
         self.managed = managed
         self.showsPicker = showsPicker
+        self.showsCheatSheet = showsCheatSheet
     }
 
     public var windows: [String] {

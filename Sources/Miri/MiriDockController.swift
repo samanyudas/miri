@@ -33,7 +33,6 @@ final class MiriDockController {
     var pickerPanel: InteractiveHUDPanel?
     var tooltipPanel: FloatingHUDPanel?
     var overlayPanel: FloatingHUDPanel?
-    private var subscribeTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private var refreshGeneration: UInt64 = 0
     private var isRefreshCoolingDown = false
@@ -213,7 +212,6 @@ final class MiriDockController {
             return
         }
         syncViewState()
-        startSubscriptionIfNeeded()
         installGlobalMonitorsIfNeeded()
         let enteredContextualPeek = lastVisibilityMode == .always && visibilityMode == .contextualPeek
         lastVisibilityMode = visibilityMode
@@ -231,7 +229,6 @@ final class MiriDockController {
     }
 
     func teardown() {
-        stopSubscription()
         removeGlobalMonitors()
         refreshTask?.cancel()
         refreshTask = nil
@@ -642,23 +639,7 @@ final class MiriDockController {
         }
     }
 
-    // MARK: - Engine subscription & snapshot loading
-
-    private func startSubscriptionIfNeeded() {
-        guard subscribeTask == nil else { return }
-        let client = host.engineClient
-        subscribeTask = Task { [weak self] in
-            for await event in client.subscribeEvents() {
-                guard !Task.isCancelled, let self else { break }
-                self.handleEngineEvent(event)
-            }
-        }
-    }
-
-    private func stopSubscription() {
-        subscribeTask?.cancel()
-        subscribeTask = nil
-    }
+    // MARK: - Engine events & snapshot loading
 
     private func applySnapshot(_ next: MiriDockSnapshot) {
         latestSnapshot = next
@@ -676,7 +657,8 @@ final class MiriDockController {
         }
     }
 
-    private func handleEngineEvent(_ event: MiriDockEngineEvent) {
+    func handleEngineEvent(_ event: MiriDockEngineEvent) {
+        guard isEnabledAndRunning else { return }
         switch event {
         case .windowFocused(let windowId):
             // Update the focused highlight immediately in 0 ms; a single keyboard focus tap never flashes a hidden dock open.
@@ -695,6 +677,8 @@ final class MiriDockController {
                 applySnapshot(latestSnapshot.updatingFocus(windowId: focusedWindowId))
             }
             scheduleRefresh(throttle: true)
+        case .cheatSheetHold:
+            break
         case .layoutChanged:
             scheduleRefresh(throttle: true)
         }

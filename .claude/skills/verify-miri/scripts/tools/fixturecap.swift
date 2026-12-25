@@ -1,9 +1,9 @@
 // Captures one display with only the listed windows in the picture, so PR evidence never shows other apps.
 //
-//   fixturecap still <out.png> <display id> [--pid-layers <pid>:<l1,l2>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
-//   fixturecap record <out.mov> <max seconds> <display id> [--pid-layers <pid>:<l1,l2>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
+//   fixturecap still <out.png> <display id> [--pid-layers <pid>:<l1,l2>] [--pid-title <pid>:<layer>:<title>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
+//   fixturecap record <out.mov> <max seconds> <display id> [--pid-layers <pid>:<l1,l2>] [--pid-title <pid>:<layer>:<title>] [--allowed-display-pids <p1,p2>] [--allowed-display-windows <w1,w2>] [--engine-bin <path> --mach-service <svc> --exclude-bundle <id>] [--dock-guard-dir <dir> --dock-guard-token <tok>] [<window id>...]
 //   fixturecap sync-dock-guard
-//   fixturecap notice-still <out.png> <window id>
+//   fixturecap notice-still <out.png> <window id> [--pid <pid>] [--margin <pt>]
 //   fixturecap menu-bar-still <out.png> <x> <y> <w> <h>
 //   fixturecap menu-bar-record <out.mov> <max seconds> <x> <y> <w> <h>
 //
@@ -42,6 +42,19 @@ struct PidLayerFilter {
   func matches(_ window: SCWindow) -> Bool {
     guard let owner = window.owningApplication else { return false }
     return owner.processID == pid && layers.contains(window.windowLayer)
+  }
+}
+
+struct PidTitleFilter {
+  let pid: pid_t
+  let layer: Int
+  let title: String
+
+  func matches(_ window: SCWindow) -> Bool {
+    guard let owner = window.owningApplication else { return false }
+    return owner.processID == pid
+      && window.windowLayer == layer
+      && (window.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") == title
   }
 }
 
@@ -86,6 +99,7 @@ struct DockRenderGuard {
 struct ParsedWindowArgs {
   let windowIDs: [UInt32]
   let pidLayers: PidLayerFilter?
+  let pidTitle: PidTitleFilter?
   let allowedDisplayPIDs: Set<pid_t>?
   let allowedDisplayWindows: Set<UInt32>
   let engineGuard: EngineStripGuard?
@@ -156,6 +170,14 @@ func parsePidLayers(_ spec: String) -> PidLayerFilter {
   return PidLayerFilter(pid: pid, layers: Set(layers))
 }
 
+func parsePidTitle(_ spec: String) -> PidTitleFilter {
+  let parts = spec.split(separator: ":", maxSplits: 2)
+  guard parts.count == 3, let pid = pid_t(parts[0]), let layer = Int(parts[1]), !parts[2].isEmpty else {
+    fail("invalid --pid-title spec \(spec); expected <pid>:<layer>:<title>")
+  }
+  return PidTitleFilter(pid: pid, layer: layer, title: String(parts[2]))
+}
+
 func parseAllowedPIDs(_ spec: String) -> Set<pid_t> {
   let pids = spec.split(separator: ",").compactMap { pid_t($0) }.filter { $0 > 0 }
   guard !pids.isEmpty else {
@@ -173,6 +195,7 @@ func parseAllowedWindows(_ spec: String) -> Set<UInt32> {
 func parseWindowArgs(_ args: ArraySlice<String>) -> ParsedWindowArgs {
   var windowIDs: [UInt32] = []
   var pidLayers: PidLayerFilter?
+  var pidTitle: PidTitleFilter?
   var allowedDisplayPIDs: Set<pid_t>?
   var allowedDisplayWindows: Set<UInt32> = []
   var engineBin: String?
@@ -192,6 +215,8 @@ func parseWindowArgs(_ args: ArraySlice<String>) -> ParsedWindowArgs {
     switch token {
     case "--pid-layers":
       pidLayers = parsePidLayers(nextValue(token))
+    case "--pid-title":
+      pidTitle = parsePidTitle(nextValue(token))
     case "--allowed-display-pids":
       allowedDisplayPIDs = parseAllowedPIDs(nextValue(token))
     case "--allowed-display-windows":
@@ -230,6 +255,7 @@ func parseWindowArgs(_ args: ArraySlice<String>) -> ParsedWindowArgs {
   return ParsedWindowArgs(
     windowIDs: windowIDs,
     pidLayers: pidLayers,
+    pidTitle: pidTitle,
     allowedDisplayPIDs: allowedDisplayPIDs,
     allowedDisplayWindows: allowedDisplayWindows,
     engineGuard: guardSpec,
@@ -412,6 +438,7 @@ func selectWindows(
   from content: SCShareableContent,
   explicitIDs: [UInt32],
   pidLayers: PidLayerFilter?,
+  pidTitle: PidTitleFilter? = nil,
   requireAllExplicit: Bool
 ) -> [SCWindow] {
   let explicitSet = Set(explicitIDs)
@@ -424,6 +451,13 @@ func selectWindows(
   var combined = explicitWindows
   if let pidLayers {
     for window in content.windows where pidLayers.matches(window) {
+      if seen.insert(window.windowID).inserted {
+        combined.append(window)
+      }
+    }
+  }
+  if let pidTitle {
+    for window in content.windows where pidTitle.matches(window) {
       if seen.insert(window.windowID).inserted {
         combined.append(window)
       }
@@ -465,9 +499,10 @@ func filter(
     from: content,
     explicitIDs: parsed.windowIDs,
     pidLayers: parsed.pidLayers,
+    pidTitle: parsed.pidTitle,
     requireAllExplicit: true
   )
-  if windows.isEmpty && !(allowEmptyDynamic && parsed.pidLayers != nil) {
+  if windows.isEmpty && !(allowEmptyDynamic && (parsed.pidLayers != nil || parsed.pidTitle != nil)) {
     fail("no matching windows to capture on display \(displayID)")
   }
   let contentFilter = makeContentFilter(display: display, windows: windows)
@@ -507,17 +542,20 @@ func menuBarFilter(rect: CGRect) async throws -> (SCContentFilter, SCStreamConfi
 }
 
 /// One window alone over the plain grey, cropped to it with room for its shadow.
-func noticeFilter(windowID: UInt32) async throws -> (SCContentFilter, SCStreamConfiguration) {
+func noticeFilter(windowID: UInt32, expectedPID: pid_t? = nil, margin: CGFloat = 24) async throws -> (SCContentFilter, SCStreamConfiguration) {
   let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
   guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
     fail("window \(windowID) is not on screen")
+  }
+  if let expectedPID, window.owningApplication?.processID != expectedPID {
+    fail("window \(windowID) is not owned by pid \(expectedPID)")
   }
   let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
   guard let display = content.displays.first(where: { $0.frame.contains(center) }) else {
     fail("window \(windowID) is on no display")
   }
   let filter = makeContentFilter(display: display, windows: [window])
-  let rect = window.frame.insetBy(dx: -24, dy: -24).intersection(display.frame)
+  let rect = window.frame.insetBy(dx: -margin, dy: -margin).intersection(display.frame)
   let config = SCStreamConfiguration()
   config.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
   let scale = CGFloat(filter.pointPixelScale)
@@ -724,7 +762,7 @@ case "record":
     }
   }
   var refreshTask: Task<Void, Never>?
-  if parsed.pidLayers != nil || parsed.allowedDisplayPIDs != nil || parsed.engineGuard != nil || parsed.dockGuard != nil {
+  if parsed.pidLayers != nil || parsed.pidTitle != nil || parsed.allowedDisplayPIDs != nil || parsed.engineGuard != nil || parsed.dockGuard != nil {
     refreshTask = Task {
       var currentIDs = initialIDs
       while !Task.isCancelled {
@@ -759,11 +797,12 @@ case "record":
             break
           }
         }
-        if let pidLayers = parsed.pidLayers {
+        if parsed.pidLayers != nil || parsed.pidTitle != nil {
           let matched = selectWindows(
             from: content,
             explicitIDs: parsed.windowIDs,
-            pidLayers: pidLayers,
+            pidLayers: parsed.pidLayers,
+            pidTitle: parsed.pidTitle,
             requireAllExplicit: false
           )
           let nextIDs = Set(matched.map(\.windowID))
@@ -805,7 +844,28 @@ case "record":
   }
   print(out.path)
 case "notice-still":
-  let (contentFilter, config) = try await noticeFilter(windowID: number(arguments[3]))
+  var expectedPID: pid_t?
+  var margin: CGFloat = 24
+  var index = 4
+  while index < arguments.count {
+    let flag = arguments[index]
+    guard index + 1 < arguments.count else {
+      fail("\(flag) requires a value")
+    }
+    let value = arguments[index + 1]
+    switch flag {
+    case "--pid":
+      guard let pid = pid_t(value) else { fail("not a pid: \(value)") }
+      expectedPID = pid
+    case "--margin":
+      margin = CGFloat(double(value))
+    default:
+      fail("unknown option for notice-still: \(flag)")
+    }
+    index += 2
+  }
+  let (contentFilter, config) = try await noticeFilter(
+    windowID: number(arguments[3]), expectedPID: expectedPID, margin: margin)
   let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
   guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
     fail("cannot write \(out.path)")
