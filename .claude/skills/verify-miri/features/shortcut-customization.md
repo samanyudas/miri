@@ -55,6 +55,8 @@ Below, `CFG` is `~/Library/Application Support/Miri Developer/config.toml`.
 - Pressing a button in an alert can return `AXError -25205`, because the alert closes during the press. Read the dump to see whether the alert closed.
 - Miri Settings is a floating window, so ⌃⌥← and ⌃⌥→ do nothing while it has focus. Prove a chord from a fixture. [Focus a window with a shortcut](focus-window-shortcut.md) explains this.
 - Use ⌃⌘Space for the macOS conflict. If a press reaches macOS, it only opens the emoji picker, while a chord such as ⌃↑ opens Mission Control.
-- The dump puts an invisible left-to-right mark (U+200E) on each side of the chord in the conflict notice and the macOS alert, so a match on `⌃⌥L is already used by` fails. Match the text after the chord. The `Remove` labels and help text have no marks.
+- The dump puts an invisible left-to-right mark (U+200E) on each side of the chord in the conflict notice, the macOS alert, and the `Remove` help text, so a match on `⌃⌥L is already used by` or `Remove ⌃⌥H` in `dump` fails.
+  Match the text after the chord, or match the `Remove` accessibility label (which uses words and has no marks).
+  `V ax test press` strips U+200E, U+2068, and U+2069 as a fallback, so `press "Remove ⌃⌥H"` and `press "⌃⌥H"` still work.
 - On each shortcut chip, `.accessibilityHint("Except in apps")` overrides SwiftUI's `.help` text in the Accessibility tree, so `axdo` sees `AXButton <chord> | help: Except in apps`. Press the chip by its chord label (such as `"⌃⌥H"`), not `"Except in… for ⌃⌥H"`.
 - The search field exposes its placeholder (`Search actions or shortcuts`) and is drivable with `V ax test set-value "Search actions or shortcuts" "<query>"` (and the popover's `Search apps` field with `V ax test set-value "Search apps" "<query>"`).
