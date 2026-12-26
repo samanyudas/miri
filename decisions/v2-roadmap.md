@@ -1,6 +1,6 @@
 # V2 roadmap
 
-Status: roadmap updated with the stack foreground decision, overview, Native Desktops, and dock design notes on 30 November 2026.
+Status: roadmap updated on 26 December 2026 with the final #574 decision (overview Option 3 in #809; Native Desktop commands dropped).
 These entries do not expand v1 acceptance criteria.
 
 ## Scope boundary
@@ -40,11 +40,13 @@ Sam accepted the Miri dock for v2 and deferred the other work below during the i
   Dragging to reorder columns and dragging between displays moved into v1 on 20 October 2026.
   Inactive-window dimming moved into v1 on 3 December 2026.
 - A guided tutorial could teach the strip and essential shortcuts on first run.
-- On 29 November 2026 Sam moved two features that upstream Paneru added after `v0.5.3` into v2 ([#574](https://github.com/samanyudas/miri/issues/574)).
-  The overview zooms out to show every window in the strip as a card.
-  Native Desktop commands switch, create, close, reorder, and swap macOS Desktops, and move, send, or pin windows to them.
-  How much of each feature Miri adopts stays open until v2 work starts.
-  Before build work starts, an amendment to [ADR 0002](../docs/adr/0002-limit-system-access.md) must evaluate each new Screen Recording use and each private SkyLight write that the chosen form needs.
+- On 26 December 2026 Sam chose Option 3 for the window overview in [#574](https://github.com/samanyudas/miri/issues/574) and tracked its acceptance criteria in [#809](https://github.com/samanyudas/miri/issues/809), built after [#807](https://github.com/samanyudas/miri/issues/807) upgrades the engine to Paneru `v0.6.1`.
+  Miri adopts the upstream niri-style overview from [karinushka/paneru#477](https://github.com/karinushka/paneru/pull/477) (live ScreenCaptureKit previews up to 4 concurrent by default via `[overview].live_previews`, snapshots for the remaining cards, and the top-right floating shelf) with five Miri adaptations:
+  - Remove upstream's automatic `CGRequestScreenCaptureAccess()` prompt on overview close and gate previews behind an off-by-default Settings switch (showing icon and title cards over the desktop wallpaper with zero capture when off or ungranted), as evaluated in [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews).
+  - Trigger via a default keyboard shortcut and menu bar control first, keeping the trackpad overview swipe (`[swipe.gesture].overview_fingers`) opt-in in Settings > Gestures with Setup clash checks against Mission Control, App Exposé, and Miri's strip swipe.
+  - Show one zoomed-out row per display fitted to the strip (using upstream's Fit-All zoom as a reference instead of multi-row virtual workspace scaling), with a minimum card size and horizontal panning for long strips.
+  - Use Miri's existing ScreenCaptureKit capture path for non-streaming snapshots instead of deprecated `CGWindowListCreateImage`.
+  - Keep window titles visible on preview cards, respect Reduce Motion and **Animate window movement**, and support VoiceOver, `Return`, and `Escape`.
 - Grid monitor arrangements and the maximum supported display count move from v1.
   The target is eight displays, the most that Apple documents for any current Mac.
   A 3x3 grid needs nine displays and therefore exceeds that limit.
@@ -73,6 +75,11 @@ Sam dropped Paneru's virtual workspaces on 1 November 2026.
 A virtual workspace is an extra strip within one native macOS Space.
 macOS Spaces already give each display several strips, because Miri keeps a separate strip for each Space.
 Virtual workspaces stay turned off, with their commands and menu bar indicator hidden.
+
+Sam dropped Paneru's Native Desktop commands (`desktop focus`, `move`, `send`, `create`, `destroy`, `reorder`, `swap`, `pin`, `unpin`, `assign`, and `[windows]` desktop rules) on 26 December 2026 ([#574](https://github.com/samanyudas/miri/issues/574)).
+Starting with macOS 27.3, `WindowManager` rejects the private `SLSBridged*Operation` calls that those commands depend on when SIP is enabled (upstream Paneru `d800f184`), and Miri keeps SIP enabled ([ADR 0002](../docs/adr/0002-limit-system-access.md)).
+Virtual workspaces stay dropped because macOS Spaces still give each display several strips.
+Reconsider sending a single window to another Desktop only if a route that does not rely on `SLSBridged*Operation` passes an [ADR 0002](../docs/adr/0002-limit-system-access.md) evaluation.
 
 Sam dropped the per-column floating tab bar UI on 23 December 2026 ([#777](https://github.com/samanyudas/miri/issues/777), replacing closed [#774](https://github.com/samanyudas/miri/pull/774)).
 Per-column floating overlays duplicate Miri dock, collide with app titlebars and browser tabs, shave column height, and add ongoing frame-sync complexity.

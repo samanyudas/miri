@@ -5,7 +5,7 @@ status: accepted
 # Limit system access
 
 Miri requires Accessibility permission and keeps System Integrity Protection (SIP) enabled.
-Features that require additional permissions or SIP changes do not meet these boundaries, except the two opt-in Screen Recording uses below.
+Features that require additional permissions or SIP changes do not meet these boundaries, except the three opt-in Screen Recording uses below.
 Undocumented macOS APIs require individual evaluation of their compatibility risks and fallback behavior before adoption.
 This permits evaluating undocumented APIs without treating them as approved dependencies.
 
@@ -45,6 +45,28 @@ It refreshes them one at a time in the background: the focused window every seco
 It takes no picture while a cover shows, while animation is off, or while macOS Reduce Motion is on.
 It keeps the pictures in memory only, sends nothing off the Mac, and drops them all when the switch turns off or the permission goes away.
 A picture freezes the window's contents for the length of a slide, about a quarter of a second.
+
+## Screen Recording for overview previews
+
+Sam allowed a third opt-in Screen Recording use for v2 in [#574](https://github.com/samanyudas/miri/issues/574) on 26 December 2026, tracked in [#809](https://github.com/samanyudas/miri/issues/809).
+Miri's one-row window overview zooms out a display's strip into window cards and a top-right floating shelf so users can pick a window by sight.
+Without Screen Recording permission, macOS does not expose other apps' window contents.
+
+A dedicated switch in Settings > Layout controls window previews in the overview.
+It is off by default.
+Turning it on asks macOS for Screen Recording permission.
+Opening or closing the overview must never call `CGRequestScreenCaptureAccess()` automatically on its own (removing upstream `v0.6.1`'s `screen_capture::request_once()` call in `src/ecs/overview.rs`).
+Without the permission, the switch stays off.
+
+With the switch on and Screen Recording granted, the engine captures window previews only while the overview is open: up to four concurrent live `ScreenCaptureKit` streams (`[overview].live_previews`, prioritizing the focused window and its neighbors) and `ScreenCaptureKit` snapshots for the remaining tiled cards and floating shelf.
+Upstream `v0.6.1` uses `CGWindowListCreateImage` (deprecated since macOS 14) for static snapshots.
+Miri replaces those snapshots with its existing `ScreenCaptureKit` capture path so the feature does not depend on a deprecated capture API.
+Active live streams briefly show macOS's system Screen Recording indicator while the overview is open.
+All streams stop and in-memory captures are released when the overview closes, when the switch turns off, or when permission is revoked, and nothing is written to disk or sent off the Mac.
+
+Fallback:
+- With the switch off or without Screen Recording permission, the overview performs zero screen capture and renders plain cards with each window's app icon and title over the desktop wallpaper.
+- If a live stream fails to start, that card falls back to a static snapshot or an icon-and-title card while keyboard and pointer selection continue unchanged.
 
 ## SkyLight window brightness for inactive-window dimming
 
