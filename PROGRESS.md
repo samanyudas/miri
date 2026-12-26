@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-26 on branch `feat/shortcut-cheat-sheet-801-land`
+Updated: 2026-12-26 on branch `docs/decide-574-overview-and-desktops`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **26 Dec 2026 (Overview & Native Desktops decision, `docs/decide-574-overview-and-desktops`, [#574](https://github.com/samanyudas/miri/issues/574), [#809](https://github.com/samanyudas/miri/issues/809)):** Recorded Sam's final [#574](https://github.com/samanyudas/miri/issues/574) decision in [decisions/v2-roadmap.md](decisions/v2-roadmap.md) and amended [docs/adr/0002-limit-system-access.md](docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews).
+  Adopted Window Overview Option 3 ([karinushka/paneru#477](https://github.com/karinushka/paneru/pull/477)) for v2 with five Miri adaptations (opt-in previews switch with no auto-prompt, shortcut default with opt-in gesture clash checks, one-row fitted zoom, ScreenCaptureKit snapshots replacing deprecated `CGWindowListCreateImage`, and visible card titles plus Reduce Motion and VoiceOver) in [#809](https://github.com/samanyudas/miri/issues/809), sequenced after [#807](https://github.com/samanyudas/miri/issues/807).
+  Dropped Paneru's Native Desktop commands because macOS 27.3+ rejects `SLSBridged*Operation` with SIP enabled (`d800f184`), keeping virtual workspaces dropped.
 - **26 Dec 2026 (On-demand shortcut cheat sheet HUD, `feat/shortcut-cheat-sheet-801-land`, [#801](https://github.com/samanyudas/miri/issues/801), [engine PR #289](https://github.com/samanyudas/paneru/pull/289), [#290](https://github.com/samanyudas/paneru/pull/290)):** Added an on-demand floating shortcut cheat sheet HUD (`CheatSheet.swift`, `CheatSheetController.swift`, `CheatSheetView.swift`) that opens after holding `⌃⌥` alone for 500 ms (via the new `cheat_sheet_hold` engine event in `vendor/paneru`) or immediately on `⌃⌥/` (`[miri].cheat_sheet_shortcut`) without stealing window focus.
   Shows active bindings in a 3-column grouped layout with live modifier highlighting when `⇧` or `⌘` is added while holding, hides per-app excluded chords, disables hold-to-show while VoiceOver, `ShortcutRecorder`, or paused management is active, supports transient `Escape` and click-outside dismissal in toggle mode, and adds the **Hold ⌃⌥ to show shortcut cheat sheet** setting (`[miri].cheat_sheet_hold`) across all 22 languages.
   Hoisted `engineClient.subscribeEvents()` into a single shared `AppModel` stream for Miri dock and cheat sheet hold events, extended `verify-miri` with `--cheat-sheet` capture and `--hold-modifiers`, pinned `vendor/paneru` to `fdbb0e14`, and moved `sync-commit` to it.
