@@ -41,7 +41,7 @@ These variables are unset in the `release` environment today and fall back to th
 
 ## Release workflow
 
-1. Confirm `main` passes CI and pins the reviewed `vendor/paneru` commit on `miri/v0.5.3`.
+1. Confirm `main` passes CI and pins the reviewed `vendor/paneru` commit on `miri/v0.6.1`.
 2. Run [Release](../.github/workflows/release.yml) via `workflow_dispatch` with the version number (for example `1.0.0`), or push tag `v1.0.0`.
    The `release` job runs on `xcode-27`, builds `Miri.app` and `miri-engine` in release mode without `miri-developer`, signs the app bundle with hardened runtime and timestamps, packages and signs the branded DMG with a timestamp via [`scripts/package-dmg.sh`](../scripts/package-dmg.sh), notarizes and staples the DMG, runs Gatekeeper checks and release selftests, signs the DMG for Sparkle, and creates a Draft GitHub Release formatted into two-line bold-headline and detail entries from `.github/release.yml` and each PR's `## Release` line via [`scripts/generate-changelog.py`](../scripts/generate-changelog.py).
 3. Review the Draft GitHub Release notes against the built artifact and edit any `TODO:` detail lines or wording before publishing.

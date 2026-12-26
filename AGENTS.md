@@ -27,7 +27,7 @@ The developer's preferences should be able to override anything here.
 | Path | Role / gotcha |
 | --- | --- |
 | `Sources/AXFixture/` | Harmless window that selftests read and move. |
-| `vendor/paneru/` | Engine submodule pinned on `samanyudas/paneru` branch `miri/v0.5.3`. Start fork PRs from `miri/v0.5.3` (`testing` in `vendor/paneru/AGENTS.md` is only for upstream `karinushka/paneru` PRs). |
+| `vendor/paneru/` | Engine submodule pinned on `samanyudas/paneru` branch `miri/v0.6.1`. Start fork PRs from `miri/v0.6.1` (`testing` in `vendor/paneru/AGENTS.md` is only for upstream `karinushka/paneru` PRs). |
 | `verification/` | TLA+ models checked via `.claude/skills/verify-engine-lifecycle/`, `.claude/skills/verify-license-manager/`, and `.claude/skills/verify-paneru-invariants/`. |
 | `docs/acceptance-ledger.md` | Recorded result of every v1 acceptance check. |
 | `docs/limitations.md` | Confirmed limitations with evidence; add when confirmed, remove when verified fixed. |

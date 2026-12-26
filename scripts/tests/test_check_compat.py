@@ -78,7 +78,7 @@ class CheckCompatTest(unittest.TestCase):
 
             paneru = root / "vendor/paneru"
             (paneru / "crates/paneru-engine/src/ecs").mkdir(parents=True)
-            git(paneru, "init", "-q", "-b", "miri/v0.5.3")
+            git(paneru, "init", "-q", "-b", "miri/v0.6.1")
             (paneru / "crates/paneru-engine/src/ecs/focus.rs").write_text("// v1\n", encoding="utf-8")
             (paneru / "crates/paneru-engine/src/ecs/other.rs").write_text("// v1\n", encoding="utf-8")
             git(paneru, "add", "-A")
