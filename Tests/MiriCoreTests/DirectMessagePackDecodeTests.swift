@@ -78,6 +78,7 @@ private func makeRealisticWindowValue(index: Int, focused: Bool) -> MessagePackV
         .init(.string("tabbed"), .bool(false)),
         .init(.string("column_active"), index == 29 ? .nil : .bool(focused || index.isMultiple(of: 2))),
         .init(.string("auto_floats"), .bool(index == 29)),
+        .init(.string("width_share"), index == 29 ? .nil : .double(0.5)),
     ]
     if index.isMultiple(of: 7) {
         entries.append(.init(.string("manual_override"), .bool(false)))
