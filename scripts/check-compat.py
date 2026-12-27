@@ -20,15 +20,15 @@ DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
 MIRRORED_PARSER = {
     "crates/paneru-types/src/types/argv.rs": "457d24381ebc70b23a06e3e89d64428c110bc152200da12c5ded6e99e24e4329",
-    "crates/paneru-types/src/types/commands.rs": "1fe0308aec8f0376085006717479816ffcf90ced1e081861777820ea2d8ce337",
+    "crates/paneru-types/src/types/commands.rs": "256d4cb97288f1a9e5a818c17136a9bc14c3b311e7c1dbd25283213d36f39616",
 }
 # Sources/MiriCore/MachEngineTransport.swift mirrors Paneru's MessagePack + async-mach-ports wire contract directly.
 # Hashing the Rust wire-type files catches every serde rename, rename_all, tag, raw string, or Codec change
 # without maintaining a partial Rust parser in Python.
 MIRRORED_WIRE = {
-    "crates/paneru-types/src/types/wire.rs": "8e51b7a90b6e444fbb2d4796770e9baa29f4691a0b30ae0e4b2a25f9ae705b8e",
-    "crates/paneru-types/src/types/state.rs": "78ed11cada97ad34b9428e269abba722145af286102893cd0268ab476fdb7f0a",
-    "crates/paneru-types/src/types/commands.rs": "1fe0308aec8f0376085006717479816ffcf90ced1e081861777820ea2d8ce337",
+    "crates/paneru-types/src/types/wire.rs": "5169991e5dec6e2d7b5664e8a663193cf2ecaded796565998ab13117a74d87d7",
+    "crates/paneru-types/src/types/state.rs": "436153dfab718304928c840ed667d1c47856d3b9340faf27f69e57152f297a70",
+    "crates/paneru-types/src/types/commands.rs": "256d4cb97288f1a9e5a818c17136a9bc14c3b311e7c1dbd25283213d36f39616",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
 # Core Swift state-machine files modeled by TLA+ specs in verification/.
