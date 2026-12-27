@@ -76,8 +76,8 @@ scripts/fetch-sparkle.sh
 revision=$(git -C vendor/paneru rev-parse HEAD)
 pin=$(git ls-files --stage vendor/paneru | awk '{print $2}')
 [[ "$revision" == "$pin" ]] || { echo "Engine HEAD differs from the recorded submodule pin." >&2; exit 1; }
-git -C vendor/paneru merge-base --is-ancestor 24edaa97c52b785d8d1ce88d1359a088c5a865c2 HEAD || {
-    echo "The engine must descend from the required v0.5.3 base (24edaa97c52b785d8d1ce88d1359a088c5a865c2)." >&2
+git -C vendor/paneru merge-base --is-ancestor 6e9ccda9e623e5bb775fcaae24aa6f4741a3962b HEAD || {
+    echo "The engine must descend from the required v0.6.1 base (6e9ccda9e623e5bb775fcaae24aa6f4741a3962b)." >&2
     exit 1
 }
 if [[ -n "$(git -C vendor/paneru status --porcelain)" ]]; then

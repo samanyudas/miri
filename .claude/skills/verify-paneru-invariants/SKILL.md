@@ -42,7 +42,7 @@ The script's exit status:
 | `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 4,296 | 5 invariants | 9 |
-| `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 904 | 6 invariants, 1 liveness property | 7 |
+| `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 1,484 | 7 invariants, 1 liveness property | 8 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 5,846 | 3 invariants, 2 liveness properties | 14 |
 
@@ -116,10 +116,11 @@ Models `DisplayReconcileState` (`is_settling()` deferral, retries, two-pass sett
 | `AbsentHomeSurvivesFinalPass` | A home whose display is absent at `Pass::Final` without transfer stays retained as returning. |
 | `TransferOnlyOnFinalPass` | Portable display transfer runs only on `Pass::Final` and targets only newly arrived displays. |
 | `RulesOnlyOnFinalPass` | `DisplayLayoutPolicy::Rules` applies only on `Pass::Final`, never on `Pass::First`. |
-| `IncompleteScanNeverAppliesBeforeRetriesExhausted` | Incomplete OS display scans retry while `retries_left > 0` before applying. |
+| `IncompleteScanNeverAppliesBeforeRetriesExhausted` | Incomplete OS display scans retry while `retry_index < MaxRetries` before applying. |
+| `EmptyScanNeverWipesDisplays` | Empty OS display scans never wipe existing displays even after retries are exhausted. |
 | `ReconcileEventuallyQuiescent` | Every finite display reconfiguration burst eventually settles back to idle. |
 
-Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `no_reset_retries_on_final` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`).
+Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `no_reset_retries_on_final` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `apply_empty_on_exhaustion` (`EmptyScanNeverWipesDisplays`).
 
 ### `cover-morph` (`CoverMorph.tla`)
 
@@ -206,7 +207,7 @@ Find out why before proceeding.
 
 ## Keep the models in step
 
-When you change Paneru focus history, drag/tiling, async window-writer, capture-access, display-reconcile, resize-cover morph, or swipe/paging/settling state transitions on `samanyudas/paneru` branch `miri/v0.5.3` (and repin `vendor/paneru/`):
+When you change Paneru focus history, drag/tiling, async window-writer, capture-access, display-reconcile, resize-cover morph, or swipe/paging/settling state transitions on `samanyudas/paneru` branch `miri/v0.6.1` (and repin `vendor/paneru/`):
 
 1. Update the matching action or invariant in the corresponding `.tla` file under `verification/`.
 2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
@@ -215,7 +216,7 @@ When you change Paneru focus history, drag/tiling, async window-writer, capture-
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `fdbb0e144ebfa24e9123e25d53b4fd59aff951ba` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `d7fd032d13bc2092f72f8932964e5426ced6caf0` (`vendor/paneru`).
 
 ### Modeled code
 
@@ -234,7 +235,7 @@ Source revision last reviewed (`sync-commit`): `fdbb0e144ebfa24e9123e25d53b4fd59
 - `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
 - `CaptureAccess.tla` abstracts queued slice captures to a small bounded count, tracks one in-flight slice capture and one in-flight cover capture at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
   It does not yet model `ShareableCache` lookup coalescing across a config reload in `slice_screen.rs`, where a post-reload ask that joins an in-flight pre-reload lookup returning `Refused` could receive that refusal under the new epoch.
-- `DisplayReconcile.tla` bounds the topology to 3 displays (`D1` built-in plus `D2`/`D3` external), `MaxRetries = 2`, and 2 reconfiguration bursts.
+- `DisplayReconcile.tla` bounds the topology to 3 displays (`D1` built-in plus `D2`/`D3` external), `MaxRetries = 4`, and 2 reconfiguration bursts.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
 - `SwipeSettle.tla` abstracts wall-clock timeouts (`PAGE_GESTURE_TIMEOUT`, `VERIFY_FOCUS_TIMEOUT`, `HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, bounds pending paging steps to `MaxPending = 2`, generations to `MaxGen = 3`, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.
 - A pass covers these models, not the Rust implementation directly.

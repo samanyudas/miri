@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "vendor/paneru"
-ENGINE_BASE = "24edaa97c52b785d8d1ce88d1359a088c5a865c2"
-ENGINE_BRANCH = "miri/v0.5.3"
+ENGINE_BASE = "6e9ccda9e623e5bb775fcaae24aa6f4741a3962b"
+ENGINE_BRANCH = "miri/v0.6.1"
 SUPPORTED_MACOS = "15.0"
 RELEASE_APP_ID = "io.github.samanyudas.miri"
 RELEASE_ENGINE_ID = "io.github.samanyudas.miri.engine"
@@ -19,16 +19,16 @@ DEVELOPER_APP_ID = "io.github.samanyudas.miri.dev"
 DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
 MIRRORED_PARSER = {
-    "crates/paneru-types/src/types/argv.rs": "8cc7829bab43e7023aa111f0a408d9bf7c57e2139ecbd61353a0e524d50eb8ac",
-    "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
+    "crates/paneru-types/src/types/argv.rs": "457d24381ebc70b23a06e3e89d64428c110bc152200da12c5ded6e99e24e4329",
+    "crates/paneru-types/src/types/commands.rs": "1fe0308aec8f0376085006717479816ffcf90ced1e081861777820ea2d8ce337",
 }
 # Sources/MiriCore/MachEngineTransport.swift mirrors Paneru's MessagePack + async-mach-ports wire contract directly.
 # Hashing the Rust wire-type files catches every serde rename, rename_all, tag, raw string, or Codec change
 # without maintaining a partial Rust parser in Python.
 MIRRORED_WIRE = {
-    "crates/paneru-types/src/types/wire.rs": "1dc463d1257022dca01e484b51e1cf8697509c9da5b53b98f16543bb67ab35b4",
-    "crates/paneru-types/src/types/state.rs": "a5ec20db7e7dcd47203823f8ca6350f39d77862ca50d6d5027a8153a2ee9981b",
-    "crates/paneru-types/src/types/commands.rs": "01eaba42fe6adcfc98ee4a1534b2df5f5fd4ead457e1e5dc8cb476568c8a9087",
+    "crates/paneru-types/src/types/wire.rs": "8e51b7a90b6e444fbb2d4796770e9baa29f4691a0b30ae0e4b2a25f9ae705b8e",
+    "crates/paneru-types/src/types/state.rs": "78ed11cada97ad34b9428e269abba722145af286102893cd0268ab476fdb7f0a",
+    "crates/paneru-types/src/types/commands.rs": "1fe0308aec8f0376085006717479816ffcf90ced1e081861777820ea2d8ce337",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
 # Core Swift state-machine files modeled by TLA+ specs in verification/.
@@ -768,7 +768,7 @@ def main() -> int:
     else:
         git("fetch", "--quiet", "origin", f"{ENGINE_BRANCH}:refs/remotes/origin/{ENGINE_BRANCH}")
         if git("merge-base", "--is-ancestor", ENGINE_BASE, pin).returncode != 0:
-            problems.append(f"engine pin {pin} does not descend from the v0.5.3 base {ENGINE_BASE}")
+            problems.append(f"engine pin {pin} does not descend from the v0.6.1 base {ENGINE_BASE}")
         if git("merge-base", "--is-ancestor", pin, f"origin/{ENGINE_BRANCH}").returncode != 0:
             problems.append(f"engine pin {pin} is not published on the fork's {ENGINE_BRANCH} branch")
 

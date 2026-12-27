@@ -122,6 +122,7 @@ MODELS = {
             "TransferOnlyOnFinalPass",
             "RulesOnlyOnFinalPass",
             "IncompleteScanNeverAppliesBeforeRetriesExhausted",
+            "EmptyScanNeverWipesDisplays",
         ],
         "properties": ["ReconcileEventuallyQuiescent"],
         "findings_on_none": set(),
@@ -133,6 +134,7 @@ MODELS = {
             ("rules_on_first_pass", "breaks:RulesOnlyOnFinalPass"),
             ("apply_incomplete_immediately", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
             ("no_reset_retries_on_final", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
+            ("apply_empty_on_exhaustion", "breaks:EmptyScanNeverWipesDisplays"),
         ],
     },
     "cover-morph": {

@@ -43,7 +43,7 @@ The initial default installation also backs up the file before adding its versio
 | When displays change | Restore previous layout | `[options].display_layout_policy`, `"restore"`, `"keep"`, or `"rules"`. Absent means `"restore"`. See [Window rules and displays](#window-rules-and-displays). |
 | Reuse layout on a new display | Off | `[options].portable_display_transfer`, `true` or `false`. Absent means off. It applies only under `"restore"`. |
 
-Paneru (`miri/v0.5.3`, originally assessed at `v0.5.2`) has no `gap_inner` or `gap_outer` configuration keys.
+Paneru (`miri/v0.6.1`, originally assessed at `v0.5.2`) has no `gap_inner` or `gap_outer` configuration keys.
 Its outer padding has separate top, right, bottom, and left fields.
 Its per-window padding contributes on both sides of adjacent windows.
 The accepted eight-point gap behavior remains unchanged.
@@ -135,7 +135,7 @@ The [Miri dock plan](v2-roadmap.md#miri-dock) defines column representation and 
 
 Supported finger counts, defaults, direction, conflict handling, and retesting follow [Strip gestures](release-scope.md#strip-gestures).
 
-The fields below are source-backed Paneru (`miri/v0.5.3`) configuration fields.
+The fields below are source-backed Paneru (`miri/v0.6.1`) configuration fields.
 They do not by themselves encode Miri's verification status or conflict policy.
 
 | Engine field | Accepted Miri behavior | Source behavior |

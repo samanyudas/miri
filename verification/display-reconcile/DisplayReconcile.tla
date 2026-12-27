@@ -6,13 +6,15 @@
 (* `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs`).         *)
 (*                                                                         *)
 (* Models:                                                                 *)
-(*  - `DisplayReconcileState` (`pending`, `verify_again`, `retries_left`)  *)
+(*  - `DisplayReconcileState` (`pending`, `verify_again`, `retry_index`)   *)
 (*  - `is_settling()` deferral of tiled frame notifications (#656)         *)
 (*  - Burst-start `DisplayHomes::freeze` preserving `present_at_freeze`    *)
 (*  - Two-pass settle (`Pass::First`, `Pass::Final`), absent-home retention*)
 (*  - `portable_display_transfer` gated to `Pass::Final` and new displays  *)
 (*  - `DisplayLayoutPolicy::Rules` gated to `Pass::Final`                  *)
-(*  - Incomplete OS display-list retries before applying                   *)
+(*  - Bounded backoff retries (`DISPLAY_RETRY_DELAYS`) for incomplete and  *)
+(*    empty OS display scans, keeping layout and going idle on empty       *)
+(*    exhaustion (`dfbef39c`, `fc294b15`)                                  *)
 (***************************************************************************)
 EXTENDS Naturals
 
@@ -26,12 +28,13 @@ Mutants == {
   "transfer_on_first_pass",
   "rules_on_first_pass",
   "apply_incomplete_immediately",
-  "no_reset_retries_on_final"
+  "no_reset_retries_on_final",
+  "apply_empty_on_exhaustion"
 }
 ASSUME Mutant \in Mutants
 
 Displays == {"D1", "D2", "D3"}
-MaxRetries == 2
+MaxRetries == 4
 
 VARIABLE s
 vars == <<s>>
@@ -47,7 +50,7 @@ Init ==
       present |-> {"D1", "D2"},
       pending |-> FALSE,
       verifyAgain |-> FALSE,
-      retriesLeft |-> 0,
+      retryIndex |-> 0,
       incompleteRetriesThisPass |-> 0,
       burstsLeft |-> 2,
       \* DisplayHomes state for D2's remembered layout and burst-start display set.
@@ -59,7 +62,8 @@ Init ==
       absentHomeDropped |-> FALSE,
       badTransfer |-> FALSE,
       rulesOnFirstPass |-> FALSE,
-      appliedIncompleteEarly |-> FALSE
+      appliedIncompleteEarly |-> FALSE,
+      emptyScanApplied |-> FALSE
     ]
 
 \* OS topology changes: D2 disconnects, D2 reconnects, or replacement D3 connects/disconnects.
@@ -70,14 +74,15 @@ TopologyChange(nextPresent) ==
   /\ s' = [s EXCEPT !.present = nextPresent]
 
 \* `reconcile_displays` receives a CoreGraphics display/wake event and calls `state.restart()`.
-\* When `pending` is FALSE, `DisplayHomes::freeze` captures `present_at_freeze` and remembers D2.
-\* Later events in the same burst only reset the settle timer without overwriting `present_at_freeze`.
+\* When `pending` is FALSE, `DisplayHomes::freeze` captures `present_at_freeze` (only if unset)
+\* and remembers D2. Later events in the same burst only reset the settle timer without
+\* overwriting `present_at_freeze`.
 DisplayEventArrives ==
   /\ s.burstsLeft > 0
   /\ LET firstInBurst == ~s.pending
          doFreeze == (firstInBurst \/ Mutant = "refreeze_on_burst_restart") /\ s.policy = "restore"
          newPresentAtFreeze ==
-           IF doFreeze
+           IF doFreeze /\ (s.presentAtFreeze = {} \/ Mutant = "refreeze_on_burst_restart")
            THEN s.present
            ELSE s.presentAtFreeze
          overwroteFreeze ==
@@ -89,7 +94,7 @@ DisplayEventArrives ==
      IN s' = [s EXCEPT
           !.pending = TRUE,
           !.verifyAgain = TRUE,
-          !.retriesLeft = MaxRetries,
+          !.retryIndex = 0,
           !.incompleteRetriesThisPass = 0,
           !.burstsLeft = @ - 1,
           !.presentAtFreeze = newPresentAtFreeze,
@@ -104,25 +109,47 @@ TiledFrameEchoArrives ==
   /\ LET processed == ~IsSettling(s) \/ Mutant = "process_frames_while_settling" IN
      s' = [s EXCEPT !.frameProcessedWhileSettling = @ \/ (processed /\ IsSettling(s))]
 
-\* Settle/retry timer fires, but macOS returns an empty or incomplete display list.
-\* `reconcile_displays` retries `MaxRetries` times per pass before applying, and resets
-\* `retries_left` when scheduling `Pass::Final`.
+\* Settle/retry timer fires, but macOS returns a non-empty display list with an empty space list.
+\* `reconcile_displays` retries `MaxRetries` times (`DISPLAY_RETRY_DELAYS`) per pass before
+\* applying, and resets `retry_index` to 0 when scheduling `Pass::Final`.
 TimerFiresIncomplete ==
   /\ s.pending
-  /\ IF s.retriesLeft > 0 /\ Mutant # "apply_incomplete_immediately"
-     THEN s' = [s EXCEPT !.retriesLeft = @ - 1, !.incompleteRetriesThisPass = @ + 1]
+  /\ IF s.retryIndex < MaxRetries /\ Mutant # "apply_incomplete_immediately"
+     THEN s' = [s EXCEPT !.retryIndex = @ + 1, !.incompleteRetriesThisPass = @ + 1]
      ELSE LET nextPending == s.verifyAgain
-              nextRetries ==
+              nextRetryIndex ==
                 IF nextPending /\ Mutant # "no_reset_retries_on_final"
-                THEN MaxRetries
-                ELSE s.retriesLeft
+                THEN 0
+                ELSE s.retryIndex
           IN s' = [s EXCEPT
                !.pending = nextPending,
                !.verifyAgain = FALSE,
-               !.retriesLeft = nextRetries,
+               !.retryIndex = nextRetryIndex,
                !.incompleteRetriesThisPass = 0,
                !.appliedIncompleteEarly = @ \/ (s.incompleteRetriesThisPass < MaxRetries)
              ]
+
+\* Settle/retry timer fires, but macOS returns zero displays (e.g. lid closed / dock sleep).
+\* `defer_incomplete_scan(true)` retries with bounded backoff, and when retries exhaust it
+\* preserves the current layout, clears `verify_again`, and returns to idle until a display
+\* event wakes reconciliation (`dfbef39c`, `fc294b15`).
+TimerFiresEmpty ==
+  /\ s.pending
+  /\ IF s.retryIndex < MaxRetries /\ Mutant # "apply_incomplete_immediately"
+     THEN s' = [s EXCEPT !.retryIndex = @ + 1, !.incompleteRetriesThisPass = @ + 1]
+     ELSE IF Mutant = "apply_empty_on_exhaustion"
+     THEN s' = [s EXCEPT
+            !.pending = FALSE,
+            !.verifyAgain = FALSE,
+            !.incompleteRetriesThisPass = 0,
+            !.emptyScanApplied = TRUE
+          ]
+     ELSE s' = [s EXCEPT
+            !.pending = FALSE,
+            !.verifyAgain = FALSE,
+            !.incompleteRetriesThisPass = 0,
+            !.appliedIncompleteEarly = @ \/ (s.incompleteRetriesThisPass < MaxRetries)
+          ]
 
 \* Settle/verify timer fires with a complete OS display scan: applies `Pass::First` or `Pass::Final`.
 TimerFiresComplete ==
@@ -158,14 +185,14 @@ TimerFiresComplete ==
          ranRulesOnFirst ==
            didRunRules /\ pass = "first"
          nextPresentAtFreeze == IF pass = "final" THEN {} ELSE s.presentAtFreeze
-         nextRetries ==
+         nextRetryIndex ==
            IF pass = "first" /\ Mutant # "no_reset_retries_on_final"
-           THEN MaxRetries
-           ELSE s.retriesLeft
+           THEN 0
+           ELSE s.retryIndex
      IN s' = [s EXCEPT
           !.pending = (pass = "first"),
           !.verifyAgain = FALSE,
-          !.retriesLeft = nextRetries,
+          !.retryIndex = nextRetryIndex,
           !.incompleteRetriesThisPass = 0,
           !.presentAtFreeze = nextPresentAtFreeze,
           !.homeD2 = nextHomeD2,
@@ -179,9 +206,10 @@ Next ==
   \/ DisplayEventArrives
   \/ TiledFrameEchoArrives
   \/ TimerFiresIncomplete
+  \/ TimerFiresEmpty
   \/ TimerFiresComplete
 
-Fairness == WF_vars(TimerFiresComplete \/ TimerFiresIncomplete)
+Fairness == WF_vars(TimerFiresComplete \/ TimerFiresIncomplete \/ TimerFiresEmpty)
 Spec == Init /\ [][Next]_vars /\ Fairness
 
 (***************************************************************************)
@@ -203,8 +231,11 @@ TransferOnlyOnFinalPass == ~s.badTransfer
 \* `DisplayLayoutPolicy::Rules` runs only on `Pass::Final`, never on `Pass::First`.
 RulesOnlyOnFinalPass == ~s.rulesOnFirstPass
 
-\* Incomplete OS display scans retry while `retries_left > 0` before applying.
+\* Incomplete OS display scans retry while `retry_index < MaxRetries` before applying.
 IncompleteScanNeverAppliesBeforeRetriesExhausted == ~s.appliedIncompleteEarly
+
+\* Empty OS display scans never wipe existing displays even after retries are exhausted.
+EmptyScanNeverWipesDisplays == ~s.emptyScanApplied
 
 \* Every finite display burst eventually settles back to idle (`~pending`).
 ReconcileEventuallyQuiescent == s.pending ~> ~s.pending
