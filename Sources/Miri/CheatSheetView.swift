@@ -129,32 +129,21 @@ struct CheatSheetView: View {
             .animation(state.shouldAnimate ? DockMotion.easeOut(0.12) : nil, value: active)
         case .toggle:
             Button(action: onDismiss) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text(KeyLayout.isolated("⎋"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Palette.primaryText)
-                        .padding(.horizontal, 5)
-                        .frame(minHeight: 18)
-                        .background(
-                            reduceTransparency
-                                ? Palette.chip : Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.06),
-                            in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                                .strokeBorder(dividerColor, lineWidth: 0.5)
-                        )
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.secondaryText)
                         .accessibilityHidden(true)
-                    Text("Press Esc to close")
+                    Text("Close")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Palette.secondaryText)
                         .lineLimit(1)
                         .fixedSize()
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
                 .background(
-                    Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04),
+                    Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05),
                     in: Capsule()
                 )
                 .contentShape(Capsule())
@@ -210,9 +199,7 @@ struct CheatSheetView: View {
     private func sectionView(_ section: CheatSheetSection) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(section.title)
-                .font(.system(size: 10.5, weight: .semibold))
-                .tracking(0.66)
-                .textCase(.uppercase)
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(Palette.secondaryText)
                 .lineLimit(1)
                 .padding(.horizontal, 6)
@@ -326,10 +313,12 @@ private struct CheatSheetChordBadge: View {
         .padding(.horizontal, 6.5)
         .frame(minWidth: 26, minHeight: 20)
         .background(fillColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: accented ? 1 : 0.5)
-        )
+        .overlay {
+            if accented || contrast == .increased {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: accented ? 1 : 0.75)
+            }
+        }
         .accessibilityLabel(spokenLabel)
     }
 

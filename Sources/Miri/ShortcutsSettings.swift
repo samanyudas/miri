@@ -39,11 +39,7 @@ struct ShortcutsSettings: View {
             if let shortcuts = model.shortcuts {
                 SettingsSection(String(localized: "Cheat sheet")) {
                     SettingsRow(
-                        title: String(localized: "Hold \(KeyLayout.isolated("⌃⌥")) to show shortcut cheat sheet"),
-                        detail: String(
-                            localized:
-                                "Shows your active shortcuts after holding Control-Option. Off while VoiceOver is on."
-                        )
+                        title: String(localized: "Hold \(KeyLayout.isolated("⌃⌥")) to show shortcut cheat sheet")
                     ) {
                         RowSwitch(
                             label: String(localized: "Hold Control-Option to show shortcut cheat sheet"),
@@ -51,6 +47,7 @@ struct ShortcutsSettings: View {
                         )
                         .accessibilityIdentifier("miri.shortcuts.cheat_sheet_hold")
                     }
+                    .help(String(localized: "Off while VoiceOver is on."))
                 }
                 HStack(spacing: 10) {
                     SearchField(text: $filter, prompt: String(localized: "Search actions or shortcuts"))
@@ -95,10 +92,6 @@ struct ShortcutsSettings: View {
                             .padding(.bottom, 8)
                             .background(Palette.content)
                         }
-                        Text("Click a shortcut to exclude apps. Point at it to remove it.")
-                            .font(.detail)
-                            .foregroundStyle(Palette.secondaryText)
-                            .padding(.horizontal, 2)
                     }
                 }
                 if !others.isEmpty {
@@ -262,8 +255,8 @@ struct ShortcutsSettings: View {
 
     private func actionTitle(_ action: ShortcutAction) -> some View {
         Text(action.title)
-            .font(.rowTitle.weight(recording == action ? .semibold : .regular))
-            .foregroundStyle(Palette.primaryText)
+            .font(.rowTitle)
+            .foregroundStyle(recording == action ? Palette.accentText : Palette.primaryText)
             // VoiceOver reads the preview's caption with the action, so people who do not see the panel hear it too.
             .accessibilityHint(action.scene?.caption ?? "")
             .accessibilityFocused($voiceOverAction, equals: action)
@@ -621,6 +614,7 @@ private struct ShortcutExceptionsPopover: View {
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
                 .frame(height: 200)
             }
             Divider()

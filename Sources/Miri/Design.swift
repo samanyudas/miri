@@ -163,7 +163,8 @@ struct SectionLabel<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .eyebrowStyle(color: Palette.secondaryText)
+                .font(.detail.weight(.semibold))
+                .foregroundStyle(Palette.secondaryText)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             accessory
@@ -252,33 +253,52 @@ struct SettingsRow<Control: View>: View {
     }
 }
 
-struct HeroCard<Illustration: View, Trailing: View>: View {
-    let eyebrow: String
-    let eyebrowColor: Color
+struct HeroCard<Illustration: View, TitleBadge: View, Trailing: View>: View {
+    var eyebrow: String?
+    var eyebrowColor: Color = Palette.secondaryText
     let title: String
     var detail: String?
+    var secondaryDetail: String?
     /// The engine or gesture status for `StatusValue`. A card about anything else leaves it out.
     var statusValue: String?
     let tint: Color
     var spacing: CGFloat = 26
+    @ViewBuilder var titleBadge: TitleBadge
     @ViewBuilder var illustration: Illustration
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: spacing) {
             illustration
-            VStack(alignment: .leading, spacing: 4) {
-                Text(eyebrow)
-                    .eyebrowStyle(color: eyebrowColor)
-                Text(title)
-                    .font(.heroTitle)
-                    .foregroundStyle(Palette.primaryText)
-                    .modifier(StatusValue(value: statusValue))
-                if let detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.detail)
-                        .foregroundStyle(Palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: eyebrow == nil ? 5 : 4) {
+                if let eyebrow, !eyebrow.isEmpty {
+                    Text(eyebrow)
+                        .eyebrowStyle(color: eyebrowColor)
+                }
+                HStack(alignment: .center, spacing: 8) {
+                    Text(title)
+                        .font(.heroTitle)
+                        .foregroundStyle(Palette.primaryText)
+                        .modifier(StatusValue(value: statusValue))
+                    titleBadge
+                }
+                if (detail != nil && detail?.isEmpty == false)
+                    || (secondaryDetail != nil && secondaryDetail?.isEmpty == false)
+                {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.detail)
+                                .foregroundStyle(Palette.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let secondaryDetail, !secondaryDetail.isEmpty {
+                            Text(secondaryDetail)
+                                .font(.detail)
+                                .foregroundStyle(Palette.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -289,14 +309,42 @@ struct HeroCard<Illustration: View, Trailing: View>: View {
     }
 }
 
-extension HeroCard where Trailing == EmptyView {
+extension HeroCard where TitleBadge == EmptyView, Trailing == EmptyView {
     init(
-        eyebrow: String, eyebrowColor: Color, title: String, detail: String? = nil, statusValue: String? = nil,
-        tint: Color, spacing: CGFloat = 26, @ViewBuilder illustration: () -> Illustration
+        eyebrow: String? = nil, eyebrowColor: Color = Palette.secondaryText, title: String, detail: String? = nil,
+        secondaryDetail: String? = nil, statusValue: String? = nil, tint: Color, spacing: CGFloat = 26,
+        @ViewBuilder illustration: () -> Illustration
     ) {
         self.init(
-            eyebrow: eyebrow, eyebrowColor: eyebrowColor, title: title, detail: detail, statusValue: statusValue,
-            tint: tint, spacing: spacing, illustration: illustration, trailing: { EmptyView() })
+            eyebrow: eyebrow, eyebrowColor: eyebrowColor, title: title, detail: detail,
+            secondaryDetail: secondaryDetail, statusValue: statusValue, tint: tint, spacing: spacing,
+            titleBadge: { EmptyView() }, illustration: illustration, trailing: { EmptyView() })
+    }
+}
+
+extension HeroCard where TitleBadge == EmptyView {
+    init(
+        eyebrow: String? = nil, eyebrowColor: Color = Palette.secondaryText, title: String, detail: String? = nil,
+        secondaryDetail: String? = nil, statusValue: String? = nil, tint: Color, spacing: CGFloat = 26,
+        @ViewBuilder illustration: () -> Illustration, @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(
+            eyebrow: eyebrow, eyebrowColor: eyebrowColor, title: title, detail: detail,
+            secondaryDetail: secondaryDetail, statusValue: statusValue, tint: tint, spacing: spacing,
+            titleBadge: { EmptyView() }, illustration: illustration, trailing: trailing)
+    }
+}
+
+extension HeroCard where Trailing == EmptyView {
+    init(
+        eyebrow: String? = nil, eyebrowColor: Color = Palette.secondaryText, title: String, detail: String? = nil,
+        secondaryDetail: String? = nil, statusValue: String? = nil, tint: Color, spacing: CGFloat = 26,
+        @ViewBuilder titleBadge: () -> TitleBadge, @ViewBuilder illustration: () -> Illustration
+    ) {
+        self.init(
+            eyebrow: eyebrow, eyebrowColor: eyebrowColor, title: title, detail: detail,
+            secondaryDetail: secondaryDetail, statusValue: statusValue, tint: tint, spacing: spacing,
+            titleBadge: titleBadge, illustration: illustration, trailing: { EmptyView() })
     }
 }
 
@@ -557,6 +605,7 @@ struct KeyCap: View {
     let label: String
     var minWidth: CGFloat = 52
     var spokenLabel = true
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Text(KeyLayout.isolated(label))
@@ -567,7 +616,11 @@ struct KeyCap: View {
             .frame(minWidth: minWidth, minHeight: 22)
             .accessibilityLabel(spokenLabel ? Self.spoken(label) : label)
             .background(Palette.chip, in: .rect(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.groupRing, lineWidth: 0.5))
+            .overlay {
+                if contrast == .increased {
+                    RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.groupRing, lineWidth: 1)
+                }
+            }
     }
 }
 
@@ -963,15 +1016,20 @@ struct SupportHelpFooter: View {
 }
 
 struct SandboxPill: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
-        Text("SANDBOX")
-            .font(.small.weight(.semibold))
-            .tracking(0.6)
+        Text("Sandbox")
+            .font(.small.weight(.medium))
             .foregroundStyle(Palette.warningText)
             .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.vertical, 2)
             .background(Palette.warningTint, in: .capsule)
-            .overlay(Capsule().strokeBorder(Palette.warningBorder, lineWidth: 1))
+            .overlay {
+                if contrast == .increased {
+                    Capsule().strokeBorder(Palette.warningBorder, lineWidth: 1)
+                }
+            }
     }
 }
 

@@ -21,45 +21,29 @@ struct WindowRulesSettings: View {
     @State private var connectedDisplays = AccessibilityWindows.connectedDisplays()
 
     var body: some View {
+        let rules = model.windowRules?.rules ?? []
         SettingsPage(
             title: String(localized: "Window Rules"),
-            subtitle: String(localized: "Narrower rules win; order breaks ties."),
             trailing: {
-                HStack(spacing: 8) {
-                    Button("Pick Window…") {
-                        Task {
-                            let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                            activeSheet = .pickWindow(windows)
-                        }
-                    }
-                    .controlSize(.large)
-                    .buttonBorderShape(.roundedRectangle)
-                    Button("Add App Rule…") {
-                        Task {
-                            let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                            activeSheet = .edit(nil, windows)
-                        }
-                    }
-                    .controlSize(.large)
-                    .prominentButton()
-                    .buttonBorderShape(.roundedRectangle)
+                if !rules.isEmpty {
+                    ruleCreationButtons
                 }
-                // Long button titles, as in German, stay whole and the subtitle wraps instead.
-                .fixedSize()
             }
         ) {
             ConfigurationIssueNotice(model: model)
-            let rules = model.windowRules?.rules ?? []
             if rules.isEmpty {
                 SettingsGroup {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("No window rules yet")
-                            .font(.rowTitle.weight(.semibold))
-                            .foregroundStyle(Palette.primaryText)
-                        Text("Pick an open window or add an app rule.")
-                            .font(.detail)
-                            .foregroundStyle(Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No window rules yet")
+                                .font(.rowTitle.weight(.semibold))
+                                .foregroundStyle(Palette.primaryText)
+                            Text("Automatically float, tile, resize, or assign specific apps and windows to a display.")
+                                .font(.detail)
+                                .foregroundStyle(Palette.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        ruleCreationButtons
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,12 +54,7 @@ struct WindowRulesSettings: View {
                         ruleRow(rule, index: index, count: rules.count)
                     }
                 }
-                Text(
-                    "Changing rules can move, float, or tile open windows immediately. Manual float or tile choices override rules until cleared."
-                )
-                .font(.detail)
-                .foregroundStyle(Palette.secondaryText)
-                .padding(.horizontal, 2)
+                .help(String(localized: "Narrower rules win; order breaks ties."))
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -133,80 +112,102 @@ struct WindowRulesSettings: View {
         }
     }
 
+    private var ruleCreationButtons: some View {
+        HStack(spacing: 8) {
+            Button("Pick Window…") {
+                Task {
+                    let windows = await OpenWindowInspector.capture(client: model.engineClient)
+                    activeSheet = .pickWindow(windows)
+                }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+            Button("Add App Rule…") {
+                Task {
+                    let windows = await OpenWindowInspector.capture(client: model.engineClient)
+                    activeSheet = .edit(nil, windows)
+                }
+            }
+            .controlSize(.large)
+            .prominentButton()
+            .buttonBorderShape(.roundedRectangle)
+        }
+        // Long button titles, as in German, stay whole and surrounding copy wraps instead.
+        .fixedSize()
+    }
+
     private func ruleRow(_ rule: WindowRule, index: Int, count: Int) -> some View {
         let app: InstalledApp? =
             switch rule.bundleFilter {
             case .any: nil
             case .exact(let bundleID): InstalledApp.resolve(bundleID: bundleID)
             }
-        return HStack(spacing: 12) {
-            if let icon = app?.icon {
-                Image(nsImage: icon)
-                    .resizable()
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(app?.name ?? String(localized: "Any App"))
-                    .font(.rowTitle.weight(.medium))
-                    .foregroundStyle(Palette.primaryText)
-                Text(Self.matcherSummary(rule.matcher))
-                    .font(.detail)
-                    .foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                if let placement = rule.placement {
-                    RuleBadge(
-                        text: placement == .float
-                            ? String(localized: "Float") : String(localized: "Keep tiled"))
+        let effects = ruleEffectsSummary(rule)
+        return HStack(spacing: 8) {
+            Button {
+                Task {
+                    let windows = await OpenWindowInspector.capture(client: model.engineClient)
+                    activeSheet = .edit(rule, windows)
                 }
-                if rule.openInBackground {
-                    RuleBadge(text: String(localized: "Open in background"))
-                }
-                if let display = rule.display {
-                    RuleBadge(text: DisplayTargetPicker.label(for: display, displays: connectedDisplays))
-                }
-                if let initialWidth = rule.effectiveInitialWidth {
-                    RuleBadge(text: InitialWidthPicker.badgeLabel(for: initialWidth))
-                }
-            }
-            HStack(spacing: 2) {
-                Button {
-                    model.moveWindowRule(id: rule.id, offset: -1)
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.borderless)
-                .disabled(index == 0)
-                .help("Move rule up")
-                .accessibilityLabel("Move rule up")
-
-                Button {
-                    model.moveWindowRule(id: rule.id, offset: 1)
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.borderless)
-                .disabled(index >= count - 1)
-                .help("Move rule down")
-                .accessibilityLabel("Move rule down")
-
-                Button {
-                    Task {
-                        let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                        activeSheet = .edit(rule, windows)
+            } label: {
+                HStack(spacing: 12) {
+                    if let icon = app?.icon {
+                        Image(nsImage: icon)
+                            .resizable()
+                            .frame(width: 24, height: 24)
+                            .accessibilityHidden(true)
                     }
-                } label: {
-                    Image(systemName: "pencil")
-                        .frame(width: 22, height: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app?.name ?? String(localized: "Any App"))
+                            .font(.rowTitle.weight(.medium))
+                            .foregroundStyle(Palette.primaryText)
+                        Text(Self.matcherSummary(rule.matcher))
+                            .font(.detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    if !effects.isEmpty {
+                        Text(effects)
+                            .font(.detail)
+                            .foregroundStyle(Palette.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.tertiaryText)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.borderless)
-                .help("Edit rule")
-                .accessibilityLabel("Edit rule")
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help("Edit rule")
+
+            HStack(spacing: 2) {
+                if count > 1 {
+                    Button {
+                        model.moveWindowRule(id: rule.id, offset: -1)
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index == 0)
+                    .help("Move rule up")
+                    .accessibilityLabel("Move rule up")
+
+                    Button {
+                        model.moveWindowRule(id: rule.id, offset: 1)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(index >= count - 1)
+                    .help("Move rule down")
+                    .accessibilityLabel("Move rule down")
+                }
 
                 Button {
                     ruleToDelete = rule
@@ -221,6 +222,23 @@ struct WindowRulesSettings: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    private func ruleEffectsSummary(_ rule: WindowRule) -> String {
+        var parts: [String] = []
+        if let placement = rule.placement {
+            parts.append(placement == .float ? String(localized: "Float") : String(localized: "Keep tiled"))
+        }
+        if rule.openInBackground {
+            parts.append(String(localized: "Open in background"))
+        }
+        if let display = rule.display {
+            parts.append(DisplayTargetPicker.label(for: display, displays: connectedDisplays))
+        }
+        if let initialWidth = rule.effectiveInitialWidth {
+            parts.append(InitialWidthPicker.badgeLabel(for: initialWidth))
+        }
+        return parts.formatted(.list(type: .and, width: .narrow))
     }
 
     fileprivate static func matcherSummary(_ matcher: WindowRule.Matcher) -> String {
@@ -576,19 +594,6 @@ private struct RuleActionSection: View {
     }
 }
 
-private struct RuleBadge: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.small.weight(.medium))
-            .foregroundStyle(Palette.primaryText)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Palette.chip, in: .rect(cornerRadius: 5))
-    }
-}
-
 private struct RuleStatusPill: View {
     let text: String
     var emphasized = false
@@ -625,35 +630,28 @@ private struct WindowAppIcon: View {
     }
 }
 
-private struct PickedWindowPill: View {
+private struct PickedWindowSummary: View {
     let window: OpenWindowSnapshot
 
     var body: some View {
         let app = InstalledApp.resolve(bundleID: window.bundleID)
         let appName = app.name.isEmpty ? window.appName : app.name
         let title = window.title.isEmpty ? appName : window.title
-        HStack(spacing: 7) {
-            WindowAppIcon(bundleID: window.bundleID, size: 16)
-            Text(title)
-                .font(.small.weight(.medium))
-                .foregroundStyle(Palette.primaryText)
-                .lineLimit(1)
-            if title != appName {
-                Text(verbatim: "·")
-                    .font(.small)
-                    .foregroundStyle(Palette.tertiaryText)
-                    .accessibilityHidden(true)
-                Text(appName)
-                    .font(.small)
-                    .foregroundStyle(Palette.secondaryText)
+        HStack(spacing: 8) {
+            WindowAppIcon(bundleID: window.bundleID, size: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.detail.weight(.medium))
+                    .foregroundStyle(Palette.primaryText)
                     .lineLimit(1)
-                    .fixedSize()
+                if title != appName {
+                    Text(appName)
+                        .font(.small)
+                        .foregroundStyle(Palette.secondaryText)
+                        .lineLimit(1)
+                }
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .background(Palette.chip, in: .rect(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.groupRing, lineWidth: 1))
     }
 }
 
@@ -716,19 +714,13 @@ private struct PickOpenWindowSheet: View {
 
     private var windowListView: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Pick an Open Window")
-                    .font(.heroTitle)
-                    .foregroundStyle(Palette.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Miri suggests a rule for the window you pick.")
-                    .font(.detail)
-                    .foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 14)
+            Text("Pick an Open Window")
+                .font(.heroTitle)
+                .foregroundStyle(Palette.primaryText)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 14)
 
             if openWindows.isEmpty {
                 Text("No open windows from other apps were found.")
@@ -776,6 +768,7 @@ private struct PickOpenWindowSheet: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 16)
                 }
+                .scrollIndicators(.hidden)
             }
 
             SheetFooterBar {
@@ -796,7 +789,7 @@ private struct PickOpenWindowSheet: View {
                     .font(.heroTitle)
                     .foregroundStyle(Palette.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                PickedWindowPill(window: window)
+                PickedWindowSummary(window: window)
             }
             .padding(.horizontal, 20)
             .padding(.top, 20)
@@ -807,10 +800,7 @@ private struct PickOpenWindowSheet: View {
                     switch suggestion {
                     case .reliable(let matcher):
                         SettingsGroup {
-                            SettingsRow(
-                                title: WindowRulesSettings.matcherSummary(matcher),
-                                detail: String(localized: "Suggested match")
-                            ) {
+                            SettingsRow(title: WindowRulesSettings.matcherSummary(matcher)) {
                                 EmptyView()
                             }
                         }
@@ -868,6 +858,7 @@ private struct PickOpenWindowSheet: View {
                 .padding(.bottom, 18)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
 
             SheetFooterBar(
                 leading: {
@@ -1076,6 +1067,7 @@ private struct WindowRuleEditorSheet: View {
                 .padding(.bottom, 18)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
 
             SheetFooterBar {
                 Button("Cancel", action: onCancel)
@@ -1129,11 +1121,15 @@ private struct RulePreviewList: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel(title: String(localized: "Matching open windows")) {
                 if !items.isEmpty {
-                    RuleStatusPill(
-                        text: changingCount > 0
-                            ? String(localized: "\(changingCount) of \(items.count) change")
-                            : String(localized: "\(items.count) open"),
-                        emphasized: changingCount > 0)
+                    if changingCount > 0 {
+                        RuleStatusPill(
+                            text: String(localized: "\(changingCount) of \(items.count) change"),
+                            emphasized: true)
+                    } else {
+                        Text(String(localized: "\(items.count) open"))
+                            .font(.small)
+                            .foregroundStyle(Palette.secondaryText)
+                    }
                 }
             }
             SettingsGroup {
@@ -1191,7 +1187,13 @@ private struct RulePreviewList: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            RuleStatusPill(text: statusText(for: item), emphasized: item.willChange)
+            if item.willChange {
+                RuleStatusPill(text: statusText(for: item), emphasized: true)
+            } else {
+                Text(statusText(for: item))
+                    .font(.small)
+                    .foregroundStyle(Palette.secondaryText)
+            }
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 8)
