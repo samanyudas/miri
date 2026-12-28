@@ -224,11 +224,11 @@ final class AppControlHandler {
         }
         switch model.engineState {
         case .running(let pid):
-            let stateText = model.isEngineStopping ? "stopping" : "restarting"
+            let stateText = model.isEngineStopping ? "stopping" : "running"
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string(model.isEngineStopping ? "stopping" : pendingStatus),
+                    "status": .string(pendingStatus),
                     "engine_state": .string(stateText),
                     "engine_pid": .int(Int(pid)),
                 ]))
