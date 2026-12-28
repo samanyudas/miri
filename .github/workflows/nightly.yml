@@ -305,7 +305,7 @@ jobs:
       - name: Run this night's share of the mutants
         env:
           CARGO_INCREMENTAL: "1"
-          SHARDS: 96
+          SHARDS: 128
           WORKER: ${{ matrix.worker }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -320,6 +320,7 @@ jobs:
             --file crates/paneru-engine/src/ecs/strip_cover/resize.rs \
             --file crates/paneru-engine/src/ecs/scroll.rs \
             --shard "$(( (RUN_NUMBER * 2 + WORKER) % SHARDS ))/$SHARDS" \
+            --sharding round-robin \
             --test-workspace=true \
             --no-default-features \
             --in-place \
