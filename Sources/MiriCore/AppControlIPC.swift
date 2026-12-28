@@ -432,7 +432,7 @@ public final class UnixAppControlServer: Sendable {
                 "Could not restrict app control socket permissions (errno \(err)).")
         }
 
-        guard Darwin.listen(fd, 16) == 0 else {
+        guard Darwin.listen(fd, SOMAXCONN) == 0 else {
             let err = errno
             Darwin.close(fd)
             _ = Darwin.unlink(socketPath)

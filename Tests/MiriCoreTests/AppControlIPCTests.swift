@@ -273,31 +273,32 @@ struct AppControlIPCTests {
         try server.start()
         defer { server.stop() }
 
-        let payload = Array("{\"status\":{}}\n".utf8)
-        for _ in 0..<200 {
-            let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-            #expect(fd >= 0)
-            var addr = sockaddr_un()
-            addr.sun_family = sa_family_t(AF_UNIX)
-            withUnsafeMutableBytes(of: &addr.sun_path) { raw in
-                let utf8 = Array(socketPath.utf8)
-                for i in 0..<utf8.count { raw[i] = utf8[i] }
-                raw[utf8.count] = 0
-            }
-            let rc = withUnsafePointer(to: &addr) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                    Darwin.connect(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
-                }
-            }
-            if rc == 0 {
-                _ = payload.withUnsafeBufferPointer { Darwin.write(fd, $0.baseAddress, $0.count) }
-            }
-            Darwin.close(fd)
-        }
-
-        // Server stays alive and serves subsequent normal requests cleanly.
         let client = UnixAppControlClient(socketPath: socketPath)
-        let reply = try await client.send(.status)
-        #expect(reply == .success(stdout: "{\"app_running\":true}\n"))
+        let payload = Array("{\"status\":{}}\n".utf8)
+        for _ in 0..<4 {
+            for _ in 0..<30 {
+                let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+                #expect(fd >= 0)
+                var addr = sockaddr_un()
+                addr.sun_family = sa_family_t(AF_UNIX)
+                withUnsafeMutableBytes(of: &addr.sun_path) { raw in
+                    let utf8 = Array(socketPath.utf8)
+                    for i in 0..<utf8.count { raw[i] = utf8[i] }
+                    raw[utf8.count] = 0
+                }
+                let rc = withUnsafePointer(to: &addr) { ptr in
+                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+                        Darwin.connect(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
+                    }
+                }
+                if rc == 0 {
+                    _ = payload.withUnsafeBufferPointer { Darwin.write(fd, $0.baseAddress, $0.count) }
+                }
+                Darwin.close(fd)
+            }
+            // Server stays alive and serves normal requests cleanly between bursts.
+            let reply = try await client.send(.status)
+            #expect(reply == .success(stdout: "{\"app_running\":true}\n"))
+        }
     }
 }

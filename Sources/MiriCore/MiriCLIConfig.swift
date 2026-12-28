@@ -1002,19 +1002,24 @@ public enum MiriCLIConfig {
         layout: KeyLayout = .positional,
         reduceMotion: Bool = false
     ) -> AppControlResponse {
+        let preserved = readExistingGestureState(at: configURL)
+        func attachPreservedGestureFingers(to store: ConfigurationStore) {
+            guard let preserved else { return }
+            store.gestureFingers = { next in
+                guard next.stripGesture == preserved.stripGesture,
+                    next.reverseSwipe == preserved.reverseSwipe
+                else { return nil }
+                return preserved.fingers
+            }
+        }
+
         let readStore = ConfigurationStore(url: configURL, appBundleIdentifier: bundleID, layout: layout)
-        readStore.loadReadOnly()
+        attachPreservedGestureFingers(to: readStore)
+        readStore.loadReadOnly(reduceMotion: reduceMotion)
 
         func makeWritableStore() -> ConfigurationStore {
             let writeStore = ConfigurationStore(url: configURL, appBundleIdentifier: bundleID, layout: layout)
-            if let preserved = readExistingGestureState(at: configURL) {
-                writeStore.gestureFingers = { next in
-                    guard next.stripGesture == preserved.stripGesture,
-                        next.reverseSwipe == preserved.reverseSwipe
-                    else { return nil }
-                    return preserved.fingers
-                }
-            }
+            attachPreservedGestureFingers(to: writeStore)
             writeStore.load(reduceMotion: reduceMotion)
             return writeStore
         }
@@ -1074,9 +1079,11 @@ public enum MiriCLIConfig {
                     return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
                 }
             }
-            if let issue = readStore.issue {
+            guard readStore.shortcuts != nil else {
                 // Not interface text
-                return .failure(stderr: "Error: \(issue.description)\n")
+                let message = readStore.issue?.description ?? "Could not read configuration."
+                // Not interface text
+                return .failure(stderr: "Error: \(message)\n")
             }
             var candidate = readStore.settings
             do {
@@ -1118,9 +1125,11 @@ public enum MiriCLIConfig {
                     return .failure(
                         stderr: "Error: '\(key.rawValue)' requires Miri to be running (direct DMG installs only).\n")
                 }
-                if let issue = readStore.issue {
+                guard readStore.shortcuts != nil else {
                     // Not interface text
-                    return .failure(stderr: "Error: \(issue.description)\n")
+                    let message = readStore.issue?.description ?? "Could not read configuration."
+                    // Not interface text
+                    return .failure(stderr: "Error: \(message)\n")
                 }
                 var candidate = readStore.settings
                 key.reset(in: &candidate)
@@ -1147,9 +1156,11 @@ public enum MiriCLIConfig {
                         changed: true,
                         appliedLive: false))
             } else {
-                if let issue = readStore.issue {
+                guard readStore.shortcuts != nil else {
                     // Not interface text
-                    return .failure(stderr: "Error: \(issue.description)\n")
+                    let message = readStore.issue?.description ?? "Could not read configuration."
+                    // Not interface text
+                    return .failure(stderr: "Error: \(message)\n")
                 }
                 let defaults = MiriSettings()
                 let changed = readStore.settings != defaults

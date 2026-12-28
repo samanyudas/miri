@@ -63,7 +63,7 @@ public final class ConfigurationStore {
     /// Reads and validates the file without creating directories, creating `config.toml`, writing backups, or saving.
     /// When the file does not exist yet, loads in-memory defaults (including default shortcuts) so read-only CLI queries
     /// leave the filesystem untouched.
-    public func loadReadOnly() {
+    public func loadReadOnly(reduceMotion: Bool = false) {
         document = nil
         writtenGestureFingers = nil
         let manager = FileManager.default
@@ -106,7 +106,7 @@ public final class ConfigurationStore {
             // such as `options = { stack_limit = 3 }` surface the same `.notEditable` issue offline.
             do {
                 let applied = try read.applying(
-                    to: parsed, reduceMotion: false, appBundleIdentifier: appBundleIdentifier,
+                    to: parsed, reduceMotion: reduceMotion, appBundleIdentifier: appBundleIdentifier,
                     gestureFingers: gestureFingers(read))
                 if let path = applied.skipped.keys.filter({ !$0.hasPrefix("miri.") }).sorted().first {
                     throw TOMLEditError.notEditable(path: path)

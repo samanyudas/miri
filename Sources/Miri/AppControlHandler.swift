@@ -87,7 +87,7 @@ final class AppControlHandler {
         model.refreshSetup()
         let (engineStateName, enginePID, engineFailure): (String, Int32?, String?) =
             switch model.engineState {
-            case .running(let pid): ("running", pid, nil)
+            case .running(let pid): (model.isEngineStopping ? "stopping" : "running", pid, nil)
             case .restarting: ("restarting", nil, nil)
             case .failed(let reason): ("failed", nil, reason)
             case .stopped: ("stopped", nil, nil)
@@ -132,64 +132,7 @@ final class AppControlHandler {
             if model.isEngineStopping, case .running(let pid) = model.engineState { pid } else { nil }
         let deadline = ContinuousClock.now + Self.lifecycleBudget
         model.start()
-        if !model.startBlockers.isEmpty {
-            let names = model.startBlockers.map(\.title).joined(separator: ", ")
-            // Not interface text
-            return Self.errorResponse(
-                "Cannot start window management because setup blockers are active: \(names).")
-        }
-        await waitUntil(deadline: deadline) {
-            if !self.model.startBlockers.isEmpty { return true }
-            switch self.model.engineState {
-            case .running(let pid):
-                return !self.model.isEngineStopping && (stoppingPID == nil || pid != stoppingPID)
-            case .failed:
-                return true
-            case .restarting, .stopped:
-                return false
-            }
-        }
-        if !model.startBlockers.isEmpty {
-            let names = model.startBlockers.map(\.title).joined(separator: ", ")
-            // Not interface text
-            return Self.errorResponse(
-                "Cannot start window management because setup blockers are active: \(names).")
-        }
-        switch model.engineState {
-        case .running(let pid):
-            let isFreshEngine = !model.isEngineStopping && (stoppingPID == nil || pid != stoppingPID)
-            if isFreshEngine {
-                await waitUntilEngineReady(deadline: deadline)
-                return MiriCLIConfig.encodeJSON(
-                    .object([
-                        "version": .int(MiriCLIConfig.schemaVersion),
-                        "status": .string("started"),
-                        "engine_state": .string("running"),
-                        "engine_pid": .int(Int(pid)),
-                    ]))
-            }
-            return MiriCLIConfig.encodeJSON(
-                .object([
-                    "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string("starting"),
-                    "engine_state": .string("restarting"),
-                    "engine_pid": .null,
-                ]))
-        case .failed(let reason):
-            // Not interface text
-            return Self.errorResponse("Window management failed to start: \(reason)")
-        case .restarting:
-            return MiriCLIConfig.encodeJSON(
-                .object([
-                    "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string("starting"),
-                    "engine_state": .string("restarting"),
-                    "engine_pid": .null,
-                ]))
-        case .stopped:
-            // Not interface text
-            return Self.errorResponse("Window management did not start. Run 'miri status' to inspect setup checks.")
-        }
+        return await finishStartOrRestart(isRestart: false, priorPID: stoppingPID, deadline: deadline)
     }
 
     private func handleStop() async -> AppControlResponse {
@@ -224,65 +167,86 @@ final class AppControlHandler {
             if case .running(let pid) = model.engineState { pid } else { nil }
         let deadline = ContinuousClock.now + Self.lifecycleBudget
         model.restart()
+        return await finishStartOrRestart(isRestart: true, priorPID: previousPID, deadline: deadline)
+    }
+
+    private func finishStartOrRestart(
+        isRestart: Bool,
+        priorPID: Int32?,
+        deadline: ContinuousClock.Instant
+    ) async -> AppControlResponse {
+        let verb = isRestart ? "restart" : "start"
+        let readyStatus = isRestart ? "restarted" : "started"
+        let pendingStatus = isRestart ? "restarting" : "starting"
+
         if !model.startBlockers.isEmpty {
             let names = model.startBlockers.map(\.title).joined(separator: ", ")
             // Not interface text
             return Self.errorResponse(
-                "Cannot restart window management because setup blockers are active: \(names).")
+                "Cannot \(verb) window management because setup blockers are active: \(names).")
         }
         await waitUntil(deadline: deadline) {
             if !self.model.startBlockers.isEmpty { return true }
             switch self.model.engineState {
             case .running(let pid):
-                return !self.model.isEngineStopping && (previousPID == nil || pid != previousPID)
+                return !self.model.isEngineStopping && (priorPID == nil || pid != priorPID)
             case .failed:
                 return true
             case .restarting, .stopped:
                 return false
             }
         }
+        if case .running(let pid) = model.engineState, !model.isEngineStopping, priorPID == nil || pid != priorPID {
+            // Share the same total deadline and re-check live state afterward so a crash, stop, or timeout
+            // during readiness probing never reports a false success.
+            let ready = await waitUntilEngineReady(expectedPID: pid, deadline: deadline)
+            if !model.startBlockers.isEmpty {
+                let names = model.startBlockers.map(\.title).joined(separator: ", ")
+                // Not interface text
+                return Self.errorResponse(
+                    "Cannot \(verb) window management because setup blockers are active: \(names).")
+            }
+            if ready, case .running(let currentPID) = model.engineState, !model.isEngineStopping, currentPID == pid {
+                return MiriCLIConfig.encodeJSON(
+                    .object([
+                        "version": .int(MiriCLIConfig.schemaVersion),
+                        "status": .string(readyStatus),
+                        "engine_state": .string("running"),
+                        "engine_pid": .int(Int(currentPID)),
+                    ]))
+            }
+        }
         if !model.startBlockers.isEmpty {
             let names = model.startBlockers.map(\.title).joined(separator: ", ")
             // Not interface text
             return Self.errorResponse(
-                "Cannot restart window management because setup blockers are active: \(names).")
+                "Cannot \(verb) window management because setup blockers are active: \(names).")
         }
         switch model.engineState {
         case .running(let pid):
-            let isNewEngine = !model.isEngineStopping && (previousPID == nil || pid != previousPID)
-            if isNewEngine {
-                // Share the same total deadline so restart never outruns the client socket timeout.
-                await waitUntilEngineReady(deadline: deadline)
-                return MiriCLIConfig.encodeJSON(
-                    .object([
-                        "version": .int(MiriCLIConfig.schemaVersion),
-                        "status": .string("restarted"),
-                        "engine_state": .string("running"),
-                        "engine_pid": .int(Int(pid)),
-                    ]))
-            }
+            let stateText = model.isEngineStopping ? "stopping" : "restarting"
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string("restarting"),
-                    "engine_state": .string("restarting"),
-                    "engine_pid": .null,
+                    "status": .string(model.isEngineStopping ? "stopping" : pendingStatus),
+                    "engine_state": .string(stateText),
+                    "engine_pid": .int(Int(pid)),
                 ]))
         case .failed(let reason):
             // Not interface text
-            return Self.errorResponse("Window management failed to restart: \(reason)")
+            return Self.errorResponse("Window management failed to \(verb): \(reason)")
         case .restarting:
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string("restarting"),
+                    "status": .string(pendingStatus),
                     "engine_state": .string("restarting"),
                     "engine_pid": .null,
                 ]))
         case .stopped:
             // Not interface text
             return Self.errorResponse(
-                "Window management did not restart. Run 'miri status' to inspect setup checks.")
+                "Window management did not \(verb). Run 'miri status' to inspect setup checks.")
         }
     }
 
@@ -303,21 +267,30 @@ final class AppControlHandler {
         }
     }
 
-    private func waitUntilEngineReady(deadline: ContinuousClock.Instant) async {
+    private func waitUntilEngineReady(expectedPID: Int32, deadline: ContinuousClock.Instant) async -> Bool {
         while ContinuousClock.now < deadline {
-            guard model.engineState.isRunning, !model.isEngineStopping else { return }
+            guard case .running(let pid) = model.engineState, pid == expectedPID, !model.isEngineStopping else {
+                return false
+            }
             let remaining = deadline - ContinuousClock.now
-            guard remaining > .zero else { return }
+            guard remaining > .zero else { return false }
             let probeTimeout = min(remaining, Self.readinessProbeTimeout)
             do {
                 _ = try await model.engineClient.queryState(timeout: probeTimeout)
-                return
+                guard case .running(let afterPID) = model.engineState,
+                    afterPID == expectedPID,
+                    !model.isEngineStopping
+                else {
+                    return false
+                }
+                return true
             } catch {
-                guard ContinuousClock.now < deadline else { return }
+                guard ContinuousClock.now < deadline else { return false }
                 // Poll: wait briefly until the engine binds its Mach service.
                 try? await Task.sleep(for: Self.lifecyclePollStep)
             }
         }
+        return false
     }
 
     // MARK: - App UI

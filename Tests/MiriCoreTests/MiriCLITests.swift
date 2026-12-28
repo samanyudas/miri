@@ -1360,7 +1360,8 @@ struct MiriCLIRunnerTests {
         let writtenText = try String(contentsOf: bundle.configURL, encoding: .utf8)
         #expect(!writtenText.contains("animation_speed"))
 
-        // Inline engine tables (`options = { stack_limit = 3 }`) surface configuration_issue offline without rewriting disk.
+        // Inline engine tables (`options = { stack_limit = 3 }`) surface configuration_issue offline without rewriting disk,
+        // while still allowing unrelated settings to be updated or reset (matching live ConfigurationStore.update).
         let inlineTable = "options = { stack_limit = 3 }\n"
         try inlineTable.write(to: bundle.configURL, atomically: true, encoding: .utf8)
         let inlineBytes = try Data(contentsOf: bundle.configURL)
@@ -1374,6 +1375,79 @@ struct MiriCLIRunnerTests {
             try JSONSerialization.jsonObject(with: Data(getInline.stdout.utf8)) as? [String: Any])
         #expect(inlineObj["configuration_issue"] as? String != nil)
         #expect(try Data(contentsOf: bundle.configURL) == inlineBytes)
+
+        let setUnrelated = await MiriCLI.run(
+            arguments: ["settings", "set", "show_in_dock", "false"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(setUnrelated.exitCode == 0)
+        let setUnrelatedObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(setUnrelated.stdout.utf8)) as? [String: Any])
+        #expect(setUnrelatedObj["changed"] as? Bool == true)
+
+        let resetUnrelated = await MiriCLI.run(
+            arguments: ["settings", "reset", "show_in_dock"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(resetUnrelated.exitCode == 0)
+
+        // Setting the uneditable key itself (`stack_limit`) still fails cleanly.
+        let setBlocked = await MiriCLI.run(
+            arguments: ["settings", "set", "stack_limit", "4"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(setBlocked.exitCode == 1)
+
+        // Inline swipe gesture table with verified fingers_count and matching strip_gesture produces no false issue.
+        let inlineGesture = """
+            [miri]
+            strip_gesture = "three"
+
+            [swipe]
+            gesture = { fingers_count = 3, direction = "Natural", vertical = false, window_landing = false, target = "pointer" }
+            """
+        try inlineGesture.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let getGesture = await MiriCLI.run(
+            arguments: ["settings", "get", "strip_gesture"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(getGesture.exitCode == 0)
+        let getGestureObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(getGesture.stdout.utf8)) as? [String: Any])
+        #expect(getGestureObj["configuration_issue"] is NSNull)
+
+        // Inline options table omitting animation_speed matches Reduce Motion = true with no false issue.
+        let reducedEntries = [
+            "preset_column_widths = [0.25, 0.33, 0.5, 0.66, 0.75]",
+            "stack_limit = 5",
+            "stack_layout = \"split\"",
+            "maximized_window_side = \"right\"",
+            "focus_on_close = \"left\"",
+            "auto_center = false",
+            "shared_edge_slices = false",
+            "slide_window_pictures = false",
+            "focus_follows_mouse = false",
+            "mouse_follows_focus = false",
+            "display_layout_policy = \"restore\"",
+            "portable_display_transfer = false",
+            "new_window_width = 0.5",
+        ]
+        let reducedOptions = "options = { \(reducedEntries.joined(separator: ", ")) }\n"
+        try reducedOptions.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let getReduced = await MiriCLI.run(
+            arguments: ["settings", "get", "animations"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional,
+            reduceMotion: { true })
+        #expect(getReduced.exitCode == 0)
+        let getReducedObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(getReduced.stdout.utf8)) as? [String: Any])
+        #expect(getReducedObj["configuration_issue"] is NSNull)
 
         // Hand-named exception tables (`miri-shortcut-exception-foo`) unexclude cleanly by bundle_id with accurate `changed`.
         let customExclusion = """
