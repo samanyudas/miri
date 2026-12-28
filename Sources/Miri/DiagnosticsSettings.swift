@@ -20,7 +20,6 @@ struct DiagnosticsSettings: View {
                         .prominentButton()
                 }
             }
-            engineFacts
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(title: String(localized: "Engine log")) {
                     Button("Show Logs in Finder") { model.showLogsInFinder() }
@@ -37,29 +36,19 @@ struct DiagnosticsSettings: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
                 }
+                .scrollIndicators(.hidden)
                 .defaultScrollAnchor(.bottom)
                 .accessibilityLabel("Engine log")
-                .frame(height: 200)
+                .frame(height: 280)
                 .background(Palette.logBackground, in: .rect(cornerRadius: 10))
                 // The log box is dark in both appearances, so its scroll bar is too.
                 .environment(\.colorScheme, .dark)
             }
-            // When a translation makes the row too long, the note moves under the buttons instead of cutting them off.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    logButtons
-                    privacyNote
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) { logButtons }
-                    privacyNote
-                }
+            HStack(spacing: 10) {
+                logButtons
             }
             SettingsSection(String(localized: "Feedback")) {
-                SettingsRow(
-                    title: String(localized: "Send feedback"),
-                    detail: AppIdentity.supportEmail
-                ) {
+                SettingsRow(title: AppIdentity.supportEmail) {
                     Button("Send Feedback…") { NSWorkspace.shared.open(Feedback.email) }
                         // A long translated title stays whole, and the row's text wraps instead.
                         .fixedSize()
@@ -86,67 +75,9 @@ struct DiagnosticsSettings: View {
                 .fixedSize()
         case .failed, .stopped: EmptyView()
         }
-        Button("Copy Diagnostics…") { presenter?.show(.diagnostics) }.fixedSize()
-    }
-
-    private var privacyNote: some View {
-        Text("Logs stay on this Mac. Miri sends no telemetry.")
-            .font(.detail)
-            .foregroundStyle(Palette.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var engineFacts: some View {
-        HStack(spacing: 0) {
-            fact(String(localized: "Engine"), value: engineWord, dot: model.stateColor)
-            Rectangle().fill(Palette.divider).frame(width: 1)
-            fact(
-                String(localized: "Process"), value: processText, dot: nil,
-                muted: !model.engineState.isRunning)
-            Rectangle().fill(Palette.divider).frame(width: 1)
-            fact(String(localized: "Displays"), value: "\(model.screenNames.count)", dot: nil)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .background(Palette.group, in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.groupRing, lineWidth: 1))
-    }
-
-    /// One fact. A missing value, such as no engine process, is drawn quieter than real data.
-    private func fact(_ title: String, value: String, dot: Color?, muted: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.detail)
-                .foregroundStyle(Palette.secondaryText)
-            HStack(spacing: 7) {
-                if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
-                Text(value)
-                    .font(.heroTitle)
-                    .foregroundStyle(muted ? Palette.secondaryText : Palette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var engineWord: String {
-        switch model.engineState {
-        case .running: String(localized: "Running")
-        case .restarting: String(localized: "Restarting")
-        case .failed: String(localized: "Failed")
-        case .stopped:
-            model.startBlockers.isEmpty ? String(localized: "Stopped") : String(localized: "Waiting for setup")
-        }
-    }
-
-    private var processText: String {
-        switch model.engineState {
-        case .running(let pid): String(localized: "pid \(String(pid))")
-        case .restarting, .failed, .stopped: String(localized: "None")
-        }
+        Button("Copy Diagnostics…") { presenter?.show(.diagnostics) }
+            .help(String(localized: "Logs stay on this Mac. Miri sends no telemetry."))
+            .fixedSize()
     }
 
     /// One log line. A wrapped message stays indented under its own text, so it never reads as a new entry.
@@ -214,6 +145,7 @@ struct DiagnosticsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
             }
+            .scrollIndicators(.hidden)
             .overlay {
                 if loading && report.isEmpty {
                     ProgressView()

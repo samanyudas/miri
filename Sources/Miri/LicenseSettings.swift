@@ -40,7 +40,7 @@ struct LicenseSettings: View {
             }
             if let stored = license.storedLicense {
                 hero(for: stored)
-                SettingsSection(String(localized: "License")) {
+                SettingsSection(String(localized: "Details")) {
                     SettingsRow(
                         title: String(localized: "License key"),
                         detail: stored.maskedKey,
@@ -62,13 +62,15 @@ struct LicenseSettings: View {
                     }
                 }
                 SettingsSection(String(localized: "This Mac")) {
-                    SettingsRow(
-                        title: macName,
-                        detail: String(
-                            localized: "Deactivating pauses Miri here and frees the license for another Mac.")
-                    ) {
+                    SettingsRow(title: macName) {
                         Button("Deactivate…") { confirmDeactivate = true }
                             .disabled(license.isBusy)
+                            .help(
+                                String(
+                                    localized:
+                                        "Deactivating pauses Miri here and frees the license for another Mac."
+                                )
+                            )
                             .fixedSize()
                     }
                 }
@@ -112,17 +114,20 @@ struct LicenseSettings: View {
     private func hero(for stored: StoredLicense) -> some View {
         // A developer build that skips the license check can show a license whose check has lapsed.
         let isActive = license.accessState.isAllowedToRun
-        let status = isActive ? String(localized: "License active") : String(localized: "License check required")
-        let sandbox = stored.environment == .sandbox ? String(localized: "SANDBOX") : nil
+        let email = stored.customerEmail.flatMap { $0.isEmpty ? nil : $0 }
+        let usage = seatUsage(for: stored)
+        let detail = isActive ? usage : String(localized: "License check required")
+        let secondary = isActive ? email : (usage ?? email)
         return HeroCard(
-            eyebrow: [status, sandbox].compactMap(\.self).joined(separator: " · "),
-            eyebrowColor: isActive ? Palette.greenText : Palette.orange,
             title: stored.planName ?? String(localized: "Miri License"),
-            // Directional isolates keep the email from pulling "Mac" away from its number in a right-to-left language.
-            detail: [seatUsage(for: stored), stored.customerEmail].compactMap(\.self).filter { !$0.isEmpty }
-                .map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · "),
+            detail: detail,
+            secondaryDetail: secondary,
             tint: isActive ? Palette.heroTint : Palette.warningTint
         ) {
+            if stored.environment == .sandbox {
+                SandboxPill()
+            }
+        } illustration: {
             SeatStripPicture(used: stored.activationUsage ?? 1, limit: stored.activationLimit ?? 1)
         }
     }

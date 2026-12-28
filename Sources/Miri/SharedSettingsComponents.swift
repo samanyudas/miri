@@ -75,6 +75,7 @@ struct SetupCheckItem: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(minHeight: 44)
+        .help(check.status == .passed && check.isGestureCheck ? String(localized: "No conflict found.") : "")
         .accessibilityElement(children: .contain)
     }
 
@@ -98,7 +99,7 @@ struct SetupCheckItem: View {
 
     private var detail: String? {
         switch check.status {
-        case .passed: check.isGestureCheck ? String(localized: "No conflict found.") : nil
+        case .passed: nil
         case .problem(let text):
             check.blocksStart && !inRequiredSection ? String(localized: "Blocks start. \(text)") : text
         case .notChecked(let text), .unableToVerify(let text): text
