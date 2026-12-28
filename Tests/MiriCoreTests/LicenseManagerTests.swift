@@ -46,6 +46,27 @@ import Testing
     #expect(release.enforcementActive == true)
 }
 
+@MainActor @Test func checkoutURLGeneratesFreshOrderTokenPerClick() throws {
+    let manager = makeManager(
+        transport: ScriptedTransport { request in
+            httpResponse(for: request, status: 500, json: "{}")
+        })
+    let first = try #require(manager.checkoutURL(for: .oneMac))
+    let second = try #require(manager.checkoutURL(for: .oneMac))
+
+    let firstItems = try #require(URLComponents(url: first, resolvingAgainstBaseURL: false)?.queryItems)
+    let secondItems = try #require(URLComponents(url: second, resolvingAgainstBaseURL: false)?.queryItems)
+
+    let firstOrder = try #require(firstItems.first(where: { $0.name == "customer_id" })?.value)
+    let secondOrder = try #require(secondItems.first(where: { $0.name == "customer_id" })?.value)
+    let firstSuccess = try #require(firstItems.first(where: { $0.name == "success_url" })?.value)
+    let secondSuccess = try #require(secondItems.first(where: { $0.name == "success_url" })?.value)
+
+    #expect(firstOrder != secondOrder)
+    #expect(firstSuccess.hasSuffix("/thanks/#order=\(firstOrder)&from=app"))
+    #expect(secondSuccess.hasSuffix("/thanks/#order=\(secondOrder)&from=app"))
+}
+
 @MainActor @Test func activationUnblocksGateSavesLicenseAndArmsRefreshTimer() async throws {
     let clock = FakeClock()
     let storage = InMemoryLicenseStorage()

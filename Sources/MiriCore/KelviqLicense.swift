@@ -66,22 +66,95 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
 enum KelviqCheckoutLinks {
     public static let sandboxProductID = "f7100fa2-a623-4e3e-a38d-4ba29e9ba11a"
     public static let productionProductID = "6c422dee-3d58-4055-bed4-bd5f48bc4f12"
+    public static let thanksBaseURL = AppIdentity.staticURL("https://miriwm.app")
+
+    /// Generates a 128-bit random order token matching the license portal's `ord-[0-9a-f]{32}` contract.
+    public static func makeOrderID() -> String {
+        let hex = Array("0123456789abcdef".utf8)
+        var rng = SystemRandomNumberGenerator()
+        var bytes = Array("ord-".utf8)
+        bytes.reserveCapacity(36)
+        for _ in 0..<16 {
+            let byte = UInt8.random(in: 0...UInt8.max, using: &rng)
+            bytes.append(hex[Int(byte >> 4)])
+            bytes.append(hex[Int(byte & 0x0F)])
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// Maps the primary preferred language to a localized miriwm.app `/thanks/` path when supported.
+    public static func thanksPath(forPreferredLanguages preferredLanguages: [String]) -> String {
+        guard let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !first.isEmpty
+        else {
+            return "/thanks/"
+        }
+        let locale = Locale(identifier: first)
+        switch locale.language.languageCode?.identifier.lowercased() {
+        case "ja":
+            return "/ja/thanks/"
+        case "ko":
+            return "/ko/thanks/"
+        case "zh":
+            if locale.language.script == .hanTraditional {
+                return "/zh-hant/thanks/"
+            }
+            if locale.language.script == .hanSimplified {
+                return "/zh-hans/thanks/"
+            }
+            if let region = locale.region, region == .taiwan || region == .hongKong || region == .macao {
+                return "/zh-hant/thanks/"
+            }
+            return "/zh-hans/thanks/"
+        default:
+            return "/thanks/"
+        }
+    }
+
+    public static func thanksURL(
+        orderID: String,
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        baseURL: URL = thanksBaseURL
+    ) -> URL? {
+        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
+        components.path = thanksPath(forPreferredLanguages: preferredLanguages)
+        components.query = nil
+        components.fragment = "order=\(orderID)&from=app"  // Not interface text
+        return components.url
+    }
 
     public static func checkoutURL(
         for plan: MiriLicensePlan,
         environment: KelviqEnvironment,
-        productID: String? = nil
+        productID: String? = nil,
+        orderID: String? = nil,
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        thanksBaseURL: URL = thanksBaseURL
     ) -> URL? {
         let defaultID = environment == .production ? productionProductID : sandboxProductID
         let resolvedID = productID.flatMap { $0.isEmpty ? nil : $0 } ?? defaultID
         let base = environment.checkoutBaseURL.appending(path: resolvedID).appending(path: "")
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        let resolvedOrderID = orderID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveOrderID = resolvedOrderID.flatMap { $0.isEmpty ? nil : $0 } ?? makeOrderID()
+        guard
+            let successURL = thanksURL(
+                orderID: effectiveOrderID,
+                preferredLanguages: preferredLanguages,
+                baseURL: thanksBaseURL
+            )
+        else {
+            return nil
+        }
         // Passing only the selected plan hides the redundant plan picker and empty billing-period header.
+        // Passing a fresh per-click customer_id mirrored into success_url lets /thanks/ look up the key once paid.
         components.queryItems = [
             URLQueryItem(name: "enabled", value: plan.rawValue),
             URLQueryItem(name: "plan_identifier", value: plan.rawValue),
             URLQueryItem(name: "charge_period", value: "ONE_TIME"),
             URLQueryItem(name: "discounts_enabled", value: "false"),
+            URLQueryItem(name: "customer_id", value: effectiveOrderID),
+            URLQueryItem(name: "success_url", value: successURL.absoluteString),
         ]
         return components.url
     }
