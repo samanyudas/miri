@@ -126,4 +126,139 @@ struct AppControlIPCTests {
         #expect(fallbackPath.hasSuffix("\(AppIdentity.developerBundleID).app.sock"))
         #expect(fallbackPath.utf8.count <= AppControlPaths.maxSocketPathUTF8Bytes)
     }
+
+    @Test func afterSendRunsStrictlyAfterClientReceivesReplyAndCancelUnblocksFast() async throws {
+        let dir = try makeShortTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let socketPath = dir.appending(path: "app.sock").path
+
+        let afterRan = Mutex(false)
+        let server = UnixAppControlServer(
+            socketPath: socketPath,
+            connectionTimeout: .milliseconds(300),
+            dispatchHandler: { request in
+                switch request {
+                case .quit:
+                    return AppControlDispatchResult(
+                        .success(stdout: "{\"status\":\"quitting\"}\n"),
+                        afterSend: { afterRan.withLock { $0 = true } })
+                case .status:
+                    try? await Task.sleep(for: .seconds(5))
+                    return AppControlDispatchResult(.success(stdout: "late\n"))
+                default:
+                    return AppControlDispatchResult(.success(stdout: "ok\n"))
+                }
+            })
+        try server.start()
+        defer { server.stop() }
+
+        let client = UnixAppControlClient(socketPath: socketPath)
+        let quitReply = try await client.send(.quit)
+        #expect(quitReply == .success(stdout: "{\"status\":\"quitting\"}\n"))
+        // Wait briefly for server's post-close afterSend callback to fire.
+        let waitDeadline = ContinuousClock.now + .seconds(1)
+        while !afterRan.withLock({ $0 }) && ContinuousClock.now < waitDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(afterRan.withLock { $0 } == true)
+
+        // Task cancellation unblocks a blocked client request promptly without waiting for the 5 s timeout.
+        let started = ContinuousClock.now
+        let slowTask = Task {
+            try await client.send(.status, timeout: .seconds(5))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        slowTask.cancel()
+        let result = await slowTask.result
+        let elapsed = ContinuousClock.now - started
+        #expect(elapsed < .seconds(1))
+        if case .success = result {
+            Issue.record("Expected cancelled request to throw")
+        }
+    }
+
+    @Test func serverRejectsOversizedPartialAndSlowTrickleFrames() async throws {
+        let dir = try makeShortTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let socketPath = dir.appending(path: "app.sock").path
+
+        let server = UnixAppControlServer(socketPath: socketPath, connectionTimeout: .milliseconds(250)) { _ in
+            .success(stdout: "ok\n")
+        }
+        try server.start()
+        defer { server.stop() }
+
+        func connectRaw() throws -> Int32 {
+            let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+            #expect(fd >= 0)
+            var addr = sockaddr_un()
+            addr.sun_family = sa_family_t(AF_UNIX)
+            withUnsafeMutableBytes(of: &addr.sun_path) { raw in
+                let utf8 = Array(socketPath.utf8)
+                for i in 0..<utf8.count { raw[i] = utf8[i] }
+                raw[utf8.count] = 0
+            }
+            let rc = withUnsafePointer(to: &addr) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
+                    Darwin.connect(fd, sockPtr, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
+            }
+            #expect(rc == 0)
+            var noSigPipe: Int32 = 1
+            _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+            return fd
+        }
+
+        // 1. Partial invalid JSON frame followed by EOF returns usage error cleanly.
+        let partialFD = try connectRaw()
+        defer { Darwin.close(partialFD) }
+        let partialBytes = Array("{truncated".utf8)
+        _ = partialBytes.withUnsafeBufferPointer { Darwin.write(partialFD, $0.baseAddress, $0.count) }
+        _ = Darwin.shutdown(partialFD, SHUT_WR)
+        var replyBuf = [UInt8](repeating: 0, count: 4096)
+        let partialRead = Darwin.read(partialFD, &replyBuf, replyBuf.count)
+        #expect(partialRead > 0)
+        let partialText = String(decoding: replyBuf[0..<partialRead], as: UTF8.self)
+        #expect(partialText.contains("Unreadable control request"))
+
+        // 2. Oversized frame (> 1 MiB without newline) closes the connection without crashing the server.
+        let bigFD = try connectRaw()
+        defer { Darwin.close(bigFD) }
+        let chunk = [UInt8](repeating: UInt8(ascii: "a"), count: 65_536)
+        for _ in 0..<20 {
+            let w = chunk.withUnsafeBufferPointer { Darwin.write(bigFD, $0.baseAddress, $0.count) }
+            if w <= 0 { break }
+        }
+        let bigRead = Darwin.read(bigFD, &replyBuf, replyBuf.count)
+        #expect(bigRead <= 0)
+
+        // 3. Slow trickle client (sending 1 byte every 50 ms without newline) is evicted after total 250 ms deadline.
+        let slowFD = try connectRaw()
+        let trickleResult: (evicted: Bool, elapsed: Duration) = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { Darwin.close(slowFD) }
+                let start = ContinuousClock.now
+                var closedByServer = false
+                let oneByte: [UInt8] = [UInt8(ascii: "{")]
+                for _ in 0..<25 {
+                    let w = oneByte.withUnsafeBufferPointer { Darwin.write(slowFD, $0.baseAddress, 1) }
+                    if w <= 0 {
+                        closedByServer = true
+                        break
+                    }
+                    Darwin.usleep(50_000)
+                }
+                var buf = [UInt8](repeating: 0, count: 64)
+                let readAfterTrickle = closedByServer ? 0 : Darwin.read(slowFD, &buf, buf.count)
+                continuation.resume(returning: (closedByServer || readAfterTrickle <= 0, ContinuousClock.now - start))
+            }
+        }
+        #expect(trickleResult.evicted)
+        #expect(trickleResult.elapsed < .seconds(2))
+
+        // Server remains healthy for normal clients afterward.
+        let client = UnixAppControlClient(socketPath: socketPath)
+        let healthy = try await client.send(.status)
+        #expect(healthy == .success(stdout: "ok\n"))
+    }
 }

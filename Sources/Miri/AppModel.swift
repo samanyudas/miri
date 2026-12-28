@@ -162,7 +162,8 @@ enum SettingsTab: String, CaseIterable {
         bundle: Bundle = .main,
         startUpdater: Bool = true,
         supportDirectory: URL? = nil,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        licenseConfiguration: LicenseConfiguration? = nil
     ) {
         self.bundle = bundle
         self.defaults = defaults
@@ -184,10 +185,12 @@ enum SettingsTab: String, CaseIterable {
             defaults.string(forKey: SettingsTab.defaultsKey).flatMap(SettingsTab.init(rawValue:)) ?? .general
         let stopped = defaults.bool(forKey: Self.stoppedKey)
         stoppedByUser = stopped
-        let licenseConfig = LicenseConfiguration.resolve(
-            bundleIdentifier: bundle.bundleIdentifier,
-            infoDictionary: bundle.infoDictionary ?? [:]
-        )
+        let licenseConfig =
+            licenseConfiguration
+            ?? LicenseConfiguration.resolve(
+                bundleIdentifier: bundle.bundleIdentifier,
+                infoDictionary: bundle.infoDictionary ?? [:]
+            )
         let hardwareUUID = DeviceIdentity.hardwareUUID()
         let licenseStorage = EncryptedFileLicenseStorage(
             fileURL: support.appending(path: "license.dat"),

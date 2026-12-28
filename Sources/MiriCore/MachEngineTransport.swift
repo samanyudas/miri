@@ -810,7 +810,8 @@ private final class MachRawJSONSubscriptionSession: Sendable {
             case .wouldBlock:
                 return
             case .peerGone:
-                stop()
+                // Not interface text
+                stop(throwing: EngineClientError.transportFailed("Miri stopped managing windows."))
                 return
             case .failed(let error, let payloadByteCount):
                 if !state.withLock({ $0.stopped }) {

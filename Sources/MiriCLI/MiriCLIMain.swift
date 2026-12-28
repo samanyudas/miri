@@ -1,7 +1,9 @@
+import AppKit
 import Darwin
 import Dispatch
 import Foundation
 import MiriCore
+import Synchronization
 
 @main
 struct MiriCLIMain {
@@ -9,17 +11,28 @@ struct MiriCLIMain {
         signal(SIGPIPE, SIG_IGN)
         let bundleInfo = MiriCLIBundleInfo.resolveCurrent()
         let arguments = Array(CommandLine.arguments.dropFirst())
+        let isSubscribe: Bool =
+            if case .subscribe = try? MiriCLI.parse(arguments: arguments) {
+                true
+            } else {
+                false
+            }
 
         let runTask = Task {
             await MiriCLI.run(
                 arguments: arguments,
                 bundleInfo: bundleInfo,
+                reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+                isAppRunning: { bundleID in
+                    NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                        .contains { !$0.isTerminated }
+                },
                 streamStdout: { chunk in
                     writeAll(fd: STDOUT_FILENO, text: chunk)
                 })
         }
 
-        let signalSources = installCancellationSignals(for: runTask)
+        let signalSources = isSubscribe ? installSubscribeSignals(for: runTask) : []
         let result = await runTask.value
         for source in signalSources {
             source.cancel()
@@ -30,14 +43,30 @@ struct MiriCLIMain {
         Darwin.exit(result.exitCode)
     }
 
-    private static func installCancellationSignals(for task: Task<MiriCLIResult, Never>) -> [any DispatchSourceSignal] {
+    /// Installs graceful cancellation only for `miri subscribe`, with a second-signal and 250 ms fallback
+    /// so Ctrl-C or SIGTERM still terminates promptly even when a downstream stdout pipe is stalled.
+    private static func installSubscribeSignals(
+        for task: Task<MiriCLIResult, Never>
+    ) -> [any DispatchSourceSignal] {
         let queue = DispatchQueue(label: "io.github.samanyudas.miri.cli-signals")
+        let received = Mutex(false)
         var sources: [any DispatchSourceSignal] = []
         for sig in [SIGINT, SIGTERM] {
             signal(sig, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: sig, queue: queue)
             source.setEventHandler {
+                let alreadySignalled = received.withLock { flag -> Bool in
+                    let prev = flag
+                    flag = true
+                    return prev
+                }
+                if alreadySignalled {
+                    Darwin._exit(0)
+                }
                 task.cancel()
+                queue.asyncAfter(deadline: .now() + .milliseconds(250)) {
+                    Darwin._exit(0)
+                }
             }
             source.resume()
             sources.append(source)

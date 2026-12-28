@@ -4,15 +4,20 @@ import MiriCore
 /// Dispatches local `miri` CLI control requests onto `AppModel` and `WindowPresenter` on the main actor.
 @MainActor
 final class AppControlHandler {
+    private static let lifecycleWaitLimit: Duration = .seconds(3)
+    private static let lifecyclePollStep: Duration = .milliseconds(50)
+
     private let model: AppModel
     private let presenter: WindowPresenter
-    private let requestQuit: () -> Void
+    private let requestQuit: @Sendable () -> Void
 
     init(
         model: AppModel,
         presenter: WindowPresenter,
-        requestQuit: @escaping () -> Void = {
-            RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        requestQuit: @escaping @Sendable () -> Void = {
+            DispatchQueue.main.async {
+                RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            }
         }
     ) {
         self.model = model
@@ -20,54 +25,58 @@ final class AppControlHandler {
         self.requestQuit = requestQuit
     }
 
-    func handle(_ request: AppControlRequest) -> AppControlResponse {
+    func handle(_ request: AppControlRequest) async -> AppControlDispatchResult {
         switch request {
         case .status:
-            return handleStatus()
+            return AppControlDispatchResult(handleStatus())
         case .start:
-            return handleStart()
+            return AppControlDispatchResult(await handleStart())
         case .stop:
-            return handleStop()
+            return AppControlDispatchResult(await handleStop())
         case .restart:
-            return handleRestart()
+            return AppControlDispatchResult(await handleRestart())
         case .quit:
             return handleQuit()
         case .open(let target):
-            return handleOpen(target)
+            return AppControlDispatchResult(handleOpen(target))
         case .settingsList:
-            return handleSettingsList()
+            return AppControlDispatchResult(handleSettingsList())
         case .settingsGet(let key):
-            return handleSettingsGet(key)
+            return AppControlDispatchResult(handleSettingsGet(key))
         case .settingsSet(let key, let value):
-            return handleSettingsSet(key, value: value)
+            return AppControlDispatchResult(handleSettingsSet(key, value: value))
         case .settingsReset(let key):
-            return handleSettingsReset(key)
+            return AppControlDispatchResult(handleSettingsReset(key))
         case .rulesList:
-            return handleRulesList()
+            return AppControlDispatchResult(handleRulesList())
         case .rulesAdd(let mutation):
-            return handleRulesAdd(mutation)
+            return AppControlDispatchResult(handleRulesAdd(mutation))
         case .rulesUpdate(let id, let mutation):
-            return handleRulesUpdate(id: id, mutation: mutation)
+            return AppControlDispatchResult(handleRulesUpdate(id: id, mutation: mutation))
         case .rulesRemove(let id):
-            return handleRulesRemove(id: id)
+            return AppControlDispatchResult(handleRulesRemove(id: id))
         case .rulesMove(let id, let offset):
-            return handleRulesMove(id: id, offset: offset)
+            return AppControlDispatchResult(handleRulesMove(id: id, offset: offset))
         case .shortcutsList:
-            return handleShortcutsList()
+            return AppControlDispatchResult(handleShortcutsList())
         case .shortcutsAdd(let action, let chord, let allowSystemConflict):
-            return handleShortcutsMutation(
-                rawAction: action, rawChord: chord, move: false, allowSystemConflict: allowSystemConflict)
+            return AppControlDispatchResult(
+                handleShortcutsMutation(
+                    rawAction: action, rawChord: chord, move: false, allowSystemConflict: allowSystemConflict))
         case .shortcutsMove(let action, let chord, let allowSystemConflict):
-            return handleShortcutsMutation(
-                rawAction: action, rawChord: chord, move: true, allowSystemConflict: allowSystemConflict)
+            return AppControlDispatchResult(
+                handleShortcutsMutation(
+                    rawAction: action, rawChord: chord, move: true, allowSystemConflict: allowSystemConflict))
         case .shortcutsRemove(let action, let chord):
-            return handleShortcutsRemove(rawAction: action, rawChord: chord)
+            return AppControlDispatchResult(handleShortcutsRemove(rawAction: action, rawChord: chord))
         case .shortcutsExclude(let chord, let bundleID):
-            return handleShortcutExclusion(rawChord: chord, bundleID: bundleID, adding: true)
+            return AppControlDispatchResult(
+                handleShortcutExclusion(rawChord: chord, bundleID: bundleID, adding: true))
         case .shortcutsUnexclude(let chord, let bundleID):
-            return handleShortcutExclusion(rawChord: chord, bundleID: bundleID, adding: false)
+            return AppControlDispatchResult(
+                handleShortcutExclusion(rawChord: chord, bundleID: bundleID, adding: false))
         case .shortcutsReset:
-            return handleShortcutsReset()
+            return AppControlDispatchResult(handleShortcutsReset())
         }
     }
 
@@ -104,36 +113,67 @@ final class AppControlHandler {
             ]))
     }
 
-    private func handleStart() -> AppControlResponse {
+    private func handleStart() async -> AppControlResponse {
         guard !model.isLicenseBlockingStart else {
             // Not interface text
-            return .failure(stderr: "Error: Miri requires an active license. Open Miri to activate.\n")
+            return Self.errorResponse("Miri requires an active license. Open Miri to activate.")
         }
-        if model.engineState.isRunning && !model.stoppedByUser {
+        if case .running(let pid) = model.engineState, !model.stoppedByUser {
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
                     "status": .string("already_running"),
                     "engine_state": .string("running"),
+                    "engine_pid": .int(Int(pid)),
                 ]))
         }
         model.start()
         if !model.startBlockers.isEmpty {
             let names = model.startBlockers.map(\.title).joined(separator: ", ")
             // Not interface text
-            return .failure(
-                stderr: "Error: Cannot start window management because setup blockers are active: \(names).\n")
+            return Self.errorResponse(
+                "Cannot start window management because setup blockers are active: \(names).")
         }
-        let stateName = Self.engineStateName(model.engineState)
-        return MiriCLIConfig.encodeJSON(
-            .object([
-                "version": .int(MiriCLIConfig.schemaVersion),
-                "status": .string("started"),
-                "engine_state": .string(stateName),
-            ]))
+        await waitUntil(limit: Self.lifecycleWaitLimit) {
+            if !self.model.startBlockers.isEmpty { return true }
+            switch self.model.engineState {
+            case .running, .failed: return true
+            case .restarting, .stopped: return false
+            }
+        }
+        if !model.startBlockers.isEmpty {
+            let names = model.startBlockers.map(\.title).joined(separator: ", ")
+            // Not interface text
+            return Self.errorResponse(
+                "Cannot start window management because setup blockers are active: \(names).")
+        }
+        switch model.engineState {
+        case .running(let pid):
+            return MiriCLIConfig.encodeJSON(
+                .object([
+                    "version": .int(MiriCLIConfig.schemaVersion),
+                    "status": .string("started"),
+                    "engine_state": .string("running"),
+                    "engine_pid": .int(Int(pid)),
+                ]))
+        case .failed(let reason):
+            // Not interface text
+            return Self.errorResponse("Window management failed to start: \(reason)")
+        case .restarting:
+            return MiriCLIConfig.encodeJSON(
+                .object([
+                    "version": .int(MiriCLIConfig.schemaVersion),
+                    "status": .string("starting"),
+                    "engine_state": .string("restarting"),
+                    "engine_pid": .null,
+                ]))
+        case .stopped:
+            // Not interface text
+            return Self.errorResponse("Window management did not start. Run 'miri status' to inspect setup checks.")
+        }
     }
 
-    private func handleStop() -> AppControlResponse {
+    private func handleStop() async -> AppControlResponse {
         if model.stoppedByUser && !model.engineState.isRunning && model.startBlockers.isEmpty {
             return MiriCLIConfig.encodeJSON(
                 .object([
@@ -143,41 +183,112 @@ final class AppControlHandler {
                 ]))
         }
         model.stop()
+        await waitUntil(limit: Self.lifecycleWaitLimit) {
+            !self.model.engineState.isRunning
+        }
+        let stillRunning = model.engineState.isRunning
         return MiriCLIConfig.encodeJSON(
             .object([
                 "version": .int(MiriCLIConfig.schemaVersion),
-                "status": .string("stopped"),
-                "engine_state": .string(Self.engineStateName(model.engineState)),
+                "status": .string(stillRunning ? "stopping" : "stopped"),
+                "engine_state": .string(stillRunning ? "stopping" : Self.engineStateName(model.engineState)),
             ]))
     }
 
-    private func handleRestart() -> AppControlResponse {
+    private func handleRestart() async -> AppControlResponse {
         guard !model.isLicenseBlockingStart else {
             // Not interface text
-            return .failure(stderr: "Error: Miri requires an active license. Open Miri to activate.\n")
+            return Self.errorResponse("Miri requires an active license. Open Miri to activate.")
         }
+        let previousPID: Int32? =
+            if case .running(let pid) = model.engineState { pid } else { nil }
         model.restart()
         if !model.startBlockers.isEmpty {
             let names = model.startBlockers.map(\.title).joined(separator: ", ")
             // Not interface text
-            return .failure(
-                stderr: "Error: Cannot restart window management because setup blockers are active: \(names).\n")
+            return Self.errorResponse(
+                "Cannot restart window management because setup blockers are active: \(names).")
         }
-        return MiriCLIConfig.encodeJSON(
-            .object([
-                "version": .int(MiriCLIConfig.schemaVersion),
-                "status": .string("restarted"),
-                "engine_state": .string(Self.engineStateName(model.engineState)),
-            ]))
+        await waitUntil(limit: Self.lifecycleWaitLimit) {
+            if !self.model.startBlockers.isEmpty { return true }
+            switch self.model.engineState {
+            case .running(let pid):
+                return previousPID == nil || pid != previousPID
+            case .failed:
+                return true
+            case .restarting, .stopped:
+                return false
+            }
+        }
+        if !model.startBlockers.isEmpty {
+            let names = model.startBlockers.map(\.title).joined(separator: ", ")
+            // Not interface text
+            return Self.errorResponse(
+                "Cannot restart window management because setup blockers are active: \(names).")
+        }
+        switch model.engineState {
+        case .running(let pid):
+            let isNewEngine = previousPID == nil || pid != previousPID
+            if isNewEngine {
+                // Give the newly spawned engine a brief window to bind its Mach service so
+                // `miri restart && miri query state` succeeds immediately.
+                await waitUntilEngineReady(limit: .seconds(2))
+            }
+            return MiriCLIConfig.encodeJSON(
+                .object([
+                    "version": .int(MiriCLIConfig.schemaVersion),
+                    "status": .string(isNewEngine ? "restarted" : "restarting"),
+                    "engine_state": .string(isNewEngine ? "running" : "restarting"),
+                    "engine_pid": .int(Int(pid)),
+                ]))
+        case .failed(let reason):
+            // Not interface text
+            return Self.errorResponse("Window management failed to restart: \(reason)")
+        case .restarting:
+            return MiriCLIConfig.encodeJSON(
+                .object([
+                    "version": .int(MiriCLIConfig.schemaVersion),
+                    "status": .string("restarting"),
+                    "engine_state": .string("restarting"),
+                    "engine_pid": .null,
+                ]))
+        case .stopped:
+            // Not interface text
+            return Self.errorResponse(
+                "Window management did not restart. Run 'miri status' to inspect setup checks.")
+        }
     }
 
-    private func handleQuit() -> AppControlResponse {
-        requestQuit()
-        return MiriCLIConfig.encodeJSON(
+    private func handleQuit() -> AppControlDispatchResult {
+        let response = MiriCLIConfig.encodeJSON(
             .object([
                 "version": .int(MiriCLIConfig.schemaVersion),
                 "status": .string("quitting"),
             ]))
+        // Schedule termination strictly after the socket reply is flushed and closed.
+        return AppControlDispatchResult(response, afterSend: requestQuit)
+    }
+
+    private func waitUntil(limit: Duration, condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + limit
+        while !condition(), ContinuousClock.now < deadline {
+            // Poll: EngineSupervisor transitions asynchronously via child exit callbacks with no completion hook.
+            try? await Task.sleep(for: Self.lifecyclePollStep)
+        }
+    }
+
+    private func waitUntilEngineReady(limit: Duration) async {
+        let deadline = ContinuousClock.now + limit
+        while ContinuousClock.now < deadline {
+            guard model.engineState.isRunning else { return }
+            do {
+                _ = try await model.engineClient.queryState()
+                return
+            } catch {
+                // Poll: wait briefly until the restarted engine binds its Mach service.
+                try? await Task.sleep(for: Self.lifecyclePollStep)
+            }
+        }
     }
 
     // MARK: - App UI
@@ -187,9 +298,12 @@ final class AppControlHandler {
         case .findWindow:
             guard !model.isLicenseBlockingStart else {
                 // Not interface text
-                return .failure(stderr: "Error: Miri requires an active license. Open Miri to activate.\n")
+                return Self.errorResponse("Miri requires an active license. Open Miri to activate.")
             }
-            presenter.windowPicker.show()
+            guard model.engineState.isRunning else {
+                return Self.errorResponse(MiriCLI.notManagingWindowsMessage)
+            }
+            presenter.windowPicker.present()
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
@@ -198,11 +312,10 @@ final class AppControlHandler {
         case .cheatSheet:
             guard !model.isLicenseBlockingStart else {
                 // Not interface text
-                return .failure(stderr: "Error: Miri requires an active license. Open Miri to activate.\n")
+                return Self.errorResponse("Miri requires an active license. Open Miri to activate.")
             }
             guard model.engineState.isRunning else {
-                // Not interface text
-                return .failure(stderr: "Error: \(MiriCLI.notManagingWindowsMessage)\n")
+                return Self.errorResponse(MiriCLI.notManagingWindowsMessage)
             }
             if model.cheatSheet?.isVisible != true {
                 model.toggleCheatSheet()
@@ -213,6 +326,10 @@ final class AppControlHandler {
                     "opened": .string("cheat_sheet"),
                 ]))
         case .diagnostics:
+            guard !model.isLicenseBlockingStart else {
+                // Not interface text
+                return Self.errorResponse("Miri requires an active license. Open Miri to activate.")
+            }
             presenter.show(.diagnostics)
             return MiriCLIConfig.encodeJSON(
                 .object([
@@ -220,6 +337,19 @@ final class AppControlHandler {
                     "opened": .string("diagnostics"),
                 ]))
         case .settings(let page):
+            if model.isLicenseBlockingStart {
+                if page == .license {
+                    presenter.show(.licenseGate)
+                    return MiriCLIConfig.encodeJSON(
+                        .object([
+                            "version": .int(MiriCLIConfig.schemaVersion),
+                            "opened": .string("license_gate"),
+                        ]))
+                }
+                // Not interface text
+                return Self.errorResponse(
+                    "Miri requires an active license. Run 'miri open settings license' or open Miri to activate.")
+            }
             if let page {
                 presenter.showSettings(Self.settingsTab(for: page))
                 return MiriCLIConfig.encodeJSON(
@@ -254,7 +384,8 @@ final class AppControlHandler {
                 settings: model.settings,
                 updater: updaterState,
                 configPath: model.paths.configuration.path,
-                appliedLive: true))
+                appliedLive: true,
+                configurationIssue: model.configurationIssue))
     }
 
     private func handleSettingsGet(_ rawKey: String) -> AppControlResponse {
@@ -262,7 +393,11 @@ final class AppControlHandler {
             return .failure(exitCode: MiriCLI.exitUsageError, stderr: MiriCLIConfig.unknownSettingMessage(rawKey))
         }
         return MiriCLIConfig.encodeJSON(
-            MiriCLIConfig.settingGetJSON(key: key, settings: model.settings, updater: updaterState))
+            MiriCLIConfig.settingGetJSON(
+                key: key,
+                settings: model.settings,
+                updater: updaterState,
+                configurationIssue: model.configurationIssue))
     }
 
     private func handleSettingsSet(_ rawKey: String, value rawValue: String) -> AppControlResponse {
@@ -274,13 +409,11 @@ final class AppControlHandler {
             do {
                 enabled = try MiriCLISettingKey.parseBool(rawValue, key: key.rawValue)
             } catch {
-                // Not interface text
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
+                return Self.errorResponse(error.message, exitCode: MiriCLI.exitUsageError)
             }
             guard model.updater.supportsSparkle else {
                 // Not interface text
-                return .failure(
-                    stderr: "Error: '\(key.rawValue)' is only available on direct DMG release builds.\n")
+                return Self.errorResponse("'\(key.rawValue)' is only available on direct DMG release builds.")
             }
             let before = key.readJSONValue(from: model.settings, updater: updaterState)
             switch key {
@@ -298,34 +431,33 @@ final class AppControlHandler {
         do {
             try key.apply(rawValue, to: &candidate)
         } catch {
-            // Not interface text
-            return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
+            return Self.errorResponse(error.message, exitCode: MiriCLI.exitUsageError)
         }
 
-        if key.requiresScreenRecording {
-            let wantsEnabled =
-                (key == .sharedEdgeSlices && candidate.sharedEdgeSlices)
-                || (key == .slideWindowPictures && candidate.slideWindowPictures)
+        if let feature = Self.screenRecordingFeature(for: key) {
+            let wantsEnabled = candidate[keyPath: feature.keyPath]
             if wantsEnabled && !SetupProbe.screenRecordingGranted {
                 // Not interface text
-                return .failure(
-                    stderr:
-                        "Error: Screen Recording permission is required to enable '\(key.rawValue)'. Grant permission in System Settings > Privacy & Security > Screen & System Audio Recording or toggle it in Settings > Layout.\n"
+                return Self.errorResponse(
+                    "Screen Recording permission is required to enable '\(key.rawValue)'. Grant permission in System Settings > Privacy & Security > Screen & System Audio Recording or toggle it in Settings > Layout."
                 )
             }
+            // Permission is already granted (or feature is being disabled), so update tracker state without prompting.
+            _ = model.screenRecordingTracker.recordToggle(feature, wanted: wantsEnabled, granted: wantsEnabled)
         }
 
         let before = model.settings
         let changed = candidate != before
         if changed {
+            let saved: Bool
             if key == .launchAtLogin {
-                model.setLaunchAtLogin(candidate.launchAtLogin)
+                saved = model.setLaunchAtLogin(candidate.launchAtLogin)
             } else {
-                model.update { $0 = candidate }
+                saved = model.update { $0 = candidate }
             }
-            if let issue = model.configurationIssue, model.settings != candidate {
+            guard saved else {
                 // Not interface text
-                return .failure(stderr: "Error: \(issue.description)\n")
+                return Self.errorResponse(model.configurationIssue?.description ?? "Could not save setting.")
             }
         }
         return MiriCLIConfig.encodeJSON(
@@ -333,7 +465,8 @@ final class AppControlHandler {
                 key: key,
                 value: key.readJSONValue(from: model.settings, updater: updaterState),
                 changed: changed,
-                appliedLive: true))
+                appliedLive: true,
+                extra: settingMutationExtras(for: key)))
     }
 
     private func handleSettingsReset(_ rawKey: String?) -> AppControlResponse {
@@ -344,8 +477,7 @@ final class AppControlHandler {
             if key.isUpdaterSetting {
                 guard model.updater.supportsSparkle else {
                     // Not interface text
-                    return .failure(
-                        stderr: "Error: '\(key.rawValue)' is only available on direct DMG release builds.\n")
+                    return Self.errorResponse("'\(key.rawValue)' is only available on direct DMG release builds.")
                 }
                 let before = key.readJSONValue(from: model.settings, updater: updaterState)
                 switch key {
@@ -360,16 +492,21 @@ final class AppControlHandler {
             }
             var candidate = model.settings
             key.reset(in: &candidate)
+            if let feature = Self.screenRecordingFeature(for: key) {
+                let wantsEnabled = candidate[keyPath: feature.keyPath]
+                _ = model.screenRecordingTracker.recordToggle(feature, wanted: wantsEnabled, granted: wantsEnabled)
+            }
             let changed = candidate != model.settings
             if changed {
+                let saved: Bool
                 if key == .launchAtLogin {
-                    model.setLaunchAtLogin(candidate.launchAtLogin)
+                    saved = model.setLaunchAtLogin(candidate.launchAtLogin)
                 } else {
-                    model.update { $0 = candidate }
+                    saved = model.update { $0 = candidate }
                 }
-                if let issue = model.configurationIssue, model.settings != candidate {
+                guard saved else {
                     // Not interface text
-                    return .failure(stderr: "Error: \(issue.description)\n")
+                    return Self.errorResponse(model.configurationIssue?.description ?? "Could not reset setting.")
                 }
             }
             return MiriCLIConfig.encodeJSON(
@@ -377,19 +514,22 @@ final class AppControlHandler {
                     key: key,
                     value: key.readJSONValue(from: model.settings, updater: updaterState),
                     changed: changed,
-                    appliedLive: true))
+                    appliedLive: true,
+                    extra: settingMutationExtras(for: key)))
         }
 
         let defaults = MiriSettings()
         let launchChanged = model.settings.launchAtLogin != defaults.launchAtLogin
         var changed = model.settings != defaults
         if changed {
-            model.update { $0 = defaults }
+            _ = model.screenRecordingTracker.recordToggle(.sharedEdgeSlices, wanted: false, granted: false)
+            _ = model.screenRecordingTracker.recordToggle(.slideWindowPictures, wanted: false, granted: false)
+            guard model.update({ $0 = defaults }) else {
+                // Not interface text
+                return Self.errorResponse(model.configurationIssue?.description ?? "Could not reset settings.")
+            }
             if launchChanged {
                 model.syncLoginItem()
-            }
-            if let issue = model.configurationIssue, model.settings != defaults {
-                return Self.errorResponse(issue.description)
             }
         }
         if model.updater.supportsSparkle {
@@ -405,6 +545,31 @@ final class AppControlHandler {
                 "changed": .bool(changed),
                 "applied_live": .bool(true),
             ]))
+    }
+
+    private func settingMutationExtras(for key: MiriCLISettingKey) -> [String: MiriCLIJSON] {
+        switch key {
+        case .launchAtLogin:
+            return [
+                "login_item_notice": model.loginItemNotice.map { .string($0.message) } ?? .null
+            ]
+        case .stripGesture, .reverseSwipe:
+            let state = model.gestureState
+            let (stateName, detail): (String, String?) =
+                switch state {
+                case .off: ("off", nil)
+                case .enabled: ("enabled", nil)
+                case .needsTest: ("needs_test", nil)
+                case .conflict(let message): ("conflict", message)
+                }
+            return [
+                "gesture_active": .bool(model.activeGestureFingers(for: model.settings) != nil),
+                "gesture_state": .string(stateName),
+                "gesture_detail": detail.map(MiriCLIJSON.string) ?? .null,
+            ]
+        default:
+            return [:]
+        }
     }
 
     // MARK: - Window Rules
@@ -429,8 +594,9 @@ final class AppControlHandler {
             return Self.errorResponse(error.message, exitCode: MiriCLI.exitUsageError)
         }
         let beforeIDs = Set(existingRules.rules.map(\.id))
-        model.saveWindowRule(rule)
-        guard let created = model.windowRules?.rules.first(where: { !beforeIDs.contains($0.id) }) else {
+        guard model.saveWindowRule(rule),
+            let created = model.windowRules?.rules.first(where: { !beforeIDs.contains($0.id) })
+        else {
             // Not interface text
             return Self.errorResponse(model.configurationIssue?.description ?? "Could not save window rule.")
         }
@@ -457,9 +623,9 @@ final class AppControlHandler {
         } catch {
             return Self.errorResponse(error.message, exitCode: MiriCLI.exitUsageError)
         }
-        model.saveWindowRule(updated)
-        if let issue = model.configurationIssue, model.windowRules?.rules.first(where: { $0.id == id }) != updated {
-            return Self.errorResponse(issue.description)
+        guard model.saveWindowRule(updated) else {
+            // Not interface text
+            return Self.errorResponse(model.configurationIssue?.description ?? "Could not update window rule.")
         }
         let saved = model.windowRules?.rules.first(where: { $0.id == id }) ?? updated
         return MiriCLIConfig.encodeJSON(
@@ -479,8 +645,7 @@ final class AppControlHandler {
             // Not interface text
             return Self.errorResponse("Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.")
         }
-        model.removeWindowRule(id: id)
-        if model.windowRules?.rules.contains(where: { $0.id == id }) == true {
+        guard model.removeWindowRule(id: id) else {
             // Not interface text
             return Self.errorResponse(model.configurationIssue?.description ?? "Could not remove window rule.")
         }
@@ -493,18 +658,24 @@ final class AppControlHandler {
     }
 
     private func handleRulesMove(id: String, offset: Int) -> AppControlResponse {
+        guard offset != 0 else {
+            // Not interface text
+            return Self.errorResponse("Move offset must be a non-zero integer.", exitCode: MiriCLI.exitUsageError)
+        }
         guard let rules = model.windowRules else {
             // Not interface text
             return Self.errorResponse(model.configurationIssue?.description ?? "Could not read configuration.")
         }
-        guard let index = rules.rules.firstIndex(where: { $0.id == id }) else {
+        guard rules.rules.contains(where: { $0.id == id }) else {
             // Not interface text
             return Self.errorResponse("Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.")
         }
-        let target = index + offset
-        let changed = rules.rules.indices.contains(target) && target != index
+        let changed = rules.moveTargetIndex(for: id, offset: offset) != nil
         if changed {
-            model.moveWindowRule(id: id, offset: offset)
+            guard model.moveWindowRule(id: id, offset: offset) else {
+                // Not interface text
+                return Self.errorResponse(model.configurationIssue?.description ?? "Could not move window rule.")
+            }
         }
         return MiriCLIConfig.encodeJSON(
             .object([
@@ -626,7 +797,10 @@ final class AppControlHandler {
         }
         let matching = shortcuts.chords(for: action).filter { model.keyLayout.conflicts($0, chord) }
         for existing in matching {
-            model.removeShortcut(existing, from: action)
+            guard case .added = model.removeShortcut(existing, from: action) else {
+                // Not interface text
+                return Self.errorResponse(model.configurationIssue?.description ?? "Could not remove shortcut.")
+            }
         }
         let updatedChords = model.shortcuts?.chords(for: action).map(\.description) ?? []
         return MiriCLIConfig.encodeJSON(
@@ -655,14 +829,24 @@ final class AppControlHandler {
         } catch {
             return Self.errorResponse(error.message, exitCode: MiriCLI.exitUsageError)
         }
+        if adding, shortcuts.owner(of: chord) == nil {
+            // Not interface text
+            return Self.errorResponse(
+                "Shortcut '\(chord.description)' is not assigned to any action. Assign it with 'miri shortcuts add <action> \(chord.description)' before excluding an app."
+            )
+        }
         let before = shortcuts.excludedApps(for: chord)
         let alreadyExcluded = before.contains(trimmedBundle)
         let changed = adding ? !alreadyExcluded : alreadyExcluded
         if changed {
-            if adding {
-                model.addShortcutExclusion(trimmedBundle, for: chord)
-            } else {
-                model.removeShortcutExclusion(trimmedBundle, for: chord)
+            let outcome =
+                adding
+                ? model.addShortcutExclusion(trimmedBundle, for: chord)
+                : model.removeShortcutExclusion(trimmedBundle, for: chord)
+            guard case .added = outcome else {
+                // Not interface text
+                return Self.errorResponse(
+                    model.configurationIssue?.description ?? "Could not update shortcut exclusion.")
             }
         }
         let after = model.shortcuts?.excludedApps(for: chord) ?? before
@@ -682,7 +866,10 @@ final class AppControlHandler {
             // Not interface text
             return Self.errorResponse(model.configurationIssue?.description ?? "Could not read configuration.")
         }
-        model.resetShortcuts()
+        guard case .added = model.resetShortcuts() else {
+            // Not interface text
+            return Self.errorResponse(model.configurationIssue?.description ?? "Could not reset shortcuts.")
+        }
         return MiriCLIConfig.encodeJSON(
             .object([
                 "version": .int(MiriCLIConfig.schemaVersion),
@@ -698,6 +885,14 @@ final class AppControlHandler {
     {
         // Not interface text
         .failure(exitCode: exitCode, stderr: "Error: \(message)\n")
+    }
+
+    private static func screenRecordingFeature(for key: MiriCLISettingKey) -> ScreenRecordingFeature? {
+        switch key {
+        case .sharedEdgeSlices: .sharedEdgeSlices
+        case .slideWindowPictures: .slideWindowPictures
+        default: nil
+        }
     }
 
     private static func engineStateName(_ state: EngineState) -> String {
@@ -721,8 +916,8 @@ final class AppControlHandler {
             "id": .string(check.id.rawValue),
             "title": .string(check.title),
             "status": .string(statusKind),
-            "blocks_start": .bool(check.blocksStart),
             "detail": detail.map(MiriCLIJSON.string) ?? .null,
+            "blocks_start": .bool(check.blocksStart),
         ])
     }
 

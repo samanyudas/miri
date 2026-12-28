@@ -178,10 +178,34 @@ public struct AppControlResponse: Codable, Equatable, Sendable {
     }
 }
 
-public enum AppControlClientError: Error, Equatable, Sendable {
+public enum AppControlClientError: Error, LocalizedError, Equatable, Sendable {
     case appNotRunning
     case timedOut
     case transportFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .appNotRunning:
+            // Not interface text
+            "Miri is not running."
+        case .timedOut:
+            // Not interface text
+            "Timed out waiting for Miri control socket."
+        case .transportFailed(let message):
+            message
+        }
+    }
+}
+
+/// Server handler result pairing the wire response with an optional action that runs strictly after the reply is sent.
+public struct AppControlDispatchResult: Sendable {
+    public let response: AppControlResponse
+    public let afterSend: (@Sendable () -> Void)?
+
+    public init(_ response: AppControlResponse, afterSend: (@Sendable () -> Void)? = nil) {
+        self.response = response
+        self.afterSend = afterSend
+    }
 }
 
 public protocol AppControlClient: Sendable {
@@ -206,33 +230,81 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
         self.socketPath = socketPath
     }
 
+    private final class ClientCancelState: Sendable {
+        private let state = Mutex<(fd: Int32, cancelled: Bool)>((-1, false))
+
+        var isCancelled: Bool {
+            state.withLock { $0.cancelled }
+        }
+
+        /// Records the live socket FD, returning `false` if already cancelled.
+        func attach(fd: Int32) -> Bool {
+            state.withLock { current in
+                if current.cancelled { return false }
+                current.fd = fd
+                return true
+            }
+        }
+
+        func detach() {
+            state.withLock { $0.fd = -1 }
+        }
+
+        func cancel() {
+            let fd = state.withLock { current -> Int32 in
+                current.cancelled = true
+                return current.fd
+            }
+            if fd >= 0 {
+                _ = Darwin.shutdown(fd, SHUT_RDWR)
+            }
+        }
+    }
+
     public func send(_ request: AppControlRequest, timeout: Duration = .seconds(5)) async throws -> AppControlResponse {
         try Task.checkCancellation()
         let path = socketPath
-        return try await withCheckedThrowingContinuation { continuation in
-            appControlClientQueue.async {
-                do {
-                    let response = try Self.sendBlocking(request, to: path, timeout: timeout)
-                    continuation.resume(returning: response)
-                } catch {
-                    continuation.resume(throwing: error)
+        let cancelState = ClientCancelState()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                appControlClientQueue.async {
+                    do {
+                        let response = try Self.sendBlocking(
+                            request, to: path, timeout: timeout, cancelState: cancelState)
+                        continuation.resume(returning: response)
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
                 }
             }
+        } onCancel: {
+            cancelState.cancel()
         }
     }
 
     private static func sendBlocking(
         _ request: AppControlRequest,
         to socketPath: String,
-        timeout: Duration
+        timeout: Duration,
+        cancelState: ClientCancelState
     ) throws -> AppControlResponse {
+        if cancelState.isCancelled {
+            throw CancellationError()
+        }
+        let deadline = ContinuousClock.now + timeout
         let address = try makeUnixAddress(path: socketPath)
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
             // Not interface text
             throw AppControlClientError.transportFailed("Could not create control socket (errno \(errno)).")
         }
-        defer { Darwin.close(fd) }
+        defer {
+            cancelState.detach()
+            Darwin.close(fd)
+        }
+        guard cancelState.attach(fd: fd) else {
+            throw CancellationError()
+        }
 
         configureSocket(fd, timeout: timeout)
 
@@ -240,6 +312,7 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
             Darwin.connect(fd, ptr, len)
         }
         if connectRC != 0 {
+            if cancelState.isCancelled { throw CancellationError() }
             let err = errno
             if err == ENOENT || err == ECONNREFUSED || err == ENOTDIR {
                 throw AppControlClientError.appNotRunning
@@ -254,12 +327,13 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
         let encoder = JSONEncoder()
         var payload = try encoder.encode(request)
         payload.append(0x0A)
-        try writeAll(fd: fd, data: payload)
-
-        let replyLine = try readLine(fd: fd, maxBytes: maxControlFrameBytes)
         do {
+            try writeAll(fd: fd, data: payload, deadline: deadline)
+            let replyLine = try readLine(fd: fd, maxBytes: maxControlFrameBytes, deadline: deadline)
             return try JSONDecoder().decode(AppControlResponse.self, from: replyLine)
         } catch {
+            if cancelState.isCancelled { throw CancellationError() }
+            if error is AppControlClientError { throw error }
             // Not interface text
             throw AppControlClientError.transportFailed("Miri returned an unreadable control response.")
         }
@@ -268,15 +342,20 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
 
 /// Owner-only (`0600`, same-UID `getpeereid`) POSIX `AF_UNIX` server hosted by `Miri.app`.
 public final class UnixAppControlServer: Sendable {
+    private static let maxConcurrentConnections = 16
+    private static let defaultConnectionTimeout: Duration = .seconds(5)
+
     private struct State {
         var listenFD: Int32 = -1
         var source: (any DispatchSourceRead)?
         var boundInode: ino_t?
         var stopped = false
+        var activeConnections = 0
     }
 
     public let socketPath: String
-    private let handler: @Sendable (AppControlRequest) async -> AppControlResponse
+    private let handler: @Sendable (AppControlRequest) async -> AppControlDispatchResult
+    private let connectionTimeout: Duration
     private let acceptQueue = DispatchQueue(label: "io.github.samanyudas.miri.app-control-accept", qos: .userInitiated)
     private let workerQueue = DispatchQueue(
         label: "io.github.samanyudas.miri.app-control-worker", qos: .userInitiated, attributes: .concurrent)
@@ -284,10 +363,22 @@ public final class UnixAppControlServer: Sendable {
 
     public init(
         socketPath: String,
+        connectionTimeout: Duration = .seconds(5),
         handler: @escaping @Sendable (AppControlRequest) async -> AppControlResponse
     ) {
         self.socketPath = socketPath
-        self.handler = handler
+        self.connectionTimeout = connectionTimeout
+        self.handler = { request in AppControlDispatchResult(await handler(request)) }
+    }
+
+    public init(
+        socketPath: String,
+        connectionTimeout: Duration = .seconds(5),
+        dispatchHandler: @escaping @Sendable (AppControlRequest) async -> AppControlDispatchResult
+    ) {
+        self.socketPath = socketPath
+        self.connectionTimeout = connectionTimeout
+        self.handler = dispatchHandler
     }
 
     deinit {
@@ -326,7 +417,14 @@ public final class UnixAppControlServer: Sendable {
             throw AppControlClientError.transportFailed("Could not bind app control socket (errno \(err)).")
         }
 
-        _ = Darwin.chmod(socketPath, 0o600)
+        guard Darwin.chmod(socketPath, 0o600) == 0 else {
+            let err = errno
+            Darwin.close(fd)
+            _ = Darwin.unlink(socketPath)
+            // Not interface text
+            throw AppControlClientError.transportFailed(
+                "Could not restrict app control socket permissions (errno \(err)).")
+        }
 
         guard Darwin.listen(fd, 16) == 0 else {
             let err = errno
@@ -394,7 +492,7 @@ public final class UnixAppControlServer: Sendable {
             if clientFlags >= 0, (clientFlags & O_NONBLOCK) != 0 {
                 _ = fcntl(clientFD, F_SETFL, clientFlags & ~O_NONBLOCK)
             }
-            configureSocket(clientFD, timeout: .seconds(5))
+            configureSocket(clientFD, timeout: connectionTimeout)
 
             var peerUID: uid_t = 0
             var peerGID: gid_t = 0
@@ -403,22 +501,45 @@ public final class UnixAppControlServer: Sendable {
                 continue
             }
 
+            let admitted = state.withLock { current -> Bool in
+                guard !current.stopped, current.activeConnections < Self.maxConcurrentConnections else {
+                    return false
+                }
+                current.activeConnections += 1
+                return true
+            }
+            guard admitted else {
+                Darwin.close(clientFD)
+                continue
+            }
+
             let handler = self.handler
-            workerQueue.async {
-                Self.handleConnection(clientFD: clientFD, handler: handler)
+            let timeout = self.connectionTimeout
+            workerQueue.async { [weak self] in
+                Self.handleConnection(
+                    clientFD: clientFD,
+                    timeout: timeout,
+                    handler: handler,
+                    onDone: { [weak self] in
+                        self?.state.withLock { $0.activeConnections = max(0, $0.activeConnections - 1) }
+                    })
             }
         }
     }
 
     private static func handleConnection(
         clientFD: Int32,
-        handler: @escaping @Sendable (AppControlRequest) async -> AppControlResponse
+        timeout: Duration,
+        handler: @escaping @Sendable (AppControlRequest) async -> AppControlDispatchResult,
+        onDone: @escaping @Sendable () -> Void
     ) {
+        let deadline = ContinuousClock.now + timeout
         let requestData: Data
         do {
-            requestData = try readLine(fd: clientFD, maxBytes: maxControlFrameBytes)
+            requestData = try readLine(fd: clientFD, maxBytes: maxControlFrameBytes, deadline: deadline)
         } catch {
             Darwin.close(clientFD)
+            onDone()
             return
         }
 
@@ -430,25 +551,36 @@ public final class UnixAppControlServer: Sendable {
             let response = AppControlResponse.failure(
                 exitCode: MiriCLI.exitUsageError,
                 stderr: "Error: Unreadable control request.\n")
-            Self.sendResponseAndClose(response, clientFD: clientFD)
+            Self.sendResponseAndClose(response, clientFD: clientFD, timeout: timeout, afterSend: nil)
+            onDone()
             return
         }
 
         Task {
-            let response = await handler(request)
-            Self.sendResponseAndClose(response, clientFD: clientFD)
+            let result = await handler(request)
+            Self.sendResponseAndClose(
+                result.response, clientFD: clientFD, timeout: timeout, afterSend: result.afterSend)
+            onDone()
         }
     }
 
-    private static func sendResponseAndClose(_ response: AppControlResponse, clientFD: Int32) {
-        defer { Darwin.close(clientFD) }
-        guard var payload = try? JSONEncoder().encode(response) else { return }
-        payload.append(0x0A)
-        do {
-            try writeAll(fd: clientFD, data: payload)
-        } catch {
-            // Client disconnected before reading the reply.
+    private static func sendResponseAndClose(
+        _ response: AppControlResponse,
+        clientFD: Int32,
+        timeout: Duration,
+        afterSend: (@Sendable () -> Void)?
+    ) {
+        let writeDeadline = ContinuousClock.now + timeout
+        if var payload = try? JSONEncoder().encode(response) {
+            payload.append(0x0A)
+            do {
+                try writeAll(fd: clientFD, data: payload, deadline: writeDeadline)
+            } catch {
+                // Client disconnected before reading the reply.
+            }
         }
+        Darwin.close(clientFD)
+        afterSend?()
     }
 
     private func removeStaleSocketIfPresent(at path: String) throws {
@@ -527,19 +659,34 @@ private func withSockaddrPointer<R>(
 private func configureSocket(_ fd: Int32, timeout: Duration) {
     var noSigPipe: Int32 = 1
     _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-    let (seconds, attoseconds) = timeout.components
+    applySocketTimeouts(fd, remaining: timeout)
+}
+
+private func applySocketTimeouts(_ fd: Int32, remaining: Duration) {
+    let (seconds, attoseconds) = remaining.components
     let clampedSeconds = max(0, seconds)
     let micros = max(0, Int32(attoseconds / 1_000_000_000_000))
-    var tv = timeval(tv_sec: Int(clampedSeconds), tv_usec: clampedSeconds == 0 && micros == 0 ? 100_000 : micros)
+    var tv = timeval(
+        tv_sec: Int(clampedSeconds),
+        tv_usec: clampedSeconds == 0 && micros == 0 ? 1_000 : micros)
     _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
     _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 }
 
-private func writeAll(fd: Int32, data: Data) throws {
+private func remainingDuration(until deadline: ContinuousClock.Instant) throws -> Duration {
+    let remaining = deadline - ContinuousClock.now
+    guard remaining > .zero else {
+        throw AppControlClientError.timedOut
+    }
+    return remaining
+}
+
+private func writeAll(fd: Int32, data: Data, deadline: ContinuousClock.Instant) throws {
     try data.withUnsafeBytes { rawBuffer in
         guard let base = rawBuffer.baseAddress else { return }
         var offset = 0
         while offset < rawBuffer.count {
+            applySocketTimeouts(fd, remaining: try remainingDuration(until: deadline))
             let written = Darwin.write(fd, base.advanced(by: offset), rawBuffer.count - offset)
             if written > 0 {
                 offset += written
@@ -557,10 +704,11 @@ private func writeAll(fd: Int32, data: Data) throws {
     }
 }
 
-private func readLine(fd: Int32, maxBytes: Int) throws -> Data {
+private func readLine(fd: Int32, maxBytes: Int, deadline: ContinuousClock.Instant) throws -> Data {
     var result = Data()
     var chunk = [UInt8](repeating: 0, count: 4096)
     while true {
+        applySocketTimeouts(fd, remaining: try remainingDuration(until: deadline))
         let count = Darwin.read(fd, &chunk, chunk.count)
         if count > 0 {
             if let newlineIndex = chunk[0..<count].firstIndex(of: 0x0A) {

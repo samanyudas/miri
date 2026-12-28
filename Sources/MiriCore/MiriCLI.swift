@@ -333,6 +333,16 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
         }
     }
 
+    static func makeActive(_ active: EngineQueryState.Active) -> Active {
+        Active(
+            displayId: active.displayId,
+            nativeWorkspaceId: active.nativeWorkspaceId,
+            focusedWindowId: active.focusedWindowId,
+            focusedBundleId: active.focusedBundleId,
+            focusedAppName: active.focusedAppName,
+            focusedWindowTitle: active.focusedWindowTitle)
+    }
+
     static func makeWindow(_ window: EngineQueryState.Window) -> Window {
         Window(
             windowId: window.windowId,
@@ -528,6 +538,8 @@ public enum MiriCLI {
         client: EngineClient? = nil,
         appClient: (any AppControlClient)? = nil,
         layout: KeyLayout? = nil,
+        reduceMotion: (@Sendable () -> Bool)? = nil,
+        isAppRunning: (@Sendable (String) -> Bool)? = nil,
         streamStdout: (@Sendable (String) -> Bool)? = nil
     ) async -> MiriCLIResult {
         let command: MiriCLICommand
@@ -589,7 +601,13 @@ public enum MiriCLI {
             return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
         case .appControl(let request):
             let controlClient = appClient ?? UnixAppControlClient(socketPath: bundleInfo.socketPath)
-            return await runAppControl(request, bundleInfo: bundleInfo, appClient: controlClient, layout: layout)
+            return await runAppControl(
+                request,
+                bundleInfo: bundleInfo,
+                appClient: controlClient,
+                layout: layout,
+                reduceMotion: reduceMotion,
+                isAppRunning: isAppRunning)
         }
     }
 
@@ -621,7 +639,14 @@ public enum MiriCLI {
                     return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
                 }
             }
-            return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
+            if Task.isCancelled {
+                return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
+            }
+            // Stream ended without reaching --count or cancellation: the engine disconnected.
+            return MiriCLIResult(
+                exitCode: exitRuntimeError,
+                stdout: collected,
+                stderr: notManagingWindowsMessage + "\n")
         } catch is CancellationError {
             return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
         } catch {
@@ -636,13 +661,22 @@ public enum MiriCLI {
         _ request: AppControlRequest,
         bundleInfo: MiriCLIBundleInfo,
         appClient: any AppControlClient,
-        layout: KeyLayout?
+        layout: KeyLayout?,
+        reduceMotion: (@Sendable () -> Bool)?,
+        isAppRunning: (@Sendable (String) -> Bool)?
     ) async -> MiriCLIResult {
         do {
             let response = try await appClient.send(request)
             return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
         } catch AppControlClientError.appNotRunning {
-            return await handleAppNotRunning(for: request, bundleInfo: bundleInfo, layout: layout)
+            return await handleAppNotRunning(
+                for: request,
+                bundleInfo: bundleInfo,
+                layout: layout,
+                reduceMotion: reduceMotion,
+                isAppRunning: isAppRunning)
+        } catch is CancellationError {
+            return MiriCLIResult(exitCode: exitRuntimeError)
         } catch AppControlClientError.timedOut {
             // Not interface text
             return MiriCLIResult(
@@ -659,8 +693,16 @@ public enum MiriCLI {
     private static func handleAppNotRunning(
         for request: AppControlRequest,
         bundleInfo: MiriCLIBundleInfo,
-        layout: KeyLayout?
+        layout: KeyLayout?,
+        reduceMotion: (@Sendable () -> Bool)?,
+        isAppRunning: (@Sendable (String) -> Bool)?
     ) async -> MiriCLIResult {
+        if isAppRunning?(bundleInfo.bundleID) == true {
+            let msg =
+                // Not interface text
+                "Error: \(bundleInfo.appName) is running, but its control socket is unavailable. Restart \(bundleInfo.appName) to enable CLI app control.\n"
+            return MiriCLIResult(exitCode: exitRuntimeError, stderr: msg)
+        }
         switch request {
         case .status:
             let response = MiriCLIConfig.encodeJSON(
@@ -696,7 +738,7 @@ public enum MiriCLI {
             .rulesList, .rulesAdd, .rulesUpdate, .rulesRemove, .rulesMove,
             .shortcutsList, .shortcutsAdd, .shortcutsRemove, .shortcutsMove,
             .shortcutsExclude, .shortcutsUnexclude, .shortcutsReset:
-            // ConfigurationStore.load validates `[bindings]` (including punctuation defaults like `;` and `/`),
+            // ConfigurationStore validates `[bindings]` (including punctuation defaults like `;` and `/`),
             // so offline config.toml reads and writes must use the current keyboard layout rather than `.positional`.
             let resolvedLayout: KeyLayout
             if let layout {
@@ -708,36 +750,155 @@ public enum MiriCLI {
                 request,
                 configURL: bundleInfo.configURL,
                 bundleID: bundleInfo.bundleID,
-                layout: resolvedLayout)
+                layout: resolvedLayout,
+                reduceMotion: reduceMotion?() ?? false)
             return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
         }
     }
 
-    /// Normalizes a flattened engine `StateEvent` JSON object into Miri's versioned public schema.
-    /// Drops internal `cheat_sheet_hold` events and strips dropped `virtual_workspace_number` fields.
+    private struct RawSubscribeEvent: Decodable {
+        let event: String
+        let active: EngineQueryState.Active?
+        let windows: [EngineQueryState.Window]?
+        let windowId: Int32?
+        let bundleId: String?
+        let title: String?
+        let displayId: UInt32?
+    }
+
+    private struct WindowFocusedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let windowId: Int32?
+        let bundleId: String?
+        let title: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case event
+            case windowId = "window_id"
+            case bundleId = "bundle_id"
+            case title
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(version, forKey: .version)
+            try container.encode(event, forKey: .event)
+            try container.encode(windowId, forKey: .windowId)
+            try container.encode(bundleId, forKey: .bundleId)
+            try container.encode(title, forKey: .title)
+        }
+    }
+
+    private struct OnScreenChangedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let active: MiriCLIState.Active
+        let windows: [MiriCLIState.Window]
+    }
+
+    private struct ActiveOnlyEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let active: MiriCLIState.Active
+    }
+
+    private struct WindowTitleChangedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let windowId: Int32
+        let title: String
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case event
+            case windowId = "window_id"
+            case title
+        }
+    }
+
+    private struct DisplayChangedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let displayId: UInt32?
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case event
+            case displayId = "display_id"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(version, forKey: .version)
+            try container.encode(event, forKey: .event)
+            try container.encode(displayId, forKey: .displayId)
+        }
+    }
+
+    /// Normalizes a flattened engine `StateEvent` JSON object into Miri's allowlisted `version: 1` schema.
+    /// Drops internal `cheat_sheet_hold`, unknown events, and unallowlisted engine-internal fields.
     public static func normalizeSubscribeEventJSON(_ rawJSON: Data) -> String? {
-        guard let object = (try? JSONSerialization.jsonObject(with: rawJSON)) as? [String: Any],
-            let rawEvent = object["event"] as? String
-        else { return nil }
-        if rawEvent == "cheat_sheet_hold" {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let raw = try? decoder.decode(RawSubscribeEvent.self, from: rawJSON) else {
             return nil
         }
-        var normalized = object
-        normalized["version"] = Int(MiriCLIState.schemaVersion)
-        normalized.removeValue(forKey: "virtual_workspace_number")
-        if rawEvent == "virtual_workspace_changed" {
-            normalized["event"] = "strip_changed"
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let encoded: Data?
+        switch raw.event {
+        case "window_focused":
+            encoded = try? encoder.encode(
+                WindowFocusedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "window_focused",
+                    windowId: raw.windowId,
+                    bundleId: raw.bundleId,
+                    title: raw.title))
+        case "on_screen_changed":
+            guard let active = raw.active, let windows = raw.windows else { return nil }
+            encoded = try? encoder.encode(
+                OnScreenChangedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "on_screen_changed",
+                    active: MiriCLIState.makeActive(active),
+                    windows: windows.map(MiriCLIState.makeWindow)))
+        case "windows_changed":
+            guard let active = raw.active else { return nil }
+            encoded = try? encoder.encode(
+                ActiveOnlyEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "windows_changed",
+                    active: MiriCLIState.makeActive(active)))
+        case "virtual_workspace_changed":
+            guard let active = raw.active else { return nil }
+            encoded = try? encoder.encode(
+                ActiveOnlyEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "strip_changed",
+                    active: MiriCLIState.makeActive(active)))
+        case "window_title_changed":
+            guard let windowId = raw.windowId, let title = raw.title else { return nil }
+            encoded = try? encoder.encode(
+                WindowTitleChangedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "window_title_changed",
+                    windowId: windowId,
+                    title: title))
+        case "display_changed":
+            encoded = try? encoder.encode(
+                DisplayChangedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "display_changed",
+                    displayId: raw.displayId))
+        default:
+            return nil
         }
-        if var active = normalized["active"] as? [String: Any] {
-            active.removeValue(forKey: "virtual_workspace_number")
-            normalized["active"] = active
-        }
-        guard
-            let data = try? JSONSerialization.data(
-                withJSONObject: normalized,
-                options: [.sortedKeys, .withoutEscapingSlashes])
-        else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        guard let encoded else { return nil }
+        return String(decoding: encoded, as: UTF8.self)
     }
 
     /// Formats runtime errors in plain Miri wording (never Paneru wording).

@@ -154,6 +154,18 @@ public struct Shortcuts: Sendable {
         }
     }
 
+    public func owner(of chord: Chord) -> ShortcutOwner? {
+        for action in ShortcutAction.editable {
+            if chords(for: action).contains(where: { layout.conflicts($0, chord) }) {
+                return .action(action)
+            }
+        }
+        if let other = others.first(where: { $0.chords.contains { layout.conflicts($0, chord) } }) {
+            return .other(other.key)
+        }
+        return nil
+    }
+
     public func rejection(adding chord: Chord, to action: ShortcutAction) -> ShortcutRejection? {
         if chords(for: action).contains(where: { layout.conflicts($0, chord) }) { return .alreadyAssigned }
         for other in ShortcutAction.editable where other != action {

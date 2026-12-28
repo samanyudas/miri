@@ -653,7 +653,8 @@ public enum MiriCLIConfig {
         settings: MiriSettings,
         updater: MiriCLIUpdaterState?,
         configPath: String,
-        appliedLive: Bool
+        appliedLive: Bool,
+        configurationIssue: ConfigurationIssue? = nil
     ) -> MiriCLIJSON {
         var map: [String: MiriCLIJSON] = [:]
         for key in MiriCLISettingKey.allCases {
@@ -663,6 +664,7 @@ public enum MiriCLIConfig {
             "version": .int(schemaVersion),
             "applied_live": .bool(appliedLive),
             "config_path": .string(configPath),
+            "configuration_issue": configurationIssue.map { .string($0.description) } ?? .null,
             "settings": .object(map),
         ])
     }
@@ -689,7 +691,8 @@ public enum MiriCLIConfig {
     public static func settingGetJSON(
         key: MiriCLISettingKey,
         settings: MiriSettings,
-        updater: MiriCLIUpdaterState?
+        updater: MiriCLIUpdaterState?,
+        configurationIssue: ConfigurationIssue? = nil
     ) -> MiriCLIJSON {
         .object([
             "version": .int(schemaVersion),
@@ -699,6 +702,7 @@ public enum MiriCLIConfig {
             "allowed": .string(key.allowedDescription),
             "value": key.readJSONValue(from: settings, updater: updater),
             "default": key.defaultJSONValue(),
+            "configuration_issue": configurationIssue.map { .string($0.description) } ?? .null,
         ])
     }
 
@@ -706,15 +710,20 @@ public enum MiriCLIConfig {
         key: MiriCLISettingKey,
         value: MiriCLIJSON,
         changed: Bool,
-        appliedLive: Bool
+        appliedLive: Bool,
+        extra: [String: MiriCLIJSON] = [:]
     ) -> MiriCLIJSON {
-        .object([
+        var dict: [String: MiriCLIJSON] = [
             "version": .int(schemaVersion),
             "key": .string(key.rawValue),
             "value": value,
             "changed": .bool(changed),
             "applied_live": .bool(appliedLive),
-        ])
+        ]
+        for (extraKey, extraValue) in extra {
+            dict[extraKey] = extraValue
+        }
+        return .object(dict)
     }
 
     // MARK: - Window Rules helpers
@@ -985,6 +994,7 @@ public enum MiriCLIConfig {
     // MARK: - Offline execution (when Miri.app is not running)
 
     /// Executes a `settings`, `rules`, or `shortcuts` request directly against `config.toml` when `Miri.app` is not running.
+    /// Read-only commands, failed validations, and no-op mutations never create or rewrite `config.toml`.
     public static func executeOffline(
         _ request: AppControlRequest,
         configURL: URL,
@@ -992,29 +1002,36 @@ public enum MiriCLIConfig {
         layout: KeyLayout = .positional,
         reduceMotion: Bool = false
     ) -> AppControlResponse {
-        let store = ConfigurationStore(url: configURL, appBundleIdentifier: bundleID, layout: layout)
-        if let preserved = readExistingGestureState(at: configURL) {
-            store.gestureFingers = { next in
-                guard next.stripGesture == preserved.stripGesture,
-                    next.reverseSwipe == preserved.reverseSwipe
-                else { return nil }
-                return preserved.fingers
+        let readStore = ConfigurationStore(url: configURL, appBundleIdentifier: bundleID, layout: layout)
+        readStore.loadReadOnly()
+
+        func makeWritableStore() -> ConfigurationStore {
+            let writeStore = ConfigurationStore(url: configURL, appBundleIdentifier: bundleID, layout: layout)
+            if let preserved = readExistingGestureState(at: configURL) {
+                writeStore.gestureFingers = { next in
+                    guard next.stripGesture == preserved.stripGesture,
+                        next.reverseSwipe == preserved.reverseSwipe
+                    else { return nil }
+                    return preserved.fingers
+                }
             }
+            writeStore.load(reduceMotion: reduceMotion)
+            return writeStore
         }
-        store.load(reduceMotion: reduceMotion)
 
         switch request {
         case .settingsList:
-            if let issue = store.issue, store.shortcuts == nil {
+            if let issue = readStore.issue, readStore.shortcuts == nil {
                 // Not interface text
                 return .failure(stderr: "Error: \(issue.description)\n")
             }
             return encodeJSON(
                 settingsListJSON(
-                    settings: store.settings,
+                    settings: readStore.settings,
                     updater: nil,
                     configPath: configURL.path,
-                    appliedLive: false))
+                    appliedLive: false,
+                    configurationIssue: readStore.issue))
 
         case .settingsGet(let rawKey):
             guard let key = MiriCLISettingKey.parse(rawKey) else {
@@ -1023,11 +1040,16 @@ public enum MiriCLIConfig {
                     exitCode: MiriCLI.exitUsageError,
                     stderr: unknownSettingMessage(rawKey))
             }
-            if let issue = store.issue, store.shortcuts == nil {
+            if let issue = readStore.issue, readStore.shortcuts == nil {
                 // Not interface text
                 return .failure(stderr: "Error: \(issue.description)\n")
             }
-            return encodeJSON(settingGetJSON(key: key, settings: store.settings, updater: nil))
+            return encodeJSON(
+                settingGetJSON(
+                    key: key,
+                    settings: readStore.settings,
+                    updater: nil,
+                    configurationIssue: readStore.issue))
 
         case .settingsSet(let rawKey, let rawValue):
             guard let key = MiriCLISettingKey.parse(rawKey) else {
@@ -1052,27 +1074,38 @@ public enum MiriCLIConfig {
                     return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
                 }
             }
-            var candidate = store.settings
+            if let issue = readStore.issue {
+                // Not interface text
+                return .failure(stderr: "Error: \(issue.description)\n")
+            }
+            var candidate = readStore.settings
             do {
                 try key.apply(rawValue, to: &candidate)
             } catch {
                 // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
-            let changed = candidate != store.settings
-            if changed {
-                do {
-                    try store.update(reduceMotion: reduceMotion) { $0 = candidate }
-                } catch {
-                    // Not interface text
-                    return .failure(stderr: "Error: \(error.description)\n")
-                }
+            let changed = candidate != readStore.settings
+            if !changed {
+                return encodeJSON(
+                    settingMutationJSON(
+                        key: key,
+                        value: key.readJSONValue(from: readStore.settings, updater: nil),
+                        changed: false,
+                        appliedLive: false))
+            }
+            let writeStore = makeWritableStore()
+            do {
+                try writeStore.update(reduceMotion: reduceMotion) { $0 = candidate }
+            } catch {
+                // Not interface text
+                return .failure(stderr: "Error: \(error.description)\n")
             }
             return encodeJSON(
                 settingMutationJSON(
                     key: key,
-                    value: key.readJSONValue(from: store.settings, updater: nil),
-                    changed: changed,
+                    value: key.readJSONValue(from: writeStore.settings, updater: nil),
+                    changed: true,
                     appliedLive: false))
 
         case .settingsReset(let rawKey):
@@ -1085,29 +1118,45 @@ public enum MiriCLIConfig {
                     return .failure(
                         stderr: "Error: '\(key.rawValue)' requires Miri to be running (direct DMG installs only).\n")
                 }
-                var candidate = store.settings
+                if let issue = readStore.issue {
+                    // Not interface text
+                    return .failure(stderr: "Error: \(issue.description)\n")
+                }
+                var candidate = readStore.settings
                 key.reset(in: &candidate)
-                let changed = candidate != store.settings
-                if changed {
-                    do {
-                        try store.update(reduceMotion: reduceMotion) { $0 = candidate }
-                    } catch {
-                        // Not interface text
-                        return .failure(stderr: "Error: \(error.description)\n")
-                    }
+                let changed = candidate != readStore.settings
+                if !changed {
+                    return encodeJSON(
+                        settingMutationJSON(
+                            key: key,
+                            value: key.readJSONValue(from: readStore.settings, updater: nil),
+                            changed: false,
+                            appliedLive: false))
+                }
+                let writeStore = makeWritableStore()
+                do {
+                    try writeStore.update(reduceMotion: reduceMotion) { $0 = candidate }
+                } catch {
+                    // Not interface text
+                    return .failure(stderr: "Error: \(error.description)\n")
                 }
                 return encodeJSON(
                     settingMutationJSON(
                         key: key,
-                        value: key.readJSONValue(from: store.settings, updater: nil),
-                        changed: changed,
+                        value: key.readJSONValue(from: writeStore.settings, updater: nil),
+                        changed: true,
                         appliedLive: false))
             } else {
+                if let issue = readStore.issue {
+                    // Not interface text
+                    return .failure(stderr: "Error: \(issue.description)\n")
+                }
                 let defaults = MiriSettings()
-                let changed = store.settings != defaults
+                let changed = readStore.settings != defaults
                 if changed {
+                    let writeStore = makeWritableStore()
                     do {
-                        try store.update(reduceMotion: reduceMotion) { $0 = defaults }
+                        try writeStore.update(reduceMotion: reduceMotion) { $0 = defaults }
                     } catch {
                         // Not interface text
                         return .failure(stderr: "Error: \(error.description)\n")
@@ -1122,15 +1171,15 @@ public enum MiriCLIConfig {
             }
 
         case .rulesList:
-            guard let rules = store.windowRules else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard let rules = readStore.windowRules else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             return encodeJSON(rulesListJSON(rules))
 
         case .rulesAdd(let mutation):
-            guard store.windowRules != nil else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard readStore.windowRules != nil else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             let rule: WindowRule
@@ -1140,14 +1189,15 @@ public enum MiriCLIConfig {
                 // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
-            let beforeIDs = Set(store.windowRules?.rules.map(\.id) ?? [])
+            let writeStore = makeWritableStore()
+            let beforeIDs = Set(writeStore.windowRules?.rules.map(\.id) ?? [])
             do {
-                try store.apply(.save(rule))
+                try writeStore.apply(.save(rule))
             } catch {
                 // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
-            let created = store.windowRules?.rules.first { !beforeIDs.contains($0.id) } ?? rule
+            let created = writeStore.windowRules?.rules.first { !beforeIDs.contains($0.id) } ?? rule
             return encodeJSON(
                 .object([
                     "version": .int(schemaVersion),
@@ -1156,8 +1206,8 @@ public enum MiriCLIConfig {
                 ]))
 
         case .rulesUpdate(let id, let mutation):
-            guard let rules = store.windowRules else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard let rules = readStore.windowRules else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard let existing = rules.rules.first(where: { $0.id == id }) else {
@@ -1172,13 +1222,22 @@ public enum MiriCLIConfig {
                 // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
+            if updated == existing {
+                return encodeJSON(
+                    .object([
+                        "version": .int(schemaVersion),
+                        "applied_live": .bool(false),
+                        "rule": ruleJSON(existing, managed: true),
+                    ]))
+            }
+            let writeStore = makeWritableStore()
             do {
-                try store.apply(.save(updated))
+                try writeStore.apply(.save(updated))
             } catch {
                 // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
-            let saved = store.windowRules?.rules.first(where: { $0.id == id }) ?? updated
+            let saved = writeStore.windowRules?.rules.first(where: { $0.id == id }) ?? updated
             return encodeJSON(
                 .object([
                     "version": .int(schemaVersion),
@@ -1187,8 +1246,8 @@ public enum MiriCLIConfig {
                 ]))
 
         case .rulesRemove(let id):
-            guard let rules = store.windowRules else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard let rules = readStore.windowRules else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard rules.rules.contains(where: { $0.id == id }) else {
@@ -1196,8 +1255,9 @@ public enum MiriCLIConfig {
                 let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
                 return .failure(stderr: msg)
             }
+            let writeStore = makeWritableStore()
             do {
-                try store.apply(.remove(id: id))
+                try writeStore.apply(.remove(id: id))
             } catch {
                 // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
@@ -1210,54 +1270,70 @@ public enum MiriCLIConfig {
                 ]))
 
         case .rulesMove(let id, let offset):
-            guard let rules = store.windowRules else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard offset != 0 else {
+                // Not interface text
+                return .failure(
+                    exitCode: MiriCLI.exitUsageError,
+                    stderr: "Error: Move offset must be a non-zero integer.\n")
+            }
+            guard let rules = readStore.windowRules else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
-            guard let index = rules.rules.firstIndex(where: { $0.id == id }) else {
+            guard rules.rules.contains(where: { $0.id == id }) else {
                 // Not interface text
                 let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
                 return .failure(stderr: msg)
             }
-            let target = index + offset
-            let changed = rules.rules.indices.contains(target) && target != index
-            if changed {
-                do {
-                    try store.apply(.move(id: id, offset: offset))
-                } catch {
-                    // Not interface text
-                    return .failure(stderr: "Error: \(error.description)\n")
-                }
+            let changed = rules.moveTargetIndex(for: id, offset: offset) != nil
+            if !changed {
+                return encodeJSON(
+                    .object([
+                        "version": .int(schemaVersion),
+                        "id": .string(id),
+                        "changed": .bool(false),
+                        "applied_live": .bool(false),
+                        "rules": .array(rules.rules.map { ruleJSON($0, managed: true) }),
+                    ]))
+            }
+            let writeStore = makeWritableStore()
+            do {
+                try writeStore.apply(.move(id: id, offset: offset))
+            } catch {
+                // Not interface text
+                return .failure(stderr: "Error: \(error.description)\n")
             }
             return encodeJSON(
                 .object([
                     "version": .int(schemaVersion),
                     "id": .string(id),
-                    "changed": .bool(changed),
+                    "changed": .bool(true),
                     "applied_live": .bool(false),
-                    "rules": .array((store.windowRules?.rules ?? []).map { ruleJSON($0, managed: true) }),
+                    "rules": .array((writeStore.windowRules?.rules ?? []).map { ruleJSON($0, managed: true) }),
                 ]))
 
         case .shortcutsList:
-            guard let shortcuts = store.shortcuts else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard let shortcuts = readStore.shortcuts else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             return encodeJSON(shortcutsListJSON(shortcuts))
 
         case .shortcutsAdd(let rawAction, let rawChord, let allowSystemConflict):
             return executeOfflineShortcutMutation(
-                store: store, rawAction: rawAction, rawChord: rawChord, move: false,
+                readStore: readStore, makeWritableStore: makeWritableStore,
+                rawAction: rawAction, rawChord: rawChord, move: false,
                 allowSystemConflict: allowSystemConflict, layout: layout)
 
         case .shortcutsMove(let rawAction, let rawChord, let allowSystemConflict):
             return executeOfflineShortcutMutation(
-                store: store, rawAction: rawAction, rawChord: rawChord, move: true,
+                readStore: readStore, makeWritableStore: makeWritableStore,
+                rawAction: rawAction, rawChord: rawChord, move: true,
                 allowSystemConflict: allowSystemConflict, layout: layout)
 
         case .shortcutsRemove(let rawAction, let rawChord):
-            guard let shortcuts = store.shortcuts else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard let shortcuts = readStore.shortcuts else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard let action = parseShortcutAction(rawAction) else {
@@ -1271,41 +1347,54 @@ public enum MiriCLIConfig {
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
             let matching = shortcuts.chords(for: action).filter { layout.conflicts($0, chord) }
-            if !matching.isEmpty {
-                for existing in matching {
-                    do {
-                        try store.apply(.remove(existing, from: action))
-                    } catch {
-                        // Not interface text
-                        return .failure(stderr: "Error: \(error)\n")
-                    }
+            if matching.isEmpty {
+                let currentChords = shortcuts.chords(for: action).map(\.description)
+                return encodeJSON(
+                    .object([
+                        "version": .int(schemaVersion),
+                        "action": .string(actionIdentifier(for: action)),
+                        "chords": .array(currentChords.map(MiriCLIJSON.string)),
+                        "changed": .bool(false),
+                        "applied_live": .bool(false),
+                    ]))
+            }
+            let writeStore = makeWritableStore()
+            for existing in matching {
+                do {
+                    try writeStore.apply(.remove(existing, from: action))
+                } catch {
+                    // Not interface text
+                    return .failure(stderr: "Error: \(error)\n")
                 }
             }
-            let updatedChords = store.shortcuts?.chords(for: action).map(\.description) ?? []
+            let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
             return encodeJSON(
                 .object([
                     "version": .int(schemaVersion),
                     "action": .string(actionIdentifier(for: action)),
                     "chords": .array(updatedChords.map(MiriCLIJSON.string)),
-                    "changed": .bool(!matching.isEmpty),
+                    "changed": .bool(true),
                     "applied_live": .bool(false),
                 ]))
 
         case .shortcutsExclude(let rawChord, let bundleID):
             return executeOfflineExclusion(
-                store: store, rawChord: rawChord, bundleID: bundleID, adding: true, layout: layout)
+                readStore: readStore, makeWritableStore: makeWritableStore,
+                rawChord: rawChord, bundleID: bundleID, adding: true, layout: layout)
 
         case .shortcutsUnexclude(let rawChord, let bundleID):
             return executeOfflineExclusion(
-                store: store, rawChord: rawChord, bundleID: bundleID, adding: false, layout: layout)
+                readStore: readStore, makeWritableStore: makeWritableStore,
+                rawChord: rawChord, bundleID: bundleID, adding: false, layout: layout)
 
         case .shortcutsReset:
-            guard store.shortcuts != nil else {
-                let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+            guard readStore.shortcuts != nil else {
+                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
+            let writeStore = makeWritableStore()
             do {
-                try store.apply(.resetToDefaults)
+                try writeStore.apply(.resetToDefaults)
             } catch {
                 // Not interface text
                 return .failure(stderr: "Error: \(error)\n")
@@ -1324,15 +1413,16 @@ public enum MiriCLIConfig {
     }
 
     private static func executeOfflineShortcutMutation(
-        store: ConfigurationStore,
+        readStore: ConfigurationStore,
+        makeWritableStore: () -> ConfigurationStore,
         rawAction: String,
         rawChord: String,
         move: Bool,
         allowSystemConflict: Bool,
         layout: KeyLayout
     ) -> AppControlResponse {
-        guard let shortcuts = store.shortcuts else {
-            let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+        guard let shortcuts = readStore.shortcuts else {
+            let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
             return .failure(stderr: "Error: \(message)\n")
         }
         guard let action = parseShortcutAction(rawAction) else {
@@ -1367,13 +1457,14 @@ public enum MiriCLIConfig {
                                 "Error: Shortcut '\(chord.description)' conflicts with macOS shortcut '\(conflict.name)'. Re-run with --allow-system-conflict to override.\n"
                         )
                     }
+                    let writeStore = makeWritableStore()
                     do {
-                        try store.apply(.move(chord, from: ownerAction, to: action))
+                        try writeStore.apply(.move(chord, from: ownerAction, to: action))
                     } catch {
                         // Not interface text
                         return .failure(stderr: "Error: \(error)\n")
                     }
-                    let updatedChords = store.shortcuts?.chords(for: action).map(\.description) ?? []
+                    let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
                     return encodeJSON(
                         .object([
                             "version": .int(schemaVersion),
@@ -1399,13 +1490,14 @@ public enum MiriCLIConfig {
             )
         }
 
+        let writeStore = makeWritableStore()
         do {
-            try store.apply(.add(chord, to: action))
+            try writeStore.apply(.add(chord, to: action))
         } catch {
             // Not interface text
             return .failure(stderr: "Error: \(error)\n")
         }
-        let updatedChords = store.shortcuts?.chords(for: action).map(\.description) ?? []
+        let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
         return encodeJSON(
             .object([
                 "version": .int(schemaVersion),
@@ -1418,14 +1510,15 @@ public enum MiriCLIConfig {
     }
 
     private static func executeOfflineExclusion(
-        store: ConfigurationStore,
+        readStore: ConfigurationStore,
+        makeWritableStore: () -> ConfigurationStore,
         rawChord: String,
         bundleID: String,
         adding: Bool,
         layout: KeyLayout
     ) -> AppControlResponse {
-        guard let shortcuts = store.shortcuts else {
-            let message = store.issue?.description ?? "Could not read configuration."  // Not interface text
+        guard let shortcuts = readStore.shortcuts else {
+            let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
             return .failure(stderr: "Error: \(message)\n")
         }
         let trimmedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1440,29 +1533,45 @@ public enum MiriCLIConfig {
             // Not interface text
             return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
         }
+        if adding, shortcuts.owner(of: chord) == nil {
+            let msg =
+                // Not interface text
+                "Error: Shortcut '\(chord.description)' is not assigned to any action. Assign it with 'miri shortcuts add <action> \(chord.description)' before excluding an app.\n"
+            return .failure(stderr: msg)
+        }
         let before = shortcuts.excludedApps(for: chord)
         let alreadyExcluded = before.contains(trimmedBundle)
         let changed = adding ? !alreadyExcluded : alreadyExcluded
-        if changed {
-            do {
-                let edit: ShortcutEdit =
-                    adding
-                    ? .addExclusion(bundleID: trimmedBundle, for: chord)
-                    : .removeExclusion(bundleID: trimmedBundle, for: chord)
-                try store.apply(edit)
-            } catch {
-                // Not interface text
-                return .failure(stderr: "Error: \(error)\n")
-            }
+        if !changed {
+            return encodeJSON(
+                .object([
+                    "version": .int(schemaVersion),
+                    "chord": .string(chord.description),
+                    "bundle_id": .string(trimmedBundle),
+                    "excluded_apps": .array(before.map(MiriCLIJSON.string)),
+                    "changed": .bool(false),
+                    "applied_live": .bool(false),
+                ]))
         }
-        let after = store.shortcuts?.excludedApps(for: chord) ?? before
+        let writeStore = makeWritableStore()
+        do {
+            let edit: ShortcutEdit =
+                adding
+                ? .addExclusion(bundleID: trimmedBundle, for: chord)
+                : .removeExclusion(bundleID: trimmedBundle, for: chord)
+            try writeStore.apply(edit)
+        } catch {
+            // Not interface text
+            return .failure(stderr: "Error: \(error)\n")
+        }
+        let after = writeStore.shortcuts?.excludedApps(for: chord) ?? before
         return encodeJSON(
             .object([
                 "version": .int(schemaVersion),
                 "chord": .string(chord.description),
                 "bundle_id": .string(trimmedBundle),
                 "excluded_apps": .array(after.map(MiriCLIJSON.string)),
-                "changed": .bool(changed),
+                "changed": .bool(true),
                 "applied_live": .bool(false),
             ]))
     }

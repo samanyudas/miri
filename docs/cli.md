@@ -85,10 +85,10 @@ miri open settings [setup|general|layout|rules|shortcuts|gestures|diagnostics|li
 
 | Command | Action |
 | --- | --- |
-| `miri open find-window` | Opens the Find a Window picker on the active display. |
-| `miri open cheat-sheet` | Opens the Shortcut Cheat Sheet HUD (requires active window management). |
-| `miri open diagnostics` | Opens Settings on the Diagnostics page. |
-| `miri open settings [page]` | Opens Settings (on the last-visited page, or directly to `setup`, `general`, `layout`, `rules`, `shortcuts`, `gestures`, `diagnostics`, or `license`). |
+| `miri open find-window` | Opens the Find a Window picker on the active display (requires active window management; idempotent when already open). |
+| `miri open cheat-sheet` | Opens the Shortcut Cheat Sheet HUD (requires active window management; idempotent when already open). |
+| `miri open diagnostics` | Opens the standalone Diagnostics window to inspect or copy a redacted report (use `miri open settings diagnostics` for Settings > Diagnostics). |
+| `miri open settings [page]` | Opens Settings (on the last-visited page, or directly to `setup`, `general`, `layout`, `rules`, `shortcuts`, `gestures`, `diagnostics`, or `license`). Fails with exit `1` when unlicensed, except `miri open settings license` which opens the license activation window (`"opened": "license_gate"`). |
 
 ## Settings (humans and agents)
 
@@ -114,8 +114,8 @@ Hyphens and underscores are accepted interchangeably in keys and enum values (fo
 | `mouse_follows_focus` | `general` | `bool` | `true \| false` |
 | `auto_check_updates` | `general` | `bool` | `true \| false` (direct DMG release builds only; requires running app) |
 | `auto_install_updates` | `general` | `bool` | `true \| false` (direct DMG release builds only; requires running app) |
-| `inner_gap` | `layout` | `int` | `0...40` |
-| `outer_gap` | `layout` | `int` | `0...40` |
+| `inner_gap` | `layout` | `int` | `0...32` |
+| `outer_gap` | `layout` | `int` | `0...32` |
 | `width_presets` | `layout` | `number[]` | 1..10 increasing ratios in `0.05...1.0` (e.g. `0.25,0.33,0.5,0.66,0.75`) |
 | `new_window_width` | `layout` | `ratio_or_app` | Ratio in `(0, 1]` or `app` |
 | `stack_limit` | `layout` | `int_or_fit` | Integer `>= 1` or `fit` |
@@ -130,12 +130,12 @@ Hyphens and underscores are accepted interchangeably in keys and enum values (fo
 | `shared_edge_slices` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
 | `slide_window_pictures` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
 | `dim_inactive_windows` | `layout` | `bool` | `true \| false` |
-| `dim_inactive_percent` | `layout` | `int` | `1...80` |
+| `dim_inactive_percent` | `layout` | `int` | `10...80` |
 | `dim_floating_windows` | `layout` | `bool` | `true \| false` |
 | `miri_dock` | `layout` | `bool` | `true \| false` |
 | `miri_dock_placement` | `layout` | `enum` | `top_left \| left \| right \| bottom` |
 | `miri_dock_visibility` | `layout` | `enum` | `contextual_peek \| always` |
-| `miri_dock_hide_delay_ms` | `layout` | `int` | `0...5000` |
+| `miri_dock_hide_delay_ms` | `layout` | `int` | `200...3000` |
 | `miri_dock_dim_inactive` | `layout` | `bool` | `true \| false` |
 | `display_layout_policy` | `layout` | `enum` | `restore \| keep \| rules` |
 | `portable_display_transfer` | `layout` | `bool` | `true \| false` |
@@ -218,6 +218,7 @@ Run `miri shortcuts list` to see every valid action name, its current chords, an
 Chords use Miri's `config.toml` syntax (for example `ctrl+alt-h`, `ctrl+alt+shift-leftarrow`, or `hyper-c`).
 If a chord is already assigned to another action, `miri shortcuts add` fails with exit `1` and tells you to use `miri shortcuts move` to reassign it cleanly.
 If a chord conflicts with an enabled macOS system shortcut, `add` and `move` fail with exit `1` unless `--allow-system-conflict` is passed.
+`miri shortcuts exclude` requires the chord to be assigned to an action first.
 
 Examples:
 
@@ -367,13 +368,21 @@ Pass `--count <N>` to stop cleanly with exit `0` after receiving `N` events.
 Pressing `Ctrl-C` (`SIGINT`), sending `SIGTERM`, or closing the downstream pipe (`SIGPIPE`) stops cleanly with exit `0`.
 If the engine is not running or disconnects unexpectedly, `miri subscribe` exits `1`.
 
-Events include `window_focused`, `on_screen_changed`, `windows_changed`, `strip_changed`, `window_title_changed`, and `display_changed`.
-Internal HUD hold events and dropped virtual-workspace fields are filtered out automatically.
+Events follow an allowlisted `version: 1` schema (internal HUD hold events, unknown engine events, and engine-internal fields are dropped):
 
-Example printing focused app names as focus moves:
+| Event | Fields (in addition to `version` and `event`) |
+| --- | --- |
+| `window_focused` | `window_id`, `bundle_id`, `title` (each nullable). |
+| `on_screen_changed` | `active` (same shape as `query active`) and `windows` (same window shape as `query on-screen`). |
+| `windows_changed` | `active` (same shape as `query active`). |
+| `strip_changed` | `active` (same shape as `query active`). |
+| `window_title_changed` | `window_id`, `title`. |
+| `display_changed` | `display_id` (nullable). |
+
+Example printing focused bundle IDs as focus moves:
 
 ```sh
-miri subscribe | jq -r --unbuffered 'select(.event == "window_focused") | .app_name // empty'
+miri subscribe | jq -r --unbuffered 'select(.event == "window_focused") | .bundle_id // empty'
 ```
 
 ## Raycast Script Commands

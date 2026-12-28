@@ -115,16 +115,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bundleID = model.bundle.bundleIdentifier ?? AppIdentity.releaseBundleID
         let socketPath = AppControlPaths.socketPath(supportDirectory: model.paths.support, bundleID: bundleID)
         let handler = AppControlHandler(model: model, presenter: presenter)
-        let server = UnixAppControlServer(socketPath: socketPath) { request in
-            await MainActor.run {
-                handler.handle(request)
-            }
-        }
+        let server = UnixAppControlServer(
+            socketPath: socketPath,
+            dispatchHandler: { request in
+                await handler.handle(request)
+            })
         do {
             try server.start()
             controlServer = server
         } catch {
-            model.log.append(Data("Miri: app control socket unavailable: \(error.localizedDescription)\n".utf8))
+            model.log.append(Data("Miri: app control socket unavailable: \(String(describing: error))\n".utf8))
         }
     }
 
