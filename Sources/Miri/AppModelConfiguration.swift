@@ -150,6 +150,20 @@ extension AppModel {
         }
     }
 
+    /// Opens the window overview, or closes an open one.
+    func toggleOverview() {
+        guard case .running = engineState else { return }
+        let client = engineClient
+        let log = self.log
+        Task {
+            do {
+                try await client.toggleOverview()
+            } catch {
+                log.append(Data("Miri: toggleOverview failed: \(error.localizedDescription)\n".utf8))
+            }
+        }
+    }
+
     private func handleStoreFailure(_ issue: ConfigurationIssue) {
         reloadConfiguration()
         configurationIssue = configurationIssue ?? issue

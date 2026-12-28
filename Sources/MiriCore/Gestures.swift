@@ -24,15 +24,23 @@ public struct GestureSettingsSnapshot: Codable, Equatable, Sendable {
     public var threeFingerSwipe: Int?
     public var fourFingerSwipe: Int?
     public var threeFingerDrag: Bool?
+    /// The swipes up and down, for Mission Control and App Exposé. Only the overview swipe can clash with them.
+    public var threeFingerVerticalSwipe: Int?
+    public var fourFingerVerticalSwipe: Int?
 
-    public init(threeFingerSwipe: Int?, fourFingerSwipe: Int?, threeFingerDrag: Bool?) {
+    public init(
+        threeFingerSwipe: Int?, fourFingerSwipe: Int?, threeFingerDrag: Bool?, threeFingerVerticalSwipe: Int? = nil,
+        fourFingerVerticalSwipe: Int? = nil
+    ) {
         self.threeFingerSwipe = threeFingerSwipe
         self.fourFingerSwipe = fourFingerSwipe
         self.threeFingerDrag = threeFingerDrag
+        self.threeFingerVerticalSwipe = threeFingerVerticalSwipe
+        self.fourFingerVerticalSwipe = fourFingerVerticalSwipe
     }
 
-    /// Whether a setting readable in both snapshots differs. A setting that cannot be read in either one is not
-    /// compared, because Miri cannot see whether it changed.
+    /// Whether a setting that the strip swipe depends on, and that is readable in both snapshots, differs. A setting
+    /// that cannot be read in either one is not compared, because Miri cannot see whether it changed.
     func differs(from other: Self) -> Bool {
         func changed<Value: Equatable>(_ a: Value?, _ b: Value?) -> Bool {
             guard let a, let b else { return false }

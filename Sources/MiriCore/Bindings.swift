@@ -166,6 +166,8 @@ struct DefaultBinding: Sendable {
             DefaultBinding(
                 LocalizedStringResource("Bring floating windows to front"), "window_raise_floating",
                 ctrlAlt("f", .shift), version: 7),
+            DefaultBinding(
+                LocalizedStringResource("Open or close window overview"), "overview", ctrlAlt("o"), version: 8),
             DefaultBinding(LocalizedStringResource("Focus tiled window"), "window_focus_managed"),
             DefaultBinding(LocalizedStringResource("Focus floating window"), "window_focus_unmanaged"),
             DefaultBinding(LocalizedStringResource("Focus first column"), "window_focus_first"),

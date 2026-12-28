@@ -731,6 +731,30 @@ class VerifyMiriTest(unittest.TestCase):
             finally:
                 vm.query, vm.tool = saved_query, saved_tool
 
+    def test_overview_capture_needs_a_strip_with_only_this_runs_windows(self):
+        vm = self.vm
+        saved = vm.query, vm.engine_of, vm.test_pid
+        window = {"window_id": 100, "display_id": 3, "bundle_id": "io.github.samanyudas.miri.verify.fixture-1"}
+        state = {"active": {"display_id": 3},
+                 "virtual_workspaces": [{"active": True, "shown": True, "windows": [window]}]}
+        run = {"test_pid": 99, "fixtures": [{"name": "fixture-1", "pid": 200, "window_id": 100}]}
+        vm.test_pid = lambda _run: 99
+        vm.engine_of = lambda _pid: {"pid": 55}
+        vm.query = lambda kind, pid=None: state
+        try:
+            args = vm.overview_fixturecap_args(run, "3")
+            self.assertEqual(args[:2], ["--pid-layers", "55:1000"])
+            self.assertEqual(args[args.index("--allowed-display-windows") + 1], "100")
+            state["virtual_workspaces"][0]["windows"].append(
+                {"window_id": 999, "display_id": 3, "bundle_id": "com.apple.Safari", "app_name": "Safari"})
+            with self.assertRaisesRegex(vm.Failure, "non-fixture window"):
+                vm.overview_fixturecap_args(run, "3")
+            vm.engine_of = lambda _pid: None
+            with self.assertRaisesRegex(vm.Failure, "without an engine"):
+                vm.overview_fixturecap_args(run, "3")
+        finally:
+            vm.query, vm.engine_of, vm.test_pid = saved
+
     def test_pointer_owned_windows_and_target_resolution(self):
         vm = self.vm
         run = {

@@ -4,11 +4,13 @@ import Foundation
 public enum ScreenRecordingFeature: Hashable, CaseIterable, Sendable {
     case sharedEdgeSlices
     case slideWindowPictures
+    case overviewPreviews
 
     public var keyPath: WritableKeyPath<MiriSettings, Bool> {
         switch self {
         case .sharedEdgeSlices: \.sharedEdgeSlices
         case .slideWindowPictures: \.slideWindowPictures
+        case .overviewPreviews: \.overviewPreviews
         }
     }
 }

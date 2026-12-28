@@ -74,6 +74,11 @@ The switch **Show window contents on edges next to another display** writes `[op
 Turning it on asks for Screen Recording permission, and the switch stays off without it.
 If Miri finds the permission gone when it rechecks its setup, it turns the switch off and says why.
 With it on, the engine shows a photo of each hidden window's slice on an edge next to another display, and a click or drag on that photo reaches the window.
+The switch **Show pictures of windows** in the **Window overview** section writes `[overview].previews`, which is off by default ([#809](https://github.com/samanyudas/miri/issues/809)).
+It follows the same Screen Recording rules as the switch above.
+With it off, the overview shows app icons and titles over the blurred desktop wallpaper and captures no app window.
+If Screen Recording is already granted, Miri photographs the wallpaper alone for that background ([ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews)).
+`[overview].live_previews` (default 4) limits how many cards show live pictures, and only the file changes it.
 Settings > Layout exposes **When focusing a column** (`[options].auto_center`) with **Reveal on screen** (`false`, default), **Wide displays only** (`"wide"`), and **Always center** (`true`) ([#586](https://github.com/samanyudas/miri/issues/586)).
 In **Wide displays only**, a display qualifies when its display bounds below the menu bar have an aspect ratio of at least 2:1 (`width >= 2 * height`, invariant to display scaling, Dock, and outer padding), so 21:9 and 32:9 ultrawides center automatically while 16:10 built-in and 16:9 standard displays keep normal reveal.
 On a display where automatic centering is active (`true`, or `"wide"` on a qualifying display), strip ends can center, oversized columns clamp to cover the viewport without empty space, continuous swipes snap magnetically, and window-by-window swipes land one column at a time centered ([#748](https://github.com/samanyudas/miri/pull/748)).
@@ -154,6 +159,9 @@ Source acceptance of a five-finger count does not add five-finger support to Mir
 Miri stores the choice in `[miri].strip_gesture` as `"off"`, `"three"`, or `"four"`, and the reversal in `[miri].reverse_swipe`.
 It always writes `[swipe.gesture].direction` from the reversal and sets `[swipe.gesture].vertical` to `false`.
 It writes `[swipe.gesture].fingers_count` only while the selected swipe is enabled or a gesture test is running, and removes it otherwise.
+It writes `[swipe.gesture].overview_fingers` as 3 or 4 while **Window overview swipe** in Settings > Gestures is on, and removes it otherwise, which is the default.
+A swipe up with that many fingers opens the window overview, and a swipe down closes it.
+Settings > Setup reports a clash with Mission Control, App Exposé, Three Finger Drag, or the strip swipe, and the engine ignores the key when it equals the strip's finger count.
 It removes the legacy `[options]` swipe keys, because the engine falls back to them and would keep a swipe on that Miri turned off.
 Miri stores the scrolling choice in `[miri].strip_scrolling` as `"continuous"` or `"window"`, and writes `[swipe.gesture].window_landing` and `[swipe.scroll].window_step` from it.
 A file without the key keeps Continuous scrolling.

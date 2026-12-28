@@ -89,6 +89,7 @@ enum EngineRequest: Equatable, Sendable {
     case focusWindow(id: Int32)
     case floatWindow(id: Int32)
     case window(EngineWindowOperation)
+    case overview
 }
 
 protocol EngineTransport: Sendable {
@@ -171,6 +172,11 @@ public struct EngineClient: Sendable {
     /// if the engine Mach service is unavailable. Used by `miri subscribe`.
     public func subscribeEventJSON() -> AsyncThrowingStream<Data, any Error> {
         transport.openEventJSONStream()
+    }
+
+    /// Opens the window overview, or closes an open one.
+    public func toggleOverview() async throws {
+        try await transport.send(.overview, timeout: requestTimeout)
     }
 
     /// Streams decoded engine state events, reconnecting with bounded exponential backoff until cancelled.

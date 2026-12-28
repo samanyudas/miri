@@ -12,6 +12,10 @@ public struct SetupObservation: Equatable, Sendable {
     /// `TrackpadFourFingerHorizSwipeGesture`: 0 off, 2 swipe between full-screen apps.
     public var fourFingerSwipe: Int?
     public var threeFingerDrag: Bool?
+    /// `TrackpadThreeFingerVertSwipeGesture`: 0 off, 2 Mission Control and App Exposé.
+    public var threeFingerVerticalSwipe: Int?
+    /// `TrackpadFourFingerVertSwipeGesture`: 0 off, 2 Mission Control and App Exposé.
+    public var fourFingerVerticalSwipe: Int?
     /// `com.apple.WindowManager` `EnableTilingByEdgeDrag`: **Drag windows to left or right edge of screen to tile**.
     public var edgeTiling: Bool?
     /// `com.apple.WindowManager` `EnableTopTilingByEdgeDrag`: **Drag windows to menu bar to fill screen**.
@@ -29,7 +33,8 @@ public struct SetupObservation: Equatable, Sendable {
         accessibilityTrusted: Bool, spansDisplays: Bool?, stageManager: Bool?, threeFingerSwipe: Int?,
         fourFingerSwipe: Int?, threeFingerDrag: Bool?, edgeTiling: Bool?, menuBarTiling: Bool?,
         optionDragTiling: Bool?, hasTrackpad: Bool, runningBundleIdentifiers: Set<String>,
-        runningProcessNames: Set<String>, macOSMajorVersion: Int, macOSMinorVersion: Int = 0
+        runningProcessNames: Set<String>, macOSMajorVersion: Int, macOSMinorVersion: Int = 0,
+        threeFingerVerticalSwipe: Int? = nil, fourFingerVerticalSwipe: Int? = nil
     ) {
         self.accessibilityTrusted = accessibilityTrusted
         self.spansDisplays = spansDisplays
@@ -37,6 +42,8 @@ public struct SetupObservation: Equatable, Sendable {
         self.threeFingerSwipe = threeFingerSwipe
         self.fourFingerSwipe = fourFingerSwipe
         self.threeFingerDrag = threeFingerDrag
+        self.threeFingerVerticalSwipe = threeFingerVerticalSwipe
+        self.fourFingerVerticalSwipe = fourFingerVerticalSwipe
         self.edgeTiling = edgeTiling
         self.menuBarTiling = menuBarTiling
         self.optionDragTiling = optionDragTiling
@@ -61,7 +68,7 @@ public enum SetupStatus: Equatable, Sendable {
 public struct SetupCheck: Equatable, Sendable, Identifiable {
     public enum Kind: String, Sendable, CaseIterable {
         case accessibility, separateSpaces, competingManagers, snappingApps, stageManager, macOSTiling
-        case fourFingerGesture, threeFingerGesture
+        case fourFingerGesture, threeFingerGesture, overviewGesture
     }
 
     public let id: Kind
@@ -92,7 +99,7 @@ public struct SetupCheck: Equatable, Sendable, Identifiable {
 
     /// A gesture check only looks for conflicts; a gesture test turns the swipe on, so it never says Passed.
     public var isGestureCheck: Bool {
-        id == .fourFingerGesture || id == .threeFingerGesture
+        id == .fourFingerGesture || id == .threeFingerGesture || id == .overviewGesture
     }
 
     public var settingsButtonTitle: String? {
@@ -221,6 +228,86 @@ public enum SetupChecker {
                 status: threeFingerStatus(snapshot), blocksStart: false,
                 settingsURL: snapshot.threeFingerDrag == true ? pointerControlURL : trackpadURL),
         ]
+    }
+
+    /// Whether macOS or the strip swipe also acts on the swipe that opens the window overview.
+    public static func overviewGestureCheck(
+        fingers: GestureFingers, stripGesture: StripGesture, snapshot: GestureSettingsSnapshot
+    ) -> SetupCheck {
+        let status: SetupStatus =
+            if stripGesture.fingers == fingers {
+                .problem(sharedSwipeText(fingers))
+            } else if fingers == .three && snapshot.threeFingerDrag == true {
+                .problem(threeFingerDragText)
+            } else {
+                switch (fingers, snapshot.threeFingerVerticalSwipe, snapshot.fourFingerVerticalSwipe) {
+                // macOS keeps the four-finger value at 2 while Mission Control uses three fingers, as it does for
+                // the swipes between full-screen apps.
+                case (.three, 0?, _) where snapshot.threeFingerDrag == false: .passed
+                case (.four, _, 0?), (.four, 2?, 2?): .passed
+                case (.three, let value?, _) where value != 0: .problem(missionControlText(fingers))
+                case (.four, _?, _?): .problem(missionControlText(fingers))
+                default: .notChecked(missionControlInstructions(fingers))
+                }
+            }
+        let usesPointerControl = fingers == .three && stripGesture != .three && snapshot.threeFingerDrag == true
+        return SetupCheck(
+            id: .overviewGesture, title: String(localized: "Window overview swipe"), status: status,
+            blocksStart: false,
+            settingsURL: stripGesture.fingers == fingers ? nil : usesPointerControl ? pointerControlURL : trackpadURL)
+    }
+
+    // Each finger count is a whole sentence, so a translation never shows an English number word.
+    private static func sharedSwipeText(_ fingers: GestureFingers) -> String {
+        switch fingers {
+        case .three:
+            String(
+                localized:
+                    "Three-finger swipes already move the strip, so they do not open the overview. Use four fingers for one of them."
+            )
+        case .four:
+            String(
+                localized:
+                    "Four-finger swipes already move the strip, so they do not open the overview. Use three fingers for one of them."
+            )
+        }
+    }
+
+    private static func missionControlText(_ fingers: GestureFingers) -> String {
+        switch fingers {
+        case .three:
+            String(
+                localized:
+                    "Three-finger swipes up and down also open Mission Control or App Exposé. Change them in System Settings > Trackpad > More Gestures."
+            )
+        case .four:
+            String(
+                localized:
+                    "Four-finger swipes up and down also open Mission Control or App Exposé. Change them in System Settings > Trackpad > More Gestures."
+            )
+        }
+    }
+
+    private static func missionControlInstructions(_ fingers: GestureFingers) -> String {
+        switch fingers {
+        case .three:
+            String(
+                localized:
+                    "Open System Settings > Trackpad > More Gestures and make sure Mission Control and App Exposé do not use three fingers."
+            )
+        case .four:
+            String(
+                localized:
+                    "Open System Settings > Trackpad > More Gestures and make sure Mission Control and App Exposé do not use four fingers."
+            )
+        }
+    }
+
+    private static var threeFingerDragText: String {
+        String(
+            localized:
+                "Three Finger Drag is on. Turn it off in System Settings > Accessibility > Pointer Control > Trackpad Options, or use four fingers."
+        )
     }
 
     /// Filters evaluated setup checks to the strip gesture the user selected when a trackpad is connected,
@@ -373,12 +460,7 @@ public enum SetupChecker {
 
     private static func threeFingerStatus(_ snapshot: GestureSettingsSnapshot) -> SetupStatus {
         if snapshot.threeFingerDrag == true {
-            return .problem(
-                String(
-                    localized:
-                        "Three Finger Drag is on. Turn it off in System Settings > Accessibility > Pointer Control > Trackpad Options, or use four fingers."
-                )
-            )
+            return .problem(threeFingerDragText)
         }
         switch snapshot.threeFingerSwipe {
         case 0? where snapshot.threeFingerDrag == false: return .passed
@@ -422,7 +504,9 @@ extension GestureSettingsSnapshot {
     public init(_ observation: SetupObservation) {
         self.init(
             threeFingerSwipe: observation.threeFingerSwipe, fourFingerSwipe: observation.fourFingerSwipe,
-            threeFingerDrag: observation.threeFingerDrag)
+            threeFingerDrag: observation.threeFingerDrag,
+            threeFingerVerticalSwipe: observation.threeFingerVerticalSwipe,
+            fourFingerVerticalSwipe: observation.fourFingerVerticalSwipe)
     }
 }
 
@@ -474,6 +558,8 @@ public enum SetupInspectionOverride {
         copy.threeFingerSwipe = nil
         copy.fourFingerSwipe = nil
         copy.threeFingerDrag = nil
+        copy.threeFingerVerticalSwipe = nil
+        copy.fourFingerVerticalSwipe = nil
         copy.edgeTiling = nil
         copy.menuBarTiling = nil
         copy.optionDragTiling = nil

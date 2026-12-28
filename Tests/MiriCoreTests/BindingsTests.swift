@@ -246,6 +246,21 @@ final class DefaultBindingsTests {
             document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
     }
 
+    @Test func anUpgradeAddsTheOverviewShortcut() throws {
+        let (_, added) = try load("[miri]\ndefault_bindings_version = 7\n")
+        #expect(added.value(at: ["bindings", "overview"]) == .string("ctrl+alt-o"))
+        #expect(
+            added.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
+    }
+
+    @Test func anUpgradeLeavesATakenOverviewChordAlone() throws {
+        let (store, taken) = try load(
+            "[miri]\ndefault_bindings_version = 7\n[bindings]\nwindow_center = \"ctrl+alt-o\"\n")
+        #expect(store.issue == nil)
+        #expect(taken.value(at: ["bindings", "window_center"]) == .string("ctrl+alt-o"))
+        #expect(taken.value(at: ["bindings", "overview"]) == nil)
+    }
+
     @Test func keepsUnversionedUserBindingsThatMatchRetiredDefaults() throws {
         let original = """
             [bindings]
@@ -816,6 +831,7 @@ final class DefaultBindingsTests {
         ("quit_now", "quit"),
         ("showmenu", "showmenu"),
         ("hidemenu", "hidemenu"),
+        ("overview", "overview"),
     ])
     func readsABindingsKeyAsTheEngineDoes(key: String, canonical: String) {
         #expect(EngineCommand.canonical(key) == canonical)
@@ -829,6 +845,7 @@ final class DefaultBindingsTests {
         "window_moveedge_2", "window_displaymove", "window_displaymove_east", "window_displaymove_-1",
         "window_displaysend", "window_displaysend_west", "mouse_display", "mouse_display_east", "mouse_display_-1",
         "showmenu_extra", "hidemenu_extra", "showmenu_", "hidemenu_",
+        "overview_toggle",
     ])
     func rejectsBindingsKeysTheEngineRejects(key: String) {
         #expect(EngineCommand.canonical(key) == nil)

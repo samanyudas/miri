@@ -41,6 +41,7 @@ Sam chose this rule in [issue #79](https://github.com/samanyudas/miri/issues/79)
 | Focus display above | ⌃⌥⌘↑ | ⌃⌥⌘K, ⌃⌥⌘W |
 | Focus display below | ⌃⌥⌘↓ | ⌃⌥⌘J, ⌃⌥⌘S |
 | Jump to column 1 through 9 | ⌃⌥1 through ⌃⌥9 | |
+| Open or close window overview | ⌃⌥O | |
 | Move column left | ⌃⌥⇧← | ⌃⌥⇧H, ⌃⌥⇧A |
 | Move column right | ⌃⌥⇧→ | ⌃⌥⇧L, ⌃⌥⇧D |
 | Move window up within column | ⌃⌥⇧↑ | ⌃⌥⇧K, ⌃⌥⇧W |
@@ -80,6 +81,18 @@ Type part of an app name or window title, then press Return to focus the selecte
 Use the up and down arrow keys to select a different result, or Escape to close the picker.
 The picker shortcut uses Control, Option, Shift, and Command as modifiers.
 The picker includes tiled windows beyond the visible part of a strip and floating windows known to the engine.
+
+**Open or close window overview** shows every window of the current strip in one row on each display, smaller, with its title and app icon ([#809](https://github.com/samanyudas/miri/issues/809)).
+Floating windows sit on a shelf at the top right.
+It moves no window and does not move focus until a card is chosen.
+The Left and Right Arrow keys, or the shortcuts for Focus column left and right, select the next card in the row.
+The Up and Down Arrow keys, or the shortcuts for the window above and below, move within a stack and to the floating shelf.
+Return or a click focuses the selected window and closes the overview.
+A map at the bottom shows the whole strip as app icons and marks the part that is on the display, and a click on an icon focuses that window.
+Escape, a click beside the cards, or the same shortcut closes it and leaves focus where it was.
+The app in front receives none of these keys.
+Each card is a sheet of glass in the main colour of its app's icon, and the selected one is larger with a white ring.
+A strip that is too long to fit at a readable size scrolls sideways, and the selected card always stays in view.
 
 Focus display left, right, above, and below focus the neighboring display at once, from any column in the current strip.
 A focused display gives focus to its last-focused visible window, otherwise to its most visible window.

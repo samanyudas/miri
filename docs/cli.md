@@ -104,6 +104,7 @@ Every control exposed in Miri Settings (General, Layout, Shortcuts, Gestures, an
 When `Miri.app` is running, mutations apply live immediately (including login item sync, Dock icon visibility, Miri dock, dimming, and cheat-sheet refresh) and return `"applied_live": true`.
 `miri settings list` and `miri settings get` also include `"configuration_issue"` (`null` when the file is clean, or an error string if `config.toml` has an issue).
 Live mutations on `launch_at_login` include `"login_item_notice"` (for example if macOS requires Login Items approval or Miri is outside `/Applications`), and live mutations on `strip_gesture` or `reverse_swipe` include `"gesture_active"`, `"gesture_state"` (`off`, `enabled`, `needs_test`, or `conflict`), and `"gesture_detail"`.
+Live mutations on `overview_gesture` include `"gesture_detail"`: `null`, or a warning when the swipe clashes with the strip swipe or a macOS trackpad gesture.
 When `Miri.app` is not running, read-only commands never create or rewrite `config.toml`, and mutations update `config.toml` directly (`"applied_live": false`) while preserving any verified `[swipe.gesture].fingers_count` when gesture settings do not change.
 AI agents can run `miri settings schema` first (works without a running app) to discover every setting key, section, type, allowed values, default, and whether Screen Recording permission is required.
 Hyphens and underscores are accepted interchangeably in keys and enum values (for example `inner-gap` and `inner_gap`, or `full-height` and `full_height`).
@@ -131,6 +132,7 @@ Hyphens and underscores are accepted interchangeably in keys and enum values (fo
 | `animations` | `layout` | `bool` | `true \| false` |
 | `shared_edge_slices` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
 | `slide_window_pictures` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
+| `overview_previews` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
 | `dim_inactive_windows` | `layout` | `bool` | `true \| false` |
 | `dim_inactive_percent` | `layout` | `int` | `10...80` |
 | `dim_floating_windows` | `layout` | `bool` | `true \| false` |
@@ -146,6 +148,7 @@ Hyphens and underscores are accepted interchangeably in keys and enum values (fo
 | `reverse_swipe` | `gestures` | `bool` | `true \| false` |
 | `strip_scrolling` | `gestures` | `enum` | `continuous \| window` |
 | `swipe_target` | `gestures` | `enum` | `pointer \| focused` |
+| `overview_gesture` | `gestures` | `enum` | `off \| three \| four` |
 
 Examples:
 
@@ -159,7 +162,7 @@ miri settings set miri_dock_placement left
 miri settings reset inner_gap
 ```
 
-Screen Recording settings (`shared_edge_slices` and `slide_window_pictures`) can always be disabled from the CLI, and can be enabled only when `Miri.app` is running and macOS has already granted Screen Recording permission.
+Screen Recording settings (`shared_edge_slices`, `slide_window_pictures`, and `overview_previews`) can always be disabled from the CLI, and can be enabled only when `Miri.app` is running and macOS has already granted Screen Recording permission.
 The CLI never triggers a macOS permission prompt.
 
 ## Window Rules

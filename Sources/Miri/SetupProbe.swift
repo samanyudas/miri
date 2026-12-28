@@ -248,7 +248,9 @@ enum SetupProbe {
         let snapshot = GestureSettingsSnapshot(
             threeFingerSwipe: preference("TrackpadThreeFingerHorizSwipeGesture", domain: trackpad)?.intValue,
             fourFingerSwipe: preference("TrackpadFourFingerHorizSwipeGesture", domain: trackpad)?.intValue,
-            threeFingerDrag: preference("TrackpadThreeFingerDrag", domain: trackpad).map(\.boolValue))
+            threeFingerDrag: preference("TrackpadThreeFingerDrag", domain: trackpad).map(\.boolValue),
+            threeFingerVerticalSwipe: preference("TrackpadThreeFingerVertSwipeGesture", domain: trackpad)?.intValue,
+            fourFingerVerticalSwipe: preference("TrackpadFourFingerVertSwipeGesture", domain: trackpad)?.intValue)
         return simulateUnreadableSetup ? SetupInspectionOverride.applyingUnreadable(snapshot) : snapshot
     }
 
@@ -270,7 +272,9 @@ enum SetupProbe {
             runningBundleIdentifiers: Set(workspace.runningApplications.compactMap(\.bundleIdentifier)),
             runningProcessNames: processNames(),
             macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
-            macOSMinorVersion: ProcessInfo.processInfo.operatingSystemVersion.minorVersion)
+            macOSMinorVersion: ProcessInfo.processInfo.operatingSystemVersion.minorVersion,
+            threeFingerVerticalSwipe: gestures.threeFingerVerticalSwipe,
+            fourFingerVerticalSwipe: gestures.fourFingerVerticalSwipe)
         return simulateUnreadableSetup ? SetupInspectionOverride.applyingUnreadable(observation) : observation
     }
 

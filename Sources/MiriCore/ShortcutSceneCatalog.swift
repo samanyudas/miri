@@ -357,6 +357,18 @@ private enum Scenes {
                     localized:
                         "Brings the last used floating window to the front and focuses it, raising other floating windows where macOS allows."
                 ))
+        case "overview":
+            // Drawn as floating cards, because the overview shows the strip smaller and moves no window.
+            let cards = ["a", "b", "c", "d"].enumerated().map { index, window in
+                SketchFloat(window, x: 0.05 + 0.23 * Double(index), y: 0.32, width: 0.21, height: 0.36)
+            }
+            return scene(
+                strip(Column("a"), Column("b"), Column("c"), Column("d"), focused: "b"),
+                StripSketch([Display([], floating: cards)], focused: "b"),
+                String(
+                    localized:
+                        "Shows every window of the strip in one row on each display. Choose one with the arrow keys and Return, or click it. Press Escape to go back."
+                ))
         case "window_focus_managed":
             let floating = [SketchFloat("c", x: 0.37, y: 0.14, width: 0.28, height: 0.72)]
             return scene(

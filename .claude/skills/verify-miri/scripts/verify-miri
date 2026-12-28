@@ -858,7 +858,7 @@ def cmd_renew(args) -> int:
     return result.returncode
 
 
-def fixture_bundle(binary: Path, folder: Path, name: str) -> Path:
+def fixture_bundle(binary: Path, folder: Path, name: str, icon: str | None = None) -> Path:
     """Wrap AXFixture in a minimal app, so `open` launches it as a person opens an app and macOS brings it forward.
     A process started from a background shell cannot take the front."""
     bundle = folder / "fixtures" / f"{name}.app"
@@ -866,6 +866,10 @@ def fixture_bundle(binary: Path, folder: Path, name: str) -> Path:
     shutil.copy2(binary, bundle / "Contents/MacOS/AXFixture")
     info = {"CFBundleIdentifier": f"io.github.samanyudas.miri.verify.{name}", "CFBundleName": f"AXFixture {name}",
             "CFBundleExecutable": "AXFixture", "CFBundlePackageType": "APPL", "CFBundleVersion": "1"}
+    if icon:
+        (bundle / "Contents/Resources").mkdir(exist_ok=True)
+        shutil.copy2(icon, bundle / "Contents/Resources/icon.icns")
+        info["CFBundleIconFile"] = "icon"
     (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
     return bundle
 
@@ -912,7 +916,7 @@ def cmd_fixture(args) -> int:
     for _ in range(args.count):
         name = f"fixture-{len(run['fixtures']) + 1}"
         ready = folder / f"{name}.pid"
-        bundle = fixture_bundle(binary, folder, name)
+        bundle = fixture_bundle(binary, folder, name, args.icon)
         options = fixture_launch_options(args, ready, name)
         launch = ["-j"] if args.hidden else ["-g"] if args.background else []
         subprocess.run(["open", "-n", *launch, str(bundle), "--args", *options], check=True)
@@ -1098,7 +1102,8 @@ def cmd_snapshot(args) -> int:
 
 # ---------- PR media & owned windows ----------
 # PR evidence shows only windows this run owns: the fixtures, with --settings the test build's Settings windows
-# (layers 0 and 3), and with --dock the test build's dock HUD and Stack Picker panels (layers 1001 and 1002).
+# (layers 0 and 3), with --dock the test build's dock HUD and Stack Picker panels (layers 1001 and 1002), and with
+# --overview the test engine's window overview (layer 1000), whose cards show only this run's windows.
 # fixturecap draws nothing else, so Sam's apps, wallpaper, menu bar, and cursor never reach a picture.
 # Every file it writes is listed with its hash in <run>/media/manifest.json, and `upload` accepts only listed files.
 
@@ -1106,6 +1111,8 @@ GITHUB_VIDEO_LIMIT = 10 * 1024 * 1024
 ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9a-f-]+")
 SETTINGS_WINDOW_LAYERS = frozenset({0, 3})
 DOCK_WINDOW_LAYERS = frozenset({1001, 1002})
+# The engine draws the window overview itself, at the screen saver level.
+OVERVIEW_WINDOW_LAYER = 1000
 NOTICE_WINDOW_LAYERS = frozenset({3, 101})
 CHEAT_SHEET_TITLE = "Miri Shortcut Cheat Sheet"
 CHEAT_SHEET_LAYER = 3
@@ -1321,6 +1328,25 @@ def dock_guard_fixturecap_args(
     return extra
 
 
+def overview_fixturecap_args(run: dict, display: str, disposable_ids: list[int] | None = None) -> list[str]:
+    """Flags that let `fixturecap` draw the engine's open window overview on `display`.
+
+    A card shows the title and icon of a window, so the strip there must hold only this run's windows.
+    """
+    engine = engine_of(test_pid(run))
+    if engine is None:
+        raise Failure("Miri runs without an engine, so no window overview is open.")
+    state = query("state", run["test_pid"])
+    assert_fixture_only_strip(
+        run, state, int(display), disposable_ids=disposable_ids,
+        exclude_bundle=bundle_info(run["test_app"])["bundle_id"] if run.get("test_app") else BUNDLE_ID,
+    )
+    return [
+        "--pid-layers", f"{engine['pid']}:{OVERVIEW_WINDOW_LAYER}",
+        *dock_guard_fixturecap_args(run, state, disposable_ids),
+    ]
+
+
 def static_capture_targets(run: dict, args, *, state: dict | None = None) -> tuple[str, list[str], dict]:
     """Resolve display ID and static window IDs (fixtures, --disposable-window, --settings), never mixing dynamic dock layers."""
     if state is None:
@@ -1490,6 +1516,8 @@ def cmd_capture(args) -> int:
         print(image)
         return 0
     include_dock = bool(getattr(args, "dock", False))
+    if include_dock and getattr(args, "overview", False):
+        raise Failure("--overview covers the dock. Run it without --dock.")
     if include_dock:
         with dock_guard_lock(run):
             run = reload_same_run_under_lock(run)
@@ -1512,7 +1540,10 @@ def cmd_capture(args) -> int:
                 remove_dock_render_guard(run)
     else:
         display, windows = capture_targets(run, args)
-        tool("fixturecap", "still", str(image), display, *windows)
+        extra = []
+        if getattr(args, "overview", False):
+            extra = overview_fixturecap_args(run, display, args.disposable_window)
+        tool("fixturecap", "still", str(image), display, *extra, *windows)
     add_to_manifest(folder, image, windows)
     log(run, f"capture {image.name}: display {display}, windows {' '.join(windows)}")
     print(image)
@@ -1564,6 +1595,12 @@ def cmd_record(args) -> int:
                 if include_cheat_sheet:
                     windows.append(f"cheat-sheet:{CHEAT_SHEET_LAYER}")
                 cmd = record_fixturecap_args(run, args, movie, display, static_windows, guard_extra=guard_extra)
+                if getattr(args, "overview", False):
+                    if include_dock:
+                        raise Failure("--overview covers the dock. Run it without --dock.")
+                    at = len(cmd) - len(static_windows)
+                    cmd[at:at] = overview_fixturecap_args(run, display, disposable_ids)
+                    windows.append(f"overview-layer:{OVERVIEW_WINDOW_LAYER}")
                 dock_note = " (tracking dock layers 1001,1002)" if include_dock else ""
                 sheet_note = " (tracking shortcut cheat sheet)" if include_cheat_sheet else ""
                 summary = f"display {display}, windows {' '.join(static_windows) or '(dynamic-only)'}{dock_note}{sheet_note}"
@@ -3082,6 +3119,7 @@ def main() -> int:
     p = sub.add_parser("fixture", help="open AXFixture windows that the run owns")
     p.add_argument("--count", type=int, default=1)
     p.add_argument("--settle", type=float, default=1.0, help="seconds to wait after each window")
+    p.add_argument("--icon", metavar="FILE.icns", help="the fixture app's icon, to tell windows apart in the window overview")
     p.add_argument("--fixed", action="store_true", help="a window that cannot resize, which the engine floats")
     p.add_argument("--min-height", type=int, help="points below which the window refuses to shrink, as an app minimum")
     p.add_argument("--max-width", type=int, help="points above which the window refuses to grow, as an app maximum")
@@ -3143,6 +3181,8 @@ def main() -> int:
         p.add_argument("--settings", action="store_true", help="also show the test build's Settings window")
         p.add_argument("--dock", action="store_true",
                        help="also show the test build's Miri dock HUD and Stack Picker panels (layers 1001 and 1002)")
+        p.add_argument("--overview", action="store_true",
+                       help="also show the engine's window overview (layer 1000), on a display whose strip holds only fixtures")
         p.add_argument("--cheat-sheet", action="store_true",
                        help="capture only the test build's open Shortcut Cheat Sheet HUD panel (or include it alongside fixtures)")
         p.add_argument("--menu-bar", action="store_true",

@@ -287,6 +287,22 @@ struct LayoutSettings: View {
                     }
                 }
             }
+            SettingsSection(String(localized: "Window overview")) {
+                SettingsRow(
+                    title: String(localized: "Show pictures of windows"),
+                    detail: String(
+                        localized: "Shows each window instead of its app icon. Needs Screen Recording permission.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Show pictures of windows"),
+                        isOn: screenRecordingBinding(.overviewPreviews)
+                    )
+                    .accessibilityIdentifier("miri.layout.overview_previews")
+                }
+                if model.needsScreenRecordingPermission(.overviewPreviews) {
+                    ScreenRecordingNoticeRow(model: model)
+                }
+            }
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
                     title: String(localized: "Show window contents on edges next to another display"),

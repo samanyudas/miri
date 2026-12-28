@@ -526,6 +526,7 @@ final class AppControlHandler {
         if changed {
             _ = model.screenRecordingTracker.recordToggle(.sharedEdgeSlices, wanted: false, granted: false)
             _ = model.screenRecordingTracker.recordToggle(.slideWindowPictures, wanted: false, granted: false)
+            _ = model.screenRecordingTracker.recordToggle(.overviewPreviews, wanted: false, granted: false)
             guard model.update({ $0 = defaults }) else {
                 // Not interface text
                 return Self.errorResponse(model.configurationIssue?.description ?? "Could not reset settings.")
@@ -569,6 +570,11 @@ final class AppControlHandler {
                 "gesture_state": .string(stateName),
                 "gesture_detail": detail.map(MiriCLIJSON.string) ?? .null,
             ]
+        case .overviewGesture:
+            // A clash does not undo the choice, so the message only warns.
+            let clash: String? =
+                if case .problem(let message) = model.overviewGestureCheck?.status { message } else { nil }
+            return ["gesture_detail": clash.map(MiriCLIJSON.string) ?? .null]
         default:
             return [:]
         }
@@ -893,6 +899,7 @@ final class AppControlHandler {
         switch key {
         case .sharedEdgeSlices: .sharedEdgeSlices
         case .slideWindowPictures: .slideWindowPictures
+        case .overviewPreviews: .overviewPreviews
         default: nil
         }
     }

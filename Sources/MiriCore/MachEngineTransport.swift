@@ -862,6 +862,9 @@ enum PaneruWire {
             return try encodeWindowOperation(.floatId(id))
         case .window(let operation):
             return try encodeWindowOperation(operation)
+        case .overview:
+            let payload = MessagePack.encode(.map([.init(.string(commandTag), .string("overview"))]))
+            return EncodedRequest(payload: payload, expectsReply: false)
         }
     }
 

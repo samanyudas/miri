@@ -16,7 +16,7 @@ enum EngineCommand {
     private static func command(_ words: [String]) -> [String]? {
         switch words[0] {
         case "printstate", "quit", "restart": [words[0]]
-        case "showmenu", "hidemenu": words.count == 1 ? [words[0]] : nil
+        case "overview", "showmenu", "hidemenu": words.count == 1 ? [words[0]] : nil
         case "window": operation(Array(words.dropFirst())).map { ["window"] + $0 }
         case "mouse": mouseMove(Array(words.dropFirst())).map { ["mouse"] + $0 }
         default: nil

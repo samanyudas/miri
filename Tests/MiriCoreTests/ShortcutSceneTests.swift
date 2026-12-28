@@ -43,6 +43,11 @@ struct ShortcutSceneTests {
             #expect(!before.showsCheatSheet && after.showsCheatSheet && after.managed)
             return
         }
+        if action == .engine(command: "overview") {
+            // "It moves no window and does not move focus until a card is chosen."
+            #expect(Set(before.windows) == Set(after.windows) && before.focused == after.focused)
+            return
+        }
         guard case .engine(let command) = action else {
             // Stop leaves every window where it is.
             #expect(before.displays == after.displays && !after.managed)

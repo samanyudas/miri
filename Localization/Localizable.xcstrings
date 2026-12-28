@@ -36790,6 +36790,136 @@
         }
       }
     },
+    "Four-finger swipes already move the strip, so they do not open the overview. Use three fingers for one of them.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التمرير السريع بأربعة أصابع يحرّك الشريط بالفعل، لذا لا يفتح النظرة العامة. استخدم ثلاثة أصابع لأحدهما."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streichen mit vier Fingern bewegt bereits den Streifen und öffnet deshalb nicht die Übersicht. Verwende für eines von beiden drei Finger."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar con cuatro dedos ya mueve la tira, así que no abre la vista general. Usa tres dedos para uno de los dos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les balayages à quatre doigts déplacent déjà la bande et n’ouvrent donc pas la vue d’ensemble. Utilisez trois doigts pour l’un des deux."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "चार उँगलियों से स्वाइप करने पर पहले से स्ट्रिप खिसकती है, इसलिए ओवरव्यू नहीं खुलता। इनमें से एक के लिए तीन उँगलियों का उपयोग करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesekan empat jari sudah menggerakkan lajur, jadi tidak membuka ikhtisar. Gunakan tiga jari untuk salah satunya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lo scorrimento a quattro dita muove già la striscia, quindi non apre la panoramica. Usa tre dita per uno dei due."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "4本指のスワイプはすでにストリップを動かすため、一覧は開きません。どちらか一方に3本指を使ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "네 손가락 쓸어넘기기는 이미 스트립을 움직이므로 개요를 열지 않습니다. 둘 중 하나에 세 손가락을 사용하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vegen met vier vingers beweegt de strook al en opent daarom niet het overzicht. Gebruik voor een van beide drie vingers."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przesunięcie czterema palcami już przesuwa pas, więc nie otwiera przeglądu. Do jednego z tych gestów użyj trzech palców."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com quatro dedos já move a faixa, por isso não abre a visão geral. Use três dedos para um dos dois."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com quatro dedos já move a faixa, por isso não abre a vista geral. Use três dedos para um dos dois."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Смахивание четырьмя пальцами уже двигает ленту, поэтому не открывает обзор. Используйте для одного из них три пальца."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Svep med fyra fingrar flyttar redan remsan och öppnar därför inte översikten. Använd tre fingrar för en av dem."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การปัดด้วยสี่นิ้วเลื่อนแถวอยู่แล้ว จึงไม่เปิดภาพรวม ใช้สามนิ้วสำหรับอย่างใดอย่างหนึ่ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dört parmakla kaydırma zaten şeridi hareket ettirdiği için genel bakışı açmaz. İkisinden biri için üç parmak kullanın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змахування чотирма пальцями вже рухає стрічку, тому не відкриває огляд. Використовуйте для одного з них три пальці."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vuốt bốn ngón đã di chuyển dải nên không mở tổng quan. Hãy dùng ba ngón cho một trong hai thao tác."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "四指轻扫已用于移动条带，因此不会打开概览。请将其中一个改为三指。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "四指滑動已用於移動條帶，因此不會打開概覽。請將其中一個改為三指。"
+          }
+        }
+      }
+    },
     "Four-finger swipes switch full-screen apps. Set Swipe between full-screen applications to three fingers in System Settings > Trackpad > More Gestures, which keeps swiping between desktops. Turning it off also stops swiping between desktops.": {
       "localizations": {
         "ar": {
@@ -36916,6 +37046,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "四指滑動會切換全螢幕App。請在「系統設定 > 觸控式軌跡板 > 更多手勢」中將「在全螢幕應用程式之間滑動」設為三指，這樣仍可在桌面之間滑動。將其關閉也會停止在桌面之間滑動。"
+          }
+        }
+      }
+    },
+    "Four-finger swipes up and down also open Mission Control or App Exposé. Change them in System Settings > Trackpad > More Gestures.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التمرير السريع بأربعة أصابع لأعلى ولأسفل يفتح أيضًا إدارة المهام أو App Exposé. غيّر ذلك في إعدادات النظام > لوحة التعقب > المزيد من الإيماءات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streichen mit vier Fingern nach oben und unten öffnet auch Mission Control oder App-Exposé. Ändere das unter „Systemeinstellungen > Trackpad > Weitere Gesten“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar con cuatro dedos hacia arriba y hacia abajo también abre Mission Control o App Exposé. Cámbialo en Ajustes del Sistema > Trackpad > Más gestos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les balayages à quatre doigts vers le haut et vers le bas ouvrent aussi Mission Control ou App Exposé. Modifiez-les dans Réglages Système > Trackpad > Gestes supplémentaires."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "चार उँगलियों से ऊपर और नीचे स्वाइप करने पर Mission Control या App Exposé भी खुलता है। इसे सिस्टम सेटिंग > ट्रैकपैड > अधिक जेस्चर में बदलें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesekan empat jari ke atas dan ke bawah juga membuka Mission Control atau App Exposé. Ubah di Pengaturan Sistem > Trackpad > Gerakan Lainnya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lo scorrimento a quattro dita verso l’alto e verso il basso apre anche Mission Control o App Exposé. Modificalo in Impostazioni di Sistema > Trackpad > Altre azioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "4本指で上下にスワイプすると、Mission ControlやアプリExposéも開きます。「システム設定 > トラックパッド > その他のジェスチャ」で変更してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "네 손가락으로 위아래로 쓸어넘기면 Mission Control이나 App Exposé도 열립니다. 시스템 설정 > 트랙패드 > 추가 제스처에서 변경하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Omhoog en omlaag vegen met vier vingers opent ook Mission Control of App-Exposé. Wijzig dit in Systeeminstellingen > Trackpad > Meer gebaren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przesunięcie czterema palcami w górę i w dół otwiera też Mission Control lub App Exposé. Zmień to w sekcji Ustawienia systemowe > Gładzik > Więcej gestów."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com quatro dedos para cima e para baixo também abre o Mission Control ou o App Exposé. Altere isso em Ajustes do Sistema > Trackpad > Mais Gestos."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com quatro dedos para cima e para baixo também abre o Mission Control ou o App Exposé. Altere isto em Definições do Sistema > Trackpad > Mais gestos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Смахивание четырьмя пальцами вверх и вниз также открывает Mission Control или App Exposé. Измените это в разделе «Системные настройки > Трекпад > Другие жесты»."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Svep uppåt och nedåt med fyra fingrar öppnar också Mission Control eller App Exposé. Ändra det i Systeminställningar > Styrplatta > Fler gester."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การปัดขึ้นและลงด้วยสี่นิ้วจะเปิด Mission Control หรือ App Exposé ด้วย เปลี่ยนได้ในการตั้งค่าระบบ > แทร็คแพด > คำสั่งนิ้วเพิ่มเติม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dört parmakla yukarı ve aşağı kaydırma Mission Control’ü veya App Exposé’yi de açar. Bunu Sistem Ayarları > İzleme Dörtgeni > Daha Fazla Hareket’te değiştirin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змахування чотирма пальцями вгору та вниз також відкриває Mission Control або App Exposé. Змініть це в розділі «Системні параметри > Трекпед > Інші жести»."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vuốt lên và xuống bằng bốn ngón cũng mở Mission Control hoặc App Exposé. Hãy thay đổi trong Cài đặt hệ thống > Bàn di chuột > Cử chỉ khác."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "四指上下轻扫也会打开调度中心或 App Exposé。请在“系统设置 > 触控板 > 更多手势”中更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "四指上下滑動也會打開指揮中心或App Exposé。請在「系統設定 > 觸控式軌跡板 > 更多手勢」中更改。"
           }
         }
       }
@@ -60512,6 +60772,266 @@
         }
       }
     },
+    "Open System Settings > Trackpad > More Gestures and make sure Mission Control and App Exposé do not use four fingers.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "افتح إعدادات النظام > لوحة التعقب > المزيد من الإيماءات وتأكد من أن إدارة المهام وApp Exposé لا يستخدمان أربعة أصابع."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öffne „Systemeinstellungen > Trackpad > Weitere Gesten“ und stelle sicher, dass Mission Control und App-Exposé nicht vier Finger verwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abre Ajustes del Sistema > Trackpad > Más gestos y comprueba que Mission Control y App Exposé no usen cuatro dedos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ouvrez Réglages Système > Trackpad > Gestes supplémentaires et vérifiez que Mission Control et App Exposé n’utilisent pas quatre doigts."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "सिस्टम सेटिंग > ट्रैकपैड > अधिक जेस्चर खोलें और पक्का करें कि Mission Control और App Exposé चार उँगलियों का उपयोग नहीं करते।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Buka Pengaturan Sistem > Trackpad > Gerakan Lainnya dan pastikan Mission Control dan App Exposé tidak menggunakan empat jari."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apri Impostazioni di Sistema > Trackpad > Altre azioni e assicurati che Mission Control e App Exposé non usino quattro dita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「システム設定 > トラックパッド > その他のジェスチャ」を開き、Mission ControlとアプリExposéが4本指を使っていないことを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템 설정 > 트랙패드 > 추가 제스처를 열고 Mission Control과 App Exposé가 네 손가락을 사용하지 않는지 확인하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Open Systeeminstellingen > Trackpad > Meer gebaren en zorg dat Mission Control en App-Exposé geen vier vingers gebruiken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Otwórz Ustawienia systemowe > Gładzik > Więcej gestów i upewnij się, że Mission Control i App Exposé nie używają czterech palców."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abra Ajustes do Sistema > Trackpad > Mais Gestos e confira se o Mission Control e o App Exposé não usam quatro dedos."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abra Definições do Sistema > Trackpad > Mais gestos e confirme que o Mission Control e o App Exposé não usam quatro dedos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Откройте «Системные настройки > Трекпад > Другие жесты» и убедитесь, что Mission Control и App Exposé не используют четыре пальца."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öppna Systeminställningar > Styrplatta > Fler gester och se till att Mission Control och App Exposé inte använder fyra fingrar."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เปิดการตั้งค่าระบบ > แทร็คแพด > คำสั่งนิ้วเพิ่มเติม และตรวจสอบให้แน่ใจว่า Mission Control และ App Exposé ไม่ได้ใช้สี่นิ้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sistem Ayarları > İzleme Dörtgeni > Daha Fazla Hareket’i açın ve Mission Control ile App Exposé’nin dört parmak kullanmadığından emin olun."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Відкрийте «Системні параметри > Трекпед > Інші жести» і переконайтеся, що Mission Control і App Exposé не використовують чотири пальці."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mở Cài đặt hệ thống > Bàn di chuột > Cử chỉ khác và đảm bảo Mission Control và App Exposé không dùng bốn ngón tay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打开“系统设置 > 触控板 > 更多手势”，确保调度中心和 App Exposé 未使用四指。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開「系統設定 > 觸控式軌跡板 > 更多手勢」，確認指揮中心和App Exposé未使用四指。"
+          }
+        }
+      }
+    },
+    "Open System Settings > Trackpad > More Gestures and make sure Mission Control and App Exposé do not use three fingers.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "افتح إعدادات النظام > لوحة التعقب > المزيد من الإيماءات وتأكد من أن إدارة المهام وApp Exposé لا يستخدمان ثلاثة أصابع."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öffne „Systemeinstellungen > Trackpad > Weitere Gesten“ und stelle sicher, dass Mission Control und App-Exposé nicht drei Finger verwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abre Ajustes del Sistema > Trackpad > Más gestos y comprueba que Mission Control y App Exposé no usen tres dedos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ouvrez Réglages Système > Trackpad > Gestes supplémentaires et vérifiez que Mission Control et App Exposé n’utilisent pas trois doigts."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "सिस्टम सेटिंग > ट्रैकपैड > अधिक जेस्चर खोलें और पक्का करें कि Mission Control और App Exposé तीन उँगलियों का उपयोग नहीं करते।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Buka Pengaturan Sistem > Trackpad > Gerakan Lainnya dan pastikan Mission Control dan App Exposé tidak menggunakan tiga jari."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apri Impostazioni di Sistema > Trackpad > Altre azioni e assicurati che Mission Control e App Exposé non usino tre dita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「システム設定 > トラックパッド > その他のジェスチャ」を開き、Mission ControlとアプリExposéが3本指を使っていないことを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "시스템 설정 > 트랙패드 > 추가 제스처를 열고 Mission Control과 App Exposé가 세 손가락을 사용하지 않는지 확인하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Open Systeeminstellingen > Trackpad > Meer gebaren en zorg dat Mission Control en App-Exposé geen drie vingers gebruiken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Otwórz Ustawienia systemowe > Gładzik > Więcej gestów i upewnij się, że Mission Control i App Exposé nie używają trzech palców."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abra Ajustes do Sistema > Trackpad > Mais Gestos e confira se o Mission Control e o App Exposé não usam três dedos."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abra Definições do Sistema > Trackpad > Mais gestos e confirme que o Mission Control e o App Exposé não usam três dedos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Откройте «Системные настройки > Трекпад > Другие жесты» и убедитесь, что Mission Control и App Exposé не используют три пальца."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öppna Systeminställningar > Styrplatta > Fler gester och se till att Mission Control och App Exposé inte använder tre fingrar."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เปิดการตั้งค่าระบบ > แทร็คแพด > คำสั่งนิ้วเพิ่มเติม และตรวจสอบให้แน่ใจว่า Mission Control และ App Exposé ไม่ได้ใช้สามนิ้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sistem Ayarları > İzleme Dörtgeni > Daha Fazla Hareket’i açın ve Mission Control ile App Exposé’nin üç parmak kullanmadığından emin olun."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Відкрийте «Системні параметри > Трекпед > Інші жести» і переконайтеся, що Mission Control і App Exposé не використовують три пальці."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mở Cài đặt hệ thống > Bàn di chuột > Cử chỉ khác và đảm bảo Mission Control và App Exposé không dùng ba ngón tay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打开“系统设置 > 触控板 > 更多手势”，确保调度中心和 App Exposé 未使用三指。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開「系統設定 > 觸控式軌跡板 > 更多手勢」，確認指揮中心和App Exposé未使用三指。"
+          }
+        }
+      }
+    },
     "Open Trackpad Settings": {
       "localizations": {
         "ar": {
@@ -60768,6 +61288,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "在背景開啟"
+          }
+        }
+      }
+    },
+    "Open or close window overview": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "فتح النظرة العامة على النوافذ أو إغلاقها"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fensterübersicht öffnen oder schließen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abrir o cerrar la vista general de ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ouvrir ou fermer la vue d’ensemble des fenêtres"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो ओवरव्यू खोलें या बंद करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Buka atau tutup ikhtisar jendela"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Apri o chiudi la panoramica delle finestre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウ一覧を開く/閉じる"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "윈도우 개요 열기 또는 닫기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vensteroverzicht openen of sluiten"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Otwórz lub zamknij przegląd okien"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abrir ou fechar a visão geral das janelas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Abrir ou fechar a vista geral das janelas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Открыть или закрыть обзор окон"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Öppna eller stäng fönsteröversikten"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เปิดหรือปิดภาพรวมหน้าต่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere genel bakışını aç veya kapat"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Відкрити або закрити огляд вікон"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mở hoặc đóng tổng quan cửa sổ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打开或关闭窗口概览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開或關閉視窗概覽"
           }
         }
       }
@@ -74021,6 +74671,136 @@
         }
       }
     },
+    "Show pictures of windows": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "إظهار صور النوافذ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bilder der Fenster anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostrar imágenes de las ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Afficher des images des fenêtres"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो की तस्वीरें दिखाएँ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tampilkan gambar jendela"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra immagini delle finestre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウの画像を表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "윈도우 이미지 보기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Afbeeldingen van vensters tonen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pokazuj obrazy okien"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostrar imagens das janelas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostrar imagens das janelas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показывать изображения окон"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Visa bilder av fönster"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "แสดงภาพของหน้าต่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere görüntülerini göster"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показувати зображення вікон"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hiển thị hình ảnh cửa sổ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "显示窗口的图像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示視窗的影像"
+          }
+        }
+      }
+    },
     "Show window contents on edges next to another display": {
       "localizations": {
         "ar": {
@@ -74277,6 +75057,266 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "浮動顯示目前啟用的快速鍵速查表，不會移動焦點。再按一次或按Esc鍵關閉。"
+          }
+        }
+      }
+    },
+    "Shows each window instead of its app icon. Needs Screen Recording permission.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يعرض كل نافذة بدلًا من أيقونة تطبيقها. يتطلب إذن تسجيل الشاشة وصوت النظام."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zeigt jedes Fenster statt des App-Symbols. Erfordert die Berechtigung „Aufnahme von Bildschirm & Systemaudio“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Muestra cada ventana en lugar del icono de su app. Requiere el permiso «Grabación de pantalla y del audio del sistema»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Affiche chaque fenêtre au lieu de l’icône de son app. Nécessite l’autorisation « Enregistrement de l’écran et des sons du système »."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ऐप आइकॉन की जगह हर विंडो दिखाता है। स्क्रीन और सिस्टम ऑडियो रिकॉर्डिंग की अनुमति ज़रूरी है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Menampilkan setiap jendela, bukan ikon app-nya. Memerlukan izin Rekaman Layar & Audio Sistem."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra ogni finestra invece dell’icona della sua app. Richiede il permesso «Registrazione schermo e audio di sistema»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アプリのアイコンの代わりに各ウインドウを表示します。「画面収録とシステムオーディオ録音」の許可が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "앱 아이콘 대신 각 윈도우를 표시합니다. 화면 및 시스템 오디오 녹음 권한이 필요합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Toont elk venster in plaats van het appsymbool. Vereist toestemming voor ‘Scherm- en systeemaudio-opname’."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pokazuje każde okno zamiast ikony jego aplikacji. Wymaga uprawnienia „Nagrywanie ekranu i dźwięku systemowego”."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra cada janela em vez do ícone do app. Requer a permissão Gravação do Áudio do Sistema e da Tela."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra cada janela em vez do ícone da aplicação. Requer a permissão Gravação do ecrã e de áudio do sistema."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показывает каждое окно вместо значка его приложения. Требуется разрешение «Запись экрана и системного звука»."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Visar varje fönster i stället för appens symbol. Kräver behörighet för Skärm- och systemljudsinspelning."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "แสดงแต่ละหน้าต่างแทนไอคอนแอป ต้องมีสิทธิ์การบันทึกหน้าจอและเสียงระบบ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Uygulama simgesi yerine her pencereyi gösterir. Ekran ve Sistem Sesi Kaydı izni gerekir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показує кожне вікно замість значка його програми. Потрібен дозвіл «Записування системного звуку й екрана»."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hiển thị từng cửa sổ thay cho biểu tượng ứng dụng. Cần quyền Bản ghi âm thanh hệ thống & màn hình."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "显示每个窗口，而不是其 App 图标。需要“录屏与系统录音”权限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示每個視窗，而不是其App圖像。需要「螢幕與系統錄音」權限。"
+          }
+        }
+      }
+    },
+    "Shows every window of the strip in one row on each display. Choose one with the arrow keys and Return, or click it. Press Escape to go back.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يعرض كل نوافذ الشريط في صف واحد على كل شاشة عرض. اختر نافذة بمفاتيح الأسهم ومفتاح الرجوع، أو انقر عليها. اضغط على Esc للعودة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zeigt alle Fenster des Streifens in einer Reihe auf jedem Display. Wähle eines mit den Pfeiltasten und dem Zeilenschalter oder klicke darauf. Drücke Esc, um zurückzukehren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Muestra todas las ventanas de la tira en una fila en cada pantalla. Elige una con las teclas de flecha y Retorno, o haz clic en ella. Pulsa Esc para volver."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Affiche toutes les fenêtres de la bande sur une rangée sur chaque moniteur. Choisissez-en une avec les touches fléchées et Retour, ou cliquez dessus. Appuyez sur Échap pour revenir."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "हर डिस्प्ले पर स्ट्रिप की सभी विंडो एक पंक्ति में दिखाता है। तीर कुंजियों और Return से कोई विंडो चुनें या उस पर क्लिक करें। वापस जाने के लिए Esc दबाएँ।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Menampilkan semua jendela lajur dalam satu baris di setiap layar. Pilih salah satu dengan tombol panah dan Return, atau klik. Tekan Escape untuk kembali."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra tutte le finestre della striscia in una riga su ogni schermo. Scegline una con i tasti freccia e Invio, oppure fai clic. Premi Esc per tornare indietro."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ストリップのすべてのウインドウを、ディスプレイごとに1列で表示します。矢印キーとReturnキーで選ぶか、クリックします。Escキーで元に戻ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "디스플레이마다 스트립의 모든 윈도우를 한 줄로 표시합니다. 화살표 키와 Return 키로 선택하거나 클릭하십시오. 돌아가려면 Esc 키를 누르십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Toont alle vensters van de strook in één rij op elk beeldscherm. Kies er een met de pijltoetsen en Return, of klik erop. Druk op Esc om terug te gaan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pokazuje wszystkie okna pasa w jednym rzędzie na każdym wyświetlaczu. Wybierz okno klawiszami strzałek i klawiszem Return albo kliknij je. Naciśnij Escape, aby wrócić."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra todas as janelas da faixa em uma fileira em cada tela. Escolha uma com as teclas de seta e Return ou clique nela. Pressione Esc para voltar."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Mostra todas as janelas da faixa numa fila em cada monitor. Escolha uma com as teclas de seta e Return ou clique nela. Prima Esc para voltar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показывает все окна ленты в один ряд на каждом дисплее. Выберите окно клавишами со стрелками и клавишей Return или щелкните его. Нажмите Escape, чтобы вернуться."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Visar alla fönster i remsan på en rad på varje bildskärm. Välj ett med piltangenterna och Retur, eller klicka på det. Tryck på Esc för att gå tillbaka."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "แสดงทุกหน้าต่างของแถวในแถวเดียวบนแต่ละจอภาพ เลือกหน้าต่างด้วยปุ่มลูกศรและ Return หรือคลิกที่หน้าต่าง กด Escape เพื่อย้อนกลับ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Şeritteki tüm pencereleri her ekranda tek sırada gösterir. Ok tuşları ve Return ile birini seçin veya tıklayın. Geri dönmek için Esc tuşuna basın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Показує всі вікна стрічки в один ряд на кожному дисплеї. Виберіть вікно клавішами зі стрілками та клавішею Return або клацніть його. Натисніть Escape, щоб повернутися."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hiển thị mọi cửa sổ của dải trong một hàng trên mỗi màn hình. Chọn một cửa sổ bằng các phím mũi tên và Return, hoặc bấm vào cửa sổ đó. Nhấn Escape để quay lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在每台显示器上将条带的所有窗口显示为一行。使用箭头键和 Return 键选择窗口，或点按窗口。按 Esc 键返回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在每部顯示器上將條帶的所有視窗顯示為一列。使用方向鍵和Return鍵選擇視窗，或按一下視窗。按Esc鍵返回。"
           }
         }
       }
@@ -78177,6 +79217,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "滑動測試"
+          }
+        }
+      }
+    },
+    "Swipe up to open the window overview, and down to close it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "مرّر سريعًا لأعلى لفتح النظرة العامة على النوافذ، ولأسفل لإغلاقها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streiche nach oben, um die Fensterübersicht zu öffnen, und nach unten, um sie zu schließen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Desliza hacia arriba para abrir la vista general de ventanas y hacia abajo para cerrarla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Balayez vers le haut pour ouvrir la vue d’ensemble des fenêtres et vers le bas pour la fermer."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो ओवरव्यू खोलने के लिए ऊपर और बंद करने के लिए नीचे स्वाइप करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesek ke atas untuk membuka ikhtisar jendela, dan ke bawah untuk menutupnya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Scorri verso l’alto per aprire la panoramica delle finestre e verso il basso per chiuderla."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "上にスワイプするとウインドウ一覧が開き、下にスワイプすると閉じます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "위로 쓸어올리면 윈도우 개요가 열리고 아래로 쓸어내리면 닫힙니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Veeg omhoog om het vensteroverzicht te openen en omlaag om het te sluiten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przesuń w górę, aby otworzyć przegląd okien, i w dół, aby go zamknąć."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslize para cima para abrir a visão geral das janelas e para baixo para fechá-la."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslize para cima para abrir a vista geral das janelas e para baixo para a fechar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Смахните вверх, чтобы открыть обзор окон, и вниз, чтобы закрыть его."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Svep uppåt för att öppna fönsteröversikten och nedåt för att stänga den."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปัดขึ้นเพื่อเปิดภาพรวมหน้าต่าง และปัดลงเพื่อปิด"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere genel bakışını açmak için yukarı, kapatmak için aşağı kaydırın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змахніть угору, щоб відкрити огляд вікон, і вниз, щоб закрити його."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vuốt lên để mở tổng quan cửa sổ và vuốt xuống để đóng."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "向上轻扫打开窗口概览，向下轻扫关闭。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "向上滑動來打開視窗概覽，向下滑動來關閉。"
           }
         }
       }
@@ -86397,6 +87567,136 @@
         }
       }
     },
+    "Three-finger swipes already move the strip, so they do not open the overview. Use four fingers for one of them.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التمرير السريع بثلاثة أصابع يحرّك الشريط بالفعل، لذا لا يفتح النظرة العامة. استخدم أربعة أصابع لأحدهما."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streichen mit drei Fingern bewegt bereits den Streifen und öffnet deshalb nicht die Übersicht. Verwende für eines von beiden vier Finger."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar con tres dedos ya mueve la tira, así que no abre la vista general. Usa cuatro dedos para uno de los dos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les balayages à trois doigts déplacent déjà la bande et n’ouvrent donc pas la vue d’ensemble. Utilisez quatre doigts pour l’un des deux."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "तीन उँगलियों से स्वाइप करने पर पहले से स्ट्रिप खिसकती है, इसलिए ओवरव्यू नहीं खुलता। इनमें से एक के लिए चार उँगलियों का उपयोग करें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesekan tiga jari sudah menggerakkan lajur, jadi tidak membuka ikhtisar. Gunakan empat jari untuk salah satunya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lo scorrimento a tre dita muove già la striscia, quindi non apre la panoramica. Usa quattro dita per uno dei due."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "3本指のスワイプはすでにストリップを動かすため、一覧は開きません。どちらか一方に4本指を使ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "세 손가락 쓸어넘기기는 이미 스트립을 움직이므로 개요를 열지 않습니다. 둘 중 하나에 네 손가락을 사용하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vegen met drie vingers beweegt de strook al en opent daarom niet het overzicht. Gebruik voor een van beide vier vingers."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przesunięcie trzema palcami już przesuwa pas, więc nie otwiera przeglądu. Do jednego z tych gestów użyj czterech palców."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com três dedos já move a faixa, por isso não abre a visão geral. Use quatro dedos para um dos dois."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com três dedos já move a faixa, por isso não abre a vista geral. Use quatro dedos para um dos dois."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Смахивание тремя пальцами уже двигает ленту, поэтому не открывает обзор. Используйте для одного из них четыре пальца."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Svep med tre fingrar flyttar redan remsan och öppnar därför inte översikten. Använd fyra fingrar för en av dem."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การปัดด้วยสามนิ้วเลื่อนแถวอยู่แล้ว จึงไม่เปิดภาพรวม ใช้สี่นิ้วสำหรับอย่างใดอย่างหนึ่ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Üç parmakla kaydırma zaten şeridi hareket ettirdiği için genel bakışı açmaz. İkisinden biri için dört parmak kullanın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змахування трьома пальцями вже рухає стрічку, тому не відкриває огляд. Використовуйте для одного з них чотири пальці."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vuốt ba ngón đã di chuyển dải nên không mở tổng quan. Hãy dùng bốn ngón cho một trong hai thao tác."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "三指轻扫已用于移动条带，因此不会打开概览。请将其中一个改为四指。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "三指滑動已用於移動條帶，因此不會打開概覽。請將其中一個改為四指。"
+          }
+        }
+      }
+    },
     "Three-finger swipes navigate between pages. Set Swipe between pages to two fingers in System Settings > Trackpad > More Gestures.": {
       "localizations": {
         "ar": {
@@ -86653,6 +87953,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "三指滑動會切換全螢幕App。請在「系統設定 > 觸控式軌跡板 > 更多手勢」中將「在全螢幕應用程式之間滑動」設為四指。"
+          }
+        }
+      }
+    },
+    "Three-finger swipes up and down also open Mission Control or App Exposé. Change them in System Settings > Trackpad > More Gestures.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التمرير السريع بثلاثة أصابع لأعلى ولأسفل يفتح أيضًا إدارة المهام أو App Exposé. غيّر ذلك في إعدادات النظام > لوحة التعقب > المزيد من الإيماءات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streichen mit drei Fingern nach oben und unten öffnet auch Mission Control oder App-Exposé. Ändere das unter „Systemeinstellungen > Trackpad > Weitere Gesten“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar con tres dedos hacia arriba y hacia abajo también abre Mission Control o App Exposé. Cámbialo en Ajustes del Sistema > Trackpad > Más gestos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Les balayages à trois doigts vers le haut et vers le bas ouvrent aussi Mission Control ou App Exposé. Modifiez-les dans Réglages Système > Trackpad > Gestes supplémentaires."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "तीन उँगलियों से ऊपर और नीचे स्वाइप करने पर Mission Control या App Exposé भी खुलता है। इसे सिस्टम सेटिंग > ट्रैकपैड > अधिक जेस्चर में बदलें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesekan tiga jari ke atas dan ke bawah juga membuka Mission Control atau App Exposé. Ubah di Pengaturan Sistem > Trackpad > Gerakan Lainnya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Lo scorrimento a tre dita verso l’alto e verso il basso apre anche Mission Control o App Exposé. Modificalo in Impostazioni di Sistema > Trackpad > Altre azioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "3本指で上下にスワイプすると、Mission ControlやアプリExposéも開きます。「システム設定 > トラックパッド > その他のジェスチャ」で変更してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "세 손가락으로 위아래로 쓸어넘기면 Mission Control이나 App Exposé도 열립니다. 시스템 설정 > 트랙패드 > 추가 제스처에서 변경하십시오."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Omhoog en omlaag vegen met drie vingers opent ook Mission Control of App-Exposé. Wijzig dit in Systeeminstellingen > Trackpad > Meer gebaren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przesunięcie trzema palcami w górę i w dół otwiera też Mission Control lub App Exposé. Zmień to w sekcji Ustawienia systemowe > Gładzik > Więcej gestów."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com três dedos para cima e para baixo também abre o Mission Control ou o App Exposé. Altere isso em Ajustes do Sistema > Trackpad > Mais Gestos."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizar com três dedos para cima e para baixo também abre o Mission Control ou o App Exposé. Altere isto em Definições do Sistema > Trackpad > Mais gestos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Смахивание тремя пальцами вверх и вниз также открывает Mission Control или App Exposé. Измените это в разделе «Системные настройки > Трекпад > Другие жесты»."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Svep uppåt och nedåt med tre fingrar öppnar också Mission Control eller App Exposé. Ändra det i Systeminställningar > Styrplatta > Fler gester."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การปัดขึ้นและลงด้วยสามนิ้วจะเปิด Mission Control หรือ App Exposé ด้วย เปลี่ยนได้ในการตั้งค่าระบบ > แทร็คแพด > คำสั่งนิ้วเพิ่มเติม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Üç parmakla yukarı ve aşağı kaydırma Mission Control’ü veya App Exposé’yi de açar. Bunu Sistem Ayarları > İzleme Dörtgeni > Daha Fazla Hareket’te değiştirin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змахування трьома пальцями вгору та вниз також відкриває Mission Control або App Exposé. Змініть це в розділі «Системні параметри > Трекпед > Інші жести»."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vuốt lên và xuống bằng ba ngón cũng mở Mission Control hoặc App Exposé. Hãy thay đổi trong Cài đặt hệ thống > Bàn di chuột > Cử chỉ khác."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "三指上下轻扫也会打开调度中心或 App Exposé。请在“系统设置 > 触控板 > 更多手势”中更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "三指上下滑動也會打開指揮中心或App Exposé。請在「系統設定 > 觸控式軌跡板 > 更多手勢」中更改。"
           }
         }
       }
@@ -93299,6 +94729,136 @@
         }
       }
     },
+    "Window Overview": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "النظرة العامة على النوافذ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fensterübersicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vista general de ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vue d’ensemble des fenêtres"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो ओवरव्यू"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ikhtisar jendela"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Panoramica delle finestre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウ一覧"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "윈도우 개요"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vensteroverzicht"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przegląd okien"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Visão geral das janelas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vista geral das janelas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Обзор окон"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fönsteröversikt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ภาพรวมหน้าต่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere genel bakışı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Огляд вікон"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tổng quan cửa sổ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "窗口概览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "視窗概覽"
+          }
+        }
+      }
+    },
     "Window Rules": {
       "localizations": {
         "ar": {
@@ -94335,6 +95895,266 @@
           "stringUnit": {
             "state": "translated",
             "value": "在重新啟用前，視窗管理將會暫停。你的授權可在另一部 Mac 上使用。"
+          }
+        }
+      }
+    },
+    "Window overview": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "النظرة العامة على النوافذ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fensterübersicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vista general de ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vue d’ensemble des fenêtres"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो ओवरव्यू"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ikhtisar jendela"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Panoramica delle finestre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウ一覧"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "윈도우 개요"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vensteroverzicht"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Przegląd okien"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Visão geral das janelas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vista geral das janelas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Обзор окон"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Fönsteröversikt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ภาพรวมหน้าต่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere genel bakışı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Огляд вікон"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tổng quan cửa sổ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "窗口概览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "視窗概覽"
+          }
+        }
+      }
+    },
+    "Window overview swipe": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "التمرير السريع للنظرة العامة على النوافذ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Streichen für Fensterübersicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Deslizamiento de la vista general de ventanas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Balayage de la vue d’ensemble des fenêtres"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "विंडो ओवरव्यू स्वाइप"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesekan ikhtisar jendela"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Scorrimento della panoramica delle finestre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウインドウ一覧のスワイプ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "윈도우 개요 쓸어넘기기"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Veeggebaar voor vensteroverzicht"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gest przeglądu okien"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesto da visão geral das janelas"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gesto da vista geral das janelas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Смахивание для обзора окон"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Svep för fönsteröversikt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "การปัดสำหรับภาพรวมหน้าต่าง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pencere genel bakışı kaydırması"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Змахування для огляду вікон"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vuốt tổng quan cửa sổ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "窗口概览轻扫"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "視窗概覽滑動"
           }
         }
       }
@@ -100945,6 +102765,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已停止"
+          }
+        }
+      }
+    },
+    "swipe.gesture.overview_fingers must be 3 or 4.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يجب أن تكون swipe.gesture.overview_fingers‏ 3 أو 4."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers muss 3 oder 4 sein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers debe ser 3 o 4."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers doit valoir 3 ou 4."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers 3 या 4 होना चाहिए।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers harus 3 atau 4."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers deve essere 3 o 4."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingersは3か4にする必要があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers는 3 또는 4여야 합니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers moet 3 of 4 zijn."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers musi mieć wartość 3 lub 4."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers deve ser 3 ou 4."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers tem de ser 3 ou 4."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers должно быть 3 или 4."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers måste vara 3 eller 4."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers ต้องเป็น 3 หรือ 4"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers 3 veya 4 olmalı."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers має бути 3 або 4."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers phải là 3 hoặc 4."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers 必须是 3 或 4。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "swipe.gesture.overview_fingers必須是3或4。"
           }
         }
       }

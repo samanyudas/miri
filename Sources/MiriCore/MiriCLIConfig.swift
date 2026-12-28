@@ -108,6 +108,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
     case animations = "animations"
     case sharedEdgeSlices = "shared_edge_slices"
     case slideWindowPictures = "slide_window_pictures"
+    case overviewPreviews = "overview_previews"
     case dimInactiveWindows = "dim_inactive_windows"
     case dimInactivePercent = "dim_inactive_percent"
     case dimFloatingWindows = "dim_floating_windows"
@@ -127,6 +128,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
     case reverseSwipe = "reverse_swipe"
     case stripScrolling = "strip_scrolling"
     case swipeTarget = "swipe_target"
+    case overviewGesture = "overview_gesture"
 
     public static func parse(_ raw: String) -> MiriCLISettingKey? {
         let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -140,7 +142,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
     }
 
     public var requiresScreenRecording: Bool {
-        self == .sharedEdgeSlices || self == .slideWindowPictures
+        self == .sharedEdgeSlices || self == .slideWindowPictures || self == .overviewPreviews
     }
 
     public var section: String {
@@ -150,7 +152,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             "general"
         case .cheatSheetHold:
             "shortcuts"
-        case .stripGesture, .reverseSwipe, .stripScrolling, .swipeTarget:
+        case .stripGesture, .reverseSwipe, .stripScrolling, .swipeTarget, .overviewGesture:
             "gestures"
         default:
             "layout"
@@ -161,7 +163,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .launchAtLogin, .showInDock, .focusFollowsMouse, .mouseFollowsFocus,
             .autoCheckUpdates, .autoInstallUpdates, .focusBorder, .animations,
-            .sharedEdgeSlices, .slideWindowPictures, .dimInactiveWindows,
+            .sharedEdgeSlices, .slideWindowPictures, .overviewPreviews, .dimInactiveWindows,
             .dimFloatingWindows, .miriDock, .miriDockDimInactive,
             .portableDisplayTransfer, .cheatSheetHold, .reverseSwipe:
             "bool"
@@ -180,7 +182,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             "int_or_fit"
         case .stackLayout, .maximizedWindowSide, .focusOnClose, .autoCenter,
             .miriDockPlacement, .miriDockVisibility, .displayLayoutPolicy,
-            .stripGesture, .stripScrolling, .swipeTarget:
+            .stripGesture, .stripScrolling, .swipeTarget, .overviewGesture:
             "enum"
         }
     }
@@ -189,7 +191,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .launchAtLogin, .showInDock, .focusFollowsMouse, .mouseFollowsFocus,
             .autoCheckUpdates, .autoInstallUpdates, .focusBorder, .animations,
-            .sharedEdgeSlices, .slideWindowPictures, .dimInactiveWindows,
+            .sharedEdgeSlices, .slideWindowPictures, .overviewPreviews, .dimInactiveWindows,
             .dimFloatingWindows, .miriDock, .miriDockDimInactive,
             .portableDisplayTransfer, .cheatSheetHold, .reverseSwipe:
             // Not interface text
@@ -239,7 +241,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .displayLayoutPolicy:
             // Not interface text
             "restore | keep | rules"
-        case .stripGesture:
+        case .stripGesture, .overviewGesture:
             // Not interface text
             "off | three | four"
         case .stripScrolling:
@@ -296,6 +298,8 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         // Not interface text
         case .slideWindowPictures: "Slide captured window pictures during strip motion (Screen Recording)."
         // Not interface text
+        case .overviewPreviews: "Show window pictures in the window overview (Screen Recording)."
+        // Not interface text
         case .dimInactiveWindows: "Dim unfocused windows across displays."
         // Not interface text
         case .dimInactivePercent: "Dimming strength percentage for unfocused windows."
@@ -325,6 +329,8 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .stripScrolling: "Continuous strip scrolling or window-by-window stepping."
         // Not interface text
         case .swipeTarget: "Whether swipes move the strip under the pointer or the focused strip."
+        // Not interface text
+        case .overviewGesture: "Trackpad swipe finger count for opening (up) and closing (down) the window overview."
         }
     }
 
@@ -374,6 +380,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .animations: return .bool(settings.animations)
         case .sharedEdgeSlices: return .bool(settings.sharedEdgeSlices)
         case .slideWindowPictures: return .bool(settings.slideWindowPictures)
+        case .overviewPreviews: return .bool(settings.overviewPreviews)
         case .dimInactiveWindows: return .bool(settings.dimInactiveWindows)
         case .dimInactivePercent: return .int(settings.dimInactivePercent)
         case .dimFloatingWindows: return .bool(settings.dimFloatingWindows)
@@ -389,6 +396,12 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .reverseSwipe: return .bool(settings.reverseSwipe)
         case .stripScrolling: return .string(settings.stripScrolling.rawValue)
         case .swipeTarget: return .string(settings.swipeTarget.rawValue)
+        case .overviewGesture:
+            switch settings.overviewFingers {
+            case nil: return .string("off")
+            case .three: return .string("three")
+            case .four: return .string("four")
+            }
         }
     }
 
@@ -486,6 +499,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .animations: settings.animations = try Self.parseBool(trimmed, key: rawValue)
         case .sharedEdgeSlices: settings.sharedEdgeSlices = try Self.parseBool(trimmed, key: rawValue)
         case .slideWindowPictures: settings.slideWindowPictures = try Self.parseBool(trimmed, key: rawValue)
+        case .overviewPreviews: settings.overviewPreviews = try Self.parseBool(trimmed, key: rawValue)
         case .dimInactiveWindows: settings.dimInactiveWindows = try Self.parseBool(trimmed, key: rawValue)
         case .dimInactivePercent:
             settings.dimInactivePercent = try Self.parseInt(
@@ -550,6 +564,17 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
                     topic: .settings)
             }
             settings.swipeTarget = parsed
+        case .overviewGesture:
+            switch trimmed.lowercased() {
+            case "off": settings.overviewFingers = nil
+            case "three": settings.overviewFingers = .three
+            case "four": settings.overviewFingers = .four
+            default:
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
+                    topic: .settings)
+            }
         }
     }
 
@@ -576,6 +601,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .animations: settings.animations = defaults.animations
         case .sharedEdgeSlices: settings.sharedEdgeSlices = defaults.sharedEdgeSlices
         case .slideWindowPictures: settings.slideWindowPictures = defaults.slideWindowPictures
+        case .overviewPreviews: settings.overviewPreviews = defaults.overviewPreviews
         case .dimInactiveWindows: settings.dimInactiveWindows = defaults.dimInactiveWindows
         case .dimInactivePercent: settings.dimInactivePercent = defaults.dimInactivePercent
         case .dimFloatingWindows: settings.dimFloatingWindows = defaults.dimFloatingWindows
@@ -591,6 +617,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .reverseSwipe: settings.reverseSwipe = defaults.reverseSwipe
         case .stripScrolling: settings.stripScrolling = defaults.stripScrolling
         case .swipeTarget: settings.swipeTarget = defaults.swipeTarget
+        case .overviewGesture: settings.overviewFingers = defaults.overviewFingers
         }
     }
 
