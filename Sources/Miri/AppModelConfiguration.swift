@@ -25,6 +25,7 @@ extension AppModel {
     }
 
     func registerApplicationShortcuts() {
+        guard enableGlobalHotKeys else { return }
         let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let stop = ApplicationShortcutFilter.activeChords(
             from: store.stopChordsToRegister,
@@ -99,31 +100,38 @@ extension AppModel {
         return apply(.move(chord, from: owner, to: action))
     }
 
-    func removeShortcut(_ chord: Chord, from action: ShortcutAction) {
-        _ = apply(.remove(chord, from: action))
+    @discardableResult
+    func removeShortcut(_ chord: Chord, from action: ShortcutAction) -> ShortcutAddOutcome {
+        apply(.remove(chord, from: action))
     }
 
-    func addShortcutExclusion(_ bundleID: String, for chord: Chord) {
-        _ = apply(.addExclusion(bundleID: bundleID, for: chord))
+    @discardableResult
+    func addShortcutExclusion(_ bundleID: String, for chord: Chord) -> ShortcutAddOutcome {
+        apply(.addExclusion(bundleID: bundleID, for: chord))
     }
 
-    func removeShortcutExclusion(_ bundleID: String, for chord: Chord) {
-        _ = apply(.removeExclusion(bundleID: bundleID, for: chord))
+    @discardableResult
+    func removeShortcutExclusion(_ bundleID: String, for chord: Chord) -> ShortcutAddOutcome {
+        apply(.removeExclusion(bundleID: bundleID, for: chord))
     }
 
-    func resetShortcuts() {
-        _ = apply(.resetToDefaults)
+    @discardableResult
+    func resetShortcuts() -> ShortcutAddOutcome {
+        apply(.resetToDefaults)
     }
 
-    func saveWindowRule(_ rule: WindowRule) {
+    @discardableResult
+    func saveWindowRule(_ rule: WindowRule) -> Bool {
         applyWindowRule(.save(rule))
     }
 
-    func removeWindowRule(id: String) {
+    @discardableResult
+    func removeWindowRule(id: String) -> Bool {
         applyWindowRule(.remove(id: id))
     }
 
-    func moveWindowRule(id: String, offset: Int) {
+    @discardableResult
+    func moveWindowRule(id: String, offset: Int) -> Bool {
         applyWindowRule(.move(id: id, offset: offset))
     }
 
@@ -147,12 +155,15 @@ extension AppModel {
         configurationIssue = configurationIssue ?? issue
     }
 
-    private func applyWindowRule(_ edit: WindowRuleEdit) {
+    @discardableResult
+    private func applyWindowRule(_ edit: WindowRuleEdit) -> Bool {
         do {
             try store.apply(edit)
             syncFromStore()
+            return true
         } catch {
             handleStoreFailure(error)
+            return false
         }
     }
 
@@ -171,21 +182,28 @@ extension AppModel {
         }
     }
 
-    func update(_ change: (inout MiriSettings) -> Void) {
+    @discardableResult
+    func update(_ change: (inout MiriSettings) -> Void) -> Bool {
         do {
             try store.update(reduceMotion: reduceMotion, change)
             syncFromStore()
             dropStaleGestureVerification()
+            return true
         } catch {
             handleStoreFailure(error)
+            return false
         }
     }
 
     // MARK: - Login item & Screen Recording
 
-    func setLaunchAtLogin(_ enabled: Bool) {
-        update { $0.launchAtLogin = enabled }
-        syncLoginItem()
+    @discardableResult
+    func setLaunchAtLogin(_ enabled: Bool) -> Bool {
+        let saved = update { $0.launchAtLogin = enabled }
+        if saved {
+            syncLoginItem()
+        }
+        return saved
     }
 
     func refreshLoginItemStatus() {

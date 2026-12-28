@@ -60,7 +60,7 @@ public struct KeyLayout: Equatable, Sendable {
     }
 
     /// Names keys only by their US position and fixed names, as the engine does when it cannot read the layout.
-    static let positional = KeyLayout(keys: [])
+    public static let positional = KeyLayout(keys: [])
 
     /// The current ASCII-capable layout. Without one, the engine falls back to US-position names, and so does this.
     /// HIToolbox aborts when two threads call the input source API at once, so every caller is on the main actor.

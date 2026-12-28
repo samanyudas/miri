@@ -1,19 +1,39 @@
 import Foundation
 import MachO
 
-/// Resolved bundle identity and version for the running `miri` CLI binary.
+/// Resolved bundle identity, version, and local IPC/config paths for the running `miri` CLI binary.
 public struct MiriCLIBundleInfo: Equatable, Sendable {
     // Not interface text
     public static let unbundledVersion = "0.0.1-dev"
 
     public let bundleID: String
+    public let appName: String
     public let machService: String
     public let version: String
+    public let supportDirectory: URL
+    public let socketPath: String
 
-    public init(bundleID: String, version: String) {
+    public var configURL: URL {
+        supportDirectory.appending(path: "config.toml")
+    }
+
+    public init(
+        bundleID: String,
+        version: String,
+        appName: String? = nil,
+        supportDirectory: URL? = nil,
+        socketPath: String? = nil
+    ) {
+        let resolvedAppName = appName ?? AppControlPaths.defaultAppName(for: bundleID)
+        let resolvedSupport = supportDirectory ?? AppControlPaths.supportDirectory(appName: resolvedAppName)
         self.bundleID = bundleID
+        self.appName = resolvedAppName
         self.machService = AppIdentity.engineServiceName(for: bundleID)
         self.version = version
+        self.supportDirectory = resolvedSupport
+        self.socketPath =
+            socketPath
+            ?? AppControlPaths.socketPath(supportDirectory: resolvedSupport, bundleID: bundleID)
     }
 
     /// Resolves bundle identity from `_NSGetExecutablePath()`, walking up from
@@ -26,7 +46,7 @@ public struct MiriCLIBundleInfo: Equatable, Sendable {
     }
 
     /// Resolves bundle identity from an executable URL, following symlinks first.
-    /// Falls back to Miri Developer's Mach service when invoked outside an `.app` bundle.
+    /// Falls back to Miri Developer's Mach service and support directory when invoked outside an `.app` bundle.
     public static func resolve(executableURL: URL) -> MiriCLIBundleInfo {
         let resolved = executableURL.resolvingSymlinksInPath().standardizedFileURL
         let binDir = resolved.deletingLastPathComponent()
@@ -52,7 +72,10 @@ public struct MiriCLIBundleInfo: Equatable, Sendable {
         let rawVersion = (plist["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let version = (rawVersion?.isEmpty == false ? rawVersion : nil) ?? unbundledVersion
-        return MiriCLIBundleInfo(bundleID: bundleID, version: version)
+        let rawAppName = (plist["CFBundleName"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let appName = (rawAppName?.isEmpty == false ? rawAppName : nil) ?? AppControlPaths.defaultAppName(for: bundleID)
+        return MiriCLIBundleInfo(bundleID: bundleID, version: version, appName: appName)
     }
 
     private static func unbundledDefault() -> MiriCLIBundleInfo {
@@ -74,11 +97,17 @@ public struct MiriCLIBundleInfo: Equatable, Sendable {
     }
 }
 
-/// Help topics exposed by `miri --help`.
+/// Help topics exposed by `miri --help` and `miri <command> --help`.
 public enum MiriCLIHelpTopic: Equatable, Sendable {
     case general
     case window
     case query
+    case subscribe
+    case lifecycle
+    case open
+    case settings
+    case rules
+    case shortcuts
 }
 
 /// Parsed command for a `miri` CLI invocation.
@@ -87,6 +116,11 @@ public enum MiriCLICommand: Equatable, Sendable {
     case version
     case window(EngineWindowOperation)
     case queryState
+    case queryActive
+    case queryOnScreen
+    case subscribe(count: Int?)
+    case settingsSchema
+    case appControl(AppControlRequest)
 }
 
 /// Usage or argument validation error resulting in exit code `2`.
@@ -295,24 +329,98 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
                 nativeWorkspaceId: workspace.nativeWorkspaceId,
                 active: workspace.active,
                 shown: workspace.shown,
-                windows: workspace.windows.map { window in
-                    Window(
-                        windowId: window.windowId,
-                        bundleId: window.bundleId,
-                        appName: window.appName,
-                        title: window.title,
-                        focused: window.focused,
-                        floating: window.floating,
-                        minimized: window.minimized,
-                        visible: window.visible,
-                        displayId: window.displayId,
-                        column: window.column,
-                        row: window.row,
-                        columnActive: window.columnActive,
-                        frame: window.frame.map {
-                            Frame(x: $0.x, y: $0.y, width: $0.width, height: $0.height)
-                        })
-                })
+                windows: workspace.windows.map(Self.makeWindow))
+        }
+    }
+
+    static func makeActive(_ active: EngineQueryState.Active) -> Active {
+        Active(
+            displayId: active.displayId,
+            nativeWorkspaceId: active.nativeWorkspaceId,
+            focusedWindowId: active.focusedWindowId,
+            focusedBundleId: active.focusedBundleId,
+            focusedAppName: active.focusedAppName,
+            focusedWindowTitle: active.focusedWindowTitle)
+    }
+
+    static func makeWindow(_ window: EngineQueryState.Window) -> Window {
+        Window(
+            windowId: window.windowId,
+            bundleId: window.bundleId,
+            appName: window.appName,
+            title: window.title,
+            focused: window.focused,
+            floating: window.floating,
+            minimized: window.minimized,
+            visible: window.visible,
+            displayId: window.displayId,
+            column: window.column,
+            row: window.row,
+            columnActive: window.columnActive,
+            frame: window.frame.map {
+                Frame(x: $0.x, y: $0.y, width: $0.width, height: $0.height)
+            })
+    }
+
+    public func encodedJSON() throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(self)
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Miri-owned versioned JSON printed by `miri query active`.
+public struct MiriCLIActiveState: Encodable, Equatable, Sendable {
+    public let version: UInt32
+    public let timestamp: UInt64
+    public let active: MiriCLIState.Active
+
+    public init(from state: EngineQueryState) {
+        let full = MiriCLIState(from: state)
+        self.version = MiriCLIState.schemaVersion
+        self.timestamp = full.timestamp
+        self.active = full.active
+    }
+
+    public func encodedJSON() throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(self)
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Miri-owned versioned JSON printed by `miri query on-screen`.
+public struct MiriCLIOnScreenState: Encodable, Equatable, Sendable {
+    public let version: UInt32
+    public let timestamp: UInt64
+    public let windows: [MiriCLIState.Window]
+
+    public init(from state: EngineQueryState) {
+        self.version = MiriCLIState.schemaVersion
+        self.timestamp = state.timestamp
+        let visible = state.virtualWorkspaces
+            .flatMap(\.windows)
+            .filter(\.visible)
+            .map(MiriCLIState.makeWindow)
+            .sorted { lhs, rhs in
+                if lhs.displayId != rhs.displayId {
+                    return Self.optionalLessThan(lhs.displayId, rhs.displayId)
+                }
+                if lhs.frame?.x != rhs.frame?.x {
+                    return Self.optionalLessThan(lhs.frame?.x, rhs.frame?.x)
+                }
+                return lhs.windowId < rhs.windowId
+            }
+        self.windows = visible
+    }
+
+    private static func optionalLessThan<T: Comparable>(_ lhs: T?, _ rhs: T?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, .some): true
+        case (.some, nil), (nil, nil): false
+        case (.some(let a), .some(let b)): a < b
         }
     }
 
@@ -360,18 +468,7 @@ public enum MiriCLI {
             }
             return .help(.general)
         case "help":
-            switch rest {
-            case []:
-                return .help(.general)
-            case ["window"]:
-                return .help(.window)
-            case ["query"]:
-                return .help(.query)
-            default:
-                // Not interface text
-                throw MiriCLIUsageError(
-                    message: "Unknown help topic '\(rest.joined(separator: " "))'.", topic: .general)
-            }
+            return try parseHelpTopic(rest)
         // Not interface text
         case "-V", "--version":
             guard rest.isEmpty else {
@@ -386,6 +483,36 @@ public enum MiriCLI {
             return .window(try parseWindowOperation(rest))
         case "query":
             return try parseQuery(rest)
+        case "subscribe":
+            return try parseSubscribe(rest)
+        case "status":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.lifecycle) }
+            try requireNoArguments(rest, command: "status", topic: .lifecycle)
+            return .appControl(.status)
+        case "start":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.lifecycle) }
+            try requireNoArguments(rest, command: "start", topic: .lifecycle)
+            return .appControl(.start)
+        case "stop":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.lifecycle) }
+            try requireNoArguments(rest, command: "stop", topic: .lifecycle)
+            return .appControl(.stop)
+        case "restart":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.lifecycle) }
+            try requireNoArguments(rest, command: "restart", topic: .lifecycle)
+            return .appControl(.restart)
+        case "quit":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.lifecycle) }
+            try requireNoArguments(rest, command: "quit", topic: .lifecycle)
+            return .appControl(.quit)
+        case "open":
+            return try parseOpen(rest)
+        case "settings":
+            return try parseSettings(rest)
+        case "rules":
+            return try parseRules(rest)
+        case "shortcuts":
+            return try parseShortcuts(rest)
         case "--dev":
             // Not interface text
             throw MiriCLIUsageError(
@@ -398,16 +525,23 @@ public enum MiriCLI {
             }
             // Not interface text
             throw MiriCLIUsageError(
-                message: "Unknown command '\(first)'. Supported commands: window, query.",
+                message:
+                    "Unknown command '\(first)'. Supported commands: window, query, subscribe, status, start, stop, restart, quit, open, settings, rules, shortcuts.",
                 topic: .general)
         }
     }
 
-    /// Executes one CLI invocation against the given bundle identity (or injected test client).
+    /// Executes one CLI invocation against the given bundle identity (or injected test clients).
     public static func run(
         arguments: [String],
         bundleInfo: MiriCLIBundleInfo,
-        client: EngineClient? = nil
+        client: EngineClient? = nil,
+        appClient: (any AppControlClient)? = nil,
+        layout: KeyLayout? = nil,
+        reduceMotion: (@Sendable () -> Bool)? = nil,
+        isAppRunning: (@Sendable (String) -> Bool)? = nil,
+        appTransitionRetryLimit: Duration = .milliseconds(1500),
+        streamStdout: (@Sendable (String) -> Bool)? = nil
     ) async -> MiriCLIResult {
         let command: MiriCLICommand
         do {
@@ -442,7 +576,370 @@ public enum MiriCLI {
             } catch {
                 return MiriCLIResult(exitCode: exitRuntimeError, stderr: formatRuntimeError(error) + "\n")
             }
+        case .queryActive:
+            let activeClient = client ?? EngineClient(machService: bundleInfo.machService)
+            do {
+                let state = try await activeClient.queryState()
+                let output = try MiriCLIActiveState(from: state).encodedJSON()
+                return MiriCLIResult(exitCode: exitSuccess, stdout: output + "\n")
+            } catch {
+                return MiriCLIResult(exitCode: exitRuntimeError, stderr: formatRuntimeError(error) + "\n")
+            }
+        case .queryOnScreen:
+            let activeClient = client ?? EngineClient(machService: bundleInfo.machService)
+            do {
+                let state = try await activeClient.queryState()
+                let output = try MiriCLIOnScreenState(from: state).encodedJSON()
+                return MiriCLIResult(exitCode: exitSuccess, stdout: output + "\n")
+            } catch {
+                return MiriCLIResult(exitCode: exitRuntimeError, stderr: formatRuntimeError(error) + "\n")
+            }
+        case .subscribe(let count):
+            let activeClient = client ?? EngineClient(machService: bundleInfo.machService)
+            return await runSubscribe(client: activeClient, count: count, streamStdout: streamStdout)
+        case .settingsSchema:
+            let response = MiriCLIConfig.encodeJSON(MiriCLIConfig.settingsSchemaJSON())
+            return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
+        case .appControl(let request):
+            let controlClient = appClient ?? UnixAppControlClient(socketPath: bundleInfo.socketPath)
+            return await runAppControl(
+                request,
+                bundleInfo: bundleInfo,
+                appClient: controlClient,
+                layout: layout,
+                reduceMotion: reduceMotion,
+                isAppRunning: isAppRunning,
+                appTransitionRetryLimit: appTransitionRetryLimit)
         }
+    }
+
+    private static func runSubscribe(
+        client: EngineClient,
+        count: Int?,
+        streamStdout: (@Sendable (String) -> Bool)?
+    ) async -> MiriCLIResult {
+        var collected = ""
+        var emitted = 0
+        do {
+            for try await rawEvent in client.subscribeEventJSON() {
+                if Task.isCancelled {
+                    return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
+                }
+                guard let normalized = normalizeSubscribeEventJSON(rawEvent) else {
+                    continue
+                }
+                let line = normalized + "\n"
+                if let streamStdout {
+                    guard streamStdout(line) else {
+                        return MiriCLIResult(exitCode: exitSuccess)
+                    }
+                } else {
+                    collected += line
+                }
+                emitted += 1
+                if let count, emitted >= count {
+                    return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
+                }
+            }
+            if Task.isCancelled {
+                return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
+            }
+            // Stream ended without reaching --count or cancellation: the engine disconnected.
+            return MiriCLIResult(
+                exitCode: exitRuntimeError,
+                stdout: collected,
+                stderr: notManagingWindowsMessage + "\n")
+        } catch is CancellationError {
+            return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
+        } catch {
+            return MiriCLIResult(
+                exitCode: exitRuntimeError,
+                stdout: collected,
+                stderr: formatRuntimeError(error) + "\n")
+        }
+    }
+
+    private static func controlTimeout(for request: AppControlRequest) -> Duration {
+        switch request {
+        case .start, .stop, .restart:
+            .seconds(10)
+        default:
+            .seconds(5)
+        }
+    }
+
+    private static func runAppControl(
+        _ request: AppControlRequest,
+        bundleInfo: MiriCLIBundleInfo,
+        appClient: any AppControlClient,
+        layout: KeyLayout?,
+        reduceMotion: (@Sendable () -> Bool)?,
+        isAppRunning: (@Sendable (String) -> Bool)?,
+        appTransitionRetryLimit: Duration
+    ) async -> MiriCLIResult {
+        let timeout = controlTimeout(for: request)
+        let retryDeadline = ContinuousClock.now + appTransitionRetryLimit
+        while true {
+            do {
+                let response = try await appClient.send(request, timeout: timeout)
+                if case .quit = request, response.exitCode == exitSuccess, let isAppRunning {
+                    await waitForAppExit(
+                        bundleID: bundleInfo.bundleID,
+                        isAppRunning: isAppRunning,
+                        limit: appTransitionRetryLimit)
+                }
+                return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
+            } catch AppControlClientError.appNotRunning {
+                if isAppRunning?(bundleInfo.bundleID) == true, ContinuousClock.now < retryDeadline {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled {
+                        return MiriCLIResult(exitCode: exitRuntimeError)
+                    }
+                    continue
+                }
+                return await handleAppNotRunning(
+                    for: request,
+                    bundleInfo: bundleInfo,
+                    layout: layout,
+                    reduceMotion: reduceMotion,
+                    isAppRunning: isAppRunning)
+            } catch is CancellationError {
+                return MiriCLIResult(exitCode: exitRuntimeError)
+            } catch AppControlClientError.timedOut {
+                // Not interface text
+                return MiriCLIResult(
+                    exitCode: exitRuntimeError,
+                    stderr: "Error: Miri did not respond in time. Open \(bundleInfo.appName) to check its status.\n")
+            } catch {
+                // Not interface text
+                return MiriCLIResult(
+                    exitCode: exitRuntimeError,
+                    stderr: "Error: Could not communicate with \(bundleInfo.appName).\n")
+            }
+        }
+    }
+
+    private static func waitForAppExit(
+        bundleID: String,
+        isAppRunning: @Sendable (String) -> Bool,
+        limit: Duration
+    ) async {
+        let deadline = ContinuousClock.now + limit
+        while isAppRunning(bundleID), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+        }
+    }
+
+    private static func handleAppNotRunning(
+        for request: AppControlRequest,
+        bundleInfo: MiriCLIBundleInfo,
+        layout: KeyLayout?,
+        reduceMotion: (@Sendable () -> Bool)?,
+        isAppRunning: (@Sendable (String) -> Bool)?
+    ) async -> MiriCLIResult {
+        if isAppRunning?(bundleInfo.bundleID) == true {
+            let msg =
+                // Not interface text
+                "Error: \(bundleInfo.appName) is running, but its control socket is not accepting connections (it may be starting, quitting, or an older build). Try again or restart \(bundleInfo.appName).\n"
+            return MiriCLIResult(exitCode: exitRuntimeError, stderr: msg)
+        }
+        switch request {
+        case .status:
+            let response = MiriCLIConfig.encodeJSON(
+                .object([
+                    "version": .int(MiriCLIConfig.schemaVersion),
+                    "app_running": .bool(false),
+                    "bundle_id": .string(bundleInfo.bundleID),
+                    "app_version": .string(bundleInfo.version),
+                    "engine_state": .string("stopped"),
+                    "engine_pid": .null,
+                    "engine_failure": .null,
+                    "stopped_by_user": .bool(false),
+                    "license_state": .string("unknown"),
+                    "start_blockers": .array([]),
+                    "setup_checks": .array([]),
+                    "configuration_issue": .null,
+                    "config_path": .string(bundleInfo.configURL.path),
+                ]))
+            return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
+        case .stop, .quit:
+            let response = MiriCLIConfig.encodeJSON(
+                .object([
+                    "version": .int(MiriCLIConfig.schemaVersion),
+                    "status": .string("not_running"),
+                ]))
+            return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
+        case .start, .restart, .open:
+            // Not interface text
+            return MiriCLIResult(
+                exitCode: exitRuntimeError,
+                stderr: "Error: \(bundleInfo.appName) is not running. Open \(bundleInfo.appName).app first.\n")
+        case .settingsList, .settingsGet, .settingsSet, .settingsReset,
+            .rulesList, .rulesAdd, .rulesUpdate, .rulesRemove, .rulesMove,
+            .shortcutsList, .shortcutsAdd, .shortcutsRemove, .shortcutsMove,
+            .shortcutsExclude, .shortcutsUnexclude, .shortcutsReset:
+            // ConfigurationStore validates `[bindings]` (including punctuation defaults like `;` and `/`),
+            // so offline config.toml reads and writes must use the current keyboard layout rather than `.positional`.
+            let resolvedLayout: KeyLayout
+            if let layout {
+                resolvedLayout = layout
+            } else {
+                resolvedLayout = await MainActor.run { KeyLayout.current }
+            }
+            let response = MiriCLIConfig.executeOffline(
+                request,
+                configURL: bundleInfo.configURL,
+                bundleID: bundleInfo.bundleID,
+                layout: resolvedLayout,
+                reduceMotion: reduceMotion?() ?? false)
+            return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
+        }
+    }
+
+    private struct RawSubscribeEvent: Decodable {
+        let event: String
+        let active: EngineQueryState.Active?
+        let windows: [EngineQueryState.Window]?
+        let windowId: Int32?
+        let bundleId: String?
+        let title: String?
+        let displayId: UInt32?
+    }
+
+    private struct WindowFocusedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let windowId: Int32?
+        let bundleId: String?
+        let title: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case event
+            case windowId = "window_id"
+            case bundleId = "bundle_id"
+            case title
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(version, forKey: .version)
+            try container.encode(event, forKey: .event)
+            try container.encode(windowId, forKey: .windowId)
+            try container.encode(bundleId, forKey: .bundleId)
+            try container.encode(title, forKey: .title)
+        }
+    }
+
+    private struct OnScreenChangedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let active: MiriCLIState.Active
+        let windows: [MiriCLIState.Window]
+    }
+
+    private struct ActiveOnlyEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let active: MiriCLIState.Active
+    }
+
+    private struct WindowTitleChangedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let windowId: Int32
+        let title: String
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case event
+            case windowId = "window_id"
+            case title
+        }
+    }
+
+    private struct DisplayChangedEvent: Encodable {
+        let version: UInt32
+        let event: String
+        let displayId: UInt32?
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case event
+            case displayId = "display_id"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(version, forKey: .version)
+            try container.encode(event, forKey: .event)
+            try container.encode(displayId, forKey: .displayId)
+        }
+    }
+
+    /// Normalizes a flattened engine `StateEvent` JSON object into Miri's allowlisted `version: 1` schema.
+    /// Drops internal `cheat_sheet_hold`, unknown events, and unallowlisted engine-internal fields.
+    public static func normalizeSubscribeEventJSON(_ rawJSON: Data) -> String? {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let raw = try? decoder.decode(RawSubscribeEvent.self, from: rawJSON) else {
+            return nil
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let encoded: Data?
+        switch raw.event {
+        case "window_focused":
+            encoded = try? encoder.encode(
+                WindowFocusedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "window_focused",
+                    windowId: raw.windowId,
+                    bundleId: raw.bundleId,
+                    title: raw.title))
+        case "on_screen_changed":
+            guard let active = raw.active, let windows = raw.windows else { return nil }
+            encoded = try? encoder.encode(
+                OnScreenChangedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "on_screen_changed",
+                    active: MiriCLIState.makeActive(active),
+                    windows: windows.map(MiriCLIState.makeWindow)))
+        case "windows_changed":
+            guard let active = raw.active else { return nil }
+            encoded = try? encoder.encode(
+                ActiveOnlyEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "windows_changed",
+                    active: MiriCLIState.makeActive(active)))
+        case "virtual_workspace_changed":
+            guard let active = raw.active else { return nil }
+            encoded = try? encoder.encode(
+                ActiveOnlyEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "strip_changed",
+                    active: MiriCLIState.makeActive(active)))
+        case "window_title_changed":
+            guard let windowId = raw.windowId, let title = raw.title else { return nil }
+            encoded = try? encoder.encode(
+                WindowTitleChangedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "window_title_changed",
+                    windowId: windowId,
+                    title: title))
+        case "display_changed":
+            encoded = try? encoder.encode(
+                DisplayChangedEvent(
+                    version: MiriCLIState.schemaVersion,
+                    event: "display_changed",
+                    displayId: raw.displayId))
+        default:
+            return nil
+        }
+        guard let encoded else { return nil }
+        return String(decoding: encoded, as: UTF8.self)
     }
 
     /// Formats runtime errors in plain Miri wording (never Paneru wording).
@@ -462,30 +959,40 @@ public enum MiriCLI {
         return notManagingWindowsMessage
     }
 
+    // MARK: - Help text
+
     public static func helpText(for topic: MiriCLIHelpTopic) -> String {
         switch topic {
         case .general:
             // Not interface text
             return """
-                Control and query a running Miri session.
+                Control, query, and configure a Miri session.
 
                 Usage:
-                  miri window <command> [args...]
-                  miri query state
+                  miri <command> [args...]
                   miri --help | -h
                   miri --version | -V
 
                 Commands:
-                  window    Send an allowlisted window-management command over Mach IPC.
-                  query     Print structured JSON state from Miri (`miri query state`).
+                  window      Send a window-management command over Mach IPC.
+                  query       Print JSON state (`state`, `active`, `on-screen`).
+                  subscribe   Stream live NDJSON state events (`[--count <N>]`).
+                  status      Print JSON app, engine, license, and setup status.
+                  start       Start window management.
+                  stop        Stop window management.
+                  restart     Restart the window-management engine.
+                  quit        Quit Miri cleanly and recover hidden windows.
+                  open        Open Miri UI (`find-window`, `cheat-sheet`, `settings`, `diagnostics`).
+                  settings    List, inspect schema, read, change, or reset settings.
+                  rules       List, add, update, remove, or reorder Window Rules.
+                  shortcuts   List, add, remove, move, exclude, or reset keyboard shortcuts.
 
                 Exit codes:
-                  0   Success. For `miri window`, exit 0 means the command was sent over Mach IPC
-                      (fire-and-forget), not that window animation or focus has completed.
-                  1   Runtime error (for example, Miri is not managing windows).
-                  2   Usage or invalid-argument error.
+                  0   Success (including idempotent no-ops; `miri window` is fire-and-forget).
+                  1   Runtime error (for example, Miri not managing windows or setup blocked).
+                  2   Usage or validation error.
 
-                Run `miri window --help` or `miri query --help` for subcommand details.
+                Run `miri <command> --help` for subcommand details and examples.
                 """ + "\n"
         case .window:
             // Not interface text
@@ -536,11 +1043,116 @@ public enum MiriCLI {
                 Query structured JSON state from a running Miri session.
 
                 Usage:
-                  miri query state
+                  miri query state       Full snapshot (`version`, `timestamp`, `active`, `strips`).
+                  miri query active      Active display, Space, and focused window only.
+                  miri query on-screen   Currently visible windows sorted by display and x.
+                """ + "\n"
+        case .subscribe:
+            // Not interface text
+            return """
+                Stream live Miri state events as newline-delimited JSON (`version: 1`).
 
-                Output:
-                  Prints a single versioned JSON object (`version: 1`) with `timestamp`,
-                  `active`, and `strips`.
+                Usage:
+                  miri subscribe [--count <N>]
+
+                Options:
+                  --count <N>   Stop cleanly after emitting N events (positive integer).
+
+                Events:
+                  window_focused, on_screen_changed, windows_changed, strip_changed,
+                  window_title_changed, display_changed.
+                """ + "\n"
+        case .lifecycle:
+            // Not interface text
+            return """
+                Inspect and control Miri's lifecycle.
+
+                Usage:
+                  miri status    Print JSON app/engine/license/setup status.
+                  miri start     Start window management (idempotent).
+                  miri stop      Stop window management (idempotent).
+                  miri restart   Restart the engine.
+                  miri quit      Quit Miri cleanly and recover windows.
+                """ + "\n"
+        case .open:
+            // Not interface text
+            return """
+                Open a Miri UI surface.
+
+                Usage:
+                  miri open find-window
+                  miri open cheat-sheet
+                  miri open diagnostics
+                  miri open settings [setup|general|layout|rules|shortcuts|gestures|diagnostics|license]
+                """ + "\n"
+        case .settings:
+            // Not interface text
+            return """
+                Read, discover, and update Miri settings (live when Miri runs, offline in config.toml otherwise).
+
+                Usage:
+                  miri settings list
+                  miri settings schema
+                  miri settings get <key>
+                  miri settings set <key> <value>
+                  miri settings reset [<key>]
+
+                Examples:
+                  miri settings schema
+                  miri settings set inner_gap 12
+                  miri settings set stack_layout full_height
+                  miri settings set width_presets 0.33,0.5,0.66
+                """ + "\n"
+        case .rules:
+            // Not interface text
+            return """
+                Manage Miri Window Rules (live when Miri runs, offline in config.toml otherwise).
+
+                Usage:
+                  miri rules list
+                  miri rules add --bundle-id <id> [options...]
+                  miri rules update <rule-id> [options...]
+                  miri rules remove <rule-id>
+                  miri rules move <rule-id> (--up | --down | --offset <int>)
+
+                Options for add / update:
+                  --bundle-id <id>               App bundle identifier (required for add).
+                  --match-all                    Match every window of the app (default on add).
+                  --identifier <value>           Match exact AXIdentifier.
+                  --subrole <value>              Match exact AXSubrole.
+                  --exact-title <value>          Match exact window title.
+                  --title-contains <value>       Match window title substring.
+                  --placement <float|keep-tiled|none>
+                  --open-in-background <true|false>
+                  --display <built-in|external|main|name-or-uuid>
+                  --clear-display                (update only) Remove display target.
+                  --width <ratio|complement-focused>
+                  --clear-width                  (update only) Remove initial width.
+
+                Examples:
+                  miri rules add --bundle-id com.apple.calculator --placement float
+                  miri rules update miri-rule-1 --display external --width 0.5
+                  miri rules move miri-rule-2 --up
+                """ + "\n"
+        case .shortcuts:
+            // Not interface text
+            return """
+                Manage Miri keyboard shortcuts and per-app exclusions.
+
+                Usage:
+                  miri shortcuts list
+                  miri shortcuts add <action> <chord> [--allow-system-conflict]
+                  miri shortcuts remove <action> <chord>
+                  miri shortcuts move <action> <chord> [--allow-system-conflict]
+                  miri shortcuts exclude <chord> <bundle-id>
+                  miri shortcuts unexclude <chord> <bundle-id>
+                  miri shortcuts reset
+
+                Examples:
+                  miri shortcuts list
+                  miri shortcuts add find_window ctrl+alt-space
+                  miri shortcuts move window_maximize ctrl+alt-m
+                  miri shortcuts exclude ctrl+alt-h com.microsoft.VSCode
                 """ + "\n"
         }
     }
@@ -548,21 +1160,61 @@ public enum MiriCLI {
     private static func usageSummary(for topic: MiriCLIHelpTopic) -> String {
         switch topic {
         case .general:
-            // Not interface text
-            return "Usage: miri window <command> [args...] | miri query state | miri --help | miri --version\n"
+            return
+                // Not interface text
+                "Run `miri --help` for commands (window, query, subscribe, status, start, stop, restart, quit, open, settings, rules, shortcuts).\n"
         case .window:
             // Not interface text
             return "Run `miri window --help` for the supported window commands.\n"
         case .query:
             // Not interface text
-            return "Usage: miri query state\n"
+            return "Usage: miri query <state|active|on-screen>\n"
+        case .subscribe:
+            // Not interface text
+            return "Usage: miri subscribe [--count <N>]\n"
+        case .lifecycle:
+            // Not interface text
+            return "Usage: miri <status|start|stop|restart|quit>\n"
+        case .open:
+            // Not interface text
+            return "Usage: miri open <find-window|cheat-sheet|diagnostics|settings [page]>\n"
+        case .settings:
+            // Not interface text
+            return "Run `miri settings --help` or `miri settings schema` for valid keys and values.\n"
+        case .rules:
+            // Not interface text
+            return "Run `miri rules --help` for window-rule subcommands and flags.\n"
+        case .shortcuts:
+            // Not interface text
+            return "Run `miri shortcuts --help` for shortcut subcommands and examples.\n"
+        }
+    }
+
+    // MARK: - Subcommand parsers
+
+    private static func parseHelpTopic(_ rest: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
+        switch rest {
+        case []: return .help(.general)
+        case ["window"]: return .help(.window)
+        case ["query"]: return .help(.query)
+        case ["subscribe"]: return .help(.subscribe)
+        case ["status"], ["start"], ["stop"], ["restart"], ["quit"]: return .help(.lifecycle)
+        case ["open"]: return .help(.open)
+        case ["settings"]: return .help(.settings)
+        case ["rules"]: return .help(.rules)
+        case ["shortcuts"]: return .help(.shortcuts)
+        default:
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Unknown help topic '\(rest.joined(separator: " "))'.", topic: .general)
         }
     }
 
     private static func parseQuery(_ words: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
         guard let subcommand = words.first else {
             // Not interface text
-            throw MiriCLIUsageError(message: "Missing query subcommand. Supported: state.", topic: .query)
+            throw MiriCLIUsageError(
+                message: "Missing query subcommand. Supported: state, active, on-screen.", topic: .query)
         }
         let rest = Array(words.dropFirst())
         switch subcommand {
@@ -574,21 +1226,522 @@ public enum MiriCLI {
             }
             return .help(.query)
         case "state":
-            if rest == ["-h"] || rest == ["--help"] {
-                return .help(.query)
-            }
-            guard rest.isEmpty else {
-                // Not interface text
-                throw MiriCLIUsageError(
-                    message: "Unexpected argument '\(rest[0])' for 'miri query state'.", topic: .query)
-            }
+            if rest == ["-h"] || rest == ["--help"] { return .help(.query) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri query state", topic: .query)
             return .queryState
+        case "active":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.query) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri query active", topic: .query)
+            return .queryActive
+        case "on-screen":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.query) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri query on-screen", topic: .query)
+            return .queryOnScreen
         default:
             // Not interface text
             throw MiriCLIUsageError(
-                message: "Unknown query subcommand '\(subcommand)'. Supported: state.", topic: .query)
+                message: "Unknown query subcommand '\(subcommand)'. Supported: state, active, on-screen.",
+                topic: .query)
         }
     }
+
+    private static func parseSubscribe(_ words: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
+        if words == ["-h"] || words == ["--help"] {
+            return .help(.subscribe)
+        }
+        if words.isEmpty {
+            return .subscribe(count: nil)
+        }
+        var count: Int?
+        var index = 0
+        while index < words.count {
+            let token = words[index]
+            switch token {
+            case "-h", "--help":
+                return .help(.subscribe)
+            case "--count":
+                guard index + 1 < words.count else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "Missing value for '--count'.", topic: .subscribe)
+                }
+                let raw = words[index + 1]
+                guard let parsed = parseASCIIUInt64(raw), let value = Int(exactly: parsed), value > 0 else {
+                    // Not interface text
+                    throw MiriCLIUsageError(
+                        message: "Invalid value '\(raw)' for '--count'. Expected a positive integer.",
+                        topic: .subscribe)
+                }
+                count = value
+                index += 2
+            default:
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unknown argument '\(token)' for 'miri subscribe'. Valid options: --count <N>.",
+                    topic: .subscribe)
+            }
+        }
+        return .subscribe(count: count)
+    }
+
+    private static func parseOpen(_ words: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
+        guard let target = words.first else {
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Missing open target. Supported: find-window, cheat-sheet, diagnostics, settings.",
+                topic: .open)
+        }
+        let rest = Array(words.dropFirst())
+        switch target {
+        case "-h", "--help":
+            guard rest.isEmpty else {
+                // Not interface text
+                throw MiriCLIUsageError(message: "Unexpected argument '\(rest[0])' after '\(target)'.", topic: .open)
+            }
+            return .help(.open)
+        case "find-window", "find_window":
+            // Not interface text
+            try requireNoArguments(rest, command: "miri open find-window", topic: .open)
+            return .appControl(.open(.findWindow))
+        case "cheat-sheet", "cheat_sheet":
+            // Not interface text
+            try requireNoArguments(rest, command: "miri open cheat-sheet", topic: .open)
+            return .appControl(.open(.cheatSheet))
+        case "diagnostics":
+            // Not interface text
+            try requireNoArguments(rest, command: "miri open diagnostics", topic: .open)
+            return .appControl(.open(.diagnostics))
+        case "settings":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.open) }
+            guard rest.count <= 1 else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unexpected argument '\(rest[1])' for 'miri open settings'.", topic: .open)
+            }
+            guard let rawPage = rest.first else {
+                return .appControl(.open(.settings(page: nil)))
+            }
+            guard let page = parseSettingsPage(rawPage) else {
+                let valid = AppControlSettingsPage.allCases.map(\.rawValue).joined(separator: ", ")
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unknown settings page '\(rawPage)'. Supported: \(valid).", topic: .open)
+            }
+            return .appControl(.open(.settings(page: page)))
+        default:
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Unknown open target '\(target)'. Supported: find-window, cheat-sheet, diagnostics, settings.",
+                topic: .open)
+        }
+    }
+
+    private static func parseSettingsPage(_ raw: String) -> AppControlSettingsPage? {
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch normalized {
+        case "window-rules", "window_rules", "windowrules":
+            return .rules
+        default:
+            return AppControlSettingsPage(rawValue: normalized)
+        }
+    }
+
+    private static func parseSettings(_ words: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
+        guard let subcommand = words.first else {
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Missing settings subcommand. Supported: list, schema, get, set, reset.", topic: .settings)
+        }
+        let rest = Array(words.dropFirst())
+        switch subcommand {
+        case "-h", "--help":
+            guard rest.isEmpty else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unexpected argument '\(rest[0])' after '\(subcommand)'.", topic: .settings)
+            }
+            return .help(.settings)
+        case "list":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.settings) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri settings list", topic: .settings)
+            return .appControl(.settingsList)
+        case "schema":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.settings) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri settings schema", topic: .settings)
+            return .settingsSchema
+        case "get":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.settings) }
+            // Not interface text
+            let rawKey = try requireSingleArgument(rest, command: "miri settings get", topic: .settings)
+            guard let key = MiriCLISettingKey.parse(rawKey) else {
+                let valid = MiriCLISettingKey.allCases.map(\.rawValue).joined(separator: ", ")
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unknown setting '\(rawKey)'. Valid keys: \(valid).", topic: .settings)
+            }
+            return .appControl(.settingsGet(key: key.rawValue))
+        case "set":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.settings) }
+            guard rest.count == 2 else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Usage: miri settings set <key> <value>", topic: .settings)
+            }
+            let rawKey = rest[0]
+            let rawValue = rest[1]
+            guard let key = MiriCLISettingKey.parse(rawKey) else {
+                let valid = MiriCLISettingKey.allCases.map(\.rawValue).joined(separator: ", ")
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unknown setting '\(rawKey)'. Valid keys: \(valid).", topic: .settings)
+            }
+            var scratch = MiriSettings()
+            try key.apply(rawValue, to: &scratch)
+            return .appControl(.settingsSet(key: key.rawValue, value: rawValue))
+        case "reset":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.settings) }
+            guard rest.count <= 1 else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unexpected argument '\(rest[1])' for 'miri settings reset'.", topic: .settings)
+            }
+            guard let rawKey = rest.first else {
+                return .appControl(.settingsReset(key: nil))
+            }
+            guard let key = MiriCLISettingKey.parse(rawKey) else {
+                let valid = MiriCLISettingKey.allCases.map(\.rawValue).joined(separator: ", ")
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unknown setting '\(rawKey)'. Valid keys: \(valid).", topic: .settings)
+            }
+            return .appControl(.settingsReset(key: key.rawValue))
+        default:
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Unknown settings subcommand '\(subcommand)'. Supported: list, schema, get, set, reset.",
+                topic: .settings)
+        }
+    }
+
+    private static func parseRules(_ words: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
+        guard let subcommand = words.first else {
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Missing rules subcommand. Supported: list, add, update, remove, move.", topic: .rules)
+        }
+        let rest = Array(words.dropFirst())
+        switch subcommand {
+        case "-h", "--help":
+            guard rest.isEmpty else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unexpected argument '\(rest[0])' after '\(subcommand)'.", topic: .rules)
+            }
+            return .help(.rules)
+        case "list":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.rules) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri rules list", topic: .rules)
+            return .appControl(.rulesList)
+        case "add":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.rules) }
+            let mutation = try parseRuleMutation(rest, isUpdate: false)
+            _ = try MiriCLIConfig.buildNewRule(from: mutation)
+            return .appControl(.rulesAdd(mutation))
+        case "update":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.rules) }
+            guard let id = rest.first, !id.hasPrefix("-") else {
+                // Not interface text
+                throw MiriCLIUsageError(message: "Usage: miri rules update <rule-id> [options...]", topic: .rules)
+            }
+            let flagWords = Array(rest.dropFirst())
+            guard !flagWords.isEmpty else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Specify at least one field to update for rule '\(id)'.", topic: .rules)
+            }
+            let mutation = try parseRuleMutation(flagWords, isUpdate: true)
+            return .appControl(.rulesUpdate(id: id, mutation: mutation))
+        case "remove":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.rules) }
+            // Not interface text
+            let id = try requireSingleArgument(rest, command: "miri rules remove", topic: .rules)
+            return .appControl(.rulesRemove(id: id))
+        case "move":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.rules) }
+            guard let id = rest.first, !id.hasPrefix("-") else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Usage: miri rules move <rule-id> (--up | --down | --offset <int>)", topic: .rules)
+            }
+            let moveArgs = Array(rest.dropFirst())
+            let offset: Int
+            switch moveArgs {
+            case ["--up"]:
+                offset = -1
+            case ["--down"]:
+                offset = 1
+            case let pair where pair.count == 2 && pair[0] == "--offset":
+                guard let parsed = Int(pair[1]), parsed != 0 else {
+                    // Not interface text
+                    throw MiriCLIUsageError(
+                        message: "Invalid value '\(pair[1])' for '--offset'. Expected a non-zero integer.",
+                        topic: .rules)
+                }
+                offset = parsed
+            default:
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Usage: miri rules move <rule-id> (--up | --down | --offset <int>)", topic: .rules)
+            }
+            return .appControl(.rulesMove(id: id, offset: offset))
+        default:
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Unknown rules subcommand '\(subcommand)'. Supported: list, add, update, remove, move.",
+                topic: .rules)
+        }
+    }
+
+    private static func parseRuleMutation(
+        _ words: [String],
+        isUpdate: Bool
+    ) throws(MiriCLIUsageError) -> AppControlRuleMutation {
+        var mutation = AppControlRuleMutation()
+        var matcherSet = false
+        var index = 0
+
+        func nextValue(for flag: String) throws(MiriCLIUsageError) -> String {
+            guard index + 1 < words.count else {
+                // Not interface text
+                throw MiriCLIUsageError(message: "Missing value for '\(flag)'.", topic: .rules)
+            }
+            let value = words[index + 1]
+            index += 2
+            return value
+        }
+
+        func setMatcher(_ matcher: AppControlRuleMatcher, flag: String) throws(MiriCLIUsageError) {
+            guard !matcherSet else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Cannot combine multiple matcher flags (conflicting '\(flag)').", topic: .rules)
+            }
+            matcherSet = true
+            mutation.matcher = matcher
+        }
+
+        while index < words.count {
+            let token = words[index]
+            switch token {
+            case "--bundle-id":
+                mutation.bundleID = try nextValue(for: token)
+            case "--match-all":
+                try setMatcher(.all, flag: token)
+                index += 1
+            case "--identifier":
+                let value = try nextValue(for: token)
+                guard !value.isEmpty else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "--identifier cannot be empty.", topic: .rules)
+                }
+                try setMatcher(.identifier(value), flag: token)
+            case "--subrole":
+                let value = try nextValue(for: token)
+                guard !value.isEmpty else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "--subrole cannot be empty.", topic: .rules)
+                }
+                try setMatcher(.subrole(value), flag: token)
+            case "--exact-title":
+                let value = try nextValue(for: token)
+                guard !value.isEmpty else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "--exact-title cannot be empty.", topic: .rules)
+                }
+                try setMatcher(.exactTitle(value), flag: token)
+            case "--title-contains":
+                let value = try nextValue(for: token)
+                guard !value.isEmpty else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "--title-contains cannot be empty.", topic: .rules)
+                }
+                try setMatcher(.titleContains(value), flag: token)
+            case "--placement":
+                let raw = try nextValue(for: token).lowercased().replacingOccurrences(of: "-", with: "_")
+                guard let parsed = AppControlRulePlacement(rawValue: raw) else {
+                    // Not interface text
+                    throw MiriCLIUsageError(
+                        message: "Invalid placement '\(raw)'. Expected float, keep-tiled, or none.", topic: .rules)
+                }
+                mutation.placement = parsed
+            case "--open-in-background":
+                let raw = try nextValue(for: token)
+                do {
+                    mutation.openInBackground = try MiriCLISettingKey.parseBool(raw, key: "--open-in-background")
+                } catch {
+                    throw MiriCLIUsageError(message: error.message, topic: .rules)
+                }
+            case "--display":
+                guard !mutation.clearDisplay else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "Cannot use both --display and --clear-display.", topic: .rules)
+                }
+                let value = try nextValue(for: token)
+                guard WindowRule.DisplayTarget(tomlValue: value) != nil else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "--display cannot be empty.", topic: .rules)
+                }
+                mutation.display = value
+            case "--clear-display":
+                guard isUpdate else {
+                    // Not interface text
+                    throw MiriCLIUsageError(
+                        message: "--clear-display is only valid with 'miri rules update'.", topic: .rules)
+                }
+                guard mutation.display == nil else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "Cannot use both --display and --clear-display.", topic: .rules)
+                }
+                mutation.clearDisplay = true
+                index += 1
+            case "--width":
+                guard !mutation.clearWidth else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "Cannot use both --width and --clear-width.", topic: .rules)
+                }
+                let value = try nextValue(for: token)
+                _ = try MiriCLIConfig.parseRuleInitialWidth(value)
+                mutation.width = value
+            case "--clear-width":
+                guard isUpdate else {
+                    // Not interface text
+                    throw MiriCLIUsageError(
+                        message: "--clear-width is only valid with 'miri rules update'.", topic: .rules)
+                }
+                guard mutation.width == nil else {
+                    // Not interface text
+                    throw MiriCLIUsageError(message: "Cannot use both --width and --clear-width.", topic: .rules)
+                }
+                mutation.clearWidth = true
+                index += 1
+            default:
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unknown option '\(token)' for 'miri rules \(isUpdate ? "update" : "add")'.",
+                    topic: .rules)
+            }
+        }
+        return mutation
+    }
+
+    private static func parseShortcuts(_ words: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
+        guard let subcommand = words.first else {
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Missing shortcuts subcommand. Supported: list, add, remove, move, exclude, unexclude, reset.",
+                topic: .shortcuts)
+        }
+        let rest = Array(words.dropFirst())
+        switch subcommand {
+        case "-h", "--help":
+            guard rest.isEmpty else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Unexpected argument '\(rest[0])' after '\(subcommand)'.", topic: .shortcuts)
+            }
+            return .help(.shortcuts)
+        case "list":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.shortcuts) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri shortcuts list", topic: .shortcuts)
+            return .appControl(.shortcutsList)
+        case "add", "move":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.shortcuts) }
+            let (action, chord, allowConflict) = try parseShortcutBindArgs(rest, verb: subcommand)
+            return .appControl(
+                subcommand == "add"
+                    ? .shortcutsAdd(action: action, chord: chord, allowSystemConflict: allowConflict)
+                    : .shortcutsMove(action: action, chord: chord, allowSystemConflict: allowConflict))
+        case "remove":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.shortcuts) }
+            guard rest.count == 2 else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Usage: miri shortcuts remove <action> <chord>", topic: .shortcuts)
+            }
+            guard MiriCLIConfig.parseShortcutAction(rest[0]) != nil else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message:
+                        "Unknown shortcut action '\(rest[0])'. Run 'miri shortcuts list' to see valid action names.",
+                    topic: .shortcuts)
+            }
+            return .appControl(.shortcutsRemove(action: rest[0], chord: rest[1]))
+        case "exclude", "unexclude":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.shortcuts) }
+            guard rest.count == 2 else {
+                // Not interface text
+                throw MiriCLIUsageError(
+                    message: "Usage: miri shortcuts \(subcommand) <chord> <bundle-id>", topic: .shortcuts)
+            }
+            return .appControl(
+                subcommand == "exclude"
+                    ? .shortcutsExclude(chord: rest[0], bundleID: rest[1])
+                    : .shortcutsUnexclude(chord: rest[0], bundleID: rest[1]))
+        case "reset":
+            if rest == ["-h"] || rest == ["--help"] { return .help(.shortcuts) }
+            // Not interface text
+            try requireNoArguments(rest, command: "miri shortcuts reset", topic: .shortcuts)
+            return .appControl(.shortcutsReset)
+        default:
+            // Not interface text
+            throw MiriCLIUsageError(
+                message:
+                    "Unknown shortcuts subcommand '\(subcommand)'. Supported: list, add, remove, move, exclude, unexclude, reset.",
+                topic: .shortcuts)
+        }
+    }
+
+    private static func parseShortcutBindArgs(
+        _ words: [String],
+        verb: String
+    ) throws(MiriCLIUsageError) -> (action: String, chord: String, allowSystemConflict: Bool) {
+        var positional: [String] = []
+        var allowSystemConflict = false
+        for token in words {
+            if token == "--allow-system-conflict" {
+                allowSystemConflict = true
+            } else if token.hasPrefix("-") {
+                let message =
+                    // Not interface text
+                    "Unknown option '\(token)' for 'miri shortcuts \(verb)'. Valid option: --allow-system-conflict."
+                throw MiriCLIUsageError(message: message, topic: .shortcuts)
+            } else {
+                positional.append(token)
+            }
+        }
+        guard positional.count == 2 else {
+            // Not interface text
+            throw MiriCLIUsageError(
+                message: "Usage: miri shortcuts \(verb) <action> <chord> [--allow-system-conflict]",
+                topic: .shortcuts)
+        }
+        guard MiriCLIConfig.parseShortcutAction(positional[0]) != nil else {
+            // Not interface text
+            throw MiriCLIUsageError(
+                message:
+                    "Unknown shortcut action '\(positional[0])'. Run 'miri shortcuts list' to see valid action names.",
+                topic: .shortcuts)
+        }
+        return (positional[0], positional[1], allowSystemConflict)
+    }
+
+    // MARK: - Window operation parsers
 
     private static func parseWindowOperation(_ words: [String]) throws(MiriCLIUsageError) -> EngineWindowOperation {
         guard let verb = words.first else {
@@ -804,20 +1957,28 @@ public enum MiriCLI {
         }
     }
 
-    private static func requireNoArguments(_ args: [String], command: String) throws(MiriCLIUsageError) {
+    private static func requireNoArguments(
+        _ args: [String],
+        command: String,
+        topic: MiriCLIHelpTopic = .window
+    ) throws(MiriCLIUsageError) {
         guard let extra = args.first else { return }
         // Not interface text
-        throw MiriCLIUsageError(message: "Unexpected argument '\(extra)' for '\(command)'.", topic: .window)
+        throw MiriCLIUsageError(message: "Unexpected argument '\(extra)' for '\(command)'.", topic: topic)
     }
 
-    private static func requireSingleArgument(_ args: [String], command: String) throws(MiriCLIUsageError) -> String {
+    private static func requireSingleArgument(
+        _ args: [String],
+        command: String,
+        topic: MiriCLIHelpTopic = .window
+    ) throws(MiriCLIUsageError) -> String {
         guard let first = args.first else {
             // Not interface text
-            throw MiriCLIUsageError(message: "Missing argument for '\(command)'.", topic: .window)
+            throw MiriCLIUsageError(message: "Missing argument for '\(command)'.", topic: topic)
         }
         guard args.count == 1 else {
             // Not interface text
-            throw MiriCLIUsageError(message: "Unexpected argument '\(args[1])' for '\(command)'.", topic: .window)
+            throw MiriCLIUsageError(message: "Unexpected argument '\(args[1])' for '\(command)'.", topic: topic)
         }
         return first
     }

@@ -17,10 +17,10 @@ Display support is not deferred to this roadmap.
 Sam accepted the Miri dock for v2 and deferred the other work below during the interview on 14 October 2026.
 
 - The custom Miri dock is implemented on `main` (see [Miri dock](#miri-dock) for its toggle, placement, visibility, dimming, and window representation).
-- On 25 December 2026 Sam accepted a thin public `miri` CLI for v2 ([#802](https://github.com/samanyudas/miri/issues/802)), bundled at `Contents/Resources/bin/miri` and linked by the Homebrew cask.
-  Each bundle's `miri` binary talks directly to its own engine Mach service (`io.github.samanyudas.miri.engine` vs `io.github.samanyudas.miri.dev.engine`) with no `--dev` flag and no new `Miri.app` IPC server.
-  It exposes allowlisted `miri window ...` commands (fire-and-forget exit `0`), versioned `miri query state` JSON (`version: 1`), Miri-owned errors when Miri is not managing windows, and Raycast Script Command examples in [docs/cli.md](../docs/cli.md).
-  `miri://` action routes, `Miri.app` IPC, `subscribe`, AppleScript / App Intents, and a TypeScript Raycast Store extension remain deferred.
+- On 25 December 2026 Sam accepted a public `miri` CLI for v2 ([#802](https://github.com/samanyudas/miri/issues/802)), bundled at `Contents/Resources/bin/miri` and linked by the Homebrew cask, and expanded it on 28 December 2026 to cover full app control and configuration for humans and AI agents.
+  Each bundle's `miri` binary keeps `Miri.app` and `Miri Developer.app` isolated per bundle with no `--dev` flag: window commands, queries, and event streams talk directly to the bundle's engine Mach service (`io.github.samanyudas.miri.engine` vs `io.github.samanyudas.miri.dev.engine`), while app lifecycle, UI openers, and live configuration talk to the running app over an owner-only (`0600`) local Unix domain socket (`app.sock`) with offline `config.toml` fallback when the app is closed.
+  It exposes allowlisted `miri window ...` commands (fire-and-forget exit `0`), versioned JSON queries (`miri query state|active|on-screen`), live NDJSON streaming (`miri subscribe [--count <N>]`), app lifecycle (`status`, `start`, `stop`, `restart`, `quit`), UI launchers (`open find-window|cheat-sheet|diagnostics|settings [page]`), full `settings` (`schema|list|get|set|reset`), `rules`, and `shortcuts` management, plus Raycast Script Command examples in [docs/cli.md](../docs/cli.md).
+  `miri://` action routes, AppleScript / App Intents, and a TypeScript Raycast Store extension remain deferred.
 - An on-demand shortcut cheat sheet HUD shows active Miri shortcuts on the active display without stealing focus or entering the tiling strip ([#801](https://github.com/samanyudas/miri/issues/801), accepted on 25 December 2026).
   Holding exact `⌃⌥` alone for 500 ms while Miri manages windows shows the sheet, keeps it open if `⇧` or `⌘` is added while `⌃⌥` remains held, hides it immediately on release, and cancels the hold on any key press, click, or scroll until both `⌃⌥` keys lift.
   Hold-`⌃⌥` is enabled by default via `[miri].cheat_sheet_hold` in Settings > Shortcuts, turns off while paused, and disables itself automatically while VoiceOver runs.
@@ -141,7 +141,7 @@ The following candidates need a scope decision.
 - A focus border could identify the focused window (inactive-window dimming is implemented on `main`).
 - Gesture controls beyond v1's three fingers, four fingers, Off, and persistent direction reversal remain candidates.
 - Fixed strip-slot placement rules remain a candidate for future window rules.
-- Additional automation beyond the v2 `miri` CLI ([#802](https://github.com/samanyudas/miri/issues/802)) - including `miri://` action routes, a `Miri.app` IPC server, `subscribe` event streaming, AppleScript / App Intents, and a TypeScript Raycast Store extension - remains deferred.
+- Additional automation beyond the v2 `miri` CLI ([#802](https://github.com/samanyudas/miri/issues/802)) - including `miri://` action routes, AppleScript / App Intents, and a TypeScript Raycast Store extension - remains deferred.
 
 The accepted deferrals above determine which candidates are excluded from v1.
 Each remaining candidate needs an explicit scope decision before implementation.

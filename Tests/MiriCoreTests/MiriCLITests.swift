@@ -9,17 +9,23 @@ private final class StubCLITransport: EngineTransport, Sendable {
         var sentRequests: [EngineRequest] = []
         var queryResult: Result<EngineQueryState, any Error> = .success(EngineQueryState())
         var sendError: (any Error)?
+        var rawEvents: [Data] = []
+        var subscribeError: (any Error)?
     }
 
     private let storage = Mutex(Storage())
 
     init(
         queryResult: Result<EngineQueryState, any Error> = .success(EngineQueryState()),
-        sendError: (any Error)? = nil
+        sendError: (any Error)? = nil,
+        rawEvents: [Data] = [],
+        subscribeError: (any Error)? = nil
     ) {
         storage.withLock {
             $0.queryResult = queryResult
             $0.sendError = sendError
+            $0.rawEvents = rawEvents
+            $0.subscribeError = subscribeError
         }
     }
 
@@ -47,6 +53,45 @@ private final class StubCLITransport: EngineTransport, Sendable {
 
     func openEventStream() -> AsyncStream<MiriDockEngineEvent> {
         AsyncStream { $0.finish() }
+    }
+
+    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error> {
+        let (events, error) = storage.withLock { ($0.rawEvents, $0.subscribeError) }
+        return AsyncThrowingStream { continuation in
+            for event in events {
+                continuation.yield(event)
+            }
+            if let error {
+                continuation.finish(throwing: error)
+            } else {
+                continuation.finish()
+            }
+        }
+    }
+}
+
+private final class StubAppControlClient: AppControlClient, Sendable {
+    private struct Storage {
+        var requests: [AppControlRequest] = []
+        var result: Result<AppControlResponse, any Error>
+    }
+
+    private let storage: Mutex<Storage>
+
+    init(result: Result<AppControlResponse, any Error>) {
+        storage = Mutex(Storage(result: result))
+    }
+
+    var sentRequests: [AppControlRequest] {
+        storage.withLock { $0.requests }
+    }
+
+    func send(_ request: AppControlRequest, timeout: Duration) async throws -> AppControlResponse {
+        let result = storage.withLock { state -> Result<AppControlResponse, any Error> in
+            state.requests.append(request)
+            return state.result
+        }
+        return try result.get()
     }
 }
 
@@ -233,20 +278,123 @@ struct MiriCLIParserTests {
         }
     }
 
-    @Test func parsesHelpVersionAndQueryState() throws {
+    @Test func parsesHelpVersionQuerySubscribeLifecycleOpenSettingsRulesAndShortcuts() throws {
         #expect(try MiriCLI.parse(arguments: ["--help"]) == .help(.general))
         #expect(try MiriCLI.parse(arguments: ["-h"]) == .help(.general))
         #expect(try MiriCLI.parse(arguments: ["help"]) == .help(.general))
         #expect(try MiriCLI.parse(arguments: ["help", "window"]) == .help(.window))
         #expect(try MiriCLI.parse(arguments: ["help", "query"]) == .help(.query))
+        #expect(try MiriCLI.parse(arguments: ["help", "subscribe"]) == .help(.subscribe))
+        #expect(try MiriCLI.parse(arguments: ["help", "status"]) == .help(.lifecycle))
+        #expect(try MiriCLI.parse(arguments: ["help", "open"]) == .help(.open))
+        #expect(try MiriCLI.parse(arguments: ["help", "settings"]) == .help(.settings))
+        #expect(try MiriCLI.parse(arguments: ["help", "rules"]) == .help(.rules))
+        #expect(try MiriCLI.parse(arguments: ["help", "shortcuts"]) == .help(.shortcuts))
         #expect(try MiriCLI.parse(arguments: ["window", "--help"]) == .help(.window))
         #expect(try MiriCLI.parse(arguments: ["window", "-h"]) == .help(.window))
         #expect(try MiriCLI.parse(arguments: ["query", "--help"]) == .help(.query))
         #expect(try MiriCLI.parse(arguments: ["query", "-h"]) == .help(.query))
         #expect(try MiriCLI.parse(arguments: ["query", "state", "--help"]) == .help(.query))
+        #expect(try MiriCLI.parse(arguments: ["query", "active", "--help"]) == .help(.query))
+        #expect(try MiriCLI.parse(arguments: ["query", "on-screen", "--help"]) == .help(.query))
+        #expect(try MiriCLI.parse(arguments: ["subscribe", "--help"]) == .help(.subscribe))
+        #expect(try MiriCLI.parse(arguments: ["open", "--help"]) == .help(.open))
+        #expect(try MiriCLI.parse(arguments: ["settings", "--help"]) == .help(.settings))
+        #expect(try MiriCLI.parse(arguments: ["rules", "--help"]) == .help(.rules))
+        #expect(try MiriCLI.parse(arguments: ["shortcuts", "--help"]) == .help(.shortcuts))
         #expect(try MiriCLI.parse(arguments: ["--version"]) == .version)
         #expect(try MiriCLI.parse(arguments: ["-V"]) == .version)
+
         #expect(try MiriCLI.parse(arguments: ["query", "state"]) == .queryState)
+        #expect(try MiriCLI.parse(arguments: ["query", "active"]) == .queryActive)
+        #expect(try MiriCLI.parse(arguments: ["query", "on-screen"]) == .queryOnScreen)
+        #expect(try MiriCLI.parse(arguments: ["subscribe"]) == .subscribe(count: nil))
+        #expect(try MiriCLI.parse(arguments: ["subscribe", "--count", "3"]) == .subscribe(count: 3))
+
+        #expect(try MiriCLI.parse(arguments: ["status"]) == .appControl(.status))
+        #expect(try MiriCLI.parse(arguments: ["start"]) == .appControl(.start))
+        #expect(try MiriCLI.parse(arguments: ["stop"]) == .appControl(.stop))
+        #expect(try MiriCLI.parse(arguments: ["restart"]) == .appControl(.restart))
+        #expect(try MiriCLI.parse(arguments: ["quit"]) == .appControl(.quit))
+
+        #expect(try MiriCLI.parse(arguments: ["open", "find-window"]) == .appControl(.open(.findWindow)))
+        #expect(try MiriCLI.parse(arguments: ["open", "cheat-sheet"]) == .appControl(.open(.cheatSheet)))
+        #expect(try MiriCLI.parse(arguments: ["open", "diagnostics"]) == .appControl(.open(.diagnostics)))
+        #expect(try MiriCLI.parse(arguments: ["open", "settings"]) == .appControl(.open(.settings(page: nil))))
+        #expect(
+            try MiriCLI.parse(arguments: ["open", "settings", "layout"]) == .appControl(.open(.settings(page: .layout)))
+        )
+        #expect(
+            try MiriCLI.parse(arguments: ["open", "settings", "window-rules"])
+                == .appControl(.open(.settings(page: .rules))))
+
+        #expect(try MiriCLI.parse(arguments: ["settings", "list"]) == .appControl(.settingsList))
+        #expect(try MiriCLI.parse(arguments: ["settings", "schema"]) == .settingsSchema)
+        #expect(
+            try MiriCLI.parse(arguments: ["settings", "get", "inner-gap"])
+                == .appControl(.settingsGet(key: "inner_gap")))
+        #expect(
+            try MiriCLI.parse(arguments: ["settings", "set", "inner_gap", "12"])
+                == .appControl(.settingsSet(key: "inner_gap", value: "12")))
+        #expect(try MiriCLI.parse(arguments: ["settings", "reset"]) == .appControl(.settingsReset(key: nil)))
+        #expect(
+            try MiriCLI.parse(arguments: ["settings", "reset", "miri-dock"])
+                == .appControl(.settingsReset(key: "miri_dock")))
+
+        #expect(try MiriCLI.parse(arguments: ["rules", "list"]) == .appControl(.rulesList))
+        #expect(
+            try MiriCLI.parse(arguments: [
+                "rules", "add", "--bundle-id", "com.apple.Calculator", "--placement", "float",
+                "--open-in-background", "true", "--display", "main", "--width", "0.5", "--title-contains", "Calc",
+            ])
+                == .appControl(
+                    .rulesAdd(
+                        AppControlRuleMutation(
+                            bundleID: "com.apple.Calculator",
+                            matcher: .titleContains("Calc"),
+                            placement: .float,
+                            openInBackground: true,
+                            display: "main",
+                            width: "0.5"))))
+        #expect(
+            try MiriCLI.parse(arguments: [
+                "rules", "update", "rule-1", "--placement", "keep-tiled", "--clear-display", "--clear-width",
+            ])
+                == .appControl(
+                    .rulesUpdate(
+                        id: "rule-1",
+                        mutation: AppControlRuleMutation(
+                            placement: .keepTiled,
+                            clearDisplay: true,
+                            clearWidth: true))))
+        #expect(try MiriCLI.parse(arguments: ["rules", "remove", "rule-1"]) == .appControl(.rulesRemove(id: "rule-1")))
+        #expect(
+            try MiriCLI.parse(arguments: ["rules", "move", "rule-1", "--up"])
+                == .appControl(.rulesMove(id: "rule-1", offset: -1)))
+        #expect(
+            try MiriCLI.parse(arguments: ["rules", "move", "rule-1", "--down"])
+                == .appControl(.rulesMove(id: "rule-1", offset: 1)))
+        #expect(
+            try MiriCLI.parse(arguments: ["rules", "move", "rule-1", "--offset", "-2"])
+                == .appControl(.rulesMove(id: "rule-1", offset: -2)))
+
+        #expect(try MiriCLI.parse(arguments: ["shortcuts", "list"]) == .appControl(.shortcutsList))
+        #expect(
+            try MiriCLI.parse(arguments: ["shortcuts", "add", "window_center", "ctrl+alt-g", "--allow-system-conflict"])
+                == .appControl(.shortcutsAdd(action: "window_center", chord: "ctrl+alt-g", allowSystemConflict: true)))
+        #expect(
+            try MiriCLI.parse(arguments: ["shortcuts", "move", "find_window", "ctrl+alt-p"])
+                == .appControl(.shortcutsMove(action: "find_window", chord: "ctrl+alt-p", allowSystemConflict: false)))
+        #expect(
+            try MiriCLI.parse(arguments: ["shortcuts", "remove", "stop", "ctrl+alt-q"])
+                == .appControl(.shortcutsRemove(action: "stop", chord: "ctrl+alt-q")))
+        #expect(
+            try MiriCLI.parse(arguments: ["shortcuts", "exclude", "ctrl+alt-h", "com.apple.Terminal"])
+                == .appControl(.shortcutsExclude(chord: "ctrl+alt-h", bundleID: "com.apple.Terminal")))
+        #expect(
+            try MiriCLI.parse(arguments: ["shortcuts", "unexclude", "ctrl+alt-h", "com.apple.Terminal"])
+                == .appControl(.shortcutsUnexclude(chord: "ctrl+alt-h", bundleID: "com.apple.Terminal")))
+        #expect(try MiriCLI.parse(arguments: ["shortcuts", "reset"]) == .appControl(.shortcutsReset))
     }
 
     @Test func rejectsDisallowedEngineCommandsDroppedFeaturesAndInvalidArgs() {
@@ -259,23 +407,66 @@ struct MiriCLIParserTests {
             ["--help", "extra"],
             ["--version", "extra"],
             ["help", "unknown"],
-            ["quit"],
-            ["restart"],
+            ["status", "extra"],
+            ["start", "extra"],
+            ["stop", "extra"],
+            ["restart", "extra"],
+            ["quit", "extra"],
             ["showmenu"],
             ["hidemenu"],
             ["printstate"],
             ["mouse", "nextdisplay"],
             ["state", "get", "foo"],
-            ["subscribe"],
             ["send-cmd", "window", "center"],
             ["unknown"],
             ["query"],
-            ["query", "active"],
             ["query", "virtual-workspaces"],
-            ["query", "on-screen"],
             ["query", "state", "--json"],
             ["query", "state", "extra"],
+            ["query", "active", "extra"],
+            ["query", "on-screen", "extra"],
+            ["subscribe", "--count"],
+            ["subscribe", "--count", "0"],
+            ["subscribe", "--count", "-1"],
+            ["subscribe", "--bogus"],
+            ["open"],
+            ["open", "unknown"],
+            ["open", "settings", "nonexistent"],
+            ["open", "settings", "layout", "extra"],
+            ["open", "find-window", "extra"],
+            ["settings"],
+            ["settings", "bogus"],
+            ["settings", "get"],
+            ["settings", "get", "nonexistent_key"],
+            ["settings", "set", "inner_gap"],
+            ["settings", "set", "inner_gap", "999"],
+            ["settings", "set", "stack_layout", "invalid"],
+            ["settings", "set", "focus_border_color", "red"],
+            ["settings", "reset", "nonexistent_key"],
+            ["rules"],
+            ["rules", "bogus"],
+            ["rules", "add"],
+            ["rules", "add", "--bundle-id", "com.apple.Safari", "--placement", "none"],
+            ["rules", "add", "--bundle-id", "com.apple.Safari", "--placement", "bogus"],
+            ["rules", "add", "--bundle-id", "com.apple.Safari", "--placement", "float", "--width", "2.5"],
+            [
+                "rules", "add", "--bundle-id", "com.apple.Safari", "--placement", "float",
+                "--exact-title", "a", "--title-contains", "b",
+            ],
+            ["rules", "update", "rule-1"],
+            ["rules", "remove"],
+            ["rules", "move", "rule-1"],
+            ["rules", "move", "rule-1", "--offset", "0"],
+            ["shortcuts"],
+            ["shortcuts", "bogus"],
+            ["shortcuts", "add", "unknown_action", "ctrl+alt-g"],
+            ["shortcuts", "add", "window_center"],
+            ["shortcuts", "remove", "window_center"],
+            ["shortcuts", "exclude", "ctrl+alt-h"],
+            ["shortcuts", "reset", "extra"],
             ["window"],
+            ["window", "quit"],
+            ["window", "restart"],
             ["window", "tabbeddisplay"],
             ["window", "virtual", "east"],
             ["window", "virtualfocus", "north"],
@@ -368,7 +559,11 @@ struct MiriCLIRunnerTests {
         #expect(help.stderr.isEmpty)
         #expect(help.stdout.contains("fire-and-forget"))
         #expect(help.stdout.contains("miri window"))
-        #expect(help.stdout.contains("miri query state"))
+        #expect(help.stdout.contains("query"))
+        #expect(help.stdout.contains("settings"))
+        #expect(help.stdout.contains("rules"))
+        #expect(help.stdout.contains("shortcuts"))
+        #expect(help.stdout.contains("subscribe"))
 
         let windowHelp = await MiriCLI.run(arguments: ["window", "--help"], bundleInfo: sampleBundle, client: client)
         #expect(windowHelp.exitCode == 0)
@@ -610,15 +805,692 @@ struct MiriCLIRunnerTests {
         let transport = StubCLITransport(sendError: EngineClientError.transportFailed("should not run"))
         let client = EngineClient(transport: transport)
 
-        let quitResult = await MiriCLI.run(arguments: ["quit"], bundleInfo: sampleBundle, client: client)
-        #expect(quitResult.exitCode == 2)
-        #expect(quitResult.stdout.isEmpty)
-        #expect(quitResult.stderr.contains("Unknown command 'quit'"))
+        let badCommand = await MiriCLI.run(arguments: ["showmenu"], bundleInfo: sampleBundle, client: client)
+        #expect(badCommand.exitCode == 2)
+        #expect(badCommand.stdout.isEmpty)
+        #expect(badCommand.stderr.contains("Unknown command 'showmenu'"))
 
         let devResult = await MiriCLI.run(
             arguments: ["--dev", "window", "center"], bundleInfo: sampleBundle, client: client)
         #expect(devResult.exitCode == 2)
         #expect(devResult.stderr.contains("--dev"))
         #expect(transport.sentRequests.isEmpty)
+    }
+
+    @Test func queryActiveAndQueryOnScreenFilterAndSortDeterministically() async throws {
+        let state = EngineQueryState(
+            active: EngineQueryState.Active(
+                displayId: 2,
+                nativeWorkspaceId: 9,
+                virtualWorkspaceNumber: 1,
+                focusedWindowId: 12,
+                focusedBundleId: "com.apple.Safari",
+                focusedAppName: "Safari",
+                focusedWindowTitle: "Docs"
+            ),
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    number: 1,
+                    nativeWorkspaceId: 9,
+                    active: true,
+                    shown: true,
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 30, bundleId: "com.a", appName: "A", title: "Right",
+                            focused: false, floating: false, minimized: false, visible: true,
+                            column: 1, row: 0, columnActive: true,
+                            frame: EngineQueryState.Frame(x: 800, y: 40, width: 600, height: 800), displayId: 2),
+                        EngineQueryState.Window(
+                            windowId: 12, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs",
+                            focused: true, floating: false, minimized: false, visible: true,
+                            column: 0, row: 1, columnActive: true,
+                            frame: EngineQueryState.Frame(x: 100, y: 400, width: 600, height: 400), displayId: 2),
+                        EngineQueryState.Window(
+                            windowId: 11, bundleId: "com.apple.Safari", appName: "Safari", title: "Top",
+                            focused: false, floating: false, minimized: false, visible: true,
+                            column: 0, row: 0, columnActive: false,
+                            frame: EngineQueryState.Frame(x: 100, y: 40, width: 600, height: 350), displayId: 2),
+                        EngineQueryState.Window(
+                            windowId: 88, bundleId: "com.float", appName: "Float", title: "Display1",
+                            focused: false, floating: true, minimized: false, visible: true,
+                            frame: EngineQueryState.Frame(x: 50, y: 50, width: 300, height: 300), displayId: 1),
+                        EngineQueryState.Window(
+                            windowId: 90, bundleId: "com.hidden", appName: "Hidden", title: "Offscreen",
+                            focused: false, floating: false, minimized: false, visible: false,
+                            column: 2, row: 0, columnActive: true,
+                            frame: EngineQueryState.Frame(x: 1500, y: 40, width: 600, height: 800), displayId: 2),
+                    ]
+                ),
+                EngineQueryState.Workspace(
+                    number: 2,
+                    nativeWorkspaceId: 10,
+                    active: false,
+                    shown: false,
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 99, bundleId: "com.other", appName: "Other", title: "OtherSpace",
+                            focused: false, floating: false, minimized: false, visible: false,
+                            column: 0, row: 0, columnActive: true, displayId: 2)
+                    ]
+                ),
+            ],
+            timestamp: 1_760_000_100
+        )
+
+        let client = EngineClient(transport: StubCLITransport(queryResult: .success(state)))
+
+        let activeResult = await MiriCLI.run(arguments: ["query", "active"], bundleInfo: sampleBundle, client: client)
+        #expect(activeResult.exitCode == 0)
+        #expect(!activeResult.stdout.contains("virtual_workspace_number"))
+        let activeJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(activeResult.stdout.utf8)) as? [String: Any])
+        #expect(activeJSON["version"] as? Int == 1)
+        #expect(activeJSON["timestamp"] as? Int == 1_760_000_100)
+        let activeObj = try #require(activeJSON["active"] as? [String: Any])
+        #expect(activeObj["focused_window_id"] as? Int == 12)
+        #expect(activeObj["native_workspace_id"] as? Int == 9)
+
+        let onScreenResult = await MiriCLI.run(
+            arguments: ["query", "on-screen"], bundleInfo: sampleBundle, client: client)
+        #expect(onScreenResult.exitCode == 0)
+        let onScreenJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(onScreenResult.stdout.utf8)) as? [String: Any])
+        #expect(onScreenJSON["version"] as? Int == 1)
+        #expect(onScreenJSON["timestamp"] as? Int == 1_760_000_100)
+        let windows = try #require(onScreenJSON["windows"] as? [[String: Any]])
+        // Visible windows sorted by (display_id, frame.x, window_id): display 1 (88), then display 2 x=100 (11, 12), x=800 (30).
+        #expect(windows.compactMap { $0["window_id"] as? Int } == [88, 11, 12, 30])
+    }
+
+    @Test func subscribeNormalizesEventsDropsCheatSheetHoldAndHonorsCount() async throws {
+        let events: [Data] = [
+            Data(#"{"event":"cheat_sheet_hold","visible":true,"shift":false,"command":false}"#.utf8),
+            Data(#"{"event":"future_internal_event","secret":123}"#.utf8),
+            Data(
+                #"{"event":"window_focused","window_id":55,"virtual_workspace_number":1,"bundle_id":"com.apple.Safari","title":"Docs","extra_raw":true}"#
+                    .utf8),
+            Data(
+                #"{"event":"virtual_workspace_changed","virtual_workspace_number":1,"active":{"display_id":2,"virtual_workspace_number":1}}"#
+                    .utf8),
+            Data(
+                #"{"event":"on_screen_changed","active":{"display_id":2,"virtual_workspace_number":1},"windows":[{"window_id":55,"bundle_id":"com.apple.Safari","app_name":"Safari","title":"Docs","role":"AXWindow","subrole":"AXStandardWindow","focused":true,"floating":false,"minimized":false,"visible":true,"display_id":2,"column":0,"row":0,"tabbed":false,"column_active":true,"auto_floats":false,"manual_override":true,"width_share":0.33,"frame":{"x":10,"y":38,"width":800,"height":600}}]}"#
+                    .utf8),
+        ]
+        let client = EngineClient(transport: StubCLITransport(rawEvents: events))
+
+        let result = await MiriCLI.run(
+            arguments: ["subscribe", "--count", "3"],
+            bundleInfo: sampleBundle,
+            client: client)
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.isEmpty)
+
+        let lines = result.stdout.split(separator: "\n").map(String.init)
+        #expect(lines.count == 3)
+
+        let first = try #require(try JSONSerialization.jsonObject(with: Data(lines[0].utf8)) as? [String: Any])
+        #expect(Set(first.keys) == ["version", "event", "window_id", "bundle_id", "title"])
+        #expect(first["version"] as? Int == 1)
+        #expect(first["event"] as? String == "window_focused")
+        #expect(first["window_id"] as? Int == 55)
+        #expect(first["bundle_id"] as? String == "com.apple.Safari")
+        #expect(first["title"] as? String == "Docs")
+
+        let second = try #require(try JSONSerialization.jsonObject(with: Data(lines[1].utf8)) as? [String: Any])
+        #expect(Set(second.keys) == ["version", "event", "active"])
+        #expect(second["version"] as? Int == 1)
+        #expect(second["event"] as? String == "strip_changed")
+        let active = try #require(second["active"] as? [String: Any])
+        #expect(active["display_id"] as? Int == 2)
+        #expect(active["virtual_workspace_number"] == nil)
+
+        // on_screen_changed strips engine-internal fields (role, subrole, tabbed, auto_floats, manual_override, width_share).
+        let third = try #require(try JSONSerialization.jsonObject(with: Data(lines[2].utf8)) as? [String: Any])
+        #expect(Set(third.keys) == ["version", "event", "active", "windows"])
+        #expect(third["event"] as? String == "on_screen_changed")
+        let thirdWindows = try #require(third["windows"] as? [[String: Any]])
+        #expect(thirdWindows.count == 1)
+        #expect(thirdWindows[0]["role"] == nil)
+        #expect(thirdWindows[0]["subrole"] == nil)
+        #expect(thirdWindows[0]["tabbed"] == nil)
+        #expect(thirdWindows[0]["auto_floats"] == nil)
+        #expect(thirdWindows[0]["manual_override"] == nil)
+        #expect(thirdWindows[0]["width_share"] == nil)
+
+        // Engine disconnecting before --count is reached exits 1 with Miri-owned error.
+        let truncated = await MiriCLI.run(
+            arguments: ["subscribe", "--count", "5"],
+            bundleInfo: sampleBundle,
+            client: client)
+        #expect(truncated.exitCode == 1)
+        #expect(truncated.stdout.split(separator: "\n").count == 3)
+        #expect(truncated.stderr == "Miri is not managing windows. Open Miri to see why.\n")
+
+        // Unlimited stream ending on engine disconnect exits 1 too.
+        let eofResult = await MiriCLI.run(
+            arguments: ["subscribe"],
+            bundleInfo: sampleBundle,
+            client: client)
+        #expect(eofResult.exitCode == 1)
+        #expect(eofResult.stderr == "Miri is not managing windows. Open Miri to see why.\n")
+
+        // Broken stdout pipe stops cleanly with exit 0.
+        let streamedCount = Mutex(0)
+        let pipeStop = await MiriCLI.run(
+            arguments: ["subscribe"],
+            bundleInfo: sampleBundle,
+            client: client,
+            streamStdout: { _ in
+                streamedCount.withLock { $0 += 1 }
+                return false
+            })
+        #expect(pipeStop.exitCode == 0)
+        #expect(streamedCount.withLock { $0 } == 1)
+
+        // Engine unavailable exits 1 with Miri-owned message.
+        let downClient = EngineClient(
+            transport: StubCLITransport(subscribeError: EngineClientError.transportFailed("down")))
+        let downResult = await MiriCLI.run(arguments: ["subscribe"], bundleInfo: sampleBundle, client: downClient)
+        #expect(downResult.exitCode == 1)
+        #expect(downResult.stderr == "Miri is not managing windows. Open Miri to see why.\n")
+    }
+
+    @Test func appControlForwardsWhenAppRunsAndHandlesNotRunningCleanly() async throws {
+        let okClient = StubAppControlClient(
+            result: .success(.success(stdout: "{\"status\":\"started\",\"version\":1}\n")))
+        let startResult = await MiriCLI.run(arguments: ["start"], bundleInfo: sampleBundle, appClient: okClient)
+        #expect(startResult.exitCode == 0)
+        #expect(okClient.sentRequests == [.start])
+
+        let openClient = StubAppControlClient(
+            result: .success(.success(stdout: "{\"opened\":\"settings\",\"page\":\"layout\",\"version\":1}\n")))
+        let openResult = await MiriCLI.run(
+            arguments: ["open", "settings", "layout"], bundleInfo: sampleBundle, appClient: openClient)
+        #expect(openResult.exitCode == 0)
+        #expect(openClient.sentRequests == [.open(.settings(page: .layout))])
+
+        let offlineClient = StubAppControlClient(result: .failure(AppControlClientError.appNotRunning))
+        let statusOffline = await MiriCLI.run(arguments: ["status"], bundleInfo: sampleBundle, appClient: offlineClient)
+        #expect(statusOffline.exitCode == 0)
+        let statusObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(statusOffline.stdout.utf8)) as? [String: Any])
+        #expect(statusObj["app_running"] as? Bool == false)
+        #expect(statusObj["engine_state"] as? String == "stopped")
+
+        let stopOffline = await MiriCLI.run(arguments: ["stop"], bundleInfo: sampleBundle, appClient: offlineClient)
+        #expect(stopOffline.exitCode == 0)
+        #expect(stopOffline.stdout.contains("\"not_running\""))
+
+        let quitOffline = await MiriCLI.run(arguments: ["quit"], bundleInfo: sampleBundle, appClient: offlineClient)
+        #expect(quitOffline.exitCode == 0)
+        #expect(quitOffline.stdout.contains("\"not_running\""))
+
+        for cmd in [["start"], ["restart"], ["open", "find-window"]] {
+            let res = await MiriCLI.run(arguments: cmd, bundleInfo: sampleBundle, appClient: offlineClient)
+            #expect(res.exitCode == 1)
+            #expect(res.stderr.contains("is not running"))
+        }
+
+        // If the app process IS running but the control socket is unavailable, never claim not_running / app_running: false.
+        for cmd in [["status"], ["stop"], ["quit"], ["start"]] {
+            let res = await MiriCLI.run(
+                arguments: cmd,
+                bundleInfo: sampleBundle,
+                appClient: offlineClient,
+                isAppRunning: { _ in true },
+                appTransitionRetryLimit: .zero)
+            #expect(res.exitCode == 1)
+            #expect(res.stderr.contains("control socket is not accepting connections"))
+        }
+
+        // If the app finishes quitting during the brief retry window, `status` converges cleanly to app_running: false.
+        let polls = Mutex(0)
+        let quittingStatus = await MiriCLI.run(
+            arguments: ["status"],
+            bundleInfo: sampleBundle,
+            appClient: offlineClient,
+            isAppRunning: { _ in
+                polls.withLock { count in
+                    count += 1
+                    return count <= 1
+                }
+            },
+            appTransitionRetryLimit: .milliseconds(500))
+        #expect(quittingStatus.exitCode == 0)
+        #expect(quittingStatus.stdout.contains("\"app_running\":false"))
+    }
+
+    @Test func settingsSchemaAndOfflineSettingsMutationsPreserveGestureFingers() async throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appending(path: "miri-cli-settings-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+
+        let bundle = MiriCLIBundleInfo(
+            bundleID: AppIdentity.developerBundleID,
+            version: "2.0.0",
+            appName: "Miri Developer",
+            supportDirectory: temp)
+        let offline = StubAppControlClient(result: .failure(AppControlClientError.appNotRunning))
+
+        // Schema requires no running app and lists every MiriCLISettingKey.
+        let schemaRes = await MiriCLI.run(arguments: ["settings", "schema"], bundleInfo: bundle, appClient: offline)
+        #expect(schemaRes.exitCode == 0)
+        let schemaJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(schemaRes.stdout.utf8)) as? [String: Any])
+        let entries = try #require(schemaJSON["settings"] as? [[String: Any]])
+        #expect(entries.count == MiriCLISettingKey.allCases.count)
+        #expect(Set(entries.compactMap { $0["key"] as? String }) == Set(MiriCLISettingKey.allCases.map(\.rawValue)))
+
+        // Seed config with default punctuation bindings (`;`, `/`) and a verified 3-finger gesture;
+        // offline settings reads/writes must resolve the keyboard layout (not `.positional`) and preserve fingers_count.
+        try """
+        [options]
+        inner_gap = 6
+
+        [miri]
+        strip_gesture = "three"
+        cheat_sheet_shortcut = "ctrl+alt-/"
+
+        [bindings]
+        window_focus_back = "ctrl+alt-;"
+
+        [swipe.gesture]
+        fingers_count = 3
+        """.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+
+        let listOffline = await MiriCLI.run(
+            arguments: ["settings", "list"], bundleInfo: bundle, appClient: offline)
+        #expect(listOffline.exitCode == 0)
+        let listOfflineJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(listOffline.stdout.utf8)) as? [String: Any])
+        #expect(listOfflineJSON["applied_live"] as? Bool == false)
+
+        let setGap = await MiriCLI.run(
+            arguments: ["settings", "set", "inner_gap", "14"], bundleInfo: bundle, appClient: offline)
+        #expect(setGap.exitCode == 0)
+        let gapJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(setGap.stdout.utf8)) as? [String: Any])
+        #expect(gapJSON["value"] as? Int == 14)
+        #expect(gapJSON["changed"] as? Bool == true)
+        #expect(gapJSON["applied_live"] as? Bool == false)
+
+        // Setting the same value again is idempotent (changed: false).
+        let setGapAgain = await MiriCLI.run(
+            arguments: ["settings", "set", "inner_gap", "14"], bundleInfo: bundle, appClient: offline)
+        #expect(setGapAgain.exitCode == 0)
+        let gapAgainJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(setGapAgain.stdout.utf8)) as? [String: Any])
+        #expect(gapAgainJSON["changed"] as? Bool == false)
+
+        let configAfterGap = try String(contentsOf: bundle.configURL, encoding: .utf8)
+        #expect(configAfterGap.contains("fingers_count = 3"))
+
+        // Changing strip_gesture drops unverified fingers_count.
+        let setGesture = await MiriCLI.run(
+            arguments: ["settings", "set", "strip_gesture", "four"], bundleInfo: bundle, appClient: offline)
+        #expect(setGesture.exitCode == 0)
+        let configAfterGesture = try String(contentsOf: bundle.configURL, encoding: .utf8)
+        #expect(!configAfterGesture.contains("fingers_count = 3"))
+
+        // Enabling Screen Recording setting offline is refused without prompting.
+        let srDenied = await MiriCLI.run(
+            arguments: ["settings", "set", "slide_window_pictures", "true"], bundleInfo: bundle, appClient: offline)
+        #expect(srDenied.exitCode == 1)
+        #expect(srDenied.stderr.contains("Screen Recording"))
+
+        // Reset single key and read back via get.
+        let resetGap = await MiriCLI.run(
+            arguments: ["settings", "reset", "inner_gap"], bundleInfo: bundle, appClient: offline)
+        #expect(resetGap.exitCode == 0)
+        let getGap = await MiriCLI.run(
+            arguments: ["settings", "get", "inner_gap"], bundleInfo: bundle, appClient: offline)
+        #expect(getGap.exitCode == 0)
+        let getGapJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(getGap.stdout.utf8)) as? [String: Any])
+        #expect(getGapJSON["value"] as? Int == MiriSettings().innerGap)
+
+        // Reset all settings succeeds cleanly.
+        let resetAll = await MiriCLI.run(
+            arguments: ["settings", "reset"], bundleInfo: bundle, appClient: offline)
+        #expect(resetAll.exitCode == 0)
+    }
+
+    @Test func offlineRulesAndShortcutsLifecycle() async throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appending(path: "miri-cli-rules-shortcuts-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+
+        let bundle = MiriCLIBundleInfo(
+            bundleID: AppIdentity.developerBundleID,
+            version: "2.0.0",
+            appName: "Miri Developer",
+            supportDirectory: temp)
+        let offline = StubAppControlClient(result: .failure(AppControlClientError.appNotRunning))
+
+        // Rules add, list, update, move, remove.
+        let add1 = await MiriCLI.run(
+            arguments: ["rules", "add", "--bundle-id", "com.apple.Calculator", "--placement", "float"],
+            bundleInfo: bundle, appClient: offline)
+        #expect(add1.exitCode == 0)
+        let add1Obj = try #require(try JSONSerialization.jsonObject(with: Data(add1.stdout.utf8)) as? [String: Any])
+        let id1 = try #require((add1Obj["rule"] as? [String: Any])?["id"] as? String)
+
+        let add2 = await MiriCLI.run(
+            arguments: [
+                "rules", "add", "--bundle-id", "com.apple.Safari", "--placement", "keep-tiled", "--width", "0.5",
+            ],
+            bundleInfo: bundle, appClient: offline)
+        #expect(add2.exitCode == 0)
+        let add2Obj = try #require(try JSONSerialization.jsonObject(with: Data(add2.stdout.utf8)) as? [String: Any])
+        let id2 = try #require((add2Obj["rule"] as? [String: Any])?["id"] as? String)
+
+        let update2 = await MiriCLI.run(
+            arguments: ["rules", "update", id2, "--open-in-background", "true", "--display", "main"],
+            bundleInfo: bundle, appClient: offline)
+        #expect(update2.exitCode == 0)
+        let update2Obj = try #require(
+            try JSONSerialization.jsonObject(with: Data(update2.stdout.utf8)) as? [String: Any])
+        let updatedRule = try #require(update2Obj["rule"] as? [String: Any])
+        #expect(updatedRule["open_in_background"] as? Bool == true)
+        #expect(updatedRule["display"] as? String == "main")
+
+        let moveUp = await MiriCLI.run(
+            arguments: ["rules", "move", id2, "--up"], bundleInfo: bundle, appClient: offline)
+        #expect(moveUp.exitCode == 0)
+        let moveUpObj = try #require(try JSONSerialization.jsonObject(with: Data(moveUp.stdout.utf8)) as? [String: Any])
+        #expect(moveUpObj["changed"] as? Bool == true)
+        let movedIDs = (moveUpObj["rules"] as? [[String: Any]])?.compactMap { $0["id"] as? String }
+        #expect(movedIDs == [id2, id1])
+
+        // Moving top rule up is idempotent (changed: false).
+        let moveBoundary = await MiriCLI.run(
+            arguments: ["rules", "move", id2, "--up"], bundleInfo: bundle, appClient: offline)
+        #expect(moveBoundary.exitCode == 0)
+        let moveBoundaryObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(moveBoundary.stdout.utf8)) as? [String: Any])
+        #expect(moveBoundaryObj["changed"] as? Bool == false)
+
+        // Extreme Int.max / Int.min offsets on non-first rule never overflow or crash.
+        for extreme in [String(Int.max), String(Int.min)] {
+            let overflowMove = await MiriCLI.run(
+                arguments: ["rules", "move", id1, "--offset", extreme], bundleInfo: bundle, appClient: offline)
+            #expect(overflowMove.exitCode == 0)
+            let overflowObj = try #require(
+                try JSONSerialization.jsonObject(with: Data(overflowMove.stdout.utf8)) as? [String: Any])
+            #expect(overflowObj["changed"] as? Bool == false)
+        }
+
+        let remove1 = await MiriCLI.run(
+            arguments: ["rules", "remove", id1], bundleInfo: bundle, appClient: offline)
+        #expect(remove1.exitCode == 0)
+
+        let missingRemove = await MiriCLI.run(
+            arguments: ["rules", "remove", "does-not-exist"], bundleInfo: bundle, appClient: offline)
+        #expect(missingRemove.exitCode == 1)
+
+        // Shortcuts list, add, conflict hint, move, exclude/unexclude, remove, reset.
+        let listShortcuts = await MiriCLI.run(
+            arguments: ["shortcuts", "list"], bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(listShortcuts.exitCode == 0)
+
+        let addShortcut = await MiriCLI.run(
+            arguments: ["shortcuts", "add", "window_center", "ctrl+alt+shift-z", "--allow-system-conflict"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(addShortcut.exitCode == 0)
+        let addShortcutObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(addShortcut.stdout.utf8)) as? [String: Any])
+        #expect(addShortcutObj["changed"] as? Bool == true)
+
+        // Adding same chord again to same action is idempotent.
+        let addAgain = await MiriCLI.run(
+            arguments: ["shortcuts", "add", "window_center", "ctrl+alt+shift-z", "--allow-system-conflict"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(addAgain.exitCode == 0)
+        let addAgainObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(addAgain.stdout.utf8)) as? [String: Any])
+        #expect(addAgainObj["changed"] as? Bool == false)
+
+        // Adding same chord to another action fails and hints `miri shortcuts move`.
+        let conflict = await MiriCLI.run(
+            arguments: ["shortcuts", "add", "window_equalize", "ctrl+alt+shift-z", "--allow-system-conflict"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(conflict.exitCode == 1)
+        #expect(conflict.stderr.contains("miri shortcuts move"))
+
+        // Moving reassigns cleanly.
+        let moved = await MiriCLI.run(
+            arguments: ["shortcuts", "move", "window_equalize", "ctrl+alt+shift-z", "--allow-system-conflict"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(moved.exitCode == 0)
+        let movedObj = try #require(try JSONSerialization.jsonObject(with: Data(moved.stdout.utf8)) as? [String: Any])
+        #expect(movedObj["moved_from"] as? String == "window_center")
+
+        // Excluding an unbound chord fails cleanly instead of writing an invisible rule.
+        let unboundExclude = await MiriCLI.run(
+            arguments: ["shortcuts", "exclude", "ctrl+alt+shift-y", "com.apple.Terminal"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(unboundExclude.exitCode == 1)
+        #expect(unboundExclude.stderr.contains("not assigned"))
+
+        let excluded = await MiriCLI.run(
+            arguments: ["shortcuts", "exclude", "ctrl+alt+shift-z", "com.apple.Terminal"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(excluded.exitCode == 0)
+        #expect(excluded.stdout.contains("com.apple.Terminal"))
+
+        let unexcluded = await MiriCLI.run(
+            arguments: ["shortcuts", "unexclude", "ctrl+alt+shift-z", "com.apple.Terminal"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(unexcluded.exitCode == 0)
+        let unexcludedObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(unexcluded.stdout.utf8)) as? [String: Any])
+        #expect((unexcludedObj["excluded_apps"] as? [String]) == [])
+
+        let removed = await MiriCLI.run(
+            arguments: ["shortcuts", "remove", "window_equalize", "ctrl+alt+shift-z"],
+            bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(removed.exitCode == 0)
+        let removedObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(removed.stdout.utf8)) as? [String: Any])
+        #expect(removedObj["changed"] as? Bool == true)
+
+        let resetShortcuts = await MiriCLI.run(
+            arguments: ["shortcuts", "reset"], bundleInfo: bundle, appClient: offline, layout: .positional)
+        #expect(resetShortcuts.exitCode == 0)
+    }
+
+    @Test func offlineReadOnlyAndFailedCommandsNeverTouchDiskAndHonorReduceMotion() async throws {
+        let temp = FileManager.default.temporaryDirectory
+            .appending(path: "miri-cli-readonly-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+
+        let bundle = MiriCLIBundleInfo(
+            bundleID: AppIdentity.developerBundleID,
+            version: "2.0.0",
+            appName: "Miri Developer",
+            supportDirectory: temp)
+        let offline = StubAppControlClient(result: .failure(AppControlClientError.appNotRunning))
+
+        // With no config.toml on disk, read-only and failing commands do not create it.
+        for cmd in [
+            ["settings", "list"],
+            ["settings", "get", "inner_gap"],
+            ["rules", "list"],
+            ["shortcuts", "list"],
+            ["settings", "set", "auto_check_updates", "true"],
+            ["rules", "remove", "miri-rule-999"],
+        ] {
+            _ = await MiriCLI.run(arguments: cmd, bundleInfo: bundle, appClient: offline, layout: .positional)
+            #expect(
+                !FileManager.default.fileExists(atPath: bundle.configURL.path), "Command \(cmd) created config.toml")
+        }
+
+        // With a minimal hand-written config.toml, read-only, no-op, and failed commands leave bytes identical.
+        let minimal = "[miri]\ninner_gap = 6\n"
+        try minimal.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let originalBytes = try Data(contentsOf: bundle.configURL)
+
+        for cmd in [
+            ["settings", "list"],
+            ["settings", "get", "inner_gap"],
+            ["settings", "set", "inner_gap", "6"],
+            ["rules", "list"],
+            ["shortcuts", "list"],
+            ["settings", "set", "auto_check_updates", "true"],
+            ["rules", "remove", "nope"],
+        ] {
+            _ = await MiriCLI.run(arguments: cmd, bundleInfo: bundle, appClient: offline, layout: .positional)
+            let afterBytes = try Data(contentsOf: bundle.configURL)
+            #expect(afterBytes == originalBytes, "Command \(cmd) rewrote config.toml")
+            let files = try FileManager.default.contentsOfDirectory(atPath: temp.path)
+            #expect(files == ["config.toml"], "Command \(cmd) created extra files: \(files)")
+        }
+
+        // An actual offline mutation respects the injected reduceMotion flag.
+        let setReduced = await MiriCLI.run(
+            arguments: ["settings", "set", "inner_gap", "10"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional,
+            reduceMotion: { true })
+        #expect(setReduced.exitCode == 0)
+        let writtenText = try String(contentsOf: bundle.configURL, encoding: .utf8)
+        #expect(!writtenText.contains("animation_speed"))
+
+        // Inline engine tables (`options = { stack_limit = 3 }`) surface configuration_issue offline without rewriting disk,
+        // while still allowing unrelated settings to be updated or reset (matching live ConfigurationStore.update).
+        let inlineTable = "options = { stack_limit = 3 }\n"
+        try inlineTable.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let inlineBytes = try Data(contentsOf: bundle.configURL)
+        let getInline = await MiriCLI.run(
+            arguments: ["settings", "get", "stack_limit"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(getInline.exitCode == 0)
+        let inlineObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(getInline.stdout.utf8)) as? [String: Any])
+        #expect(inlineObj["configuration_issue"] as? String != nil)
+        #expect(try Data(contentsOf: bundle.configURL) == inlineBytes)
+
+        let setUnrelated = await MiriCLI.run(
+            arguments: ["settings", "set", "show_in_dock", "false"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(setUnrelated.exitCode == 0)
+        let setUnrelatedObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(setUnrelated.stdout.utf8)) as? [String: Any])
+        #expect(setUnrelatedObj["changed"] as? Bool == true)
+
+        let resetUnrelated = await MiriCLI.run(
+            arguments: ["settings", "reset", "show_in_dock"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(resetUnrelated.exitCode == 0)
+
+        // Setting the uneditable key itself (`stack_limit`) still fails cleanly.
+        let setBlocked = await MiriCLI.run(
+            arguments: ["settings", "set", "stack_limit", "4"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(setBlocked.exitCode == 1)
+
+        // Inline swipe gesture table with verified fingers_count and matching strip_gesture produces no false issue.
+        let inlineGesture = """
+            [miri]
+            strip_gesture = "three"
+
+            [swipe]
+            gesture = { fingers_count = 3, direction = "Natural", vertical = false, window_landing = false, target = "pointer" }
+            """
+        try inlineGesture.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let getGesture = await MiriCLI.run(
+            arguments: ["settings", "get", "strip_gesture"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(getGesture.exitCode == 0)
+        let getGestureObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(getGesture.stdout.utf8)) as? [String: Any])
+        #expect(getGestureObj["configuration_issue"] is NSNull)
+
+        // Inline options table omitting animation_speed matches Reduce Motion = true with no false issue.
+        let reducedEntries = [
+            "preset_column_widths = [0.25, 0.33, 0.5, 0.66, 0.75]",
+            "stack_limit = 5",
+            "stack_layout = \"split\"",
+            "maximized_window_side = \"right\"",
+            "focus_on_close = \"left\"",
+            "auto_center = false",
+            "shared_edge_slices = false",
+            "slide_window_pictures = false",
+            "focus_follows_mouse = false",
+            "mouse_follows_focus = false",
+            "display_layout_policy = \"restore\"",
+            "portable_display_transfer = false",
+            "new_window_width = 0.5",
+        ]
+        let reducedOptions = "options = { \(reducedEntries.joined(separator: ", ")) }\n"
+        try reducedOptions.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let getReduced = await MiriCLI.run(
+            arguments: ["settings", "get", "animations"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional,
+            reduceMotion: { true })
+        #expect(getReduced.exitCode == 0)
+        let getReducedObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(getReduced.stdout.utf8)) as? [String: Any])
+        #expect(getReducedObj["configuration_issue"] is NSNull)
+
+        // Hand-named exception tables (`miri-shortcut-exception-foo`) unexclude cleanly by bundle_id with accurate `changed`.
+        let customExclusion = """
+            [bindings]
+            window_center = "ctrl+alt+shift-z"
+
+            [windows.miri-shortcut-exception-foo]
+            title = ".*"
+            bundle_id = "com.example.foo"
+            bindings_passthrough = ["ctrl+alt+shift-z"]
+            """
+        try customExclusion.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let unexCustom = await MiriCLI.run(
+            arguments: ["shortcuts", "unexclude", "ctrl+alt+shift-z", "com.example.foo"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(unexCustom.exitCode == 0)
+        let unexCustomObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(unexCustom.stdout.utf8)) as? [String: Any])
+        #expect(unexCustomObj["changed"] as? Bool == true)
+        #expect((unexCustomObj["excluded_apps"] as? [String]) == [])
+    }
+
+    @Test func cliDocsSettingsTableMatchesMiriCLISettingKeySchema() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let docsURL = repoRoot.appending(path: "docs/cli.md")
+        let docs = try String(contentsOf: docsURL, encoding: .utf8)
+
+        for key in MiriCLISettingKey.allCases {
+            #expect(docs.contains("| `\(key.rawValue)` | `\(key.section)` | `\(key.typeName)` |"))
+        }
+        #expect(docs.contains("`\(MiriSettings.gapRange.lowerBound)...\(MiriSettings.gapRange.upperBound)`"))
+        #expect(
+            docs.contains(
+                "`\(MiriSettings.dimInactivePercentRange.lowerBound)...\(MiriSettings.dimInactivePercentRange.upperBound)`"
+            ))
+        #expect(
+            docs.contains(
+                "`\(MiriSettings.dockHideDelayMsRange.lowerBound)...\(MiriSettings.dockHideDelayMsRange.upperBound)`"
+            ))
     }
 }

@@ -60,6 +60,70 @@ public final class ConfigurationStore {
 
     public var windowRules: WindowRules? { document.map(WindowRules.init(document:)) }
 
+    /// Reads and validates the file without creating directories, creating `config.toml`, writing backups, or saving.
+    /// When the file does not exist yet, loads in-memory defaults (including default shortcuts) so read-only CLI queries
+    /// leave the filesystem untouched.
+    public func loadReadOnly(reduceMotion: Bool = false) {
+        document = nil
+        writtenGestureFingers = nil
+        let manager = FileManager.default
+        if !manager.fileExists(atPath: url.path) {
+            do {
+                let empty = try TOMLDocument(Self.header)
+                let withDefaults = (try? DefaultBinding.adding(to: empty, layout: layout)) ?? empty
+                document = withDefaults
+                settings = MiriSettings()
+                issue = nil
+            } catch {
+                issue = .unreadable(error.localizedDescription)
+            }
+            return
+        }
+        let text: String
+        do {
+            text = try String(contentsOf: url, encoding: .utf8)
+        } catch {
+            issue = .unreadable(error.localizedDescription)
+            return
+        }
+        do throws(ConfigurationIssue) {
+            let parsed: TOMLDocument
+            do { parsed = try TOMLDocument(text) } catch { throw .invalidTOML(error) }
+            let bindings = DefaultBinding.inspect(in: parsed, layout: layout)
+            let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
+            let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
+            let cheatSheetIssue = Shortcuts.applicationShortcutIssue(.cheatSheet, in: parsed, layout: layout)
+            if case .usable = bindings {
+                syncApplicationShortcuts(
+                    from: parsed, stopIssue: stopIssue, findIssue: findIssue, cheatSheetIssue: cheatSheetIssue)
+            }
+            let read = try MiriSettings(document: parsed)
+            if let issue = bindings.issue ?? stopIssue ?? findIssue ?? cheatSheetIssue { throw issue }
+            document = parsed
+            settings = read
+            issue = nil
+            // Run the same in-memory editability check as `load()` without committing to disk so inline engine tables
+            // such as `options = { stack_limit = 3 }` surface the same `.notEditable` issue offline.
+            do {
+                let applied = try read.applying(
+                    to: parsed, reduceMotion: reduceMotion, appBundleIdentifier: appBundleIdentifier,
+                    gestureFingers: gestureFingers(read))
+                if let path = applied.skipped.keys.filter({ !$0.hasPrefix("miri.") }).sorted().first {
+                    throw TOMLEditError.notEditable(path: path)
+                }
+                _ = try DefaultBinding.adding(to: applied.document, layout: layout)
+            } catch let error as TOMLEditError {
+                issue = .notEditable(error.description)
+            } catch let error as ConfigurationIssue {
+                issue = error
+            } catch {
+                issue = .notEditable(String(describing: error))
+            }
+        } catch {
+            issue = error
+        }
+    }
+
     /// Reads the file, creating it with defaults when it is missing, then writes any derived engine keys it lacks.
     public func load(reduceMotion: Bool) {
         document = nil

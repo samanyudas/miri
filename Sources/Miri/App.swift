@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingURLs: [URL] = []
     private var quitting = false
     private var terminationSignal: DispatchSourceSignal?
+    private var controlServer: UnixAppControlServer?
 
     override init() {
         let arguments = Array(CommandLine.arguments.dropFirst())
@@ -71,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onLicenseGateChanged = { [weak self] state in self?.presenter.applyLicenseGate(state) }
         model.openSetup = { [weak self] in self?.presenter.showSettings(.setup) }
         model.launch { [weak self] in self?.presenter.windowPicker.show() }
+        startControlServer()
         presenter.applyLicenseGate(model.license.gateState)
         didFinishLaunching = true
         if !pendingURLs.isEmpty {
@@ -103,8 +105,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard !quitting else { return .terminateLater }
         quitting = true
+        controlServer?.stop()
+        controlServer = nil
         model.prepareToQuit { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
+    }
+
+    private func startControlServer() {
+        let bundleID = model.bundle.bundleIdentifier ?? AppIdentity.releaseBundleID
+        let socketPath = AppControlPaths.socketPath(supportDirectory: model.paths.support, bundleID: bundleID)
+        let handler = AppControlHandler(model: model, presenter: presenter)
+        let server = UnixAppControlServer(
+            socketPath: socketPath,
+            dispatchHandler: { request in
+                await handler.handle(request)
+            })
+        do {
+            try server.start()
+            controlServer = server
+        } catch {
+            model.log.append(Data("Miri: app control socket unavailable: \(String(describing: error))\n".utf8))
+        }
     }
 
     /// `kill` sends SIGTERM, which by default ends the app at once, before the engine stops and windows recover.

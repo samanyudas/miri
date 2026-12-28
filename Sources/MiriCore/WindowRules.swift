@@ -759,10 +759,18 @@ public struct WindowRules: Sendable {
         return try document.removingTable(["windows", id])
     }
 
+    /// Computes the destination index for moving rule `id` by `offset`, rejecting integer overflow and out-of-range moves.
+    public func moveTargetIndex(for id: String, offset: Int) -> Int? {
+        guard offset != 0, let index = rules.firstIndex(where: { $0.id == id }) else { return nil }
+        let (target, overflow) = index.addingReportingOverflow(offset)
+        guard !overflow, rules.indices.contains(target), target != index else { return nil }
+        return target
+    }
+
     func moving(id: String, offset: Int) throws -> TOMLDocument {
-        guard let index = rules.firstIndex(where: { $0.id == id }) else { return document }
-        let target = index + offset
-        guard rules.indices.contains(target), index != target else { return document }
+        guard let index = rules.firstIndex(where: { $0.id == id }),
+            let target = moveTargetIndex(for: id, offset: offset)
+        else { return document }
         return try document.swappingTables(["windows", rules[index].id], ["windows", rules[target].id])
     }
 

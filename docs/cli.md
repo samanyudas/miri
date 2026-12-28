@@ -1,7 +1,10 @@
 # Miri CLI
 
-Miri bundles a `miri` command-line tool for sending window-management commands and querying strip state from shell scripts, Raycast Script Commands, Alfred, Stream Deck, BetterTouchTool, or status bars.
-The CLI talks directly to the running engine over Mach IPC and does not send synthetic keystrokes, so it works even when a shortcut is rebound or unbound.
+Miri bundles a `miri` command-line tool for window management, app lifecycle control, UI launchers, settings, Window Rules, keyboard shortcuts, state queries, and live event streaming.
+It works from shell scripts, AI coding agents, Raycast Script Commands, Alfred, Stream Deck, BetterTouchTool, or status bars.
+Window commands, queries, and event subscriptions talk directly to the running engine over Mach IPC without sending synthetic keystrokes, so they work even when a shortcut is rebound or unbound.
+App lifecycle, UI launchers, and live configuration commands talk to the running `Miri.app` over an owner-only (`0600`) local Unix domain socket (`app.sock`).
+When `Miri.app` is not running, `miri settings`, `miri rules`, and `miri shortcuts` automatically fall back to editing `config.toml` directly so scripts and agents can configure Miri offline.
 
 ## Installation
 
@@ -28,10 +31,10 @@ Alternatively, add `/Applications/Miri.app/Contents/Resources/bin` to your shell
 
 ### Bundle isolation
 
-Each app bundle's `miri` binary resolves its own `Contents/Info.plist` through symlinks and talks only to that bundle's engine Mach service:
+Each app bundle's `miri` binary resolves its own `Contents/Info.plist` through symlinks and talks only to that bundle's engine Mach service, app control socket, and `config.toml`:
 
-- `Miri.app/Contents/Resources/bin/miri` connects to `io.github.samanyudas.miri.engine`.
-- `Miri Developer.app/Contents/Resources/bin/miri` connects to `io.github.samanyudas.miri.dev.engine`.
+- `Miri.app/Contents/Resources/bin/miri` targets `io.github.samanyudas.miri.engine` and `~/Library/Application Support/Miri/`.
+- `Miri Developer.app/Contents/Resources/bin/miri` targets `io.github.samanyudas.miri.dev.engine` and `~/Library/Application Support/Miri Developer/`.
 
 There is no `--dev` flag.
 When developing Miri from source, invoke `.build/app/Miri Developer.app/Contents/Resources/bin/miri` directly.
@@ -40,17 +43,196 @@ When developing Miri from source, invoke `.build/app/Miri Developer.app/Contents
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Success. For `miri window`, exit `0` means the command was sent over Mach IPC (fire-and-forget), not that window animation or focus has completed. |
-| `1` | Runtime error, such as Miri not managing windows. |
-| `2` | Usage or invalid-argument error (unknown command, rejected command, or invalid arguments). |
+| `0` | Success (including idempotent no-ops). For `miri window`, exit `0` means the command was sent over Mach IPC (fire-and-forget), not that window animation or focus has completed. |
+| `1` | Runtime error, such as Miri not managing windows, Miri not running for `start`/`restart`/`open`, missing Screen Recording permission, or a setup/license blocker. |
+| `2` | Usage or validation error (unknown command, rejected command, invalid setting value, or invalid arguments). |
 
-When Miri is closed, paused, unlicensed, missing Accessibility permission, or stopped because of a competing window manager, `miri` exits `1` and writes the following message to stderr:
+All data and mutation commands (`query`, `subscribe`, `status`, `start`, `stop`, `restart`, `quit`, `open`, `settings`, `rules`, `shortcuts`) print deterministic sorted-key JSON with `"version": 1`.
+When Miri is closed, paused, unlicensed, missing Accessibility permission, or stopped because of a competing window manager, `miri window`, `miri query`, and `miri subscribe` exit `1` and write the following message to stderr:
 
 ```text
 Miri is not managing windows. Open Miri to see why.
 ```
 
-Because `miri window` is fire-and-forget, a script that needs updated layout geometry after sending a command should query state with `miri query state`.
+Because `miri window` is fire-and-forget, a script that needs updated layout geometry after sending a command should query state with `miri query state` or listen with `miri subscribe`.
+
+## App lifecycle
+
+```sh
+miri status
+miri start
+miri stop
+miri restart
+miri quit
+```
+
+| Command | Action |
+| --- | --- |
+| `miri status` | Prints JSON with `app_running`, `bundle_id`, `app_version`, `engine_state`, `engine_pid`, `engine_failure`, `stopped_by_user`, `license_state`, `start_blockers`, `setup_checks`, `configuration_issue`, and `config_path`. Succeeds with `app_running: false` when the app is closed. |
+| `miri start` | Starts window management (`status`: `started`, `already_running`, or `starting` if the engine is still coming up after the wait budget). Fails with exit `1` if the app is closed, unlicensed, failed to start, or blocked by a setup check. |
+| `miri stop` | Stops window management cleanly (`status`: `stopped`, `already_stopped`, `stopping` if the engine is still exiting after the wait budget, or `not_running` when the app is closed). |
+| `miri restart` | Restarts the bundled engine cleanly (`status`: `restarted`, or `restarting` if the new engine is still coming up after the wait budget). Fails with exit `1` if the app is closed, unlicensed, failed to start, or blocked by a setup check. |
+| `miri quit` | Quits Miri cleanly and recovers off-screen windows (`status`: `quitting`, or `not_running` when already closed). |
+
+## App UI
+
+```sh
+miri open find-window
+miri open cheat-sheet
+miri open diagnostics
+miri open settings [setup|general|layout|rules|shortcuts|gestures|diagnostics|license]
+```
+
+| Command | Action |
+| --- | --- |
+| `miri open find-window` | Opens the Find a Window picker on the active display (requires active window management; idempotent when already open). |
+| `miri open cheat-sheet` | Opens the Shortcut Cheat Sheet HUD (requires active window management; idempotent when already open). |
+| `miri open diagnostics` | Opens the standalone Diagnostics window to inspect or copy a redacted report (use `miri open settings diagnostics` for Settings > Diagnostics). |
+| `miri open settings [page]` | Opens Settings (on the last-visited page, or directly to `setup`, `general`, `layout`, `rules`, `shortcuts`, `gestures`, `diagnostics`, or `license`). Fails with exit `1` when unlicensed, except `miri open settings license` which opens the license activation window (`"opened": "license_gate"`). |
+
+## Settings (humans and agents)
+
+```sh
+miri settings schema
+miri settings list
+miri settings get <key>
+miri settings set <key> <value>
+miri settings reset [<key>]
+```
+
+Every control exposed in Miri Settings (General, Layout, Shortcuts, Gestures, and Sparkle Updates) can be discovered, inspected, updated, and reset from the CLI.
+When `Miri.app` is running, mutations apply live immediately (including login item sync, Dock icon visibility, Miri dock, dimming, and cheat-sheet refresh) and return `"applied_live": true`.
+`miri settings list` and `miri settings get` also include `"configuration_issue"` (`null` when the file is clean, or an error string if `config.toml` has an issue).
+Live mutations on `launch_at_login` include `"login_item_notice"` (for example if macOS requires Login Items approval or Miri is outside `/Applications`), and live mutations on `strip_gesture` or `reverse_swipe` include `"gesture_active"`, `"gesture_state"` (`off`, `enabled`, `needs_test`, or `conflict`), and `"gesture_detail"`.
+When `Miri.app` is not running, read-only commands never create or rewrite `config.toml`, and mutations update `config.toml` directly (`"applied_live": false`) while preserving any verified `[swipe.gesture].fingers_count` when gesture settings do not change.
+AI agents can run `miri settings schema` first (works without a running app) to discover every setting key, section, type, allowed values, default, and whether Screen Recording permission is required.
+Hyphens and underscores are accepted interchangeably in keys and enum values (for example `inner-gap` and `inner_gap`, or `full-height` and `full_height`).
+
+| Key | Section | Type | Allowed values |
+| --- | --- | --- | --- |
+| `launch_at_login` | `general` | `bool` | `true \| false` |
+| `show_in_dock` | `general` | `bool` | `true \| false` |
+| `focus_follows_mouse` | `general` | `bool` | `true \| false` |
+| `mouse_follows_focus` | `general` | `bool` | `true \| false` |
+| `auto_check_updates` | `general` | `bool` | `true \| false` (direct DMG release builds only; requires running app) |
+| `auto_install_updates` | `general` | `bool` | `true \| false` (direct DMG release builds only; requires running app) |
+| `inner_gap` | `layout` | `int` | `0...32` |
+| `outer_gap` | `layout` | `int` | `0...32` |
+| `width_presets` | `layout` | `number[]` | 1..10 increasing ratios in `0.05...1.0` (e.g. `0.25,0.33,0.5,0.66,0.75`) |
+| `new_window_width` | `layout` | `ratio_or_app` | Ratio in `(0, 1]` or `app` |
+| `stack_limit` | `layout` | `int_or_fit` | Integer `>= 1` or `fit` |
+| `stack_layout` | `layout` | `enum` | `split \| full_height` |
+| `maximized_window_side` | `layout` | `enum` | `left \| right` |
+| `focus_on_close` | `layout` | `enum` | `left \| right` |
+| `auto_center` | `layout` | `enum` | `off \| wide \| always` (aliases `false`, `true`) |
+| `focus_border` | `layout` | `bool` | `true \| false` |
+| `focus_border_color` | `layout` | `hex_color` | `#RRGGBB` |
+| `focus_border_width` | `layout` | `number` | Number `>= 0` |
+| `animations` | `layout` | `bool` | `true \| false` |
+| `shared_edge_slices` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
+| `slide_window_pictures` | `layout` | `bool` | `true \| false` (requires Screen Recording permission to enable; never prompts) |
+| `dim_inactive_windows` | `layout` | `bool` | `true \| false` |
+| `dim_inactive_percent` | `layout` | `int` | `10...80` |
+| `dim_floating_windows` | `layout` | `bool` | `true \| false` |
+| `miri_dock` | `layout` | `bool` | `true \| false` |
+| `miri_dock_placement` | `layout` | `enum` | `top_left \| left \| right \| bottom` |
+| `miri_dock_visibility` | `layout` | `enum` | `contextual_peek \| always` |
+| `miri_dock_hide_delay_ms` | `layout` | `int` | `200...3000` |
+| `miri_dock_dim_inactive` | `layout` | `bool` | `true \| false` |
+| `display_layout_policy` | `layout` | `enum` | `restore \| keep \| rules` |
+| `portable_display_transfer` | `layout` | `bool` | `true \| false` |
+| `cheat_sheet_hold` | `shortcuts` | `bool` | `true \| false` |
+| `strip_gesture` | `gestures` | `enum` | `off \| three \| four` |
+| `reverse_swipe` | `gestures` | `bool` | `true \| false` |
+| `strip_scrolling` | `gestures` | `enum` | `continuous \| window` |
+| `swipe_target` | `gestures` | `enum` | `pointer \| focused` |
+
+Examples:
+
+```sh
+miri settings schema
+miri settings get inner_gap
+miri settings set inner_gap 12
+miri settings set stack_layout full_height
+miri settings set width_presets 0.33,0.5,0.66
+miri settings set miri_dock_placement left
+miri settings reset inner_gap
+```
+
+Screen Recording settings (`shared_edge_slices` and `slide_window_pictures`) can always be disabled from the CLI, and can be enabled only when `Miri.app` is running and macOS has already granted Screen Recording permission.
+The CLI never triggers a macOS permission prompt.
+
+## Window Rules
+
+```sh
+miri rules list
+miri rules add --bundle-id <id> [options...]
+miri rules update <rule-id> [options...]
+miri rules remove <rule-id>
+miri rules move <rule-id> (--up | --down | --offset <int>)
+```
+
+Every rule added by Miri carries a stable `id` returned by `miri rules list` and `miri rules add`.
+Custom hand-edited `[windows]` entries without a Miri ID are left untouched.
+
+Options for `miri rules add` and `miri rules update`:
+
+| Option | Meaning |
+| --- | --- |
+| `--bundle-id <id>` | App bundle identifier (required for `add`). |
+| `--match-all` | Match every window of the app (default for `add`). |
+| `--identifier <value>` | Match exact `AXIdentifier`. |
+| `--subrole <value>` | Match exact `AXSubrole`. |
+| `--exact-title <value>` | Match exact window title. |
+| `--title-contains <value>` | Match window title substring. |
+| `--placement <float\|keep-tiled\|none>` | Float the window, force it tiled, or leave placement unset (defaults to `float` on `add` when no other effect is passed). |
+| `--open-in-background <true\|false>` | Open matched windows without stealing focus. |
+| `--display <built-in\|external\|main\|name-or-uuid>` | Target display for matched windows. |
+| `--clear-display` | (`update` only) Remove the display target. |
+| `--width <ratio\|complement-focused>` | Initial column width ratio in `(0, 1]` or `complement-focused`. |
+| `--clear-width` | (`update` only) Remove the initial width. |
+
+Examples:
+
+```sh
+miri rules add --bundle-id com.apple.calculator --placement float
+miri rules add --bundle-id com.apple.Safari --placement keep-tiled --display external --width 0.5
+miri rules list
+miri rules update miri-rule-1 --open-in-background true --clear-width
+miri rules move miri-rule-2 --up
+miri rules remove miri-rule-1
+```
+
+## Shortcuts
+
+```sh
+miri shortcuts list
+miri shortcuts add <action> <chord> [--allow-system-conflict]
+miri shortcuts remove <action> <chord>
+miri shortcuts move <action> <chord> [--allow-system-conflict]
+miri shortcuts exclude <chord> <bundle-id>
+miri shortcuts unexclude <chord> <bundle-id>
+miri shortcuts reset
+```
+
+Action names match the engine `[bindings]` keys (such as `window_focus_east` or `window_center`) plus app actions `find_window`, `cheat_sheet`, and `stop`.
+Run `miri shortcuts list` to see every valid action name, its current chords, any per-app exclusions, and any custom bindings.
+Chords use Miri's `config.toml` syntax (for example `ctrl+alt-h`, `ctrl+alt+shift-leftarrow`, or `hyper-c`).
+If a chord is already assigned to another action, `miri shortcuts add` fails with exit `1` and tells you to use `miri shortcuts move` to reassign it cleanly.
+If a chord conflicts with an enabled macOS system shortcut, `add` and `move` fail with exit `1` unless `--allow-system-conflict` is passed.
+`miri shortcuts exclude` requires the chord to be assigned to an action first.
+
+Examples:
+
+```sh
+miri shortcuts list
+miri shortcuts add window_center ctrl+alt-g
+miri shortcuts move find_window ctrl+alt-p
+miri shortcuts exclude ctrl+alt-h com.apple.Terminal
+miri shortcuts unexclude ctrl+alt-h com.apple.Terminal
+miri shortcuts remove window_center ctrl+alt-g
+miri shortcuts reset
+```
 
 ## Window commands
 
@@ -97,16 +279,23 @@ To cross between displays from the CLI, use `focusdisplay`, `movedisplay`, `focu
 | `miri window snap` | Fit the focused window within the visible viewport. |
 | `miri window copyrule` | Copy a `[windows]` rule for the focused window to the clipboard. |
 
-Non-window engine commands (`quit`, `restart`, `showmenu`, `hidemenu`, `printstate`, `mouse`, `state`, `subscribe`) and dropped Paneru commands (`tabbeddisplay`, `virtual*`) are rejected with exit code `2`.
+Disallowed internal engine commands (`showmenu`, `hidemenu`, `printstate`, `mouse`, `state`, `send-cmd`) and dropped Paneru commands (`tabbeddisplay`, `virtual*`, `window quit`, `window restart`) are rejected with exit code `2`.
 
 ## Querying state
 
 ```sh
 miri query state
+miri query active
+miri query on-screen
 ```
 
-Prints a single compact JSON document to stdout with deterministic key ordering.
-Other query subcommands are not supported and exit `2`.
+Each query prints a single compact JSON document to stdout with deterministic key ordering and `"version": 1`.
+
+| Command | Payload |
+| --- | --- |
+| `miri query state` | Full snapshot: `version`, `timestamp`, `active`, and `strips`. |
+| `miri query active` | Active display, Space, and focused window only: `version`, `timestamp`, and `active`. |
+| `miri query on-screen` | Currently visible windows ordered left-to-right per display (`display_id`, `frame.x`, `window_id`): `version`, `timestamp`, and `windows`. |
 
 ### JSON schema (`version: 1`)
 
@@ -170,6 +359,34 @@ window_id=$(miri query state | jq -r '.strips[].windows[] | select(.bundle_id ==
 [ -n "$window_id" ] && miri window focus id "$window_id"
 ```
 
+## Live event streaming
+
+```sh
+miri subscribe [--count <N>]
+```
+
+Streams live Miri state events as newline-delimited JSON (NDJSON), one compact JSON object per line with `"version": 1`.
+Pass `--count <N>` to stop cleanly with exit `0` after receiving `N` events.
+Pressing `Ctrl-C` (`SIGINT`), sending `SIGTERM`, or closing the downstream pipe (`SIGPIPE`) stops cleanly with exit `0`.
+If the engine is not running or disconnects unexpectedly, `miri subscribe` exits `1`.
+
+Events follow an allowlisted `version: 1` schema (internal HUD hold events, unknown engine events, and engine-internal fields are dropped):
+
+| Event | Fields (in addition to `version` and `event`) |
+| --- | --- |
+| `window_focused` | `window_id`, `bundle_id`, `title` (each nullable). |
+| `on_screen_changed` | `active` (same shape as `query active`) and `windows` (same window shape as `query on-screen`). |
+| `windows_changed` | `active` (same shape as `query active`). |
+| `strip_changed` | `active` (same shape as `query active`). |
+| `window_title_changed` | `window_id`, `title`. |
+| `display_changed` | `display_id` (nullable). |
+
+Example printing focused bundle IDs as focus moves:
+
+```sh
+miri subscribe | jq -r --unbuffered 'select(.event == "window_focused") | .bundle_id // empty'
+```
+
 ## Raycast Script Commands
 
 Save any of the scripts below into your Raycast Script Commands directory and mark them executable (`chmod +x <script>.sh`).
@@ -192,21 +409,39 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 miri window center
 ```
 
-### Send column to next display
+### Toggle Miri dock
 
 ```sh
 #!/bin/bash
 
 # Required parameters:
 # @raycast.schemaVersion 1
-# @raycast.title Send Window to Next Display
+# @raycast.title Toggle Miri Dock
 # @raycast.mode silent
 
 # Optional parameters:
 # @raycast.packageName Miri
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-miri window nextdisplay
+current=$(miri settings get miri_dock | python3 -c 'import json,sys; print("false" if json.load(sys.stdin)["value"] else "true")')
+miri settings set miri_dock "$current" >/dev/null
+```
+
+### Open Find a Window
+
+```sh
+#!/bin/bash
+
+# Required parameters:
+# @raycast.schemaVersion 1
+# @raycast.title Miri: Find a Window
+# @raycast.mode silent
+
+# Optional parameters:
+# @raycast.packageName Miri
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+miri open find-window >/dev/null
 ```
 
 ### Show focused window summary
@@ -223,7 +458,7 @@ miri window nextdisplay
 # @raycast.packageName Miri
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-state=$(miri query state) || exit $?
+state=$(miri query active) || exit $?
 python3 -c '
 import json, sys
 active = json.loads(sys.argv[1]).get("active", {})

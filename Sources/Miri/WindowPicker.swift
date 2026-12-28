@@ -21,6 +21,16 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         self.model = model
     }
 
+    /// Shows the picker idempotently (brings an already-open picker to the front without closing it).
+    func present() {
+        if let panel {
+            panel.makeKeyAndOrderFront(nil)
+            focusSearchFieldIfReady(in: panel)
+            return
+        }
+        show()
+    }
+
     func show() {
         if panel != nil {
             close()

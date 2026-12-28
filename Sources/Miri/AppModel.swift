@@ -156,13 +156,27 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored lazy var conflictBanner = ConflictBannerController()
     @ObservationIgnored var openSetup: () -> Void = {}
     @ObservationIgnored var findWindow: () -> Void = {}
-    @ObservationIgnored let defaults = UserDefaults.standard
+    @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored let enableGlobalHotKeys: Bool
 
-    init(bundle: Bundle = .main, startUpdater: Bool = true) {
+    var isEngineStopping: Bool { supervisor.isStopping }
+
+    init(
+        bundle: Bundle = .main,
+        startUpdater: Bool = true,
+        supportDirectory: URL? = nil,
+        defaults: UserDefaults = .standard,
+        licenseConfiguration: LicenseConfiguration? = nil,
+        enableGlobalHotKeys: Bool = true
+    ) {
         self.bundle = bundle
+        self.defaults = defaults
+        self.enableGlobalHotKeys = enableGlobalHotKeys
         let identifier = bundle.bundleIdentifier ?? AppIdentity.releaseBundleID
         let name = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Miri"  // Not interface text
-        let support = URL.applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
+        let support =
+            supportDirectory
+            ?? URL.applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
         paths = EnginePaths(
             executable: Self.engineExecutableURL(in: bundle), support: support,
             serviceName: AppIdentity.engineServiceName(for: identifier))
@@ -176,10 +190,12 @@ enum SettingsTab: String, CaseIterable {
             defaults.string(forKey: SettingsTab.defaultsKey).flatMap(SettingsTab.init(rawValue:)) ?? .general
         let stopped = defaults.bool(forKey: Self.stoppedKey)
         stoppedByUser = stopped
-        let licenseConfig = LicenseConfiguration.resolve(
-            bundleIdentifier: bundle.bundleIdentifier,
-            infoDictionary: bundle.infoDictionary ?? [:]
-        )
+        let licenseConfig =
+            licenseConfiguration
+            ?? LicenseConfiguration.resolve(
+                bundleIdentifier: bundle.bundleIdentifier,
+                infoDictionary: bundle.infoDictionary ?? [:]
+            )
         let hardwareUUID = DeviceIdentity.hardwareUUID()
         let licenseStorage = EncryptedFileLicenseStorage(
             fileURL: support.appending(path: "license.dat"),
@@ -493,14 +509,15 @@ enum SettingsTab: String, CaseIterable {
 
     /// The app starts without a Dock icon, from `LSUIElement`, so a hidden icon never shows during a launch.
     private func showDockIcon(_ shown: Bool) {
+        guard let app = NSApp else { return }
         let policy: NSApplication.ActivationPolicy = shown ? .regular : .accessory
-        guard NSApp.activationPolicy() != policy else { return }
-        let wasActive = NSApp.isActive
-        NSApp.setActivationPolicy(policy)
+        guard app.activationPolicy() != policy else { return }
+        let wasActive = app.isActive
+        app.setActivationPolicy(policy)
         // Hiding the icon from Settings must keep Settings in front. A file edit made in another app must not take focus.
         // The policy change can hand the front to another app, and the plain activate() did not take it back after an
         // Accessibility press, as VoiceOver sends.
-        if wasActive { NSApp.activate(ignoringOtherApps: true) }
+        if wasActive { app.activate(ignoringOtherApps: true) }
     }
 
     private static func stopTimeout(for blockers: [SetupCheck]) -> Duration {
