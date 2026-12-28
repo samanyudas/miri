@@ -95,6 +95,17 @@ protocol EngineTransport: Sendable {
     func queryState(timeout: Duration) async throws -> EngineQueryState
     func send(_ request: EngineRequest, timeout: Duration) async throws
     func openEventStream() -> AsyncStream<MiriDockEngineEvent>
+    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error>
+}
+
+extension EngineTransport {
+    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error> {
+        AsyncThrowingStream { continuation in
+            // Not interface text
+            continuation.finish(
+                throwing: EngineClientError.transportFailed("Event JSON streaming not supported."))
+        }
+    }
 }
 
 /// Typed client for `miri-engine` IPC queries, window commands, and event subscriptions.
@@ -150,6 +161,12 @@ public struct EngineClient: Sendable {
 
     public func sendWindowOperation(_ operation: EngineWindowOperation) async throws {
         try await transport.send(.window(operation), timeout: requestTimeout)
+    }
+
+    /// Opens a single raw engine event JSON stream without auto-reconnecting, failing immediately
+    /// if the engine Mach service is unavailable. Used by `miri subscribe`.
+    public func subscribeEventJSON() -> AsyncThrowingStream<Data, any Error> {
+        transport.openEventJSONStream()
     }
 
     /// Streams decoded engine state events, reconnecting with bounded exponential backoff until cancelled.

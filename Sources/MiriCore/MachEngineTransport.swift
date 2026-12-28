@@ -103,6 +103,16 @@ final class MachEngineTransport: EngineTransport, Sendable {
         }
     }
 
+    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error> {
+        return AsyncThrowingStream { continuation in
+            let session = MachRawJSONSubscriptionSession(transport: self, continuation: continuation)
+            continuation.onTermination = { _ in
+                session.stop()
+            }
+            session.start()
+        }
+    }
+
     /// Borrows a retained send right to the engine's Mach service port; caller MUST `mach_port_deallocate` it.
     private func borrowServicePort(forceRefresh: Bool) throws -> mach_port_t {
         let selfTask = mach_task_self_
@@ -680,6 +690,139 @@ private final class MachSubscriptionSession: Sendable {
                 continue
             case .message(let event):
                 continuation.yield(event)
+            }
+        }
+    }
+}
+
+private final class MachRawJSONSubscriptionSession: Sendable {
+    private struct State {
+        var source: (any DispatchSourceMachReceive)?
+        var stopped = false
+    }
+
+    private let transport: MachEngineTransport
+    private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    private let queue = DispatchQueue(label: "io.github.samanyudas.miri.mach-subscribe-json", qos: .userInitiated)
+    private let state = Mutex(State())
+
+    init(transport: MachEngineTransport, continuation: AsyncThrowingStream<Data, any Error>.Continuation) {
+        self.transport = transport
+        self.continuation = continuation
+    }
+
+    func start() {
+        queue.async {
+            self.connectOnQueue()
+        }
+    }
+
+    func stop(throwing error: (any Error)? = nil) {
+        let shouldFinish = state.withLock { current -> Bool in
+            guard !current.stopped else { return false }
+            current.stopped = true
+            current.source?.cancel()
+            current.source = nil
+            return true
+        }
+        guard shouldFinish else { return }
+        if let error {
+            continuation.finish(throwing: error)
+        } else {
+            continuation.finish()
+        }
+    }
+
+    private func connectOnQueue() {
+        if state.withLock({ $0.stopped }) {
+            return
+        }
+
+        let selfTask = mach_task_self_
+        var subPort = mach_port_name_t(MACH_PORT_NULL)
+        let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &subPort)
+        guard allocRc == KERN_SUCCESS else {
+            // Not interface text
+            stop(throwing: EngineClientError.transportFailed("Failed to allocate Mach receive port (\(allocRc))"))
+            return
+        }
+
+        do {
+            try transport.sendWithRetry(
+                payload: PaneruWire.subscribePayload,
+                replyPort: nil,
+                carryPort: subPort,
+                timeoutMs: 1_000)
+        } catch {
+            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
+            stop(throwing: error)
+            return
+        }
+
+        var previous = mach_port_t(MACH_PORT_NULL)
+        let notifyRc = mach_port_request_notification(
+            selfTask,
+            subPort,
+            MACH_NOTIFY_NO_SENDERS,
+            1,
+            subPort,
+            mach_msg_type_name_t(MACH_MSG_TYPE_MAKE_SEND_ONCE),
+            &previous)
+        if previous != mach_port_t(MACH_PORT_NULL) {
+            mach_port_deallocate(selfTask, previous)
+        }
+        guard notifyRc == KERN_SUCCESS else {
+            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
+            // Not interface text
+            stop(throwing: EngineClientError.transportFailed("Failed to arm Mach notification (\(notifyRc))"))
+            return
+        }
+
+        let source = DispatchSource.makeMachReceiveSource(port: subPort, queue: queue)
+        source.setEventHandler { [weak self] in
+            self?.drainEvents(port: subPort)
+        }
+        source.setCancelHandler {
+            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
+        }
+
+        let alreadyStopped = state.withLock { current -> Bool in
+            if current.stopped {
+                source.cancel()
+                source.resume()
+                return true
+            }
+            current.source = source
+            source.resume()
+            return false
+        }
+        if alreadyStopped {
+            return
+        }
+    }
+
+    private func drainEvents(port: mach_port_name_t) {
+        while !state.withLock({ $0.stopped }) {
+            let result = machTryReceiveOolMessage(from: port) { buffer in
+                try PaneruWire.decodeSubscribeEventJSON(Data(buffer))
+            }
+            switch result {
+            case .wouldBlock:
+                return
+            case .peerGone:
+                stop()
+                return
+            case .failed(let error, let payloadByteCount):
+                if !state.withLock({ $0.stopped }) {
+                    transport.reportEventDecodeFailure(error, payloadByteCount: payloadByteCount)
+                }
+                if case .transportFailed = error {
+                    stop(throwing: error)
+                    return
+                }
+                continue
+            case .message(let payload):
+                continuation.yield(payload)
             }
         }
     }
