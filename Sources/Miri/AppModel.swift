@@ -157,16 +157,21 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored var openSetup: () -> Void = {}
     @ObservationIgnored var findWindow: () -> Void = {}
     @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored let enableGlobalHotKeys: Bool
+
+    var isEngineStopping: Bool { supervisor.isStopping }
 
     init(
         bundle: Bundle = .main,
         startUpdater: Bool = true,
         supportDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
-        licenseConfiguration: LicenseConfiguration? = nil
+        licenseConfiguration: LicenseConfiguration? = nil,
+        enableGlobalHotKeys: Bool = true
     ) {
         self.bundle = bundle
         self.defaults = defaults
+        self.enableGlobalHotKeys = enableGlobalHotKeys
         let identifier = bundle.bundleIdentifier ?? AppIdentity.releaseBundleID
         let name = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Miri"  // Not interface text
         let support =

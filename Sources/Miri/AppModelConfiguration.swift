@@ -25,6 +25,7 @@ extension AppModel {
     }
 
     func registerApplicationShortcuts() {
+        guard enableGlobalHotKeys else { return }
         let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let stop = ApplicationShortcutFilter.activeChords(
             from: store.stopChordsToRegister,

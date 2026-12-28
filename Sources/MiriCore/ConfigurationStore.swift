@@ -102,6 +102,23 @@ public final class ConfigurationStore {
             document = parsed
             settings = read
             issue = nil
+            // Run the same in-memory editability check as `load()` without committing to disk so inline engine tables
+            // such as `options = { stack_limit = 3 }` surface the same `.notEditable` issue offline.
+            do {
+                let applied = try read.applying(
+                    to: parsed, reduceMotion: false, appBundleIdentifier: appBundleIdentifier,
+                    gestureFingers: gestureFingers(read))
+                if let path = applied.skipped.keys.filter({ !$0.hasPrefix("miri.") }).sorted().first {
+                    throw TOMLEditError.notEditable(path: path)
+                }
+                _ = try DefaultBinding.adding(to: applied.document, layout: layout)
+            } catch let error as TOMLEditError {
+                issue = .notEditable(error.description)
+            } catch let error as ConfigurationIssue {
+                issue = error
+            } catch {
+                issue = .notEditable(String(describing: error))
+            }
         } catch {
             issue = error
         }

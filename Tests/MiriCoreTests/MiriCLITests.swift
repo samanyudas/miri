@@ -1037,10 +1037,27 @@ struct MiriCLIRunnerTests {
                 arguments: cmd,
                 bundleInfo: sampleBundle,
                 appClient: offlineClient,
-                isAppRunning: { _ in true })
+                isAppRunning: { _ in true },
+                appTransitionRetryLimit: .zero)
             #expect(res.exitCode == 1)
-            #expect(res.stderr.contains("control socket is unavailable"))
+            #expect(res.stderr.contains("control socket is not accepting connections"))
         }
+
+        // If the app finishes quitting during the brief retry window, `status` converges cleanly to app_running: false.
+        let polls = Mutex(0)
+        let quittingStatus = await MiriCLI.run(
+            arguments: ["status"],
+            bundleInfo: sampleBundle,
+            appClient: offlineClient,
+            isAppRunning: { _ in
+                polls.withLock { count in
+                    count += 1
+                    return count <= 1
+                }
+            },
+            appTransitionRetryLimit: .milliseconds(500))
+        #expect(quittingStatus.exitCode == 0)
+        #expect(quittingStatus.stdout.contains("\"app_running\":false"))
     }
 
     @Test func settingsSchemaAndOfflineSettingsMutationsPreserveGestureFingers() async throws {
@@ -1342,6 +1359,43 @@ struct MiriCLIRunnerTests {
         #expect(setReduced.exitCode == 0)
         let writtenText = try String(contentsOf: bundle.configURL, encoding: .utf8)
         #expect(!writtenText.contains("animation_speed"))
+
+        // Inline engine tables (`options = { stack_limit = 3 }`) surface configuration_issue offline without rewriting disk.
+        let inlineTable = "options = { stack_limit = 3 }\n"
+        try inlineTable.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let inlineBytes = try Data(contentsOf: bundle.configURL)
+        let getInline = await MiriCLI.run(
+            arguments: ["settings", "get", "stack_limit"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(getInline.exitCode == 0)
+        let inlineObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(getInline.stdout.utf8)) as? [String: Any])
+        #expect(inlineObj["configuration_issue"] as? String != nil)
+        #expect(try Data(contentsOf: bundle.configURL) == inlineBytes)
+
+        // Hand-named exception tables (`miri-shortcut-exception-foo`) unexclude cleanly by bundle_id with accurate `changed`.
+        let customExclusion = """
+            [bindings]
+            window_center = "ctrl+alt+shift-z"
+
+            [windows.miri-shortcut-exception-foo]
+            title = ".*"
+            bundle_id = "com.example.foo"
+            bindings_passthrough = ["ctrl+alt+shift-z"]
+            """
+        try customExclusion.write(to: bundle.configURL, atomically: true, encoding: .utf8)
+        let unexCustom = await MiriCLI.run(
+            arguments: ["shortcuts", "unexclude", "ctrl+alt+shift-z", "com.example.foo"],
+            bundleInfo: bundle,
+            appClient: offline,
+            layout: .positional)
+        #expect(unexCustom.exitCode == 0)
+        let unexCustomObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(unexCustom.stdout.utf8)) as? [String: Any])
+        #expect(unexCustomObj["changed"] as? Bool == true)
+        #expect((unexCustomObj["excluded_apps"] as? [String]) == [])
     }
 
     @Test func cliDocsSettingsTableMatchesMiriCLISettingKeySchema() throws {

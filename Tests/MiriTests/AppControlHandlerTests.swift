@@ -33,7 +33,8 @@ import Testing
             startUpdater: false,
             supportDirectory: tempDir,
             defaults: defaults,
-            licenseConfiguration: licenseConfig)
+            licenseConfiguration: licenseConfig,
+            enableGlobalHotKeys: false)
         model.reloadConfiguration(syncLoginItemIfChanged: false)
         let presenter = WindowPresenter(model: model)
         let quitFlag = QuitFlag()

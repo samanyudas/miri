@@ -4,8 +4,9 @@ import MiriCore
 /// Dispatches local `miri` CLI control requests onto `AppModel` and `WindowPresenter` on the main actor.
 @MainActor
 final class AppControlHandler {
-    private static let lifecycleWaitLimit: Duration = .seconds(3)
+    private static let lifecycleBudget: Duration = .seconds(4)
     private static let lifecyclePollStep: Duration = .milliseconds(50)
+    private static let readinessProbeTimeout: Duration = .milliseconds(500)
 
     private let model: AppModel
     private let presenter: WindowPresenter
@@ -118,7 +119,7 @@ final class AppControlHandler {
             // Not interface text
             return Self.errorResponse("Miri requires an active license. Open Miri to activate.")
         }
-        if case .running(let pid) = model.engineState, !model.stoppedByUser {
+        if case .running(let pid) = model.engineState, !model.stoppedByUser, !model.isEngineStopping {
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
@@ -127,6 +128,9 @@ final class AppControlHandler {
                     "engine_pid": .int(Int(pid)),
                 ]))
         }
+        let stoppingPID: Int32? =
+            if model.isEngineStopping, case .running(let pid) = model.engineState { pid } else { nil }
+        let deadline = ContinuousClock.now + Self.lifecycleBudget
         model.start()
         if !model.startBlockers.isEmpty {
             let names = model.startBlockers.map(\.title).joined(separator: ", ")
@@ -134,11 +138,15 @@ final class AppControlHandler {
             return Self.errorResponse(
                 "Cannot start window management because setup blockers are active: \(names).")
         }
-        await waitUntil(limit: Self.lifecycleWaitLimit) {
+        await waitUntil(deadline: deadline) {
             if !self.model.startBlockers.isEmpty { return true }
             switch self.model.engineState {
-            case .running, .failed: return true
-            case .restarting, .stopped: return false
+            case .running(let pid):
+                return !self.model.isEngineStopping && (stoppingPID == nil || pid != stoppingPID)
+            case .failed:
+                return true
+            case .restarting, .stopped:
+                return false
             }
         }
         if !model.startBlockers.isEmpty {
@@ -149,12 +157,23 @@ final class AppControlHandler {
         }
         switch model.engineState {
         case .running(let pid):
+            let isFreshEngine = !model.isEngineStopping && (stoppingPID == nil || pid != stoppingPID)
+            if isFreshEngine {
+                await waitUntilEngineReady(deadline: deadline)
+                return MiriCLIConfig.encodeJSON(
+                    .object([
+                        "version": .int(MiriCLIConfig.schemaVersion),
+                        "status": .string("started"),
+                        "engine_state": .string("running"),
+                        "engine_pid": .int(Int(pid)),
+                    ]))
+            }
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string("started"),
-                    "engine_state": .string("running"),
-                    "engine_pid": .int(Int(pid)),
+                    "status": .string("starting"),
+                    "engine_state": .string("restarting"),
+                    "engine_pid": .null,
                 ]))
         case .failed(let reason):
             // Not interface text
@@ -182,8 +201,9 @@ final class AppControlHandler {
                     "engine_state": .string("stopped"),
                 ]))
         }
+        let deadline = ContinuousClock.now + Self.lifecycleBudget
         model.stop()
-        await waitUntil(limit: Self.lifecycleWaitLimit) {
+        await waitUntil(deadline: deadline) {
             !self.model.engineState.isRunning
         }
         let stillRunning = model.engineState.isRunning
@@ -202,6 +222,7 @@ final class AppControlHandler {
         }
         let previousPID: Int32? =
             if case .running(let pid) = model.engineState { pid } else { nil }
+        let deadline = ContinuousClock.now + Self.lifecycleBudget
         model.restart()
         if !model.startBlockers.isEmpty {
             let names = model.startBlockers.map(\.title).joined(separator: ", ")
@@ -209,11 +230,11 @@ final class AppControlHandler {
             return Self.errorResponse(
                 "Cannot restart window management because setup blockers are active: \(names).")
         }
-        await waitUntil(limit: Self.lifecycleWaitLimit) {
+        await waitUntil(deadline: deadline) {
             if !self.model.startBlockers.isEmpty { return true }
             switch self.model.engineState {
             case .running(let pid):
-                return previousPID == nil || pid != previousPID
+                return !self.model.isEngineStopping && (previousPID == nil || pid != previousPID)
             case .failed:
                 return true
             case .restarting, .stopped:
@@ -228,18 +249,24 @@ final class AppControlHandler {
         }
         switch model.engineState {
         case .running(let pid):
-            let isNewEngine = previousPID == nil || pid != previousPID
+            let isNewEngine = !model.isEngineStopping && (previousPID == nil || pid != previousPID)
             if isNewEngine {
-                // Give the newly spawned engine a brief window to bind its Mach service so
-                // `miri restart && miri query state` succeeds immediately.
-                await waitUntilEngineReady(limit: .seconds(2))
+                // Share the same total deadline so restart never outruns the client socket timeout.
+                await waitUntilEngineReady(deadline: deadline)
+                return MiriCLIConfig.encodeJSON(
+                    .object([
+                        "version": .int(MiriCLIConfig.schemaVersion),
+                        "status": .string("restarted"),
+                        "engine_state": .string("running"),
+                        "engine_pid": .int(Int(pid)),
+                    ]))
             }
             return MiriCLIConfig.encodeJSON(
                 .object([
                     "version": .int(MiriCLIConfig.schemaVersion),
-                    "status": .string(isNewEngine ? "restarted" : "restarting"),
-                    "engine_state": .string(isNewEngine ? "running" : "restarting"),
-                    "engine_pid": .int(Int(pid)),
+                    "status": .string("restarting"),
+                    "engine_state": .string("restarting"),
+                    "engine_pid": .null,
                 ]))
         case .failed(let reason):
             // Not interface text
@@ -269,23 +296,25 @@ final class AppControlHandler {
         return AppControlDispatchResult(response, afterSend: requestQuit)
     }
 
-    private func waitUntil(limit: Duration, condition: () -> Bool) async {
-        let deadline = ContinuousClock.now + limit
+    private func waitUntil(deadline: ContinuousClock.Instant, condition: () -> Bool) async {
         while !condition(), ContinuousClock.now < deadline {
             // Poll: EngineSupervisor transitions asynchronously via child exit callbacks with no completion hook.
             try? await Task.sleep(for: Self.lifecyclePollStep)
         }
     }
 
-    private func waitUntilEngineReady(limit: Duration) async {
-        let deadline = ContinuousClock.now + limit
+    private func waitUntilEngineReady(deadline: ContinuousClock.Instant) async {
         while ContinuousClock.now < deadline {
-            guard model.engineState.isRunning else { return }
+            guard model.engineState.isRunning, !model.isEngineStopping else { return }
+            let remaining = deadline - ContinuousClock.now
+            guard remaining > .zero else { return }
+            let probeTimeout = min(remaining, Self.readinessProbeTimeout)
             do {
-                _ = try await model.engineClient.queryState()
+                _ = try await model.engineClient.queryState(timeout: probeTimeout)
                 return
             } catch {
-                // Poll: wait briefly until the restarted engine binds its Mach service.
+                guard ContinuousClock.now < deadline else { return }
+                // Poll: wait briefly until the engine binds its Mach service.
                 try? await Task.sleep(for: Self.lifecyclePollStep)
             }
         }
@@ -856,7 +885,7 @@ final class AppControlHandler {
                 "chord": .string(chord.description),
                 "bundle_id": .string(trimmedBundle),
                 "excluded_apps": .array(after.map(MiriCLIJSON.string)),
-                "changed": .bool(changed),
+                "changed": .bool(after != before),
                 "applied_live": .bool(true),
             ]))
     }

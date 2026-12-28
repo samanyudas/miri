@@ -1571,7 +1571,7 @@ public enum MiriCLIConfig {
                 "chord": .string(chord.description),
                 "bundle_id": .string(trimmedBundle),
                 "excluded_apps": .array(after.map(MiriCLIJSON.string)),
-                "changed": .bool(true),
+                "changed": .bool(after != before),
                 "applied_live": .bool(false),
             ]))
     }

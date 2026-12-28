@@ -265,17 +265,37 @@ public struct Shortcuts: Sendable {
     private static func removingExclusion(
         _ bundleID: String, for chord: Chord, from document: TOMLDocument, layout: KeyLayout
     ) throws -> TOMLDocument {
-        let table = ["windows", Self.exceptionRulePrefix + bundleID]
-        let existingTexts = DefaultBinding.shortcutTexts(in: document.value(at: table + ["bindings_passthrough"]))
-        let kept = existingTexts.filter { text in
-            guard let parsed = Chord(exactEngineText: text) else { return true }
-            return !layout.conflicts(parsed, chord)
+        var matchingTables: [String] = []
+        if case .table(let windows) = document.value(at: ["windows"]) {
+            for (name, entry) in windows.sorted(by: { $0.key < $1.key })
+            where name.hasPrefix(Self.exceptionRulePrefix) {
+                if name == Self.exceptionRulePrefix + bundleID
+                    || entry["bundle_id"] == .string(bundleID)
+                {
+                    matchingTables.append(name)
+                }
+            }
         }
-        guard kept.count < existingTexts.count else { return document }
-        if kept.isEmpty {
-            return try document.removingTable(table)
+        if matchingTables.isEmpty {
+            matchingTables = [Self.exceptionRulePrefix + bundleID]
         }
-        return try document.setting(.array(kept.map(TOMLValue.string)), table: table, key: "bindings_passthrough")
+        var result = document
+        for name in matchingTables {
+            let table = ["windows", name]
+            let existingTexts = DefaultBinding.shortcutTexts(in: result.value(at: table + ["bindings_passthrough"]))
+            let kept = existingTexts.filter { text in
+                guard let parsed = Chord(exactEngineText: text) else { return true }
+                return !layout.conflicts(parsed, chord)
+            }
+            guard kept.count < existingTexts.count else { continue }
+            if kept.isEmpty {
+                result = try result.removingTable(table)
+            } else {
+                result = try result.setting(
+                    .array(kept.map(TOMLValue.string)), table: table, key: "bindings_passthrough")
+            }
+        }
+        return result
     }
 
     /// Removes `chord` from `action`, along with any per-shortcut app exceptions for `chord`.

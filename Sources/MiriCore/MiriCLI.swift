@@ -540,6 +540,7 @@ public enum MiriCLI {
         layout: KeyLayout? = nil,
         reduceMotion: (@Sendable () -> Bool)? = nil,
         isAppRunning: (@Sendable (String) -> Bool)? = nil,
+        appTransitionRetryLimit: Duration = .milliseconds(1500),
         streamStdout: (@Sendable (String) -> Bool)? = nil
     ) async -> MiriCLIResult {
         let command: MiriCLICommand
@@ -607,7 +608,8 @@ public enum MiriCLI {
                 appClient: controlClient,
                 layout: layout,
                 reduceMotion: reduceMotion,
-                isAppRunning: isAppRunning)
+                isAppRunning: isAppRunning,
+                appTransitionRetryLimit: appTransitionRetryLimit)
         }
     }
 
@@ -657,36 +659,75 @@ public enum MiriCLI {
         }
     }
 
+    private static func controlTimeout(for request: AppControlRequest) -> Duration {
+        switch request {
+        case .start, .stop, .restart:
+            .seconds(10)
+        default:
+            .seconds(5)
+        }
+    }
+
     private static func runAppControl(
         _ request: AppControlRequest,
         bundleInfo: MiriCLIBundleInfo,
         appClient: any AppControlClient,
         layout: KeyLayout?,
         reduceMotion: (@Sendable () -> Bool)?,
-        isAppRunning: (@Sendable (String) -> Bool)?
+        isAppRunning: (@Sendable (String) -> Bool)?,
+        appTransitionRetryLimit: Duration
     ) async -> MiriCLIResult {
-        do {
-            let response = try await appClient.send(request)
-            return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
-        } catch AppControlClientError.appNotRunning {
-            return await handleAppNotRunning(
-                for: request,
-                bundleInfo: bundleInfo,
-                layout: layout,
-                reduceMotion: reduceMotion,
-                isAppRunning: isAppRunning)
-        } catch is CancellationError {
-            return MiriCLIResult(exitCode: exitRuntimeError)
-        } catch AppControlClientError.timedOut {
-            // Not interface text
-            return MiriCLIResult(
-                exitCode: exitRuntimeError,
-                stderr: "Error: Miri did not respond in time. Open \(bundleInfo.appName) to check its status.\n")
-        } catch {
-            // Not interface text
-            return MiriCLIResult(
-                exitCode: exitRuntimeError,
-                stderr: "Error: Could not communicate with \(bundleInfo.appName).\n")
+        let timeout = controlTimeout(for: request)
+        let retryDeadline = ContinuousClock.now + appTransitionRetryLimit
+        while true {
+            do {
+                let response = try await appClient.send(request, timeout: timeout)
+                if case .quit = request, response.exitCode == exitSuccess, let isAppRunning {
+                    await waitForAppExit(
+                        bundleID: bundleInfo.bundleID,
+                        isAppRunning: isAppRunning,
+                        limit: appTransitionRetryLimit)
+                }
+                return MiriCLIResult(exitCode: response.exitCode, stdout: response.stdout, stderr: response.stderr)
+            } catch AppControlClientError.appNotRunning {
+                if isAppRunning?(bundleInfo.bundleID) == true, ContinuousClock.now < retryDeadline {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled {
+                        return MiriCLIResult(exitCode: exitRuntimeError)
+                    }
+                    continue
+                }
+                return await handleAppNotRunning(
+                    for: request,
+                    bundleInfo: bundleInfo,
+                    layout: layout,
+                    reduceMotion: reduceMotion,
+                    isAppRunning: isAppRunning)
+            } catch is CancellationError {
+                return MiriCLIResult(exitCode: exitRuntimeError)
+            } catch AppControlClientError.timedOut {
+                // Not interface text
+                return MiriCLIResult(
+                    exitCode: exitRuntimeError,
+                    stderr: "Error: Miri did not respond in time. Open \(bundleInfo.appName) to check its status.\n")
+            } catch {
+                // Not interface text
+                return MiriCLIResult(
+                    exitCode: exitRuntimeError,
+                    stderr: "Error: Could not communicate with \(bundleInfo.appName).\n")
+            }
+        }
+    }
+
+    private static func waitForAppExit(
+        bundleID: String,
+        isAppRunning: @Sendable (String) -> Bool,
+        limit: Duration
+    ) async {
+        let deadline = ContinuousClock.now + limit
+        while isAppRunning(bundleID), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
         }
     }
 
@@ -700,7 +741,7 @@ public enum MiriCLI {
         if isAppRunning?(bundleInfo.bundleID) == true {
             let msg =
                 // Not interface text
-                "Error: \(bundleInfo.appName) is running, but its control socket is unavailable. Restart \(bundleInfo.appName) to enable CLI app control.\n"
+                "Error: \(bundleInfo.appName) is running, but its control socket is not accepting connections (it may be starting, quitting, or an older build). Try again or restart \(bundleInfo.appName).\n"
             return MiriCLIResult(exitCode: exitRuntimeError, stderr: msg)
         }
         switch request {

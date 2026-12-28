@@ -147,6 +147,10 @@ public struct EngineClient: Sendable {
         try await transport.queryState(timeout: requestTimeout)
     }
 
+    public func queryState(timeout: Duration) async throws -> EngineQueryState {
+        try await transport.queryState(timeout: timeout)
+    }
+
     public func focusWindow(id: Int32) async throws {
         try await transport.send(.focusWindow(id: id), timeout: requestTimeout)
     }

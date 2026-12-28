@@ -21,10 +21,6 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         self.model = model
     }
 
-    var isVisible: Bool {
-        panel?.isVisible == true
-    }
-
     /// Shows the picker idempotently (brings an already-open picker to the front without closing it).
     func present() {
         if let panel {

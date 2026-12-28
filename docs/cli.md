@@ -69,10 +69,10 @@ miri quit
 | Command | Action |
 | --- | --- |
 | `miri status` | Prints JSON with `app_running`, `bundle_id`, `app_version`, `engine_state`, `engine_pid`, `engine_failure`, `stopped_by_user`, `license_state`, `start_blockers`, `setup_checks`, `configuration_issue`, and `config_path`. Succeeds with `app_running: false` when the app is closed. |
-| `miri start` | Starts window management (idempotent when already running). Fails with exit `1` if the app is closed, unlicensed, or blocked by a setup check. |
-| `miri stop` | Stops window management cleanly (idempotent when already stopped or when the app is closed). |
-| `miri restart` | Restarts the bundled engine cleanly. Fails with exit `1` if the app is closed, unlicensed, or blocked by a setup check. |
-| `miri quit` | Quits Miri cleanly and recovers off-screen windows (idempotent when the app is already closed). |
+| `miri start` | Starts window management (`status`: `started`, `already_running`, or `starting` if the engine is still coming up after the wait budget). Fails with exit `1` if the app is closed, unlicensed, failed to start, or blocked by a setup check. |
+| `miri stop` | Stops window management cleanly (`status`: `stopped`, `already_stopped`, `stopping` if the engine is still exiting after the wait budget, or `not_running` when the app is closed). |
+| `miri restart` | Restarts the bundled engine cleanly (`status`: `restarted`, or `restarting` if the new engine is still coming up after the wait budget). Fails with exit `1` if the app is closed, unlicensed, failed to start, or blocked by a setup check. |
+| `miri quit` | Quits Miri cleanly and recovers off-screen windows (`status`: `quitting`, or `not_running` when already closed). |
 
 ## App UI
 
@@ -102,7 +102,9 @@ miri settings reset [<key>]
 
 Every control exposed in Miri Settings (General, Layout, Shortcuts, Gestures, and Sparkle Updates) can be discovered, inspected, updated, and reset from the CLI.
 When `Miri.app` is running, mutations apply live immediately (including login item sync, Dock icon visibility, Miri dock, dimming, and cheat-sheet refresh) and return `"applied_live": true`.
-When `Miri.app` is not running, mutations update `config.toml` directly (`"applied_live": false`) while preserving any verified `[swipe.gesture].fingers_count` when gesture settings do not change.
+`miri settings list` and `miri settings get` also include `"configuration_issue"` (`null` when the file is clean, or an error string if `config.toml` has an issue).
+Live mutations on `launch_at_login` include `"login_item_notice"` (for example if macOS requires Login Items approval or Miri is outside `/Applications`), and live mutations on `strip_gesture` or `reverse_swipe` include `"gesture_active"`, `"gesture_state"` (`off`, `enabled`, `needs_test`, or `conflict`), and `"gesture_detail"`.
+When `Miri.app` is not running, read-only commands never create or rewrite `config.toml`, and mutations update `config.toml` directly (`"applied_live": false`) while preserving any verified `[swipe.gesture].fingers_count` when gesture settings do not change.
 AI agents can run `miri settings schema` first (works without a running app) to discover every setting key, section, type, allowed values, default, and whether Screen Recording permission is required.
 Hyphens and underscores are accepted interchangeably in keys and enum values (for example `inner-gap` and `inner_gap`, or `full-height` and `full_height`).
 

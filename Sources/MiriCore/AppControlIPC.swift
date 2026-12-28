@@ -246,17 +246,22 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
             }
         }
 
-        func detach() {
-            state.withLock { $0.fd = -1 }
+        /// Detaches and closes the live socket FD atomically under the lock so `cancel()` cannot shut down a reused FD.
+        func detachAndClose() {
+            state.withLock { current in
+                if current.fd >= 0 {
+                    Darwin.close(current.fd)
+                    current.fd = -1
+                }
+            }
         }
 
         func cancel() {
-            let fd = state.withLock { current -> Int32 in
+            state.withLock { current in
                 current.cancelled = true
-                return current.fd
-            }
-            if fd >= 0 {
-                _ = Darwin.shutdown(fd, SHUT_RDWR)
+                if current.fd >= 0 {
+                    _ = Darwin.shutdown(current.fd, SHUT_RDWR)
+                }
             }
         }
     }
@@ -298,15 +303,16 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
             // Not interface text
             throw AppControlClientError.transportFailed("Could not create control socket (errno \(errno)).")
         }
-        defer {
-            cancelState.detach()
-            Darwin.close(fd)
-        }
         guard cancelState.attach(fd: fd) else {
+            Darwin.close(fd)
             throw CancellationError()
         }
+        defer { cancelState.detachAndClose() }
 
-        configureSocket(fd, timeout: timeout)
+        guard configureSocket(fd, timeout: timeout) else {
+            // Not interface text
+            throw AppControlClientError.transportFailed("Could not configure control socket (errno \(errno)).")
+        }
 
         let connectRC = withSockaddrPointer(address) { ptr, len in
             Darwin.connect(fd, ptr, len)
@@ -492,7 +498,12 @@ public final class UnixAppControlServer: Sendable {
             if clientFlags >= 0, (clientFlags & O_NONBLOCK) != 0 {
                 _ = fcntl(clientFD, F_SETFL, clientFlags & ~O_NONBLOCK)
             }
-            configureSocket(clientFD, timeout: connectionTimeout)
+            // Checking SO_NOSIGPIPE is mandatory on macOS: if the peer already disconnected before accept(),
+            // setsockopt returns EINVAL and a later write() would otherwise raise SIGPIPE and kill Miri.app.
+            guard configureSocket(clientFD, timeout: connectionTimeout) else {
+                Darwin.close(clientFD)
+                continue
+            }
 
             var peerUID: uid_t = 0
             var peerGID: gid_t = 0
@@ -656,10 +667,13 @@ private func withSockaddrPointer<R>(
     }
 }
 
-private func configureSocket(_ fd: Int32, timeout: Duration) {
+private func configureSocket(_ fd: Int32, timeout: Duration) -> Bool {
     var noSigPipe: Int32 = 1
-    _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+    guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+        return false
+    }
     applySocketTimeouts(fd, remaining: timeout)
+    return true
 }
 
 private func applySocketTimeouts(_ fd: Int32, remaining: Duration) {
