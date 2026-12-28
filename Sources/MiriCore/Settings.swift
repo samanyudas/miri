@@ -51,6 +51,10 @@ public struct MiriSettings: Equatable, Sendable {
     /// Lets the engine slide pictures of the windows during a keyboard strip move, then move the real windows once. It
     /// needs Screen Recording permission.
     public var slideWindowPictures = false
+    /// Shows pictures of the windows in the window overview instead of app icons. It needs Screen Recording permission.
+    public var overviewPreviews = false
+    /// The fingers that swipe up to open the window overview and down to close it. `nil` leaves the swipe off.
+    public var overviewFingers: GestureFingers?
     /// Moves keyboard focus to the window under the pointer as it moves, without scrolling the strip.
     public var focusFollowsMouse = false
     /// Moves the pointer to the centre of a window that a Miri command focuses. A click, Cmd-Tab, or an app that
@@ -193,6 +197,13 @@ public struct MiriSettings: Equatable, Sendable {
         }
         try Self.readBool(["options", "shared_edge_slices"], from: document, into: &sharedEdgeSlices)
         try Self.readBool(["options", "slide_window_pictures"], from: document, into: &slideWindowPictures)
+        try Self.readBool(["overview", "previews"], from: document, into: &overviewPreviews)
+        if let value = document.value(at: ["swipe", "gesture", "overview_fingers"]) {
+            guard case .integer(let count) = value, let fingers = GestureFingers(rawValue: Int(clamping: count)) else {
+                throw Self.overviewFingersIssue
+            }
+            overviewFingers = fingers
+        }
         try Self.readBool(["options", "focus_follows_mouse"], from: document, into: &focusFollowsMouse)
         try Self.readBool(["options", "mouse_follows_focus"], from: document, into: &mouseFollowsFocus)
         try Self.readEnum(
@@ -344,6 +355,9 @@ public struct MiriSettings: Equatable, Sendable {
         }
         try set(.boolean(sharedEdgeSlices), ["options"], "shared_edge_slices")
         try set(.boolean(slideWindowPictures), ["options"], "slide_window_pictures")
+        if overviewPreviews || result.value(at: ["overview", "previews"]) != nil {
+            try set(.boolean(overviewPreviews), ["overview"], "previews")
+        }
         try set(.boolean(focusFollowsMouse), ["options"], "focus_follows_mouse")
         try set(.boolean(mouseFollowsFocus), ["options"], "mouse_follows_focus")
         try set(.string(displayLayoutPolicy.rawValue), ["options"], "display_layout_policy")
@@ -384,6 +398,11 @@ public struct MiriSettings: Equatable, Sendable {
             try set(.integer(Int64(gestureFingers.rawValue)), gesture, "fingers_count")
         } else {
             try edit(nil) { try result.removing(table: gesture, key: "fingers_count") }
+        }
+        if let overviewFingers {
+            try set(.integer(Int64(overviewFingers.rawValue)), gesture, "overview_fingers")
+        } else {
+            try edit(nil) { try result.removing(table: gesture, key: "overview_fingers") }
         }
         // Not interface text: engine values.
         try set(.string(reverseSwipe ? "Reversed" : "Natural"), gesture, "direction")
@@ -481,6 +500,11 @@ public struct MiriSettings: Equatable, Sendable {
     private static let stackLimitIssue = ConfigurationIssue.invalidValue(
         key: "options.stack_limit",
         message: String(localized: "options.stack_limit must be a whole number from 1 or \"fit\".")
+    )
+
+    private static let overviewFingersIssue = ConfigurationIssue.invalidValue(
+        key: "swipe.gesture.overview_fingers",
+        message: String(localized: "swipe.gesture.overview_fingers must be 3 or 4.")
     )
 
     private static let dockHideDelayIssue = ConfigurationIssue.invalidValue(

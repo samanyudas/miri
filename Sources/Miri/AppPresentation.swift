@@ -8,6 +8,15 @@ extension AppModel {
 
     var visibleSetupChecks: [SetupCheck] {
         SetupChecker.visibleChecks(setupChecks, stripGesture: settings.stripGesture, hasTrackpad: hasTrackpad)
+            + [hasTrackpad ? overviewGestureCheck : nil].compactMap(\.self)
+    }
+
+    /// The setup check of the swipe that opens the window overview, or `nil` while that swipe is off.
+    var overviewGestureCheck: SetupCheck? {
+        settings.overviewFingers.map {
+            SetupChecker.overviewGestureCheck(
+                fingers: $0, stripGesture: settings.stripGesture, snapshot: gestureEnvironment.gestureSettings)
+        }
     }
 
     /// How many setup checks to review: only the blockers while Miri waits for setup, otherwise every problem.

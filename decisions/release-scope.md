@@ -453,8 +453,9 @@ The [v2 roadmap](v2-roadmap.md) records deferred work and candidate improvements
 ## System access
 
 Miri requires Accessibility permission and keeps SIP enabled.
-Screen Recording permission is needed only for the two opt-in switches in Settings > Layout (**Show window contents on edges next to another display** and **Slide pictures of windows**), both off by default.
-With those switches on, the engine captures only the window and display pictures needed for shared-edge slices or smooth picture slides, keeps them in memory only, and sends nothing off the Mac.
-With both switches off, Miri does not capture the screen.
+Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show window contents on edges next to another display**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
+With those switches on, the engine captures only the window and display pictures needed for shared-edge slices, smooth picture slides, or the open window overview, keeps them in memory only, and sends nothing off the Mac.
+With these switches off, Miri captures no app window.
+The one capture left is a photo of the desktop wallpaper alone, for the background of an open window overview, and only if Screen Recording is already granted ([ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews)).
 Undocumented APIs require individual compatibility assessments and defined fallback behavior.
 The accepted boundary is recorded in [ADR 0002](../docs/adr/0002-limit-system-access.md).

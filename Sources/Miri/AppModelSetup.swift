@@ -43,7 +43,7 @@ extension AppModel {
         presentSettingsGuide(target: target) { [weak self] in
             guard let self else { return true }
             self.refreshSetup()
-            let current = self.setupChecks.first { $0.id == check.id }
+            let current = self.visibleSetupChecks.first { $0.id == check.id }
             return current?.status != check.status || current?.settingsURL != check.settingsURL
         }
     }
@@ -216,7 +216,9 @@ extension AppModel {
                 // Poll: trackpad gesture defaults have no cross-process change notification.
                 try? await Task.sleep(for: Self.gesturePollInterval)
                 guard let self, !Task.isCancelled else { return }
-                if self.settings.stripGesture != .off { self.refreshGestureSettings() }
+                if self.settings.stripGesture != .off || self.settings.overviewFingers != nil {
+                    self.refreshGestureSettings()
+                }
             }
         }
     }

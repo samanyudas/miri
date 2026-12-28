@@ -64,8 +64,17 @@ Miri replaces those snapshots with its existing `ScreenCaptureKit` capture path 
 Active live streams briefly show macOS's system Screen Recording indicator while the overview is open.
 All streams stop and in-memory captures are released when the overview closes, when the switch turns off, or when permission is revoked, and nothing is written to disk or sent off the Mac.
 
+The overview's background is the blurred desktop wallpaper.
+On 28 December 2026 Sam decided that Miri photographs the wallpaper for it whenever Screen Recording is already granted, also with the switch off.
+The photo holds only the window that macOS draws the wallpaper in, never an app's window, and Miri takes one for each display each time the overview opens.
+Reading the wallpaper's file instead does not work for a picture in Downloads, Documents, or another guarded folder without a macOS permission question, nor for a moving wallpaper.
+A small, blurred copy stays in memory for the next opening.
+
 Fallback:
-- With the switch off or without Screen Recording permission, the overview performs zero screen capture and renders plain cards with each window's app icon and title over the desktop wallpaper.
+- With the switch off, the overview captures no app window and renders cards with each window's app icon and title over the wallpaper.
+- Without Screen Recording permission, it captures nothing at all, never asks for the permission, and reads the wallpaper's file only if macOS allows that without a question.
+  Otherwise macOS itself blurs what is on the display behind the overview, windows included, which needs no permission and gives Miri no picture.
+  Sam ruled out an invented background on 28 December 2026.
 - If a live stream fails to start, that card falls back to a static snapshot or an icon-and-title card while keyboard and pointer selection continue unchanged.
 
 ## SkyLight window brightness for inactive-window dimming

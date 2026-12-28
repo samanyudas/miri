@@ -11,9 +11,62 @@ struct SetupCheckerTests {
 
     @Test func passesAReadyMac() {
         let checks = SetupChecker.evaluate(ready)
-        #expect(checks.map(\.id) == SetupCheck.Kind.allCases)
+        // The window overview swipe is off by default, so its check is added only once the user picks a finger count.
+        #expect(checks.map(\.id) == SetupCheck.Kind.allCases.filter { $0 != .overviewGesture })
         #expect(checks.allSatisfy { $0.status == .passed })
         #expect(!checks.contains { $0.isBlocking })
+    }
+
+    @Test(arguments: [
+        // fingers, strip, three-finger vertical, four-finger vertical, Three Finger Drag, passes
+        (GestureFingers.three, StripGesture.four, 0, 2, false, true),
+        (.three, .four, 2, 2, false, false),
+        (.three, .four, 0, 0, true, false),
+        (.three, .three, 0, 0, false, false),
+        (.three, .off, 0, 0, false, true),
+        (.four, .three, 0, 0, false, true),
+        (.four, .three, 0, 2, false, false),
+        // macOS keeps the four-finger value at 2 while Mission Control uses three fingers.
+        (.four, .off, 2, 2, false, true),
+        (.four, .three, 0, 0, true, true),
+        (.four, .four, 0, 0, false, false),
+    ])
+    func overviewSwipeReportsWhatElseUsesTheSameFingers(
+        fingers: GestureFingers, strip: StripGesture, three: Int, four: Int, drag: Bool, passes: Bool
+    ) {
+        let observation = SetupObservation.ready(
+            threeFingerDrag: drag, threeFingerVerticalSwipe: three, fourFingerVerticalSwipe: four)
+        let check = SetupChecker.overviewGestureCheck(
+            fingers: fingers, stripGesture: strip, snapshot: GestureSettingsSnapshot(observation))
+        #expect(check.id == .overviewGesture)
+        #expect(!check.isBlocking)
+        if passes {
+            #expect(check.status == .passed)
+        } else {
+            guard case .problem = check.status else {
+                Issue.record("Expected a problem, got \(check.status)")
+                return
+            }
+        }
+    }
+
+    @Test(arguments: [GestureFingers.three, .four]) func overviewSwipeIsNotCheckedWhenMacOSDoesNotSay(
+        _ fingers: GestureFingers
+    ) {
+        let observation = SetupObservation.ready(threeFingerVerticalSwipe: nil, fourFingerVerticalSwipe: nil)
+        let check = SetupChecker.overviewGestureCheck(
+            fingers: fingers, stripGesture: .off, snapshot: GestureSettingsSnapshot(observation))
+        guard case .notChecked(let instructions) = check.status else {
+            Issue.record("Expected notChecked, got \(check.status)")
+            return
+        }
+        #expect(instructions.contains("Mission Control"))
+
+        // Three Finger Drag takes three-finger swipes, so its setting has to be known too.
+        let dragUnknown = SetupObservation.ready(threeFingerDrag: nil)
+        let known = SetupChecker.overviewGestureCheck(
+            fingers: fingers, stripGesture: .off, snapshot: GestureSettingsSnapshot(dragUnknown))
+        #expect((known.status == .passed) == (fingers == .four))
     }
 
     @Test func visibleChecksShowOnlyTheSelectedStripGesture() {

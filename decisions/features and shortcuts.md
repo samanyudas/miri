@@ -126,7 +126,7 @@ Settings visibility, Stop, Quit, and window recovery follow [App controls and wi
 
 Sign the distributed app with a Developer ID and notarize it with Apple.
 Require only Accessibility permission for window management.
-Ask for Screen Recording permission only when the user turns on **Show window contents on edges next to another display** or **Slide pictures of windows** in Settings > Layout.
+Ask for Screen Recording permission only when the user turns on **Show window contents on edges next to another display**, **Slide pictures of windows**, or **Show pictures of windows** in Settings > Layout.
 Avoid kernel extensions, system modifications, and SIP changes.
 
 Keep window management local to the Mac.

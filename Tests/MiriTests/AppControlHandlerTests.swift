@@ -93,6 +93,14 @@ import Testing
         #expect(gestureObj["gesture_active"] is Bool)
         #expect(gestureObj["gesture_state"] is String)
 
+        let overviewSet = await handler.handle(.settingsSet(key: "overview_gesture", value: "three")).response
+        #expect(overviewSet.exitCode == 0)
+        #expect(fixture.model.settings.overviewFingers == .three)
+        let overviewObj = try #require(
+            try JSONSerialization.jsonObject(with: Data(overviewSet.stdout.utf8)) as? [String: Any])
+        #expect(overviewObj["value"] as? String == "three")
+        #expect(overviewObj.keys.contains("gesture_detail"))
+
         let getRes = await handler.handle(.settingsGet(key: "inner_gap")).response
         #expect(getRes.exitCode == 0)
         let getObj = try #require(try JSONSerialization.jsonObject(with: Data(getRes.stdout.utf8)) as? [String: Any])

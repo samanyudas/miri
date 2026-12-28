@@ -1126,6 +1126,21 @@ struct MiriCLIRunnerTests {
         let configAfterGap = try String(contentsOf: bundle.configURL, encoding: .utf8)
         #expect(configAfterGap.contains("fingers_count = 3"))
 
+        // The overview swipe is a separate finger count, and leaves the verified strip swipe alone.
+        let setOverview = await MiriCLI.run(
+            arguments: ["settings", "set", "overview-gesture", "four"], bundleInfo: bundle, appClient: offline)
+        #expect(setOverview.exitCode == 0)
+        let configAfterOverview = try String(contentsOf: bundle.configURL, encoding: .utf8)
+        #expect(configAfterOverview.contains("overview_fingers = 4"))
+        #expect(configAfterOverview.contains("fingers_count = 3"))
+        let badOverview = await MiriCLI.run(
+            arguments: ["settings", "set", "overview_gesture", "five"], bundleInfo: bundle, appClient: offline)
+        #expect(badOverview.exitCode == MiriCLI.exitUsageError)
+        let offOverview = await MiriCLI.run(
+            arguments: ["settings", "set", "overview_gesture", "off"], bundleInfo: bundle, appClient: offline)
+        #expect(offOverview.exitCode == 0)
+        #expect(try !String(contentsOf: bundle.configURL, encoding: .utf8).contains("overview_fingers"))
+
         // Changing strip_gesture drops unverified fingers_count.
         let setGesture = await MiriCLI.run(
             arguments: ["settings", "set", "strip_gesture", "four"], bundleInfo: bundle, appClient: offline)
@@ -1134,10 +1149,12 @@ struct MiriCLIRunnerTests {
         #expect(!configAfterGesture.contains("fingers_count = 3"))
 
         // Enabling Screen Recording setting offline is refused without prompting.
-        let srDenied = await MiriCLI.run(
-            arguments: ["settings", "set", "slide_window_pictures", "true"], bundleInfo: bundle, appClient: offline)
-        #expect(srDenied.exitCode == 1)
-        #expect(srDenied.stderr.contains("Screen Recording"))
+        for key in ["slide_window_pictures", "overview_previews"] {
+            let srDenied = await MiriCLI.run(
+                arguments: ["settings", "set", key, "true"], bundleInfo: bundle, appClient: offline)
+            #expect(srDenied.exitCode == 1)
+            #expect(srDenied.stderr.contains("Screen Recording"))
+        }
 
         // Reset single key and read back via get.
         let resetGap = await MiriCLI.run(

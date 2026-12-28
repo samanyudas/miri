@@ -15,8 +15,9 @@ Users without a trackpad use keyboard commands.
 Miri requires Accessibility permission.
 It keeps System Integrity Protection (SIP) enabled.
 It does not require Input Monitoring permission, kernel extensions, or system modifications.
-Screen Recording permission is needed only for the two opt-in switches in Settings > Layout (**Show window contents on edges next to another display** and **Slide pictures of windows**), both off by default.
-With both switches off, Miri does not capture the screen, as [ADR 0002](../docs/adr/0002-limit-system-access.md) records.
+Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show window contents on edges next to another display**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
+With these switches off, Miri captures no app window.
+If the permission is already granted, it still photographs the wallpaper alone for the window overview, as [ADR 0002](../docs/adr/0002-limit-system-access.md) records.
 
 Public releases use Developer ID signing and Apple notarization.
 Development builds sign with the Miri Developer Local Signing identity when it exists, and ad-hoc otherwise.
@@ -92,6 +93,7 @@ Miri enables the gesture only under the enablement rule in [Strip gestures](rele
 
 Use Control-Left, Control-Right, or Mission Control to change Spaces.
 Keep vertical Mission Control and App Exposé gestures enabled if desired.
+The optional window overview swipe is the exception: it needs a finger count that neither of them uses, and Setup reports the clash.
 
 ### Proposed three-finger setup with desktop swipes
 

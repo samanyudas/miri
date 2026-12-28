@@ -34,6 +34,10 @@ _Avoid_: Space, vertical set
 A horizontal sequence of window columns on one native Space that can extend beyond a display's visible area.
 _Avoid_: Vertical workspace set
 
+**Window overview**:
+A temporary view that shows every window of each display's current scrolling strip smaller, in one row, so the user can choose one.
+_Avoid_: Mission Control, Exposé, minimap
+
 **Strip gesture**:
 A horizontal trackpad swipe that moves a scrolling strip.
 _Avoid_: Space switching

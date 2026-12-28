@@ -19,8 +19,8 @@ DEVELOPER_APP_ID = "io.github.samanyudas.miri.dev"
 DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
 MIRRORED_PARSER = {
-    "crates/paneru-types/src/types/argv.rs": "457d24381ebc70b23a06e3e89d64428c110bc152200da12c5ded6e99e24e4329",
-    "crates/paneru-types/src/types/commands.rs": "256d4cb97288f1a9e5a818c17136a9bc14c3b311e7c1dbd25283213d36f39616",
+    "crates/paneru-types/src/types/argv.rs": "2e98f35e2cb49e8f26cebaba8b3c5594506228bb6e8726e0cf8df34b6cd13be1",
+    "crates/paneru-types/src/types/commands.rs": "44dea12344bc3f245c7056819de0e80890d145011507c519f3f969cdd3b4af6a",
 }
 # Sources/MiriCore/MachEngineTransport.swift mirrors Paneru's MessagePack + async-mach-ports wire contract directly.
 # Hashing the Rust wire-type files catches every serde rename, rename_all, tag, raw string, or Codec change
@@ -28,7 +28,7 @@ MIRRORED_PARSER = {
 MIRRORED_WIRE = {
     "crates/paneru-types/src/types/wire.rs": "5169991e5dec6e2d7b5664e8a663193cf2ecaded796565998ab13117a74d87d7",
     "crates/paneru-types/src/types/state.rs": "436153dfab718304928c840ed667d1c47856d3b9340faf27f69e57152f297a70",
-    "crates/paneru-types/src/types/commands.rs": "256d4cb97288f1a9e5a818c17136a9bc14c3b311e7c1dbd25283213d36f39616",
+    "crates/paneru-types/src/types/commands.rs": "44dea12344bc3f245c7056819de0e80890d145011507c519f3f969cdd3b4af6a",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
 # Core Swift state-machine files modeled by TLA+ specs in verification/.
@@ -42,7 +42,7 @@ MODELED_SWIFT_STATE_FILES = {
     "Sources/MiriCore/AppLifecyclePolicy.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",
         "make verify-engine-lifecycle",
-        "caf7d7d435329864b5e559fafc8c4d79df4c54a2a72fd3af646047517d9e41ed",
+        "867adc3b9cfc84acd788603427df43a17d68ed5bf40ffcd5515d7a808024cfb1",
     ),
     "Sources/MiriCore/LicenseManager.swift": (
         "verification/license-manager/LicenseManager.tla",

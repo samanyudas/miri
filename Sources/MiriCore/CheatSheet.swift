@@ -161,6 +161,7 @@ public struct CheatSheetLayout: Equatable, Sendable {
                         .action(.engine(command: "window_focus_north")),
                         .action(.engine(command: "window_focus_south")),
                         .numberedJumps,
+                        .action(.engine(command: "overview")),
                         .action(.engine(command: "window_focus_first")),
                         .action(.engine(command: "window_focus_last")),
                         .action(.engine(command: "window_focus_previous")),

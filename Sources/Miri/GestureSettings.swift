@@ -54,6 +54,20 @@ struct GestureSettings: View {
                         ])
                 }
             }
+            SettingsSection(String(localized: "Window overview swipe")) {
+                SettingsRow(
+                    title: String(localized: "Fingers"),
+                    detail: String(localized: "Swipe up to open the window overview, and down to close it.")
+                ) {
+                    SegmentedChoice(
+                        label: String(localized: "Window overview swipe"), selection: model.setting(\.overviewFingers),
+                        options: [
+                            (String(localized: "Three"), .some(.three)), (String(localized: "Four"), .some(.four)),
+                            (String(localized: "Off"), nil),
+                        ])
+                }
+                OverviewSwipeConflictRow(model: model)
+            }
         }
         .onAppear { model.refreshSetup() }
         .sheet(isPresented: $testing) { GestureTestSheet(model: model) }
@@ -144,6 +158,20 @@ struct StripSwipeConflictRow: View {
                     Button(label) {
                         model.openSystemSettings(for: check)
                     }
+                }
+            }
+        }
+    }
+}
+
+private struct OverviewSwipeConflictRow: View {
+    let model: AppModel
+
+    var body: some View {
+        if let check = model.overviewGestureCheck, case .problem(let message) = check.status {
+            NoticeRow(kind: .warning, text: message) {
+                if let label = check.settingsButtonTitle {
+                    Button(label) { model.openSystemSettings(for: check) }
                 }
             }
         }

@@ -216,7 +216,7 @@ When you change Paneru focus history, drag/tiling, async window-writer, capture-
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `ce136adaa3e2359995a8fd256b191bda8728ff81` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `2d86ca502124818615a6c79a3cfc0847a80f7e3d` (`vendor/paneru`).
 
 ### Modeled code
 

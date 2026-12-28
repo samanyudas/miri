@@ -85,7 +85,9 @@ extension SetupObservation {
         runningBundleIdentifiers: Set<String> = ["com.apple.finder"],
         runningProcessNames: Set<String> = ["Finder"],
         macOSMajorVersion: Int = 27,
-        macOSMinorVersion: Int = 0
+        macOSMinorVersion: Int = 0,
+        threeFingerVerticalSwipe: Int? = 0,
+        fourFingerVerticalSwipe: Int? = 0
     ) -> SetupObservation {
         SetupObservation(
             accessibilityTrusted: accessibilityTrusted,
@@ -101,7 +103,9 @@ extension SetupObservation {
             runningBundleIdentifiers: runningBundleIdentifiers,
             runningProcessNames: runningProcessNames,
             macOSMajorVersion: macOSMajorVersion,
-            macOSMinorVersion: macOSMinorVersion)
+            macOSMinorVersion: macOSMinorVersion,
+            threeFingerVerticalSwipe: threeFingerVerticalSwipe,
+            fourFingerVerticalSwipe: fourFingerVerticalSwipe)
     }
 }
 

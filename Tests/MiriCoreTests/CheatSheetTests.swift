@@ -27,8 +27,9 @@ import Testing
         #expect(sheet.columns[2].sections.map(\.id) == ["size", "app"])
 
         let navigation = try #require(sheet.columns[0].sections.first { $0.id == "navigation" })
-        // 4 directional focus actions + 1 condensed Jump to column 1-9 row; unbound actions omitted.
-        #expect(navigation.entries.count == 5)
+        // 4 directional focus actions + 1 condensed Jump to column 1-9 row + the overview; unbound actions omitted.
+        #expect(navigation.entries.count == 6)
+        #expect(navigation.entries.last?.id == "overview")
         let focusLeft = try #require(navigation.entries.first { $0.id == "window_focus_west" })
         #expect(
             focusLeft.chordGroups == [

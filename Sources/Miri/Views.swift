@@ -150,8 +150,8 @@ struct MenuContent: View {
         }
     }
 
-    private var findWindowShortcutLabel: String? {
-        guard let chord = model.shortcuts?.chords(for: .findWindow).first else { return nil }
+    private func shortcutLabel(for action: ShortcutAction) -> String? {
+        guard let chord = model.shortcuts?.chords(for: action).first else { return nil }
         return model.keyLayout.label(for: chord)
     }
 
@@ -160,11 +160,22 @@ struct MenuContent: View {
             PopoverActionRow(
                 title: String(localized: "Find a Window…"),
                 systemImage: "magnifyingglass",
-                shortcut: findWindowShortcutLabel,
+                shortcut: shortcutLabel(for: .findWindow),
                 accessibilityID: "miri.menu.find_window",
                 reduceMotion: model.reduceMotion
             ) {
                 openAfterDismiss { presenter.windowPicker.show() }
+            }
+            .disabled(!model.engineState.isRunning)
+
+            PopoverActionRow(
+                title: String(localized: "Window Overview"),
+                systemImage: "rectangle.grid.3x1",
+                shortcut: shortcutLabel(for: .engine(command: "overview")),
+                accessibilityID: "miri.menu.overview",
+                reduceMotion: model.reduceMotion
+            ) {
+                openAfterDismiss { model.toggleOverview() }
             }
             .disabled(!model.engineState.isRunning)
 
