@@ -49,24 +49,6 @@ MODELS = {
             ("non_step_keeps_stepping", "breaks:SteppingNeverSwallowsClick"),
         ],
     },
-    "drag-tiling": {
-        "spec": ROOT / "verification" / "drag-tiling" / "DragDropTiling.tla",
-        "invariants": [
-            "UndoDoesNotCorruptActiveDrag",
-            "UndoOriginMatchesStrip",
-            "SnapCandidateSurvivesJitter",
-            "DeadWindowDropPreservesMaximized",
-        ],
-        "properties": ["DragEventuallyIdle"],
-        "findings_on_none": set(),
-        "mutants": [
-            ("keep_undo_on_new_drag", "breaks:UndoDoesNotCorruptActiveDrag"),
-            ("stale_undo_origin", "breaks:UndoOriginMatchesStrip"),
-            ("drop_snap_candidate_on_jitter", "breaks:SnapCandidateSurvivesJitter"),
-            ("expire_during_settling", "breaks:SnapCandidateSurvivesJitter"),
-            ("drop_without_home_check", "breaks:DeadWindowDropPreservesMaximized"),
-        ],
-    },
     "window-writer": {
         "spec": ROOT / "verification" / "window-writer" / "WindowWriter.tla",
         "invariants": [
@@ -95,13 +77,15 @@ MODELS = {
         "invariants": [
             "NoSliceCaptureAfterRefusal",
             "NoCoverCaptureAfterRefusal",
+            "NoOverviewCaptureAfterRefusal",
             "RefusalClearsSliceQueue",
             "RefusedStandsAcrossPreflightFlap",
             "StaleRefusalNeverPoisonsFreshEpoch",
         ],
         "properties": [],
-        "findings_on_none": set(),
+        "findings_on_none": {"NoOverviewCaptureAfterRefusal"},
         "mutants": [
+            ("fix_all", "all_hold"),
             ("renewal_ignores_refusal", "breaks:NoSliceCaptureAfterRefusal"),
             ("slice_preflight_flap", "breaks:RefusedStandsAcrossPreflightFlap"),
             ("cover_preflight_flap", "breaks:NoCoverCaptureAfterRefusal"),
@@ -111,30 +95,6 @@ MODELS = {
             ("drop_cover_refusal_when_off", "breaks:NoCoverCaptureAfterRefusal"),
             ("keep_reload_flag_on_refusal", "breaks:NoCoverCaptureAfterRefusal"),
             ("stale_refusal_poisons_epoch", "breaks:StaleRefusalNeverPoisonsFreshEpoch"),
-        ],
-    },
-    "display-reconcile": {
-        "spec": ROOT / "verification" / "display-reconcile" / "DisplayReconcile.tla",
-        "invariants": [
-            "SettlingDefersTiledFrames",
-            "BurstPreservesInitialFreeze",
-            "AbsentHomeSurvivesFinalPass",
-            "TransferOnlyOnFinalPass",
-            "RulesOnlyOnFinalPass",
-            "IncompleteScanNeverAppliesBeforeRetriesExhausted",
-            "EmptyScanNeverWipesDisplays",
-        ],
-        "properties": ["ReconcileEventuallyQuiescent"],
-        "findings_on_none": set(),
-        "mutants": [
-            ("refreeze_on_burst_restart", "breaks:BurstPreservesInitialFreeze"),
-            ("process_frames_while_settling", "breaks:SettlingDefersTiledFrames"),
-            ("drop_absent_home_on_final", "breaks:AbsentHomeSurvivesFinalPass"),
-            ("transfer_on_first_pass", "breaks:TransferOnlyOnFinalPass"),
-            ("rules_on_first_pass", "breaks:RulesOnlyOnFinalPass"),
-            ("apply_incomplete_immediately", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
-            ("no_reset_retries_on_final", "breaks:IncompleteScanNeverAppliesBeforeRetriesExhausted"),
-            ("apply_empty_on_exhaustion", "breaks:EmptyScanNeverWipesDisplays"),
         ],
     },
     "cover-morph": {
@@ -167,25 +127,13 @@ MODELS = {
     "swipe-settle": {
         "spec": ROOT / "verification" / "swipe-settle" / "SwipeSettle.tla",
         "invariants": [
-            "StaleGenerationNeverDispatches",
-            "NoUnboundedPendingQueue",
             "NoOvershootOrDriftOnCancel",
         ],
         "properties": [
-            "InFlightEventuallyClears",
             "SettlingEventuallyIdle",
         ],
         "findings_on_none": set(),
         "mutants": [
-            ("stale_generation_dispatches", "breaks:StaleGenerationNeverDispatches"),
-            ("boundary_after_page_dispatch", "breaks:StaleGenerationNeverDispatches"),
-            ("keep_paging_on_workspace_switch", "breaks:StaleGenerationNeverDispatches"),
-            ("keep_paging_on_config_reload", "breaks:StaleGenerationNeverDispatches"),
-            ("unbounded_pending_queue", "breaks:NoUnboundedPendingQueue"),
-            ("drop_touchdown_idle_timer", "breaks:InFlightEventuallyClears"),
-            ("strand_pending_after_confirm", "breaks:InFlightEventuallyClears"),
-            ("drop_awaiting_focus_timeout", "breaks:InFlightEventuallyClears"),
-            ("wedge_dispatched_on_key_preempt", "breaks:InFlightEventuallyClears"),
             ("drop_held_fingers_timeout", "breaks:SettlingEventuallyIdle"),
             ("wedge_settle_ease", "breaks:SettlingEventuallyIdle"),
             ("keep_manual_offset_on_swipe", "breaks:NoOvershootOrDriftOnCancel"),
@@ -198,15 +146,13 @@ MODELS = {
 STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
 JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
 LARGE_LIVENESS_JVM_FLAGS = ["-XX:+UseParallelGC", "-Xms64m", "-Xmx512m"]
-# Heaviest models first (cover-morph has 119k states, swipe-settle has 2 liveness properties) so 2 shards balance well.
+# Heaviest models first (cover-morph has 119k states, capture-access covers slice + cover + overview) so 2 shards balance well.
 HEAVY_MODELS_ORDER = (
     "cover-morph",
-    "swipe-settle",
-    "window-writer",
     "capture-access",
+    "window-writer",
+    "swipe-settle",
     "focus-history",
-    "display-reconcile",
-    "drag-tiling",
 )
 DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
 

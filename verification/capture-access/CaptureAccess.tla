@@ -1,18 +1,24 @@
 ---------------------------- MODULE CaptureAccess ----------------------------
 (***************************************************************************)
 (* Screen Recording refusal latching and preflight flapping invariants in  *)
-(* Paneru (`vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`    *)
-(* and `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`).       *)
+(* Paneru across all three ScreenCaptureKit callers:                       *)
+(*   - `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`        *)
+(*   - `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`         *)
+(*   - `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`            *)
+(*     (and `overview_screen.rs` / `overview_screen/live.rs`)              *)
 (*                                                                         *)
-(* Each action corresponds to one ECS system step, capture reply, or       *)
-(* macOS TCC preflight / config change event.                              *)
+(* Because the three callers share only `configOn`, `preflight`, and       *)
+(* `ConfigReload`, each trace picks `caller \in {"slice", "cover",         *)
+(* "overview"}` (disjoint union instead of an orthogonal Cartesian         *)
+(* product) so TLC explores every caller interleaving without state blowup.*)
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none" models the fixed code; negative mutants revert individual fixes.
+CONSTANT Mutant  \* "none" models current Paneru code; "fix_all" models latched overview access; negative mutants revert individual fixes.
 
 Mutants == {
   "none",
+  "fix_all",
   "renewal_ignores_refusal",
   "slice_preflight_flap",
   "cover_preflight_flap",
@@ -29,12 +35,13 @@ VARIABLE s
 vars == <<s>>
 
 Init ==
-  \E configOn, preflight \in BOOLEAN :
+  \E caller \in {"slice", "cover", "overview"}, configOn \in BOOLEAN, preflight \in BOOLEAN :
     s = [
+      caller |-> caller,
       configOn |-> configOn,
       preflight |-> preflight,
       \* slice_photos::SliceAccess: "off", "on", "refused"
-      sliceAccess |-> IF configOn /\ preflight THEN "on" ELSE "off",
+      sliceAccess |-> IF caller = "slice" /\ configOn /\ preflight THEN "on" ELSE "off",
       sliceConfigReloaded |-> FALSE,
       sliceRefusedPreflight |-> FALSE,
       queued |-> 0,
@@ -45,16 +52,28 @@ Init ==
       sliceOrphanCurrent |-> FALSE,
       sliceOrphanStale |-> FALSE,
       \* strip_cover::Access: "off", "allowed", "refused"
-      coverAccess |-> IF configOn /\ preflight THEN "allowed" ELSE "off",
+      coverAccess |-> IF caller = "cover" /\ configOn /\ preflight THEN "allowed" ELSE "off",
       coverConfigReloaded |-> FALSE,
       coverInFlight |-> FALSE,
       coverOrphanCurrent |-> FALSE,
       coverOrphanStale |-> FALSE,
+      \* overview (`ecs/overview.rs`): "closed", "open_no_previews", "open_previews"
+      \* Current code (`Mutant = "none"`) keeps only per-session `previews: bool`
+      \* without a cross-session refusal latch or epoch check (`overviewAccess`).
+      \* `Mutant = "fix_all"` models a cross-session `overviewAccess` refusal latch
+      \* reset only by `ConfigReload`, matching `slice_photos` and `strip_cover`.
+      overviewStage |-> "closed",
+      overviewAccess |-> IF caller = "overview" /\ configOn /\ preflight THEN "allowed" ELSE "off",
+      overviewInFlight |-> FALSE,
+      overviewOrphanCurrent |-> FALSE,
+      overviewOrphanStale |-> FALSE,
       \* Ghost variables: whether macOS refused a capture since the last config change
       sliceRefused |-> FALSE,
       coverRefused |-> FALSE,
+      overviewRefused |-> FALSE,
       capturedAfterSliceRefusal |-> FALSE,
       capturedAfterCoverRefusal |-> FALSE,
+      capturedAfterOverviewRefusal |-> FALSE,
       staleRefusalPoisoned |-> FALSE
     ]
 
@@ -62,39 +81,56 @@ Init ==
 PreflightFlips ==
   s' = [s EXCEPT !.preflight = ~@]
 
-\* User reloads or toggles config (`reset_slice_config_epoch` / `reset_cover_config_epoch`).
-\* Runs in UpdateSet::Events before `renew_kept_on_swipe`, `keep_cover_photos`,
-\* and PostUpdate access checks: advances `config_epoch_generation` unconditionally,
-\* sets pending reload flags for `update_access`/`check_access`, and turns access
-\* `off` immediately when disabled while leaving enabled access intact until the
-\* next access check consumes the reload flag.
+\* User reloads or toggles config (`reset_slice_config_epoch` / `reset_cover_config_epoch`
+\* / `Overview::follow` `desk.config.is_changed()`).
 ConfigReload(enabled) ==
-  s' = [s EXCEPT
-    !.configOn = enabled,
-    !.sliceAccess = IF enabled THEN @ ELSE "off",
-    !.sliceConfigReloaded = TRUE,
-    !.sliceRefusedPreflight = FALSE,
-    !.queued = IF enabled /\ s.sliceAccess = "on" THEN @ ELSE 0,
-    !.inFlight = "none",
-    !.sliceOrphanCurrent = FALSE,
-    !.sliceOrphanStale = @ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none"),
-    !.coverAccess = IF enabled THEN @ ELSE "off",
-    !.coverConfigReloaded = TRUE,
-    !.coverInFlight = FALSE,
-    !.coverOrphanCurrent = FALSE,
-    !.coverOrphanStale = @ \/ s.coverOrphanCurrent \/ s.coverInFlight,
-    !.sliceRefused = FALSE,
-    !.coverRefused = FALSE
-  ]
+  IF s.caller = "slice"
+  THEN s' = [s EXCEPT
+         !.configOn = enabled,
+         !.sliceAccess = IF enabled THEN @ ELSE "off",
+         !.sliceConfigReloaded = TRUE,
+         !.sliceRefusedPreflight = FALSE,
+         !.queued = IF enabled /\ s.sliceAccess = "on" THEN @ ELSE 0,
+         !.inFlight = "none",
+         !.sliceOrphanCurrent = FALSE,
+         !.sliceOrphanStale = @ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none"),
+         !.sliceRefused = FALSE
+       ]
+  ELSE IF s.caller = "cover"
+  THEN s' = [s EXCEPT
+         !.configOn = enabled,
+         !.coverAccess = IF enabled THEN @ ELSE "off",
+         !.coverConfigReloaded = TRUE,
+         !.coverInFlight = FALSE,
+         !.coverOrphanCurrent = FALSE,
+         !.coverOrphanStale = @ \/ s.coverOrphanCurrent \/ s.coverInFlight,
+         !.coverRefused = FALSE
+       ]
+  ELSE LET nextAccess == IF enabled /\ s.preflight THEN "allowed" ELSE "off"
+           nextStage ==
+             IF s.overviewStage = "closed" THEN "closed"
+             ELSE IF nextAccess = "allowed" THEN "open_previews"
+             ELSE "open_no_previews"
+       IN s' = [s EXCEPT
+            !.configOn = enabled,
+            !.overviewStage = nextStage,
+            !.overviewAccess = nextAccess,
+            !.overviewInFlight = FALSE,
+            !.overviewOrphanCurrent = FALSE,
+            !.overviewOrphanStale = @ \/ s.overviewOrphanCurrent \/ s.overviewInFlight,
+            !.overviewRefused = FALSE
+          ]
 
 \* slice_photos::refresh_slices: queues showing slices and renewals when On.
 SliceRefreshQueues ==
+  /\ s.caller = "slice"
   /\ s.sliceAccess = "on"
   /\ s.queued < 2
   /\ s' = [s EXCEPT !.queued = 2]
 
 \* slice_photos::start_queued_photos: starts next queued ask when On.
 SliceStartQueued(kind) ==
+  /\ s.caller = "slice"
   /\ kind \in {"showing", "renewal"}
   /\ s.sliceAccess = "on"
   /\ s.inFlight = "none"
@@ -107,6 +143,7 @@ SliceStartQueued(kind) ==
 
 \* slice_photos::present_slices / renew_kept_on_swipe: starts a direct capture when On.
 SliceStartDirect(kind) ==
+  /\ s.caller = "slice"
   /\ kind \in {"showing", "renewal"}
   /\ s.sliceAccess = "on"
   /\ s.inFlight = "none"
@@ -118,17 +155,20 @@ SliceStartDirect(kind) ==
 \* An in-flight slice ask is superseded (scrolled off, resized, or timed out) while
 \* macOS still finishes the capture asynchronously in the current epoch.
 SliceAskSuperseded ==
+  /\ s.caller = "slice"
   /\ s.sliceAccess = "on"
   /\ s.inFlight # "none"
   /\ s' = [s EXCEPT !.inFlight = "none", !.sliceOrphanCurrent = TRUE]
 
 \* slice_photos::receive_photos: capture succeeds.
 SliceReplyOk ==
+  /\ s.caller = "slice"
   /\ s.inFlight # "none"
   /\ s' = [s EXCEPT !.inFlight = "none"]
 
 \* slice_photos::receive_photos / receive_renewal: macOS returns PhotoError::Refused.
 SliceReplyRefused ==
+  /\ s.caller = "slice"
   /\ s.inFlight # "none"
   /\ LET nextReloaded == IF Mutant = "keep_reload_flag_on_refusal" THEN s.sliceConfigReloaded ELSE FALSE IN
      IF Mutant = "renewal_ignores_refusal" /\ s.inFlight = "renewal"
@@ -158,6 +198,7 @@ SliceReplyRefused ==
 \* preflight-interrupted slice ask from the current config epoch
 \* (`slice_photos.rs: is_current_epoch`). Latches even while sliceAccess = "off".
 SliceOrphanRefused ==
+  /\ s.caller = "slice"
   /\ s.configOn
   /\ s.sliceAccess \in {"on", "off"}
   /\ s.sliceOrphanCurrent
@@ -177,6 +218,7 @@ SliceOrphanRefused ==
 
 \* Delayed PhotoError::Refused arrives for a slice ask from a prior config epoch.
 SliceStaleOrphanRefused ==
+  /\ s.caller = "slice"
   /\ s.configOn
   /\ s.sliceAccess \in {"on", "off"}
   /\ s.sliceOrphanStale
@@ -193,30 +235,32 @@ SliceStaleOrphanRefused ==
 \* Consumes `sliceConfigReloaded`; transient preflight Off flips clear queued
 \* work but keep in-flight asks in the current config epoch (`sliceOrphanCurrent`).
 SliceUpdateAccess ==
-  IF ~s.configOn
-  THEN s' = [s EXCEPT
-         !.sliceAccess = "off",
-         !.sliceConfigReloaded = FALSE,
-         !.queued = 0,
-         !.inFlight = "none",
-         !.sliceOrphanCurrent = FALSE,
-         !.sliceOrphanStale = @ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none")
-       ]
-  ELSE IF s.sliceAccess = "refused" /\ ~s.sliceConfigReloaded
-  THEN IF Mutant = "slice_preflight_flap" /\ s.preflight # s.sliceRefusedPreflight
-       THEN s' = [s EXCEPT !.sliceAccess = IF s.preflight THEN "on" ELSE "off"]
-       ELSE UNCHANGED s
-  ELSE LET next == IF s.preflight THEN "on" ELSE "off"
-       IN s' = [s EXCEPT
-            !.sliceAccess = next,
+  /\ s.caller = "slice"
+  /\ IF ~s.configOn
+     THEN s' = [s EXCEPT
+            !.sliceAccess = "off",
             !.sliceConfigReloaded = FALSE,
-            !.queued = IF next = "on" THEN @ ELSE 0,
-            !.inFlight = IF next = "on" THEN @ ELSE "none",
-            !.sliceOrphanCurrent = IF next = "on" THEN @ ELSE (@ \/ (s.inFlight # "none"))
+            !.queued = 0,
+            !.inFlight = "none",
+            !.sliceOrphanCurrent = FALSE,
+            !.sliceOrphanStale = @ \/ s.sliceOrphanCurrent \/ (s.inFlight # "none")
           ]
+     ELSE IF s.sliceAccess = "refused" /\ ~s.sliceConfigReloaded
+     THEN IF Mutant = "slice_preflight_flap" /\ s.preflight # s.sliceRefusedPreflight
+          THEN s' = [s EXCEPT !.sliceAccess = IF s.preflight THEN "on" ELSE "off"]
+          ELSE UNCHANGED s
+     ELSE LET next == IF s.preflight THEN "on" ELSE "off"
+          IN s' = [s EXCEPT
+               !.sliceAccess = next,
+               !.sliceConfigReloaded = FALSE,
+               !.queued = IF next = "on" THEN @ ELSE 0,
+               !.inFlight = IF next = "on" THEN @ ELSE "none",
+               !.sliceOrphanCurrent = IF next = "on" THEN @ ELSE (@ \/ (s.inFlight # "none"))
+             ]
 
 \* strip_cover::refresh_cover_photos: starts a cover capture when Allowed.
 CoverStartCapture ==
+  /\ s.caller = "cover"
   /\ s.coverAccess = "allowed"
   /\ ~s.coverInFlight
   /\ s' = [s EXCEPT
@@ -226,17 +270,20 @@ CoverStartCapture ==
 
 \* An in-flight cover ask times out past ASK_TIMEOUT or is superseded by a title change / morph abort.
 CoverAskSuperseded ==
+  /\ s.caller = "cover"
   /\ s.coverAccess = "allowed"
   /\ s.coverInFlight
   /\ s' = [s EXCEPT !.coverInFlight = FALSE, !.coverOrphanCurrent = TRUE]
 
 \* strip_cover::apply_cover_reply: cover capture succeeds.
 CoverReplyOk ==
+  /\ s.caller = "cover"
   /\ s.coverInFlight
   /\ s' = [s EXCEPT !.coverInFlight = FALSE]
 
 \* strip_cover::keep_cover_photos: macOS returns PhotoError::Refused.
 CoverReplyRefused ==
+  /\ s.caller = "cover"
   /\ s.coverInFlight
   /\ LET nextReloaded == IF Mutant = "keep_reload_flag_on_refusal" THEN s.coverConfigReloaded ELSE FALSE IN
      IF Mutant = "cover_preflight_flap"
@@ -261,6 +308,7 @@ CoverReplyRefused ==
 \* preflight-interrupted cover ask from the current config epoch
 \* (`strip_cover.rs: is_current_epoch`). Latches even while coverAccess = "off".
 CoverOrphanRefused ==
+  /\ s.caller = "cover"
   /\ s.configOn
   /\ s.coverAccess \in {"allowed", "off"}
   /\ s.coverOrphanCurrent
@@ -279,6 +327,7 @@ CoverOrphanRefused ==
 
 \* Delayed PhotoError::Refused arrives for a cover ask from a prior config epoch.
 CoverStaleOrphanRefused ==
+  /\ s.caller = "cover"
   /\ s.configOn
   /\ s.coverAccess \in {"allowed", "off"}
   /\ s.coverOrphanStale
@@ -294,25 +343,108 @@ CoverStaleOrphanRefused ==
 \* Consumes `coverConfigReloaded`; transient preflight Off flips keep in-flight
 \* asks in the current config epoch (`coverOrphanCurrent`).
 CoverCheckAccess ==
-  IF ~s.configOn
-  THEN s' = [s EXCEPT
-         !.coverAccess = "off",
-         !.coverConfigReloaded = FALSE,
-         !.coverInFlight = FALSE,
-         !.coverOrphanCurrent = FALSE,
-         !.coverOrphanStale = @ \/ s.coverOrphanCurrent \/ s.coverInFlight
-       ]
-  ELSE IF s.coverAccess = "refused" /\ ~s.coverConfigReloaded
-  THEN IF Mutant = "cover_preflight_flap" /\ ~s.preflight
-       THEN s' = [s EXCEPT !.coverAccess = "off", !.coverInFlight = FALSE]
-       ELSE UNCHANGED s
-  ELSE LET next == IF s.preflight THEN "allowed" ELSE "off"
-       IN s' = [s EXCEPT
-            !.coverAccess = next,
+  /\ s.caller = "cover"
+  /\ IF ~s.configOn
+     THEN s' = [s EXCEPT
+            !.coverAccess = "off",
             !.coverConfigReloaded = FALSE,
-            !.coverInFlight = IF next = "allowed" THEN @ ELSE FALSE,
-            !.coverOrphanCurrent = IF next = "allowed" THEN @ ELSE (@ \/ s.coverInFlight)
+            !.coverInFlight = FALSE,
+            !.coverOrphanCurrent = FALSE,
+            !.coverOrphanStale = @ \/ s.coverOrphanCurrent \/ s.coverInFlight
           ]
+     ELSE IF s.coverAccess = "refused" /\ ~s.coverConfigReloaded
+     THEN IF Mutant = "cover_preflight_flap" /\ ~s.preflight
+          THEN s' = [s EXCEPT !.coverAccess = "off", !.coverInFlight = FALSE]
+          ELSE UNCHANGED s
+     ELSE LET next == IF s.preflight THEN "allowed" ELSE "off"
+          IN s' = [s EXCEPT
+               !.coverAccess = next,
+               !.coverConfigReloaded = FALSE,
+               !.coverInFlight = IF next = "allowed" THEN @ ELSE FALSE,
+               !.coverOrphanCurrent = IF next = "allowed" THEN @ ELSE (@ \/ s.coverInFlight)
+             ]
+
+(***************************************************************************)
+(* Window overview (`ecs/overview.rs`, `overview_screen.rs`, `live.rs`)    *)
+(***************************************************************************)
+
+\* `Overview::open` (`ecs/overview.rs:471-476`):
+\* computes `previews = desk.config.overview_previews() && screen.may_photograph()`
+\* and immediately starts still (`session.photograph`) and live (`session.set_live`)
+\* captures when `previews` is true. Under current code (`Mutant = "none"`),
+\* `Overview` has no cross-session refusal latch, so reopening after a refusal
+\* starts captures again whenever `preflight` is true.
+OverviewOpen ==
+  /\ s.caller = "overview"
+  /\ s.overviewStage = "closed"
+  /\ LET latched == (Mutant = "fix_all" /\ s.overviewAccess = "refused")
+         previews == s.configOn /\ s.preflight /\ ~latched
+     IN s' = [s EXCEPT
+          !.overviewStage = IF previews THEN "open_previews" ELSE "open_no_previews",
+          !.overviewInFlight = previews,
+          !.capturedAfterOverviewRefusal = @ \/ (previews /\ s.overviewRefused)
+        ]
+
+\* `Overview::close` (`ecs/overview.rs:480`): destroys `Session` (losing per-session
+\* `previews = false`). An in-flight capture becomes an orphaned reply for the
+\* current config epoch.
+OverviewClose ==
+  /\ s.caller = "overview"
+  /\ s.overviewStage # "closed"
+  /\ s' = [s EXCEPT
+       !.overviewStage = "closed",
+       !.overviewInFlight = FALSE,
+       !.overviewOrphanCurrent = @ \/ s.overviewInFlight
+     ]
+
+\* `Overview::receive` (`ecs/overview.rs:545-561`): still capture succeeds.
+OverviewReplyOk ==
+  /\ s.caller = "overview"
+  /\ s.overviewInFlight
+  /\ s' = [s EXCEPT !.overviewInFlight = FALSE]
+
+\* `Overview::receive`: macOS returns `PhotoError::Refused` for an open session.
+\* Current code (`Mutant = "none"`) clears only `session.previews = false`
+\* (`drop_photos`) without latching `overviewAccess = "refused"`.
+OverviewReplyRefused ==
+  /\ s.caller = "overview"
+  /\ s.overviewInFlight
+  /\ s' = [s EXCEPT
+       !.overviewStage = IF s.overviewStage = "open_previews" THEN "open_no_previews" ELSE @,
+       !.overviewAccess = IF Mutant = "fix_all" THEN "refused" ELSE @,
+       !.overviewInFlight = FALSE,
+       !.overviewOrphanCurrent = FALSE,
+       !.overviewRefused = TRUE
+     ]
+
+\* Delayed `PhotoError::Refused` arrives after `Overview::close` for an ask
+\* started in the current config epoch (`ecs/overview.rs:548` drops it because
+\* `self.session` is `None` or its generation changed; `fix_all` latches it).
+OverviewOrphanRefused ==
+  /\ s.caller = "overview"
+  /\ s.configOn
+  /\ s.overviewOrphanCurrent
+  /\ s' = [s EXCEPT
+       !.overviewStage = IF Mutant = "fix_all" /\ s.overviewStage = "open_previews" THEN "open_no_previews" ELSE @,
+       !.overviewAccess = IF Mutant = "fix_all" THEN "refused" ELSE @,
+       !.overviewInFlight = IF Mutant = "fix_all" THEN FALSE ELSE @,
+       !.overviewOrphanCurrent = FALSE,
+       !.overviewRefused = TRUE
+     ]
+
+\* Delayed `PhotoError::Refused` arrives for an overview ask from a prior config epoch.
+OverviewStaleOrphanRefused ==
+  /\ s.caller = "overview"
+  /\ s.configOn
+  /\ s.overviewAccess \in {"allowed", "off"}
+  /\ s.overviewOrphanStale
+  /\ LET nextAccess == IF Mutant = "stale_refusal_poisons_epoch" THEN "refused" ELSE s.overviewAccess IN
+     s' = [s EXCEPT
+       !.overviewAccess = nextAccess,
+       !.overviewInFlight = IF nextAccess = "refused" THEN FALSE ELSE @,
+       !.overviewOrphanStale = FALSE,
+       !.staleRefusalPoisoned = @ \/ (nextAccess = "refused")
+     ]
 
 Next ==
   \/ PreflightFlips
@@ -333,6 +465,12 @@ Next ==
   \/ CoverOrphanRefused
   \/ CoverStaleOrphanRefused
   \/ CoverCheckAccess
+  \/ OverviewOpen
+  \/ OverviewClose
+  \/ OverviewReplyOk
+  \/ OverviewReplyRefused
+  \/ OverviewOrphanRefused
+  \/ OverviewStaleOrphanRefused
 
 Spec == Init /\ [][Next]_vars
 
@@ -348,6 +486,10 @@ NoSliceCaptureAfterRefusal == ~s.capturedAfterSliceRefusal
 \* Config reloads.
 NoCoverCaptureAfterRefusal == ~s.capturedAfterCoverRefusal
 
+\* Once macOS refuses an overview capture, no further overview capture starts
+\* across close/reopen until Config reloads.
+NoOverviewCaptureAfterRefusal == ~s.capturedAfterOverviewRefusal
+
 \* Any slice refusal immediately latches Refused and empties queued/in-flight work.
 RefusalClearsSliceQueue ==
   s.sliceRefused => (s.sliceAccess = "refused" /\ s.queued = 0 /\ s.inFlight = "none")
@@ -356,6 +498,7 @@ RefusalClearsSliceQueue ==
 RefusedStandsAcrossPreflightFlap ==
   /\ (s.sliceRefused => s.sliceAccess = "refused")
   /\ (s.coverRefused => s.coverAccess = "refused")
+  /\ (Mutant = "fix_all" => (s.overviewRefused => s.overviewAccess = "refused"))
 
 \* A delayed Refused reply from a prior Off or Refused epoch never poisons a freshly reopened epoch.
 StaleRefusalNeverPoisonsFreshEpoch == ~s.staleRefusalPoisoned
