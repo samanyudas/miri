@@ -56,7 +56,10 @@ class CiNeedsNativeTest(unittest.TestCase):
 
     def test_verification_models_route_by_domain(self):
         self.assertEqual(
-            self.decide({"verification/engine-lifecycle/EngineLifecycle.tla": "x\n"}),
+            self.decide({
+                "verification/engine-lifecycle/EngineLifecycle.tla": "x\n",
+                "scripts/verify-engine-lifecycle.py": "x\n",
+            }),
             self.expect_jobs(verify=True, verify_engine_lifecycle=True),
         )
         self.assertEqual(
@@ -73,9 +76,9 @@ class CiNeedsNativeTest(unittest.TestCase):
             }),
             self.expect_jobs(verify=True, verify_paneru=True),
         )
-        # verify-engine-lifecycle.py provides shared TLC/Java download helpers imported by all verify scripts.
+        # tlc_runner.py provides shared TLC/Java download and execution helpers imported by all verify scripts.
         self.assertEqual(
-            self.decide({"scripts/verify-engine-lifecycle.py": "x\n"}),
+            self.decide({"scripts/tlc_runner.py": "x\n"}),
             self.expect_jobs(
                 verify=True,
                 verify_engine_lifecycle=True,

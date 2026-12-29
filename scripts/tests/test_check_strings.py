@@ -68,6 +68,9 @@ class CheckStringsTest(unittest.TestCase):
         code, lines = self.run_checker({
             "Sources/AXFixture/F.swift": 'let b = "Fixture window"\n',
             "Sources/MiriCLI/MiriCLIMain.swift": 'let cli = "Miri is not managing windows."\n',
+            "Sources/MiriCore/MiriCLI.swift": 'let help = "Usage: miri [command]"\n',
+            "Sources/MiriCore/MachEngineTransport.swift": 'let err = "Mach send failed"\n',
+            "Sources/Miri/AppControlHandler.swift": 'let rpc = "Unknown action"\n',
             "Sources/MiriCore/Checks.swift": 'let c = "Stage Manager"\n',
         })
         self.assertEqual((code, lines), (0, ["Sources/MiriCore/Checks.swift:1: Stage Manager"]))

@@ -3,30 +3,22 @@
 
 The steps and the meaning of each result are in .claude/skills/verify-paneru-invariants/SKILL.md.
 Reuses the pinned Temurin 21 JRE and tla2tools 1.7.4 jar cached by
-scripts/verify-engine-lifecycle.py in ~/.cache/miri/verification.
+scripts/tlc_runner.py in ~/.cache/miri/verification.
 """
 import argparse
 import concurrent.futures
-import importlib.util
 import os
-import re
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tlc_runner  # noqa: E402
 
-
-def load_tools() -> tuple[str, str]:
-    spec = importlib.util.spec_from_file_location(
-        "verify_engine_lifecycle", ROOT / "scripts" / "verify-engine-lifecycle.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    assert spec and spec.loader
-    spec.loader.exec_module(module)
-    return module.tools()
-
+ROOT = tlc_runner.ROOT
+DISTINCT_STATES_RE = tlc_runner.DISTINCT_STATES_RE
+parse_shard = tlc_runner.parse_shard
+short_trace = tlc_runner.short_trace
+full_trace = tlc_runner.full_trace
 
 MODELS = {
     "focus-history": {
@@ -147,9 +139,6 @@ MODELS = {
     },
 }
 
-STATE_RE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
-JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
-LARGE_LIVENESS_JVM_FLAGS = ["-XX:+UseParallelGC", "-Xms64m", "-Xmx512m"]
 # Heaviest models first (cover-morph has 119k states, capture-access covers slice + cover + overview) so 2 shards balance well.
 HEAVY_MODELS_ORDER = (
     "cover-morph",
@@ -158,19 +147,6 @@ HEAVY_MODELS_ORDER = (
     "swipe-settle",
     "focus-history",
 )
-DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
-
-
-def parse_shard(raw: str | None) -> tuple[int, int] | None:
-    if raw is None:
-        return None
-    match = re.fullmatch(r"(\d+)/(\d+)", raw)
-    if not match:
-        raise ValueError(f"invalid --shard {raw!r}; expected K/N (for example 1/2)")
-    index, total = int(match.group(1)), int(match.group(2))
-    if total < 1 or not (1 <= index <= total):
-        raise ValueError(f"invalid --shard {raw!r}; K must be in 1..N")
-    return index, total
 
 
 def select_models(shard: tuple[int, int] | None) -> list[str]:
@@ -179,8 +155,7 @@ def select_models(shard: tuple[int, int] | None) -> list[str]:
         return names
     rank = {name: i for i, name in enumerate(HEAVY_MODELS_ORDER)}
     ordered = sorted(names, key=lambda name: (rank.get(name, len(rank)), names.index(name)))
-    index, total = shard
-    picked = {name for i, name in enumerate(ordered) if (i % total) == (index - 1)}
+    picked = set(tlc_runner.select_shard(ordered, shard))
     return [name for name in names if name in picked]
 
 
@@ -195,46 +170,19 @@ def run_tlc_rules(
 ) -> tuple[str, str]:
     # CoverMorph explores 119k states with a liveness property; C2 + ParallelGC speeds it up cleanly.
     use_c2 = mutant == "none" and bool(properties) and spec.name == "CoverMorph.tla"
-    jvm_flags = LARGE_LIVENESS_JVM_FLAGS if use_c2 else JVM_FLAGS
+    jvm_flags = tlc_runner.C2_JVM_FLAGS if use_c2 else tlc_runner.JVM_FLAGS
     workers = max(1, min(4, os.cpu_count() or 1)) if use_c2 else 1
-    try:
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / spec.name).write_bytes(spec.read_bytes())
-            cfg_lines = ["CHECK_DEADLOCK FALSE", "SPECIFICATION Spec", f'CONSTANT Mutant = "{mutant}"']
-            cfg_lines += [f"INVARIANT {rule}" for rule in invariants]
-            cfg_lines += [f"PROPERTY {rule}" for rule in properties]
-            (Path(tmp) / "check.cfg").write_text("\n".join(cfg_lines) + "\n")
-            result = subprocess.run(
-                [
-                    java,
-                    *jvm_flags,
-                    f"-Djava.io.tmpdir={tmp}",
-                    "-cp",
-                    jar,
-                    "tlc2.TLC",
-                    "-workers",
-                    str(workers),
-                    "-metadir",
-                    "states",
-                    "-config",
-                    "check.cfg",
-                    spec.name,
-                ],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-    except OSError as error:
-        return "error", f"Java could not start: {error}"
-    except subprocess.TimeoutExpired:
-        return "error", f"TLC ran longer than 120 seconds for {spec.name}."
-    output = result.stdout + result.stderr
-    if "Model checking completed. No error has been found." in output:
-        return "holds", output
-    if re.search(r"Invariant \w+ is violated|Temporal properties were violated", output):
-        return "breaks", output
-    return "error", output
+    return tlc_runner.run_tlc_rules(
+        java,
+        jar,
+        spec,
+        invariants,
+        properties,
+        mutant,
+        check_deadlock=False,
+        jvm_flags=jvm_flags,
+        workers=workers,
+    )
 
 
 def check_all_models(
@@ -315,52 +263,6 @@ def check_all_models(
     return results
 
 
-def short_trace(output: str) -> list[str]:
-    steps = []
-    for line in output.splitlines():
-        m = STATE_RE.match(line)
-        if m and m.group(2):
-            steps.append(f"{m.group(1)}. {m.group(2)}")
-        elif m:
-            steps.append(line.strip())
-    return steps
-
-
-def full_trace(output: str) -> list[str]:
-    lines: list[str] = []
-    step: str | None = None
-    record: list[str] = []
-
-    def flush() -> None:
-        if step is not None:
-            body = " ".join(record).strip()
-            lines.append(f"{step}: {body}" if body else step)
-
-    for raw in output.splitlines():
-        m = STATE_RE.match(raw)
-        if m:
-            flush()
-            record = []
-            if m.group(2):
-                step = f"{m.group(1)}. {m.group(2)}"
-            else:
-                step = None
-                lines.append(raw.strip())
-            continue
-        if step is not None:
-            stripped = raw.strip()
-            if not stripped or re.match(r"^\d+ states generated\b", stripped) or stripped.startswith(
-                ("Finished ", "Model checking", "The depth", "The average")
-            ):
-                flush()
-                step = None
-                record = []
-            else:
-                record.append(stripped)
-    flush()
-    return lines
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--traces", action="store_true", help="print state values for every counterexample step")
@@ -373,7 +275,7 @@ def main() -> int:
     except ValueError as error:
         parser.error(str(error))
 
-    java, jar = load_tools()
+    java, jar = tlc_runner.tools()
     selected_models = select_models(shard)
     results = check_all_models(java, jar, shard=shard)
 

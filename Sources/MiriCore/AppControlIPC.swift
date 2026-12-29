@@ -5,13 +5,11 @@ import Synchronization
 
 /// Socket and support-directory path resolution shared by `Miri.app` and the bundled `miri` CLI.
 public enum AppControlPaths {
-    // Not interface text
     public static let socketFileName = "app.sock"
     /// macOS `sockaddr_un.sun_path` holds 104 bytes including the trailing NUL byte.
     static let maxSocketPathUTF8Bytes = 100
 
     public static func defaultAppName(for bundleID: String) -> String {
-        // Not interface text
         bundleID == AppIdentity.developerBundleID ? "Miri Developer" : "Miri"
     }
 
@@ -28,7 +26,6 @@ public enum AppControlPaths {
             return primary
         }
         let fallbackDir = darwinUserTempDirectory() ?? FileManager.default.temporaryDirectory
-        // Not interface text
         return fallbackDir.appending(path: "\(bundleID).app.sock").path
     }
 
@@ -186,10 +183,8 @@ public enum AppControlClientError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .appNotRunning:
-            // Not interface text
             "Miri is not running."
         case .timedOut:
-            // Not interface text
             "Timed out waiting for Miri control socket."
         case .transportFailed(let message):
             message
@@ -300,7 +295,6 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
         let address = try makeUnixAddress(path: socketPath)
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
-            // Not interface text
             throw AppControlClientError.transportFailed("Could not create control socket (errno \(errno)).")
         }
         guard cancelState.attach(fd: fd) else {
@@ -310,7 +304,6 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
         defer { cancelState.detachAndClose() }
 
         guard configureSocket(fd, timeout: timeout) else {
-            // Not interface text
             throw AppControlClientError.transportFailed("Could not configure control socket (errno \(errno)).")
         }
 
@@ -326,7 +319,6 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
             if err == ETIMEDOUT || err == EAGAIN || err == EWOULDBLOCK {
                 throw AppControlClientError.timedOut
             }
-            // Not interface text
             throw AppControlClientError.transportFailed("Could not connect to Miri (errno \(err)).")
         }
 
@@ -340,7 +332,6 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
         } catch {
             if cancelState.isCancelled { throw CancellationError() }
             if error is AppControlClientError { throw error }
-            // Not interface text
             throw AppControlClientError.transportFailed("Miri returned an unreadable control response.")
         }
     }
@@ -403,7 +394,6 @@ public final class UnixAppControlServer: Sendable {
         let address = try makeUnixAddress(path: socketPath)
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
-            // Not interface text
             throw AppControlClientError.transportFailed("Could not create app control socket (errno \(errno)).")
         }
 
@@ -419,7 +409,6 @@ public final class UnixAppControlServer: Sendable {
         guard bindRC == 0 else {
             let err = errno
             Darwin.close(fd)
-            // Not interface text
             throw AppControlClientError.transportFailed("Could not bind app control socket (errno \(err)).")
         }
 
@@ -427,7 +416,6 @@ public final class UnixAppControlServer: Sendable {
             let err = errno
             Darwin.close(fd)
             _ = Darwin.unlink(socketPath)
-            // Not interface text
             throw AppControlClientError.transportFailed(
                 "Could not restrict app control socket permissions (errno \(err)).")
         }
@@ -436,7 +424,6 @@ public final class UnixAppControlServer: Sendable {
             let err = errno
             Darwin.close(fd)
             _ = Darwin.unlink(socketPath)
-            // Not interface text
             throw AppControlClientError.transportFailed("Could not listen on app control socket (errno \(err)).")
         }
 
@@ -558,7 +545,6 @@ public final class UnixAppControlServer: Sendable {
         do {
             request = try JSONDecoder().decode(AppControlRequest.self, from: requestData)
         } catch {
-            // Not interface text
             let response = AppControlResponse.failure(
                 exitCode: MiriCLI.exitUsageError,
                 stderr: "Error: Unreadable control request.\n")
@@ -598,7 +584,6 @@ public final class UnixAppControlServer: Sendable {
         var st = stat()
         guard Darwin.lstat(path, &st) == 0 else { return }
         guard (st.st_mode & S_IFMT) == S_IFSOCK else {
-            // Not interface text
             throw AppControlClientError.transportFailed("Control path exists and is not a socket.")
         }
 
@@ -613,7 +598,6 @@ public final class UnixAppControlServer: Sendable {
                     Darwin.connect(probeFD, ptr, len)
                 }
                 if rc == 0 || errno == EINPROGRESS || errno == EISCONN {
-                    // Not interface text
                     let message = "Another Miri instance already owns the control socket."
                     throw AppControlClientError.transportFailed(message)
                 }
@@ -641,7 +625,6 @@ private func makeUnixAddress(path: String) throws -> sockaddr_un {
     let pathBytes = Array(path.utf8)
     let capacity = MemoryLayout.size(ofValue: address.sun_path)
     guard pathBytes.count < capacity else {
-        // Not interface text
         throw AppControlClientError.transportFailed("Control socket path exceeds \(capacity - 1) bytes.")
     }
     address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
@@ -711,7 +694,6 @@ private func writeAll(fd: Int32, data: Data, deadline: ContinuousClock.Instant) 
                 if err == EAGAIN || err == EWOULDBLOCK || err == ETIMEDOUT {
                     throw AppControlClientError.timedOut
                 }
-                // Not interface text
                 throw AppControlClientError.transportFailed("Control socket write failed (errno \(err)).")
             }
         }
@@ -727,20 +709,17 @@ private func readLine(fd: Int32, maxBytes: Int, deadline: ContinuousClock.Instan
         if count > 0 {
             if let newlineIndex = chunk[0..<count].firstIndex(of: 0x0A) {
                 guard result.count + newlineIndex <= maxBytes else {
-                    // Not interface text
                     throw AppControlClientError.transportFailed("Control message exceeded size limit.")
                 }
                 result.append(contentsOf: chunk[0..<newlineIndex])
                 return result
             }
             guard result.count + count <= maxBytes else {
-                // Not interface text
                 throw AppControlClientError.transportFailed("Control message exceeded size limit.")
             }
             result.append(contentsOf: chunk[0..<count])
         } else if count == 0 {
             guard !result.isEmpty else {
-                // Not interface text
                 throw AppControlClientError.transportFailed("Control connection closed before reply.")
             }
             return result
@@ -751,7 +730,6 @@ private func readLine(fd: Int32, maxBytes: Int, deadline: ContinuousClock.Instan
             if err == EAGAIN || err == EWOULDBLOCK || err == ETIMEDOUT {
                 throw AppControlClientError.timedOut
             }
-            // Not interface text
             throw AppControlClientError.transportFailed("Control socket read failed (errno \(err)).")
         }
     }

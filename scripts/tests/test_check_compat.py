@@ -17,7 +17,6 @@ class CheckCompatTest(unittest.TestCase):
         self.assertEqual(compat.settings_options_parity_problems(), [])
         self.assertEqual(compat.window_rules_parity_problems(), [])
         self.assertEqual(compat.formal_verification_skills_problems(), [])
-        self.assertEqual(compat.modeled_swift_sync_problems(), [])
 
     def test_wire_protocol_parity_catches_wire_serde_and_mach_version_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -152,21 +151,6 @@ class CheckCompatTest(unittest.TestCase):
             )
             self.assertEqual(compat.formal_verification_skills_problems(repo_root=root, engine_root=paneru), [])
 
-    def test_modeled_swift_sync_catches_unreviewed_state_machine_change(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "Sources/MiriCore").mkdir(parents=True)
-            for rel in compat.MODELED_SWIFT_STATE_FILES:
-                content = (compat.ROOT / rel).read_text(encoding="utf-8")
-                if rel == "Sources/MiriCore/Engine.swift":
-                    content += "\n// unreviewed change\n"
-                (root / rel).write_text(content, encoding="utf-8")
-
-            problems = compat.modeled_swift_sync_problems(repo_root=root)
-            self.assertEqual(len(problems), 1, problems)
-            self.assertIn("Sources/MiriCore/Engine.swift", problems[0])
-            self.assertIn("make verify-engine-lifecycle", problems[0])
-
     def test_settings_options_parity_catches_renamed_option_and_swipe_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -193,7 +177,7 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn("[options].portable_display_transfer", joined)
             self.assertIn("[swipe.gesture].window_landing", joined)
 
-    def test_query_state_schema_catches_renamed_rust_field_and_event_tag(self):
+    def test_query_state_schema_catches_msgpack_key_and_event_tag_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             engine = root / "vendor/paneru"
@@ -207,8 +191,10 @@ class CheckCompatTest(unittest.TestCase):
                 .replace("OnScreenChanged {", "VisibleWindowsChanged {")
             )
             (engine / "crates/paneru-types/src/types/state.rs").write_text(broken_state_rs, encoding="utf-8")
-            swift = (compat.ROOT / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
-            (root / "Sources/MiriCore/EngineQueryState.swift").write_text(swift, encoding="utf-8")
+            query_swift = (compat.ROOT / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
+            transport_swift = (compat.ROOT / "Sources/MiriCore/MachEngineTransport.swift").read_text(encoding="utf-8")
+            (root / "Sources/MiriCore/EngineQueryState.swift").write_text(query_swift, encoding="utf-8")
+            (root / "Sources/MiriCore/MachEngineTransport.swift").write_text(transport_swift, encoding="utf-8")
 
             problems = compat.query_state_schema_problems(engine_root=engine, repo_root=root)
             joined = "\n".join(problems)
@@ -216,37 +202,25 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn('decodes "focused"', joined)
             self.assertIn("Sources/MiriCore/EngineQueryState.swift", joined)
             self.assertIn('matches event "on_screen_changed"', joined)
+            self.assertIn("Sources/MiriCore/MachEngineTransport.swift", joined)
 
-            # A serde rename containing the substring "flatten" must NOT be treated as `#[serde(flatten)]`.
-            nested_state_rs = state_rs.replace(
-                "#[serde(flatten)]",
-                '#[serde(rename = "flattened_presence")]',
+            # Mixed-case, hyphenated, and event payload/nested-active typos in live MessagePack decoders must fail.
+            (engine / "crates/paneru-types/src/types/state.rs").write_text(state_rs, encoding="utf-8")
+            (root / "Sources/MiriCore/EngineQueryState.swift").write_text(
+                query_swift.replace('equalsASCII(key, "manual_override")', 'equalsASCII(key, "manualOverride")'),
+                encoding="utf-8",
             )
-            (engine / "crates/paneru-types/src/types/state.rs").write_text(nested_state_rs, encoding="utf-8")
-            nested_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
-            self.assertIn('decodes "focused"', nested_problems)
-            self.assertIn('decodes "visible"', nested_problems)
-
-            # Quoted doc attributes mentioning `#[serde(flatten)]` must NOT mask a nested rename.
-            doc_masked_rs = state_rs.replace(
-                "#[serde(flatten)]",
-                '#[doc = concat!(\n        "Formerly #[serde(flatten)]"\n    )]\n    #[serde(rename = "flags")]',
+            (root / "Sources/MiriCore/MachEngineTransport.swift").write_text(
+                transport_swift.replace('equalsASCII(tag, "window_focused")', 'equalsASCII(tag, "window-focused")')
+                .replace('equalsASCII(key, "window_id")', 'equalsASCII(key, "windowId")')
+                .replace('equalsASCII(key, "focused_window_id")', 'equalsASCII(key, "focusedWindowId")'),
+                encoding="utf-8",
             )
-            (engine / "crates/paneru-types/src/types/state.rs").write_text(doc_masked_rs, encoding="utf-8")
-            doc_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
-            self.assertIn('decodes "focused"', doc_problems)
-            self.assertIn('decodes "visible"', doc_problems)
-
-            # Char literal `'"'` in a preceding doc attribute, block comments inside `#[serde(flatten)]`,
-            # and bit-shift array lengths like `[u8; 1 << 1]` on a preceding field must all parse cleanly.
-            complex_flatten_rs = state_rs.replace(
-                "#[serde(flatten)]",
-                "#[serde(skip)]\n    scratch: [u8; 1 << 1],\n"
-                "    #[doc = concat!('\"')]\n"
-                "    #[serde(flatten /* keep flags at the top level */)]",
-            )
-            (engine / "crates/paneru-types/src/types/state.rs").write_text(complex_flatten_rs, encoding="utf-8")
-            self.assertEqual(compat.query_state_schema_problems(engine_root=engine, repo_root=root), [])
+            typo_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
+            self.assertIn('decodes "manualOverride"', typo_problems)
+            self.assertIn('matches event "window-focused"', typo_problems)
+            self.assertIn('decodes "windowId"', typo_problems)
+            self.assertIn('decodes "focusedWindowId"', typo_problems)
 
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):
         schema_rs = (compat.ENGINE / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")

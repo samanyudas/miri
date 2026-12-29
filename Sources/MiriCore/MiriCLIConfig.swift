@@ -174,7 +174,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .focusBorderColor:
             "hex_color"
         case .widthPresets:
-            // Not interface text
             "number[]"
         case .newWindowWidth:
             "ratio_or_app"
@@ -194,142 +193,85 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             .sharedEdgeSlices, .slideWindowPictures, .overviewPreviews, .dimInactiveWindows,
             .dimFloatingWindows, .miriDock, .miriDockDimInactive,
             .portableDisplayTransfer, .cheatSheetHold, .reverseSwipe:
-            // Not interface text
             "true | false"
         case .innerGap, .outerGap:
-            // Not interface text
             "integer \(MiriSettings.gapRange.lowerBound)...\(MiriSettings.gapRange.upperBound)"
         case .widthPresets:
-            // Not interface text
             "1..10 increasing ratios in 0.05...1.0 (e.g. 0.25,0.33,0.5,0.66,0.75)"
         case .newWindowWidth:
-            // Not interface text
             "ratio in (0, 1] or \"app\""
         case .stackLimit:
-            // Not interface text
             "integer >= 1 or \"fit\""
         case .stackLayout:
-            // Not interface text
             "split | full_height"
         case .maximizedWindowSide:
-            // Not interface text
             "left | right"
         case .focusOnClose:
-            // Not interface text
             "left | right"
         case .autoCenter:
-            // Not interface text
             "off | wide | always (aliases: false, true)"
         case .focusBorderColor:
-            // Not interface text
             "#RRGGBB"
         case .focusBorderWidth:
-            // Not interface text
             "number >= 0 (recommended 1...6)"
         case .dimInactivePercent:
-            // Not interface text
             "integer \(MiriSettings.dimInactivePercentRange.lowerBound)...\(MiriSettings.dimInactivePercentRange.upperBound)"
         case .miriDockPlacement:
-            // Not interface text
             "top_left | left | right | bottom"
         case .miriDockVisibility:
-            // Not interface text
             "contextual_peek | always"
         case .miriDockHideDelayMs:
-            // Not interface text
             "integer \(MiriSettings.dockHideDelayMsRange.lowerBound)...\(MiriSettings.dockHideDelayMsRange.upperBound)"
         case .displayLayoutPolicy:
-            // Not interface text
             "restore | keep | rules"
         case .stripGesture, .overviewGesture:
-            // Not interface text
             "off | three | four"
         case .stripScrolling:
-            // Not interface text
             "continuous | window"
         case .swipeTarget:
-            // Not interface text
             "pointer | focused"
         }
     }
 
     public var summary: String {
         switch self {
-        // Not interface text
         case .launchAtLogin: "Launch Miri automatically at login."
-        // Not interface text
         case .showInDock: "Show Miri's icon in the macOS Dock and Cmd-Tab."
-        // Not interface text
         case .focusFollowsMouse: "Focus the window under the pointer as it moves."
-        // Not interface text
         case .mouseFollowsFocus: "Move the pointer to windows focused by Miri commands."
-        // Not interface text
         case .autoCheckUpdates: "Check for updates automatically (direct DMG installs only)."
-        // Not interface text
         case .autoInstallUpdates: "Install updates silently in the background (direct DMG installs only)."
-        // Not interface text
         case .innerGap: "Gap in points between adjacent tiled windows."
-        // Not interface text
         case .outerGap: "Gap in points between tiled windows and display edges."
-        // Not interface text
         case .widthPresets: "Ordered column width ratios cycled by resize commands."
-        // Not interface text
         case .newWindowWidth: "Initial width ratio for new windows, or \"app\" to keep the app's width."
-        // Not interface text
         case .stackLimit: "Maximum windows per stack, or \"fit\" (fit display / no limit in full_height)."
-        // Not interface text
         case .stackLayout: "Split stacked windows vertically or show the active window at full height."
-        // Not interface text
         case .maximizedWindowSide: "Side of its stack where a maximized stacked window opens."
-        // Not interface text
         case .focusOnClose: "Adjacent column focused when the active window closes."
-        // Not interface text
         case .autoCenter: "When focusing a column automatically centers it on its display."
-        // Not interface text
         case .focusBorder: "Draw a rounded border around the focused window."
-        // Not interface text
         case .focusBorderColor: "Hex color (#RRGGBB) for the focused window border."
-        // Not interface text
         case .focusBorderWidth: "Width in points for the focused window border."
-        // Not interface text
         case .animations: "Animate strip and window movement."
-        // Not interface text
         case .sharedEdgeSlices: "Show off-screen window edge slices next to another display (Screen Recording)."
-        // Not interface text
         case .slideWindowPictures: "Slide captured window pictures during strip motion (Screen Recording)."
-        // Not interface text
         case .overviewPreviews: "Show window pictures in the window overview (Screen Recording)."
-        // Not interface text
         case .dimInactiveWindows: "Dim unfocused windows across displays."
-        // Not interface text
         case .dimInactivePercent: "Dimming strength percentage for unfocused windows."
-        // Not interface text
         case .dimFloatingWindows: "Also dim unfocused floating and Picture-in-Picture windows."
-        // Not interface text
         case .miriDock: "Show the Miri strip dock."
-        // Not interface text
         case .miriDockPlacement: "Display edge holding the Miri dock."
-        // Not interface text
         case .miriDockVisibility: "Show the Miri dock on peek or always."
-        // Not interface text
         case .miriDockHideDelayMs: "Auto-hide delay in milliseconds for contextual peek."
-        // Not interface text
         case .miriDockDimInactive: "Dim the Miri dock when inactive-window dimming is active."
-        // Not interface text
         case .displayLayoutPolicy: "How layouts respond when monitors connect or disconnect."
-        // Not interface text
         case .portableDisplayTransfer: "Carry a disconnected display's layout onto a new display under restore."
-        // Not interface text
         case .cheatSheetHold: "Show the shortcut cheat sheet when holding Control-Option."
-        // Not interface text
         case .stripGesture: "Trackpad swipe finger count for strip scrolling."
-        // Not interface text
         case .reverseSwipe: "Reverse trackpad strip swipe direction."
-        // Not interface text
         case .stripScrolling: "Continuous strip scrolling or window-by-window stepping."
-        // Not interface text
         case .swipeTarget: "Whether swipes move the strip under the pointer or the focused strip."
-        // Not interface text
         case .overviewGesture: "Trackpad swipe finger count for opening (up) and closing (down) the window overview."
         }
     }
@@ -427,7 +369,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             } else if let ratio = Double(trimmed), ratio.isFinite, ratio > 0, ratio <= 1 {
                 settings.newWindowWidth = .ratio(ratio)
             } else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -438,7 +379,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             } else if let count = Int(trimmed), count >= 1 {
                 settings.stackLimit = .count(count)
             } else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -446,7 +386,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .stackLayout:
             let normalized = trimmed.lowercased().replacingOccurrences(of: "-", with: "_")
             guard let parsed = StackLayout(rawValue: normalized) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -454,7 +393,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             settings.stackLayout = parsed
         case .maximizedWindowSide:
             guard let parsed = MaximizedWindowSide(rawValue: trimmed.lowercased()) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -462,7 +400,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             settings.maximizedWindowSide = parsed
         case .focusOnClose:
             guard let parsed = FocusOnClose(rawValue: trimmed.lowercased()) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -474,7 +411,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             case "wide": settings.autoCenter = .wide
             case "always", "true": settings.autoCenter = .always
             default:
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -482,7 +418,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .focusBorder: settings.focusBorder = try Self.parseBool(trimmed, key: rawValue)
         case .focusBorderColor:
             guard let normalized = MiriSettings.normalizedHexColor(trimmed) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -490,7 +425,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             settings.focusBorderColor = normalized
         case .focusBorderWidth:
             guard let width = Double(trimmed), width.isFinite, width >= 0 else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -509,7 +443,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .miriDockPlacement:
             let normalized = trimmed.lowercased().replacingOccurrences(of: "-", with: "_")
             guard let parsed = MiriDockPlacement(rawValue: normalized) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -518,7 +451,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .miriDockVisibility:
             let normalized = trimmed.lowercased().replacingOccurrences(of: "-", with: "_")
             guard let parsed = MiriDockVisibility(rawValue: normalized) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -530,7 +462,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .miriDockDimInactive: settings.miriDockDimInactive = try Self.parseBool(trimmed, key: rawValue)
         case .displayLayoutPolicy:
             guard let parsed = DisplayLayoutPolicy(rawValue: trimmed.lowercased()) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -541,7 +472,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .cheatSheetHold: settings.cheatSheetHold = try Self.parseBool(trimmed, key: rawValue)
         case .stripGesture:
             guard let parsed = StripGesture(rawValue: trimmed.lowercased()) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -550,7 +480,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case .reverseSwipe: settings.reverseSwipe = try Self.parseBool(trimmed, key: rawValue)
         case .stripScrolling:
             guard let parsed = StripScrolling(rawValue: trimmed.lowercased()) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -558,7 +487,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             settings.stripScrolling = parsed
         case .swipeTarget:
             guard let parsed = SwipeTarget(rawValue: trimmed.lowercased()) else {
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -570,7 +498,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
             case "three": settings.overviewFingers = .three
             case "four": settings.overviewFingers = .four
             default:
-                // Not interface text
                 throw MiriCLIUsageError(
                     message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
                     topic: .settings)
@@ -626,7 +553,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         case "true", "1", "yes", "on": return true
         case "false", "0", "no", "off": return false
         default:
-            // Not interface text
             throw MiriCLIUsageError(
                 message: "Invalid boolean '\(raw)' for '\(key)'. Expected true or false.", topic: .settings)
         }
@@ -636,7 +562,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         _ raw: String, in range: ClosedRange<Int>, key: String
     ) throws(MiriCLIUsageError) -> Int {
         guard let value = Int(raw), range.contains(value) else {
-            // Not interface text
             throw MiriCLIUsageError(
                 message: "Invalid integer '\(raw)' for '\(key)'. Expected \(range.lowerBound)...\(range.upperBound).",
                 topic: .settings)
@@ -652,7 +577,6 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         do {
             return try MiriSettings.parseWidthPresets(stripped)
         } catch {
-            // Not interface text
             throw MiriCLIUsageError(
                 message:
                     "Invalid value '\(raw)' for 'width_presets'. Expected 1..10 increasing ratios in 0.05...1.0 (e.g. 0.25,0.33,0.5,0.66,0.75).",
@@ -669,7 +593,6 @@ public enum MiriCLIConfig {
         do {
             return .success(stdout: try value.encodedString() + "\n")
         } catch {
-            // Not interface text
             return .failure(stderr: "Error: Failed to encode JSON output.\n")
         }
     }
@@ -812,7 +735,6 @@ public enum MiriCLIConfig {
         if let ratio = Double(trimmed), ratio.isFinite, ratio > 0, ratio <= 1 {
             return .ratio(ratio)
         }
-        // Not interface text
         throw MiriCLIUsageError(
             message: "Invalid rule width '\(trimmed)'. Expected a ratio in (0, 1] or 'complement-focused'.",
             topic: .rules)
@@ -821,7 +743,6 @@ public enum MiriCLIConfig {
     public static func buildNewRule(from mutation: AppControlRuleMutation) throws(MiriCLIUsageError) -> WindowRule {
         let bundleID = (mutation.bundleID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !bundleID.isEmpty else {
-            // Not interface text
             throw MiriCLIUsageError(message: "Missing required flag '--bundle-id <bundle-id>'.", topic: .rules)
         }
         let matcher = (mutation.matcher ?? .all).windowRuleMatcher
@@ -836,7 +757,6 @@ public enum MiriCLIConfig {
         let display: WindowRule.DisplayTarget?
         if let rawDisplay = mutation.display {
             guard let parsed = WindowRule.DisplayTarget(tomlValue: rawDisplay) else {
-                // Not interface text
                 throw MiriCLIUsageError(message: "Display target cannot be empty.", topic: .rules)
             }
             display = parsed
@@ -857,7 +777,6 @@ public enum MiriCLIConfig {
             display: display,
             initialWidth: initialWidth)
         guard rule.isValidToSave else {
-            // Not interface text
             throw MiriCLIUsageError(
                 message:
                     "Rule must specify a non-empty matcher and at least one effect (--placement, --open-in-background true, --display, or --width).",
@@ -874,7 +793,6 @@ public enum MiriCLIConfig {
         if let rawBundle = mutation.bundleID {
             let trimmed = rawBundle.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
-                // Not interface text
                 throw MiriCLIUsageError(message: "--bundle-id cannot be empty.", topic: .rules)
             }
             rule.bundleID = trimmed
@@ -892,7 +810,6 @@ public enum MiriCLIConfig {
             rule.display = nil
         } else if let rawDisplay = mutation.display {
             guard let parsed = WindowRule.DisplayTarget(tomlValue: rawDisplay) else {
-                // Not interface text
                 throw MiriCLIUsageError(message: "Display target cannot be empty.", topic: .rules)
             }
             rule.display = parsed
@@ -903,7 +820,6 @@ public enum MiriCLIConfig {
             rule.initialWidth = try parseRuleInitialWidth(rawWidth)
         }
         guard rule.isValidToSave else {
-            // Not interface text
             throw MiriCLIUsageError(
                 message:
                     "Updated rule must keep a non-empty matcher and at least one effect (--placement, --open-in-background true, --display, or --width).",
@@ -947,16 +863,13 @@ public enum MiriCLIConfig {
     ) throws(MiriCLIUsageError) -> Chord {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            // Not interface text
             throw MiriCLIUsageError(message: "Shortcut chord cannot be empty.", topic: .shortcuts)
         }
         if let problem = EngineKey.problem(in: trimmed, keyCode: { layout.keyCode(for: $0) }) {
-            // Not interface text
             throw MiriCLIUsageError(
                 message: "Invalid shortcut chord '\(trimmed)': \(problem.message)", topic: .shortcuts)
         }
         guard let chord = Chord(exactEngineText: trimmed) else {
-            // Not interface text
             throw MiriCLIUsageError(
                 message: "Invalid shortcut chord '\(trimmed)'. Use syntax like 'ctrl+alt-h' or 'ctrl+alt-leftarrow'.",
                 topic: .shortcuts)
@@ -1002,18 +915,14 @@ public enum MiriCLIConfig {
     ) -> String {
         switch rejection {
         case .alreadyAssigned:
-            // Not interface text
             return "Shortcut '\(chord.description)' is already assigned to '\(actionIdentifier(for: targetAction))'."
         case .usedBy(let owner):
             if let ownerAction = owner.action {
                 let ownerID = actionIdentifier(for: ownerAction)
                 let targetID = actionIdentifier(for: targetAction)
-                // Not interface text
                 return
-                    // Not interface text
                     "Shortcut '\(chord.description)' is already assigned to '\(ownerID)' (\(owner.title)). Run 'miri shortcuts move \(targetID) \(chord.description)' to reassign it."
             }
-            // Not interface text
             return "Shortcut '\(chord.description)' is already assigned to custom binding '\(owner.title)'."
         }
     }
@@ -1054,7 +963,6 @@ public enum MiriCLIConfig {
         switch request {
         case .settingsList:
             if let issue = readStore.issue, readStore.shortcuts == nil {
-                // Not interface text
                 return .failure(stderr: "Error: \(issue.description)\n")
             }
             return encodeJSON(
@@ -1067,13 +975,11 @@ public enum MiriCLIConfig {
 
         case .settingsGet(let rawKey):
             guard let key = MiriCLISettingKey.parse(rawKey) else {
-                // Not interface text
                 return .failure(
                     exitCode: MiriCLI.exitUsageError,
                     stderr: unknownSettingMessage(rawKey))
             }
             if let issue = readStore.issue, readStore.shortcuts == nil {
-                // Not interface text
                 return .failure(stderr: "Error: \(issue.description)\n")
             }
             return encodeJSON(
@@ -1088,35 +994,29 @@ public enum MiriCLIConfig {
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey))
             }
             if key.isUpdaterSetting {
-                // Not interface text
                 return .failure(
                     stderr: "Error: '\(key.rawValue)' requires Miri to be running (direct DMG installs only).\n")
             }
             if key.requiresScreenRecording {
                 do {
                     if try MiriCLISettingKey.parseBool(rawValue, key: key.rawValue) {
-                        // Not interface text
                         return .failure(
                             stderr:
                                 "Error: Enabling '\(key.rawValue)' requires Miri to be running with Screen Recording permission.\n"
                         )
                     }
                 } catch {
-                    // Not interface text
                     return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
                 }
             }
             guard readStore.shortcuts != nil else {
-                // Not interface text
                 let message = readStore.issue?.description ?? "Could not read configuration."
-                // Not interface text
                 return .failure(stderr: "Error: \(message)\n")
             }
             var candidate = readStore.settings
             do {
                 try key.apply(rawValue, to: &candidate)
             } catch {
-                // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
             let changed = candidate != readStore.settings
@@ -1132,7 +1032,6 @@ public enum MiriCLIConfig {
             do {
                 try writeStore.update(reduceMotion: reduceMotion) { $0 = candidate }
             } catch {
-                // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
             return encodeJSON(
@@ -1148,14 +1047,11 @@ public enum MiriCLIConfig {
                     return .failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey))
                 }
                 if key.isUpdaterSetting {
-                    // Not interface text
                     return .failure(
                         stderr: "Error: '\(key.rawValue)' requires Miri to be running (direct DMG installs only).\n")
                 }
                 guard readStore.shortcuts != nil else {
-                    // Not interface text
                     let message = readStore.issue?.description ?? "Could not read configuration."
-                    // Not interface text
                     return .failure(stderr: "Error: \(message)\n")
                 }
                 var candidate = readStore.settings
@@ -1173,7 +1069,6 @@ public enum MiriCLIConfig {
                 do {
                     try writeStore.update(reduceMotion: reduceMotion) { $0 = candidate }
                 } catch {
-                    // Not interface text
                     return .failure(stderr: "Error: \(error.description)\n")
                 }
                 return encodeJSON(
@@ -1184,9 +1079,7 @@ public enum MiriCLIConfig {
                         appliedLive: false))
             } else {
                 guard readStore.shortcuts != nil else {
-                    // Not interface text
                     let message = readStore.issue?.description ?? "Could not read configuration."
-                    // Not interface text
                     return .failure(stderr: "Error: \(message)\n")
                 }
                 let defaults = MiriSettings()
@@ -1196,7 +1089,6 @@ public enum MiriCLIConfig {
                     do {
                         try writeStore.update(reduceMotion: reduceMotion) { $0 = defaults }
                     } catch {
-                        // Not interface text
                         return .failure(stderr: "Error: \(error.description)\n")
                     }
                 }
@@ -1210,21 +1102,20 @@ public enum MiriCLIConfig {
 
         case .rulesList:
             guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             return encodeJSON(rulesListJSON(rules))
 
         case .rulesAdd(let mutation):
             guard readStore.windowRules != nil else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             let rule: WindowRule
             do {
                 rule = try buildNewRule(from: mutation)
             } catch {
-                // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
             let writeStore = makeWritableStore()
@@ -1232,7 +1123,6 @@ public enum MiriCLIConfig {
             do {
                 try writeStore.apply(.save(rule))
             } catch {
-                // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
             let created = writeStore.windowRules?.rules.first { !beforeIDs.contains($0.id) } ?? rule
@@ -1245,11 +1135,10 @@ public enum MiriCLIConfig {
 
         case .rulesUpdate(let id, let mutation):
             guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard let existing = rules.rules.first(where: { $0.id == id }) else {
-                // Not interface text
                 let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
                 return .failure(stderr: msg)
             }
@@ -1257,7 +1146,6 @@ public enum MiriCLIConfig {
             do {
                 updated = try buildUpdatedRule(existing: existing, mutation: mutation)
             } catch {
-                // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
             if updated == existing {
@@ -1272,7 +1160,6 @@ public enum MiriCLIConfig {
             do {
                 try writeStore.apply(.save(updated))
             } catch {
-                // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
             let saved = writeStore.windowRules?.rules.first(where: { $0.id == id }) ?? updated
@@ -1285,11 +1172,10 @@ public enum MiriCLIConfig {
 
         case .rulesRemove(let id):
             guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard rules.rules.contains(where: { $0.id == id }) else {
-                // Not interface text
                 let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
                 return .failure(stderr: msg)
             }
@@ -1297,7 +1183,6 @@ public enum MiriCLIConfig {
             do {
                 try writeStore.apply(.remove(id: id))
             } catch {
-                // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
             return encodeJSON(
@@ -1309,17 +1194,15 @@ public enum MiriCLIConfig {
 
         case .rulesMove(let id, let offset):
             guard offset != 0 else {
-                // Not interface text
                 return .failure(
                     exitCode: MiriCLI.exitUsageError,
                     stderr: "Error: Move offset must be a non-zero integer.\n")
             }
             guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard rules.rules.contains(where: { $0.id == id }) else {
-                // Not interface text
                 let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
                 return .failure(stderr: msg)
             }
@@ -1338,7 +1221,6 @@ public enum MiriCLIConfig {
             do {
                 try writeStore.apply(.move(id: id, offset: offset))
             } catch {
-                // Not interface text
                 return .failure(stderr: "Error: \(error.description)\n")
             }
             return encodeJSON(
@@ -1352,7 +1234,7 @@ public enum MiriCLIConfig {
 
         case .shortcutsList:
             guard let shortcuts = readStore.shortcuts else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             return encodeJSON(shortcutsListJSON(shortcuts))
@@ -1371,7 +1253,7 @@ public enum MiriCLIConfig {
 
         case .shortcutsRemove(let rawAction, let rawChord):
             guard let shortcuts = readStore.shortcuts else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             guard let action = parseShortcutAction(rawAction) else {
@@ -1381,7 +1263,6 @@ public enum MiriCLIConfig {
             do {
                 chord = try parseShortcutChord(rawChord, layout: layout)
             } catch {
-                // Not interface text
                 return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
             }
             let matching = shortcuts.chords(for: action).filter { layout.conflicts($0, chord) }
@@ -1401,7 +1282,6 @@ public enum MiriCLIConfig {
                 do {
                     try writeStore.apply(.remove(existing, from: action))
                 } catch {
-                    // Not interface text
                     return .failure(stderr: "Error: \(error)\n")
                 }
             }
@@ -1427,14 +1307,13 @@ public enum MiriCLIConfig {
 
         case .shortcutsReset:
             guard readStore.shortcuts != nil else {
-                let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+                let message = readStore.issue?.description ?? "Could not read configuration."
                 return .failure(stderr: "Error: \(message)\n")
             }
             let writeStore = makeWritableStore()
             do {
                 try writeStore.apply(.resetToDefaults)
             } catch {
-                // Not interface text
                 return .failure(stderr: "Error: \(error)\n")
             }
             return encodeJSON(
@@ -1445,7 +1324,6 @@ public enum MiriCLIConfig {
                 ]))
 
         case .status, .start, .stop, .restart, .quit, .open:
-            // Not interface text
             return .failure(stderr: "Error: Miri is not running. Open Miri first.\n")
         }
     }
@@ -1460,7 +1338,7 @@ public enum MiriCLIConfig {
         layout: KeyLayout
     ) -> AppControlResponse {
         guard let shortcuts = readStore.shortcuts else {
-            let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+            let message = readStore.issue?.description ?? "Could not read configuration."
             return .failure(stderr: "Error: \(message)\n")
         }
         guard let action = parseShortcutAction(rawAction) else {
@@ -1470,7 +1348,6 @@ public enum MiriCLIConfig {
         do {
             chord = try parseShortcutChord(rawChord, layout: layout)
         } catch {
-            // Not interface text
             return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
         }
 
@@ -1489,7 +1366,6 @@ public enum MiriCLIConfig {
             case .usedBy(let owner):
                 if move, let ownerAction = owner.action {
                     if !allowSystemConflict, let conflict = SystemShortcuts.load(layout: layout).conflict(for: chord) {
-                        // Not interface text
                         return .failure(
                             stderr:
                                 "Error: Shortcut '\(chord.description)' conflicts with macOS shortcut '\(conflict.name)'. Re-run with --allow-system-conflict to override.\n"
@@ -1499,7 +1375,6 @@ public enum MiriCLIConfig {
                     do {
                         try writeStore.apply(.move(chord, from: ownerAction, to: action))
                     } catch {
-                        // Not interface text
                         return .failure(stderr: "Error: \(error)\n")
                     }
                     let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
@@ -1515,13 +1390,11 @@ public enum MiriCLIConfig {
                         ]))
                 }
                 let detail = formatShortcutRejection(rejection, chord: chord, targetAction: action)
-                // Not interface text
                 return .failure(stderr: "Error: \(detail)\n")
             }
         }
 
         if !allowSystemConflict, let conflict = SystemShortcuts.load(layout: layout).conflict(for: chord) {
-            // Not interface text
             return .failure(
                 stderr:
                     "Error: Shortcut '\(chord.description)' conflicts with macOS shortcut '\(conflict.name)'. Re-run with --allow-system-conflict to override.\n"
@@ -1532,7 +1405,6 @@ public enum MiriCLIConfig {
         do {
             try writeStore.apply(.add(chord, to: action))
         } catch {
-            // Not interface text
             return .failure(stderr: "Error: \(error)\n")
         }
         let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
@@ -1556,24 +1428,21 @@ public enum MiriCLIConfig {
         layout: KeyLayout
     ) -> AppControlResponse {
         guard let shortcuts = readStore.shortcuts else {
-            let message = readStore.issue?.description ?? "Could not read configuration."  // Not interface text
+            let message = readStore.issue?.description ?? "Could not read configuration."
             return .failure(stderr: "Error: \(message)\n")
         }
         let trimmedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBundle.isEmpty else {
-            // Not interface text
             return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: Bundle ID cannot be empty.\n")
         }
         let chord: Chord
         do {
             chord = try parseShortcutChord(rawChord, layout: layout)
         } catch {
-            // Not interface text
             return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
         }
         if adding, shortcuts.owner(of: chord) == nil {
             let msg =
-                // Not interface text
                 "Error: Shortcut '\(chord.description)' is not assigned to any action. Assign it with 'miri shortcuts add <action> \(chord.description)' before excluding an app.\n"
             return .failure(stderr: msg)
         }
@@ -1599,7 +1468,6 @@ public enum MiriCLIConfig {
                 : .removeExclusion(bundleID: trimmedBundle, for: chord)
             try writeStore.apply(edit)
         } catch {
-            // Not interface text
             return .failure(stderr: "Error: \(error)\n")
         }
         let after = writeStore.shortcuts?.excludedApps(for: chord) ?? before
@@ -1636,12 +1504,10 @@ public enum MiriCLIConfig {
 
     public static func unknownSettingMessage(_ rawKey: String) -> String {
         let valid = MiriCLISettingKey.allCases.map(\.rawValue).joined(separator: ", ")
-        // Not interface text
         return "Error: Unknown setting '\(rawKey)'. Valid keys: \(valid)\n"
     }
 
     public static func unknownActionMessage(_ rawAction: String) -> String {
-        // Not interface text
         return "Error: Unknown shortcut action '\(rawAction)'. Run 'miri shortcuts list' to see valid action names.\n"
     }
 }
