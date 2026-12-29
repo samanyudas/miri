@@ -18,7 +18,11 @@ struct InitialSetupView: View {
                 ConfigurationIssueNotice(model: model)
                 SettingsSection(String(localized: "Window management")) {
                     status
-                    ForEach(model.startBlockers) { check in SetupCheckItem(check: check, model: model) }
+                    ForEach(Array(model.startBlockers.enumerated()), id: \.element.id) { index, check in
+                        SetupCheckItem(
+                            check: check, model: model,
+                            prominentSettingsButton: index == 0)
+                    }
                 }
                 if model.hasTrackpad {
                     swipe
@@ -105,10 +109,18 @@ struct InitialSetupView: View {
 
     private var canStart: Bool { model.engineState == .stopped && model.startBlockers.isEmpty }
 
-    /// Whether the status row holds the main action, Start or Restart, so Done steps back to a plain button.
-    private var statusHasMainAction: Bool {
-        if case .failed = model.engineState { return true }
-        return canStart
+    /// Whether the footer dismiss button should be prominent and take Return: only when no start, restart, or setup
+    /// blocker button already owns the primary action.
+    static func footerIsProminent(engineState: EngineState, startBlockersEmpty: Bool) -> Bool {
+        guard startBlockersEmpty else { return false }
+        switch engineState {
+        case .failed, .stopped: return false
+        case .running, .restarting: return true
+        }
+    }
+
+    private var footerShouldBeProminent: Bool {
+        Self.footerIsProminent(engineState: model.engineState, startBlockersEmpty: model.startBlockers.isEmpty)
     }
 
     private var statusDetail: String {
@@ -149,12 +161,12 @@ struct InitialSetupView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             let dismissTitle =
                 model.startBlockers.isEmpty ? String(localized: "Done") : String(localized: "Close")
-            if statusHasMainAction {
-                Button(dismissTitle) { presenter?.close(.initialSetup) }
-            } else {
+            if footerShouldBeProminent {
                 Button(dismissTitle) { presenter?.close(.initialSetup) }
                     .prominentButton()
                     .keyboardShortcut(.defaultAction)
+            } else {
+                Button(dismissTitle) { presenter?.close(.initialSetup) }
             }
         }
         .padding(.horizontal, 40)

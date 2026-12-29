@@ -50,6 +50,8 @@ struct SetupCheckItem: View {
     var openGestures: (() -> Void)?
     /// Whether the row sits under a "Required to start" label, which already says that it blocks start.
     var inRequiredSection = false
+    /// Emphasizes the System Settings action when this blocker is the primary next step in Initial Setup.
+    var prominentSettingsButton = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -73,10 +75,18 @@ struct SetupCheckItem: View {
                             Button("Open Gestures", action: openGestures)
                         }
                         if let label = check.settingsButtonTitle, let help = check.settingsButtonHelp {
-                            Button(label) {
-                                model.openSystemSettings(for: check)
+                            if prominentSettingsButton {
+                                Button(label) {
+                                    model.openSystemSettings(for: check)
+                                }
+                                .prominentButton()
+                                .help(help)
+                            } else {
+                                Button(label) {
+                                    model.openSystemSettings(for: check)
+                                }
+                                .help(help)
                             }
-                            .help(help)
                         }
                     }
                     .padding(.top, 8)

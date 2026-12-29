@@ -66,6 +66,7 @@ struct WindowRulesSettings: View {
                     openWindows: openWindows,
                     displays: connectedDisplays,
                     widthPresets: model.settings.widthPresets,
+                    engineIsRunning: model.engineState.isRunning,
                     onSave: { rule in
                         model.saveWindowRule(rule)
                         activeSheet = nil
@@ -695,7 +696,7 @@ extension SheetFooterBar where Leading == EmptyView {
     }
 }
 
-private struct PickOpenWindowSheet: View {
+struct PickOpenWindowSheet: View {
     private enum FallbackChoice {
         case allWindows
         case titleContains
@@ -706,9 +707,14 @@ private struct PickOpenWindowSheet: View {
     let openWindows: [OpenWindowSnapshot]
     let displays: [ConnectedDisplay]
     let widthPresets: [Double]
+    let engineIsRunning: Bool
     let onSave: (WindowRule) -> Void
     let onFloatOnce: (OpenWindowSnapshot) -> Void
     let onCancel: () -> Void
+
+    static func canFloatOnce(_ window: OpenWindowSnapshot, engineIsRunning: Bool) -> Bool {
+        engineIsRunning && !window.isFloating && window.id != 0
+    }
 
     @State private var picked: OpenWindowSnapshot?
     @State private var fallbackChoice: FallbackChoice = .allWindows
@@ -802,7 +808,10 @@ private struct PickOpenWindowSheet: View {
     @ViewBuilder
     private func configureView(for window: OpenWindowSnapshot) -> some View {
         let suggestion = WindowRuleSuggestion.suggest(for: window, among: openWindows)
-        let candidate = candidateRule(for: window, suggestion: suggestion)
+        let floatOnceAllowed = Self.canFloatOnce(window, engineIsRunning: engineIsRunning)
+        let effectiveFallback: FallbackChoice =
+            (!floatOnceAllowed && fallbackChoice == .floatOnce) ? .allWindows : fallbackChoice
+        let candidate = candidateRule(for: window, suggestion: suggestion, fallbackChoice: effectiveFallback)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("New Rule from Window")
@@ -837,13 +846,15 @@ private struct PickOpenWindowSheet: View {
                                 Picker("Apply to", selection: $fallbackChoice) {
                                     Text("All windows of this app").tag(FallbackChoice.allWindows)
                                     Text("Title contains").tag(FallbackChoice.titleContains)
-                                    Text("This window only (once)").tag(FallbackChoice.floatOnce)
+                                    if floatOnceAllowed {
+                                        Text("This window only (once)").tag(FallbackChoice.floatOnce)
+                                    }
                                 }
                                 .labelsHidden()
                                 .fixedSize()
                                 .accessibilityIdentifier("miri.rules.scope")
                             }
-                            if fallbackChoice == .titleContains {
+                            if effectiveFallback == .titleContains {
                                 TextField(
                                     "Part of the window title", text: $titleContainsText,
                                     prompt: Text("Part of the window title")
@@ -859,7 +870,7 @@ private struct PickOpenWindowSheet: View {
                         }
                     }
 
-                    if suggestion != .unreliable || fallbackChoice != .floatOnce {
+                    if suggestion != .unreliable || effectiveFallback != .floatOnce {
                         RuleActionSection(
                             placement: $placementSelection,
                             openInBackground: $openInBackground,
@@ -893,7 +904,7 @@ private struct PickOpenWindowSheet: View {
                 trailing: {
                     Button("Cancel", action: onCancel)
                         .keyboardShortcut(.cancelAction)
-                    if suggestion == .unreliable && fallbackChoice == .floatOnce {
+                    if suggestion == .unreliable && effectiveFallback == .floatOnce {
                         Button("Float Window") { onFloatOnce(window) }
                             .prominentButton()
                             .keyboardShortcut(.defaultAction)
@@ -908,6 +919,11 @@ private struct PickOpenWindowSheet: View {
                 })
         }
         .frame(width: 504, height: 560)
+        .onChange(of: floatOnceAllowed) { _, allowed in
+            if !allowed && fallbackChoice == .floatOnce {
+                fallbackChoice = .allWindows
+            }
+        }
     }
 
     private func select(_ window: OpenWindowSnapshot) {
@@ -921,7 +937,9 @@ private struct PickOpenWindowSheet: View {
         showMoreOptions = false
     }
 
-    private func candidateRule(for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion) -> WindowRule? {
+    private func candidateRule(
+        for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion, fallbackChoice: FallbackChoice
+    ) -> WindowRule? {
         let matcher: WindowRule.Matcher
         switch suggestion {
         case .reliable(let suggested):

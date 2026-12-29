@@ -22549,6 +22549,136 @@
         }
       }
     },
+    "Deactivate %@ on this Mac?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "هل تريد إلغاء تفعيل %@ على هذا الـ Mac؟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ auf diesem Mac deaktivieren?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "¿Desactivar %@ en este Mac?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Désactiver %@ sur ce Mac ?"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "क्या इस Mac पर %@ को निष्क्रिय करें?"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nonaktifkan %@ di Mac ini?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Disattivare %@ su questo Mac?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "この Mac で %@ を無効化しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "이 Mac에서 %@를 비활성화할까요?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ op deze Mac deactiveren?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Dezaktywować %@ na tym Macu?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Desativar %@ neste Mac?"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Desativar %@ neste Mac?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Деактивировать %@ на этом Mac?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Avaktivera %@ på den här Mac-datorn?"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ปิดใช้งาน %@ บน Mac เครื่องนี้หรือไม่?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bu Mac'te %@ devre dışı bırakılsın mı?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Деактивувати %@ на цьому Mac?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Hủy kích hoạt %@ trên máy Mac này?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "要在这台 Mac 上停用 %@ 吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "要在此 Mac 上停用 %@ 嗎？"
+          }
+        }
+      }
+    },
     "Deactivate Miri on another Mac, then try again.": {
       "localizations": {
         "ar": {
@@ -22809,132 +22939,132 @@
         }
       }
     },
-    "Deactivate this key to use another": {
+    "Deactivate this key to use another…": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ألغِ تفعيل هذا المفتاح لاستخدام مفتاح آخر"
+            "value": "ألغِ تفعيل هذا المفتاح لاستخدام مفتاح آخر…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Deaktiviere diesen Schlüssel, um einen anderen zu verwenden"
+            "value": "Deaktiviere diesen Schlüssel, um einen anderen zu verwenden…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Desactiva esta clave para usar otra"
+            "value": "Desactiva esta clave para usar otra…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Désactivez cette clé pour en utiliser une autre"
+            "value": "Désactivez cette clé pour en utiliser une autre…"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "दूसरी कुंजी उपयोग करने के लिए इस कुंजी को निष्क्रिय करें"
+            "value": "दूसरी कुंजी उपयोग करने के लिए इस कुंजी को निष्क्रिय करें…"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nonaktifkan kunci ini untuk menggunakan kunci lain"
+            "value": "Nonaktifkan kunci ini untuk menggunakan kunci lain…"
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Disattiva questa chiave per usarne un’altra"
+            "value": "Disattiva questa chiave per usarne un’altra…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "別のキーを使うにはこのキーを無効化"
+            "value": "別のキーを使うにはこのキーを無効化…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "다른 키를 사용하려면 이 키를 비활성화"
+            "value": "다른 키를 사용하려면 이 키를 비활성화…"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Deactiveer deze sleutel om een andere te gebruiken"
+            "value": "Deactiveer deze sleutel om een andere te gebruiken…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Dezaktywuj ten klucz, aby użyć innego"
+            "value": "Dezaktywuj ten klucz, aby użyć innego…"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Desative esta chave para usar outra"
+            "value": "Desative esta chave para usar outra…"
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Desative esta chave para usar outra"
+            "value": "Desative esta chave para usar outra…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Деактивируйте этот ключ, чтобы использовать другой"
+            "value": "Деактивируйте этот ключ, чтобы использовать другой…"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Avaktivera den här nyckeln för att använda en annan"
+            "value": "Avaktivera den här nyckeln för att använda en annan…"
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ปิดใช้งานคีย์นี้เพื่อใช้คีย์อื่น"
+            "value": "ปิดใช้งานคีย์นี้เพื่อใช้คีย์อื่น…"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Başka bir anahtar kullanmak için bunu devre dışı bırakın"
+            "value": "Başka bir anahtar kullanmak için bunu devre dışı bırakın…"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Деактивуйте цей ключ, щоб використати інший"
+            "value": "Деактивуйте цей ключ, щоб використати інший…"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Hủy kích hoạt khóa này để dùng khóa khác"
+            "value": "Hủy kích hoạt khóa này để dùng khóa khác…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "停用此密钥以改用其他密钥"
+            "value": "停用此密钥以改用其他密钥…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "停用此金鑰以改用其他金鑰"
+            "value": "停用此金鑰以改用其他金鑰…"
           }
         }
       }
@@ -68997,6 +69127,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "啟動所需"
+          }
+        }
+      }
+    },
+    "Requires an internet connection. This frees the seat on this Mac so you can enter another license key.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "يتطلب اتصالًا بالإنترنت. يحرر هذا مقعد هذا الـ Mac لتتمكن من إدخال مفتاح ترخيص آخر."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Erfordert eine Internetverbindung. Dadurch wird der Platz auf diesem Mac frei, damit du einen anderen Lizenzschlüssel eingeben kannst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requiere conexión a internet. Esto libera la plaza en este Mac para que puedas introducir otra clave de licencia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nécessite une connexion Internet. Cela libère le poste sur ce Mac afin que vous puissiez saisir une autre clé de licence."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "इसके लिए इंटरनेट कनेक्शन आवश्यक है। इससे इस Mac पर सीट मुक्त हो जाती है ताकि आप दूसरी लाइसेंस कुंजी दर्ज कर सकें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Memerlukan koneksi internet. Ini membebaskan kuota di Mac ini agar Anda dapat memasukkan kunci lisensi lain."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Richiede una connessione a Internet. Libera la postazione su questo Mac così puoi inserire un’altra chiave di licenza."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "インターネット接続が必要です。この Mac の枠が解放され、別のライセンスキーを入力できるようになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "인터넷 연결이 필요합니다. 이 Mac의 활성화 자리가 해제되어 다른 라이선스 키를 입력할 수 있습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vereist een internetverbinding. Hiermee komt deze plek op deze Mac vrij zodat je een andere licentiesleutel kunt invoeren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wymaga połączenia z internetem. Zwalnia stanowisko na tym Macu, aby można było wpisać inny klucz licencyjny."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requer conexão com a internet. Isso libera a vaga neste Mac para que você possa inserir outra chave de licença."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Requer ligação à internet. Isto liberta o lugar neste Mac para poderes introduzir outra chave de licença."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Требуется подключение к интернету. Это освободит место на этом Mac, чтобы вы могли ввести другой лицензионный ключ."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kräver internetanslutning. Det frigör platsen på den här Mac-datorn så att du kan ange en annan licensnyckel."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ต้องเชื่อมต่ออินเทอร์เน็ต การดำเนินการนี้จะคืนสิทธิ์บน Mac เครื่องนี้เพื่อให้คุณป้อนคีย์ใบอนุญาตอื่นได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "İnternet bağlantısı gerekir. Bu işlem başka bir lisans anahtarı girebilmeniz için bu Mac'teki hakkı serbest bırakır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Потрібне підключення до інтернету. Це звільнить місце на цьому Mac, щоб ви могли ввести інший ліцензійний ключ."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Cần có kết nối internet. Thao tác này giải phóng suất trên máy Mac này để bạn có thể nhập khóa giấy phép khác."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "需要网络连接。这会释放此 Mac 上的名额，以便你输入其他许可证密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "需要網路連線。這會釋放此 Mac 上的名額，以便你輸入其他授權金鑰。"
           }
         }
       }

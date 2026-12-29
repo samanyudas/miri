@@ -9,6 +9,7 @@ struct LicenseGateView: View {
     @State private var keyInput = ""
     @State private var pasteError: String?
     @State private var keyFieldFocused = false
+    @State private var confirmLeaseDeactivate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.presenter) private var presenter
 
@@ -174,6 +175,32 @@ struct LicenseGateView: View {
         .onChange(of: license.notice) { _, newValue in
             if newValue != nil { deepLink.clearNotice() }
         }
+        .onChange(of: license.accessState) { _, newState in
+            if case .leaseExpired = newState { return }
+            confirmLeaseDeactivate = false
+        }
+        .alert(leaseDeactivateAlertTitle, isPresented: $confirmLeaseDeactivate) {
+            Button(String(localized: "Deactivate"), role: .destructive) {
+                deepLink.clearNotice()
+                deepLink.cancelReplacement()
+                Task { await license.deactivate() }
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(
+                String(
+                    localized:
+                        "Requires an internet connection. This frees the seat on this Mac so you can enter another license key."
+                )
+            )
+        }
+    }
+
+    private var leaseDeactivateAlertTitle: String {
+        if case .leaseExpired(let expired) = license.accessState {
+            return String(localized: "Deactivate \(expired.maskedKey) on this Mac?")
+        }
+        return String(localized: "Deactivate Miri on this Mac?")
     }
 
     private func primaryButton(
@@ -283,14 +310,13 @@ struct LicenseGateView: View {
             }
 
             HoverLinkButton(
-                title: String(localized: "Deactivate this key to use another"), color: Palette.secondaryText
+                title: String(localized: "Deactivate this key to use another…"), color: Palette.secondaryText
             ) {
-                deepLink.clearNotice()
-                deepLink.cancelReplacement()
-                Task { await license.deactivate() }
+                confirmLeaseDeactivate = true
             }
             .font(.detail)
             .disabled(license.isBusy)
+            .accessibilityIdentifier("miri.license.deactivate_expired")
         }
     }
 
