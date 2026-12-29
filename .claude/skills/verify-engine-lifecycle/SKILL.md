@@ -64,7 +64,7 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 ### Known findings
 
 `KNOWN_FINDINGS` in `scripts/verify-engine-lifecycle.py` is empty; all 21 rules currently hold across 18,726 distinct states and all 17 negative mutants break their targeted rules.
-Earlier findings surfaced by the model (in-flight stop/restart races, license-gate and setup-poll races, mid-session Accessibility revocation, and recovery after Cancel Automatic Start) were fixed in [#234](https://github.com/samanyudas/miri/issues/234)-[#236](https://github.com/samanyudas/miri/issues/236), [#241](https://github.com/samanyudas/miri/pull/241), [#645](https://github.com/samanyudas/miri/pull/645), [#654](https://github.com/samanyudas/miri/issues/654), and [#710](https://github.com/samanyudas/miri/pull/710), and remain guarded by the negative mutants in `scripts/verify-engine-lifecycle.py`.
+Earlier findings surfaced by the model (in-flight stop/restart races, license-gate and setup-poll races, mid-session Accessibility revocation, and recovery after Cancel Automatic Start) were fixed in [#234](https://github.com/samanyudas/miri/issues/234)-[#236](https://github.com/samanyudas/miri/issues/236), [#241](https://github.com/samanyudas/miri/pull/241), [#645](https://github.com/samanyudas/miri/pull/645), [#654](https://github.com/samanyudas/miri/issues/654), [#710](https://github.com/samanyudas/miri/pull/710), and [#731](https://github.com/samanyudas/miri/pull/731), and remain guarded by the negative mutants in `scripts/verify-engine-lifecycle.py`.
 When a new finding appears, list its rule in `KNOWN_FINDINGS` so it prints as `finding` instead of failing CI, and remove it once the fix lands.
 
 ## Read the result

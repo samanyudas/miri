@@ -120,12 +120,12 @@ Settings visibility, Stop, Quit, and window recovery follow [App controls and wi
 
 Sign the distributed app with a Developer ID and notarize it with Apple.
 Require only Accessibility permission for window management.
-Ask for Screen Recording permission only when the user turns on **Show window contents on edges next to another display**, **Slide pictures of windows**, or **Show pictures of windows** in Settings > Layout.
+Ask for Screen Recording permission only when the user turns on **Show peeking windows on shared display edges**, **Slide pictures of windows**, or **Show pictures of windows** in Settings > Layout.
 Avoid kernel extensions, system modifications, and SIP changes.
 
 Keep window management local to the Mac.
 Require no account and collect no app telemetry.
-Do not capture or read screen contents, except the opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows.
+Do not capture or read screen contents, except the opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows (in current code, **Find a Window** in `Sources/Miri/WindowPicker.swift` also captures an in-memory thumbnail of the selected window when Screen Recording is already granted).
 Do not transmit window-management data.
 Signed release builds connect only for Sparkle 2 updates (as recorded in [Release scope](release-scope.md)) and Kelviq license activation, validation, deactivation, and localized license prices when the license sheet opens.
 

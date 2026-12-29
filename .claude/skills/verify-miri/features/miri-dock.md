@@ -7,7 +7,7 @@ The Miri Dock is a native non-activating HUD panel (`MiriDockController.swift`) 
 - `enable-and-disable`: toggling `Show Miri Dock` (`miri.layout.dock.show`) in Settings > Layout writes `[miri].miri_dock` in `config.toml`, showing or tearing down the dock panel immediately without moving or stranding managed windows.
 - `placement`: `Dock placement` (`miri.layout.dock.placement.top_left`, `miri.layout.dock.placement.left`, `miri.layout.dock.placement.right`, `miri.layout.dock.placement.bottom`) switches the dock between horizontal and vertical edge orientations and persists `[miri].miri_dock_placement` across `V relaunch`.
 - `visibility-and-peek`: `Dock visibility` (`miri.layout.dock.visibility.contextual_peek`, `miri.layout.dock.visibility.always`) switches between `Auto-hide` (hidden while typing, revealed on strip navigation, drag, or edge hover, and auto-hidden after `Hide delay`) and `Always visible`.
-- `dim-inactive`: `Dim dock when inactive` (`miri.layout.dock.dim_inactive`) dims the dock chrome separately from off-screen slot dimming (`[miri].miri_dock_dim_inactive`).
+- `dim-inactive`: `Dim dock when not hovered` (`miri.layout.dock.dim_inactive`) dims the dock chrome separately from off-screen slot dimming (`[miri].miri_dock_dim_inactive`).
 - `stack-picker-and-focus`: keyboard focus changes highlight the focused column immediately (`0 ms`), and multi-window columns open the Stack Picker (`layer=1002`) on a second click (when already focused) or a 350 ms hover dwell.
 
 ## How to get to it (user POV)

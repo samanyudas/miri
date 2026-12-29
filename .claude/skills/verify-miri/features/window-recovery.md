@@ -25,7 +25,7 @@ Preconditions:
   Confirm stdout prints `recovered.` and `Evidence <dir>`, and confirm `<dir>/recovery.json` holds `strandedNeededRecovery: true`, `recoveredIsReachable: true`, and `summary: {"moved": 1, "checked": 1}` (the script asserts these fields internally rather than printing them to stdout).
 - **Live off-screen strip recovery on Stop.** Open 3 fixtures with `V fixture --count 3` so at least one column sits past the viewport edge, and record their frames with `V snapshot before-stop`.
   Run `V settings`, then `V ax test press General "Stop Window Management"` (selecting `General` exposes `miri.status`, while `Stop Window Management` lives in the sidebar footer).
-  Wait until `V ax test status` reads `Stopped by you`.
+  Wait until `V ax test status` reads `Stopped manually`.
   Inspect `V ax <fixture-pid> windows` for each fixture and confirm every fixture window now sits inside visible display bounds (none stranded off-screen) and `defaults read io.github.samanyudas.miri.dev windowRecoveryPending` reads `0`.
 - **Resume management.** Press `Start Window Management` and confirm `V ax test status` returns to `Managing windows` and `windowRecoveryPending` reads `1`.
 

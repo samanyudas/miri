@@ -12,7 +12,7 @@ Every change writes `config.toml` and reloads the engine immediately.
 - `focus-border-and-dimming`: `When focusing a column` (`Reveal on screen` / `Wide displays only` / `Always center`, `[options].auto_center` as `false` / `"wide"` / `true`), `When a window closes, focus` (`Prefer left` / `Prefer right`, `[options].focus_on_close`), `Focused window border` (`[decorations.active.border].enabled`, revealing `Border color` swatches/picker `.color` and `Border width` `.width`), and `Dim unfocused windows` (`[miri].dim_inactive_windows`, `[miri].dim_inactive_percent`, `[decorations.inactive.dim].opacity` as a negative float `-percent / 100.0`, and `Dim floating and Picture-in-Picture windows` `[decorations.inactive.dim].dim_floating`).
 - `stacks`: `Stack layout` (`Split height` / `Full height`, `[options].stack_layout`), `Windows per stack` (`Fit the display` in Split height or `No limit` in Full height, or a fixed count, `[options].stack_limit`), and `Maximized stacked window opens` (`Left of its stack` / `Right of its stack`, `[options].maximized_window_side`).
 - `display-changes`: `When displays change` (`Restore previous layout`, `Follow macOS`, `Apply Window Rules`, `[options].display_layout_policy`) and conditional `Reuse layout on a new display` (shown only for `Restore previous layout`, `[options].portable_display_transfer`).
-- `shared-edge-slices`: `Show window contents on edges next to another display` (`[options].shared_edge_slices`, UI switch gated on Screen Recording permission; slices render when two displays sit side by side).
+- `shared-edge-slices`: `Show peeking windows on shared display edges` (`[options].shared_edge_slices`, UI switch gated on Screen Recording permission; slices render when two displays sit side by side).
 - `window-overview`: `Show pictures of windows` (`[overview].previews`, UI switch gated on Screen Recording permission).
 
 ## How to get to it (user POV)
@@ -42,6 +42,6 @@ Below, `CFG` is `~/Library/Application Support/Miri Developer/config.toml`.
 
 ## Gotchas
 
-- `Slide pictures of windows`, `Show window contents on edges next to another display`, and `Show pictures of windows` automatically flip back off with a `ScreenRecordingNoticeRow` banner if `Miri Developer` lacks Screen Recording permission.
+- `Slide pictures of windows`, `Show peeking windows on shared display edges`, and `Show pictures of windows` automatically flip back off with a `ScreenRecordingNoticeRow` banner if `Miri Developer` lacks Screen Recording permission.
 - `Slide pictures of windows` is hidden when macOS Reduce Motion is enabled or `Animate window movement` is off.
 - `Layout` settings for `Miri Dock` have their own dedicated recipe in [Miri Dock](miri-dock.md).

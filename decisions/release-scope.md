@@ -450,9 +450,9 @@ The [v2 roadmap](v2-roadmap.md) records deferred work and candidate improvements
 ## System access
 
 Miri requires Accessibility permission and keeps SIP enabled.
-Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show window contents on edges next to another display**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
+Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show peeking windows on shared display edges**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
 With those switches on, the engine captures only the window and display pictures needed for shared-edge slices, smooth picture slides, or the open window overview, keeps them in memory only, and sends nothing off the Mac.
-With these switches off, Miri captures no app window.
-The one capture left is a photo of the desktop wallpaper alone, for the background of an open window overview, and only if Screen Recording is already granted ([ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews)).
+Under [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews), turning these switches off leaves only one approved capture: a photo of the desktop wallpaper alone for the background of an open window overview when Screen Recording is already granted.
+In current code (`Sources/Miri/WindowPicker.swift`), when Screen Recording is already granted, **Find a Window** also captures an in-memory thumbnail of the selected app window without prompting, even when all three Layout switches are off.
 Undocumented APIs require individual compatibility assessments and defined fallback behavior.
 The accepted boundary is recorded in [ADR 0002](../docs/adr/0002-limit-system-access.md).
