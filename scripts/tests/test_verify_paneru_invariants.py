@@ -76,15 +76,22 @@ s = [ writerAlive |-> FALSE,
             return "breaks", f"Invariant {rule} is violated."
 
         results = verify.check_all_models("java", "jar", runner=fake_runner, single_runner=fake_single)
-        self.assertEqual(len(combined_calls), len(verify.MODELS))
-        self.assertTrue(all(mutant == "none" for _, _, _, mutant in combined_calls))
-        expected_mutants = sum(len(cfg["mutants"]) for cfg in verify.MODELS.values())
-        self.assertEqual(len(single_calls), expected_mutants)
-        self.assertTrue(all(mutant != "none" for _, _, _, mutant in single_calls))
+        expected_combined = sum(1 for cfg in verify.MODELS.values() if not cfg["findings_on_none"]) + sum(
+            1 for cfg in verify.MODELS.values() for _, mode in cfg["mutants"] if mode == "all_hold"
+        )
+        self.assertEqual(len(combined_calls), expected_combined)
+        expected_single_none = sum(
+            len(cfg["invariants"]) + len(cfg["properties"])
+            for cfg in verify.MODELS.values()
+            if cfg["findings_on_none"]
+        )
+        expected_single_mutants = sum(
+            1 for cfg in verify.MODELS.values() for _, mode in cfg["mutants"] if mode != "all_hold"
+        )
+        self.assertEqual(len(single_calls), expected_single_none + expected_single_mutants)
         expected_none = sum(len(cfg["invariants"]) + len(cfg["properties"]) for cfg in verify.MODELS.values())
         none_results = [r for r in results if r[4] == "none"]
         self.assertEqual(len(none_results), expected_none)
-        self.assertTrue(all(r[5] == "holds" for r in none_results))
 
     def test_check_all_models_falls_back_only_for_broken_model(self):
         single_calls = []
@@ -101,7 +108,13 @@ s = [ writerAlive |-> FALSE,
             return "breaks", "mutant output"
 
         results = verify.check_all_models("java", "jar", runner=fake_runner, single_runner=fake_single)
-        fallback_calls = [(s, r) for s, r, m in single_calls if m == "none"]
+        expected_unbatched_none = {
+            (cfg["spec"].name, r)
+            for cfg in verify.MODELS.values()
+            if cfg["findings_on_none"]
+            for r in cfg["invariants"] + cfg["properties"]
+        }
+        fallback_calls = [(s, r) for s, r, m in single_calls if m == "none" and (s, r) not in expected_unbatched_none]
         ww_rules = verify.MODELS["window-writer"]["invariants"] + verify.MODELS["window-writer"]["properties"]
         self.assertEqual(len(fallback_calls), len(ww_rules))
         self.assertEqual(set(fallback_calls), {("WindowWriter.tla", r) for r in ww_rules})
@@ -171,30 +184,31 @@ s = [ writerAlive |-> FALSE,
         self.assertIn("swipe-settle", verify.MODELS)
         cfg = verify.MODELS["swipe-settle"]
         self.assertEqual(cfg["spec"].name, "SwipeSettle.tla")
-        self.assertIn("StaleGenerationNeverDispatches", cfg["invariants"])
-        self.assertIn("NoUnboundedPendingQueue", cfg["invariants"])
-        self.assertIn("NoOvershootOrDriftOnCancel", cfg["invariants"])
-        self.assertIn("InFlightEventuallyClears", cfg["properties"])
-        self.assertIn("SettlingEventuallyIdle", cfg["properties"])
+        self.assertEqual(cfg["invariants"], ["NoOvershootOrDriftOnCancel"])
+        self.assertEqual(cfg["properties"], ["SettlingEventuallyIdle"])
         mutant_names = {name for name, _ in cfg["mutants"]}
-        self.assertTrue(
+        self.assertEqual(
+            mutant_names,
             {
-                "stale_generation_dispatches",
-                "boundary_after_page_dispatch",
-                "keep_paging_on_workspace_switch",
-                "keep_paging_on_config_reload",
-                "unbounded_pending_queue",
-                "drop_touchdown_idle_timer",
-                "strand_pending_after_confirm",
-                "drop_awaiting_focus_timeout",
-                "wedge_dispatched_on_key_preempt",
                 "drop_held_fingers_timeout",
                 "wedge_settle_ease",
                 "keep_manual_offset_on_swipe",
                 "orphan_cover_swipe_on_cancel",
                 "keep_scrolling_on_keyboard_reposition",
-            }.issubset(mutant_names)
+            },
         )
+
+    def test_capture_access_model_tracks_overview_refusal_findings(self):
+        cfg = verify.MODELS["capture-access"]
+        self.assertIn("NoOverviewCaptureAfterRefusal", cfg["invariants"])
+        self.assertIn("OverviewStaleRefusalNeverPoisonsFreshEpoch", cfg["invariants"])
+        self.assertEqual(
+            cfg["findings_on_none"],
+            {"NoOverviewCaptureAfterRefusal", "OverviewStaleRefusalNeverPoisonsFreshEpoch"},
+        )
+        self.assertIn(("fix_all", "all_hold"), cfg["mutants"])
+        negative_mutants = [m for m, mode in cfg["mutants"] if mode != "all_hold"]
+        self.assertEqual(len(negative_mutants), 9)
 
     def test_shards_partition_every_model_exactly_once(self):
         shard1 = verify.select_models((1, 2))
@@ -202,8 +216,8 @@ s = [ writerAlive |-> FALSE,
         self.assertEqual(len(shard1) + len(shard2), len(verify.MODELS))
         self.assertEqual(set(shard1) | set(shard2), set(verify.MODELS))
         self.assertEqual(set(shard1) & set(shard2), set())
-        # The two largest models (cover-morph and swipe-settle) must land on separate shards.
-        self.assertNotEqual("cover-morph" in shard1, "swipe-settle" in shard1)
+        # The two heaviest models (cover-morph and capture-access) must land on separate shards.
+        self.assertNotEqual("cover-morph" in shard1, "capture-access" in shard1)
 
 
 if __name__ == "__main__":

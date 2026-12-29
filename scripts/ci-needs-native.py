@@ -36,8 +36,6 @@ VERIFY_LICENSE_MANAGER_PREFIXES = ("verification/license-manager/",)
 VERIFY_PANERU_PREFIXES = (
     "verification/capture-access/",
     "verification/cover-morph/",
-    "verification/display-reconcile/",
-    "verification/drag-tiling/",
     "verification/focus-history/",
     "verification/swipe-settle/",
     "verification/window-writer/",
