@@ -7,7 +7,7 @@ Settings > Setup and the Setup review badge show only the strip swipe check matc
 While waiting for setup, the Setup review badge counts only `startBlockers.count`; otherwise it counts only `.problem` rows in the visible checks (excluding `.notChecked` and `.unableToVerify`).
 When Kelviq license enforcement is active and no valid license is present (`isLicenseBlockingStart`), license gating takes precedence over setup checks: `start()` and `restart()` abort early without entering `Waiting for setup` (and stop a running engine), `statusText` reads `License required` or `License check required`, and opening Settings or `V relaunch --initial-setup` redirects to `Activate Miri`.
 Otherwise, a check that blocks start keeps the engine stopped at launch, from `Start Window Management`, or from `Restart Engine` (even while the engine is running, `restart()` refreshes setup, stops the engine, and enters `Waiting for setup`), and Miri starts it once the problem is gone.
-Mid-session Accessibility revocation (`accessibilityPollInterval` 1 s plus `com.apple.accessibility.api` and the engine's 500 ms exit, 1 s `revocationStopTimeout`) and newly appearing competing window managers (`NSWorkspace.didLaunchApplicationNotification` plus `checkCompetingCLIProcesses()` every fourth 1 s tick) both stop a running or restarting engine automatically and enter `Waiting for setup`; only `Displays have separate Spaces` leaves a running engine alone until a restart or stop/start.
+Mid-session Accessibility revocation (`accessibilityPollInterval` 1 s plus `com.apple.accessibility.api` and the engine's 500 ms Accessibility trust check, 1 s `revocationStopTimeout`) and newly appearing competing window managers (`NSWorkspace.didLaunchApplicationNotification` plus `checkCompetingCLIProcesses()` every fourth 1 s tick) both stop a running or restarting engine automatically and enter `Waiting for setup`; only `Displays have separate Spaces` leaves a running engine alone until a restart or stop/start.
 
 ## Sub-features
 
@@ -48,7 +48,7 @@ Preconditions:
 - **Competing manager stops management automatically.** Run `V standin yabai` and wait up to 5 s (the active-engine monitor checks CLI competitors every fourth 1 s tick).
   Miri stops the engine automatically into `Waiting for setup` without clicking `Stop Window Management` or `Restart Engine`.
   On `Setup`, `V ax test dump` shows the `Waiting for setup` banner plus `Quit yabai to use Miri. Their configuration stays untouched.` and `Blocks start` on the `Other window managers` row.
-  Switch to `General` with `V ax test press General`: `V ax test status` prints `Waiting for setup: Other window managers`, General shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), and `V doctor` reports no running engine (expected exit 1).
+  Switch to `General` with `V ax test press General`: `V ax test status` prints `Waiting for setup: Other window managers`, the General banner shows `Open Setup` and `Cancel Automatic Start` while the sidebar footer repeats `Cancel Automatic Start`, and `V doctor` reports no running engine (expected exit 1).
 - **Blocked manual start stays waiting.** While the stand-in still runs, pressing `Cancel Automatic Start` switches status to `Stopped manually`, and pressing `Start Window Management` returns to `Waiting for setup: Other window managers` with no running engine.
 - **Auto-start recovery.** Stop the stand-in by its process ID, which `log.txt` records.
   Within 4 s a new engine runs, and the status reads `Managing windows`.
