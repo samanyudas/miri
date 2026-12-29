@@ -339,7 +339,7 @@ struct GestureTestSheet: View {
         case .inconclusive:
             String(
                 localized:
-                    "No swipe in both directions after \(GestureTest.timeout.components.seconds) seconds."
+                    "Miri did not see the strip move both ways within \(GestureTest.timeout.components.seconds) seconds."
             )
         }
     }

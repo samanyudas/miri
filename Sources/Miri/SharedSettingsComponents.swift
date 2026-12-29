@@ -13,10 +13,7 @@ struct ConfigurationIssueNotice: View {
                 case .invalidTOML, .invalidValue, .unreadable, .notEditable:
                     (
                         String(localized: "Configuration file error"),
-                        String(
-                            localized:
-                                "\(issue.description) Miri kept your last valid settings and left the file untouched."
-                        )
+                        String(localized: "\(issue.description) Miri left the file untouched.")
                     )
                 }
             Banner(kind: .warning, title: title, detail: detail) {

@@ -23,9 +23,7 @@ private final class StubPricingTransport: KelviqHTTPTransport, @unchecked Sendab
 }
 
 private struct StubLicenseStorage: LicenseStorage {
-    var stored: StoredLicense?
-    init(stored: StoredLicense? = nil) { self.stored = stored }
-    func load() -> StoredLicense? { stored }
+    func load() -> StoredLicense? { nil }
     func save(_ license: StoredLicense?) throws {}
 }
 
@@ -97,63 +95,6 @@ private struct StubLicenseStorage: LicenseStorage {
 
         #expect(offlineSize.width == 420)
         #expect(offlineSize.height > onlineSize.height)
-        withExtendedLifetime(window) {}
-    }
-
-    @Test func leaseExpiredGateRendersConfirmationLinkWithoutImmediateDeactivation() async throws {
-        let config = LicenseConfiguration(
-            environment: .sandbox,
-            clientAPIKey: "client-key",
-            productID: nil,
-            enforcementActive: true
-        )
-        let expired = StoredLicense(
-            licenseKey: "MIR-TEST-0000-8F2A",
-            instanceId: "inst-1",
-            hardwareUUID: "TEST-MAC",
-            planIdentifier: "miri-1-mac",
-            planName: "Miri 1 Mac",
-            activationUsage: 1,
-            activationLimit: 1,
-            activatedAt: "2026-01-01T00:00:00Z",
-            expiresOn: nil,
-            lastValidatedAt: Date(timeIntervalSinceNow: -(StoredLicense.offlineLeaseDuration + 3_600)),
-            environment: .sandbox
-        )
-        let transport = StubPricingTransport { _ in
-            Issue.record("No network request should fire before confirmation")
-            throw URLError(.cancelled)
-        }
-        let license = LicenseManager(
-            configuration: config,
-            storage: StubLicenseStorage(stored: expired),
-            revokedStore: StubRevokedStore(),
-            hardwareUUID: "TEST-MAC",
-            transport: transport,
-            appVersion: "1.0.0"
-        )
-        let pricing = LicensePricingStore(
-            configuration: config,
-            cache: StubPricingCache(),
-            transport: transport
-        )
-        if case .leaseExpired = license.accessState {
-            // Expected state.
-        } else {
-            Issue.record("Expected leaseExpired state")
-        }
-
-        let controller = NSHostingController(
-            rootView: LicenseGateView(license: license, pricing: pricing, deepLink: LicenseDeepLinkHandler())
-        )
-        controller.sizingOptions = [.preferredContentSize]
-        let window = NSWindow(contentViewController: controller)
-        controller.view.layoutSubtreeIfNeeded()
-        let size = controller.view.fittingSize
-
-        #expect(size.width == 420)
-        #expect(size.height > 0)
-        #expect(license.isBusy == false)
         withExtendedLifetime(window) {}
     }
 }

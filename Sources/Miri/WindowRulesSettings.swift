@@ -697,7 +697,7 @@ extension SheetFooterBar where Leading == EmptyView {
 }
 
 struct PickOpenWindowSheet: View {
-    private enum FallbackChoice {
+    enum FallbackChoice: Hashable {
         case allWindows
         case titleContains
         case floatOnce
@@ -713,11 +713,18 @@ struct PickOpenWindowSheet: View {
     let onCancel: () -> Void
 
     static func canFloatOnce(_ window: OpenWindowSnapshot, engineIsRunning: Bool) -> Bool {
-        engineIsRunning && !window.isFloating && window.id != 0
+        engineIsRunning && window.hasLivePlacement && !window.isFloating && window.id != 0
+    }
+
+    static func resolvedFallbackChoice(
+        _ selection: FallbackChoice?, floatOnceAllowed: Bool
+    ) -> FallbackChoice? {
+        guard let selection else { return nil }
+        return (!floatOnceAllowed && selection == .floatOnce) ? nil : selection
     }
 
     @State private var picked: OpenWindowSnapshot?
-    @State private var fallbackChoice: FallbackChoice = .allWindows
+    @State private var fallbackChoice: FallbackChoice? = .allWindows
     @State private var titleContainsText = ""
     @State private var placementSelection: PlacementChoice = .float
     @State private var openInBackground = false
@@ -809,8 +816,7 @@ struct PickOpenWindowSheet: View {
     private func configureView(for window: OpenWindowSnapshot) -> some View {
         let suggestion = WindowRuleSuggestion.suggest(for: window, among: openWindows)
         let floatOnceAllowed = Self.canFloatOnce(window, engineIsRunning: engineIsRunning)
-        let effectiveFallback: FallbackChoice =
-            (!floatOnceAllowed && fallbackChoice == .floatOnce) ? .allWindows : fallbackChoice
+        let effectiveFallback = Self.resolvedFallbackChoice(fallbackChoice, floatOnceAllowed: floatOnceAllowed)
         let candidate = candidateRule(for: window, suggestion: suggestion, fallbackChoice: effectiveFallback)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
@@ -844,10 +850,13 @@ struct PickOpenWindowSheet: View {
                             )
                             SettingsRow(title: String(localized: "Apply to")) {
                                 Picker("Apply to", selection: $fallbackChoice) {
-                                    Text("All windows of this app").tag(FallbackChoice.allWindows)
-                                    Text("Title contains").tag(FallbackChoice.titleContains)
+                                    if effectiveFallback == nil {
+                                        Text("Choose scope…").tag(Optional<FallbackChoice>.none)
+                                    }
+                                    Text("All windows of this app").tag(Optional(FallbackChoice.allWindows))
+                                    Text("Title contains").tag(Optional(FallbackChoice.titleContains))
                                     if floatOnceAllowed {
-                                        Text("This window only (once)").tag(FallbackChoice.floatOnce)
+                                        Text("This window only (once)").tag(Optional(FallbackChoice.floatOnce))
                                     }
                                 }
                                 .labelsHidden()
@@ -870,7 +879,7 @@ struct PickOpenWindowSheet: View {
                         }
                     }
 
-                    if suggestion != .unreliable || effectiveFallback != .floatOnce {
+                    if suggestion != .unreliable || (effectiveFallback != .floatOnce && effectiveFallback != nil) {
                         RuleActionSection(
                             placement: $placementSelection,
                             openInBackground: $openInBackground,
@@ -882,7 +891,7 @@ struct PickOpenWindowSheet: View {
                             candidate: candidate,
                             existingRules: existingRules,
                             openWindows: openWindows)
-                    } else {
+                    } else if effectiveFallback == .floatOnce {
                         SettingsGroup {
                             NoticeRow(
                                 kind: .info,
@@ -921,7 +930,7 @@ struct PickOpenWindowSheet: View {
         .frame(width: 504, height: 560)
         .onChange(of: floatOnceAllowed) { _, allowed in
             if !allowed && fallbackChoice == .floatOnce {
-                fallbackChoice = .allWindows
+                fallbackChoice = nil
             }
         }
     }
@@ -938,7 +947,7 @@ struct PickOpenWindowSheet: View {
     }
 
     private func candidateRule(
-        for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion, fallbackChoice: FallbackChoice
+        for window: OpenWindowSnapshot, suggestion: WindowRuleSuggestion, fallbackChoice: FallbackChoice?
     ) -> WindowRule? {
         let matcher: WindowRule.Matcher
         switch suggestion {
@@ -949,7 +958,7 @@ struct PickOpenWindowSheet: View {
             case .allWindows: matcher = .allWindows
             case .titleContains:
                 matcher = .titleContains(titleContainsText.trimmingCharacters(in: .whitespacesAndNewlines))
-            case .floatOnce: return nil
+            case .floatOnce, nil: return nil
             }
         }
         return WindowRule(
@@ -1255,7 +1264,7 @@ private struct RulePreviewList: View {
 
     private func statusText(for item: WindowRulePreviewItem) -> String {
         guard let willFloat = item.willFloat else {
-            return String(localized: "Unknown while stopped")
+            return String(localized: "Placement unknown")
         }
         if item.willChange {
             return willFloat ? String(localized: "Will float") : String(localized: "Will tile")

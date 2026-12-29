@@ -1195,132 +1195,132 @@
         }
       }
     },
-    "%@ Miri kept your last valid settings and left the file untouched.": {
+    "%@ Miri left the file untouched.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ احتفظ Miri بآخر إعداداتك الصالحة وترك الملف دون تغيير."
+            "value": "%@ ترك Miri الملف دون تغيير."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri hat deine letzten gültigen Einstellungen behalten und die Datei unverändert gelassen."
+            "value": "%@ Miri hat die Datei unverändert gelassen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri ha mantenido tus últimos ajustes válidos y ha dejado el archivo intacto."
+            "value": "%@ Miri dejó el archivo sin cambios."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri a conservé vos derniers réglages valides et n’a pas modifié le fichier."
+            "value": "%@ Miri n'a pas modifié le fichier."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri ने आपकी पिछली मान्य सेटिंग सुरक्षित रखी और फ़ाइल को बिना बदले छोड़ दिया।"
+            "value": "%@ Miri ने फ़ाइल में कोई बदलाव नहीं किया।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri mempertahankan pengaturan valid terakhir Anda dan membiarkan file tetap utuh."
+            "value": "%@ Miri tidak mengubah file tersebut."
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri ha mantenuto le ultime impostazioni valide e ha lasciato intatto il file."
+            "value": "%@ Miri ha lasciato il file invariato."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri は最後に有効だった設定を保持し、ファイルは変更しませんでした。"
+            "value": "%@ Miri はファイルを変更せずに残しました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri가 마지막으로 유효한 설정을 유지하고 파일은 변경하지 않았습니다."
+            "value": "%@ Miri가 파일을 변경하지 않고 그대로 두었습니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri heeft je laatst geldige instellingen behouden en het bestand ongewijzigd gelaten."
+            "value": "%@ Miri heeft het bestand ongewijzigd gelaten."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri zachowało ostatnie poprawne ustawienia i pozostawiło plik bez zmian."
+            "value": "%@ Miri pozostawiło plik bez zmian."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ O Miri manteve seus últimos ajustes válidos e deixou o arquivo intacto."
+            "value": "%@ O Miri deixou o arquivo inalterado."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ O Miri manteve as últimas definições válidas e deixou o ficheiro intacto."
+            "value": "%@ O Miri deixou o ficheiro intacto."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri сохранил последние корректные настройки и оставил файл без изменений."
+            "value": "%@ Miri оставил файл без изменений."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri behöll dina senaste giltiga inställningar och lämnade filen orörd."
+            "value": "%@ Miri lämnade filen oförändrad."
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri คงการตั้งค่าที่ใช้ได้ล่าสุดไว้และไม่ได้แก้ไขไฟล์"
+            "value": "%@ Miri ไม่ได้แก้ไขไฟล์นี้"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri son geçerli ayarlarınızı korudu ve dosyaya dokunmadı."
+            "value": "%@ Miri dosyayı değiştirmedi."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri зберіг останні коректні параметри й залишив файл без змін."
+            "value": "%@ Miri залишив файл без змін."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri đã giữ lại cài đặt hợp lệ gần nhất và không thay đổi tệp."
+            "value": "%@ Miri đã giữ nguyên tệp mà không thay đổi."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri 保留了你上次有效的设置，未改动该文件。"
+            "value": "%@ Miri 未更改该文件。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "%@ Miri 保留了你上次有效的設定，未更動該檔案。"
+            "value": "%@ Miri 未變更此檔案。"
           }
         }
       }
@@ -17197,6 +17197,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "選擇App…"
+          }
+        }
+      }
+    },
+    "Choose scope…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "اختر النطاق…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Bereich auswählen…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Elegir alcance…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Choisir la portée…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "दायरा चुनें…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Pilih cakupan…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Scegli ambito…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "対象を選択…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "적용 범위 선택…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kies bereik…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Wybierz zakres…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Escolher escopo…"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Escolher âmbito…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Выбрать область…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Välj omfattning…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "เลือกขอบเขต…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kapsam seç…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Вибрати область…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Chọn phạm vi…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "选择范围…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "選擇範圍…"
           }
         }
       }
@@ -51433,6 +51563,304 @@
         }
       }
     },
+    "Miri did not see the strip move both ways within %lld seconds.": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "لم يرَ Miri الشريط يتحرك في الاتجاهين خلال %lld ثوانٍ."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "لم يرَ Miri الشريط يتحرك في الاتجاهين خلال %lld ثانية."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "لم يرَ Miri الشريط يتحرك في الاتجاهين خلال ثانية واحدة."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "لم يرَ Miri الشريط يتحرك في الاتجاهين خلال %lld ثانية."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "لم يرَ Miri الشريط يتحرك في الاتجاهين خلال ثانيتين."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "لم يرَ Miri الشريط يتحرك في الاتجاهين خلال %lld ثانية."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri hat innerhalb von %lld Sekunden nicht gesehen, dass sich der Streifen in beide Richtungen bewegt."
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri no ha visto la tira moverse en ambos sentidos en %lld segundo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri no ha visto la tira moverse en ambos sentidos en %lld segundos."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri n’a pas vu la bande bouger dans les deux sens en %lld seconde."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri n’a pas vu la bande bouger dans les deux sens en %lld secondes."
+                }
+              }
+            }
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ने %lld सेकंड के भीतर स्ट्रिप को दोनों ओर चलते नहीं देखा।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri tidak melihat lajur bergerak ke dua arah dalam %lld detik."
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri non ha visto la striscia muoversi in entrambe le direzioni entro %lld secondo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri non ha visto la striscia muoversi in entrambe le direzioni entro %lld secondi."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miriは%lld秒以内にストリップが左右両方向に動くのを確認できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri가 %lld초 안에 스트립이 양방향으로 움직이는 것을 확인하지 못했습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri zag de strook niet binnen %lld seconden beide kanten op bewegen."
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri nie zauważyło, by pas przesunął się w obie strony w ciągu %lld sekund."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri nie zauważyło, by pas przesunął się w obie strony w ciągu %lld sekund."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri nie zauważyło, by pas przesunął się w obie strony w ciągu %lld sekundy."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri nie zauważyło, by pas przesunął się w obie strony w ciągu %lld sekundy."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "O Miri não viu a faixa se mover nos dois sentidos em %lld segundo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "O Miri não viu a faixa se mover nos dois sentidos em %lld segundos."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "O Miri não viu a faixa mover-se nos dois sentidos em %lld segundo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "O Miri não viu a faixa mover-se nos dois sentidos em %lld segundos."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не увидела движения ленты в обе стороны за %lld секунды."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не увидела движения ленты в обе стороны за %lld секунд."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не увидела движения ленты в обе стороны за %lld секунду."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не увидела движения ленты в обе стороны за %lld секунды."
+                }
+              }
+            }
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri såg inte remsan röra sig åt båda hållen inom %lld sekunder."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri ไม่เห็นแถวเลื่อนทั้งสองทางภายใน %lld วินาที"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri, şeridin %lld saniye içinde iki yöne de hareket ettiğini görmedi."
+          }
+        },
+        "uk": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не побачила руху стрічки в обидва боки за %lld секунди."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не побачила руху стрічки в обидва боки за %lld секунд."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не побачила руху стрічки в обидва боки за %lld секунду."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "needs_review",
+                  "value": "Miri не побачила руху стрічки в обидва боки за %lld секунди."
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri không thấy dải di chuyển cả hai chiều trong vòng %lld giây."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri 未在 %lld 秒内检测到条带双向移动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Miri未在%lld秒內偵測到條帶往兩個方向移動。"
+          }
+        }
+      }
+    },
     "Miri has not checked the macOS gesture settings yet.": {
       "localizations": {
         "ar": {
@@ -59369,136 +59797,6 @@
         }
       }
     },
-    "No swipe in both directions after %lld seconds.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "لم يتم التمرير السريع في كلا الاتجاهين بعد %lld ثانية."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nach %lld Sekunden wurde kein Streichen in beide Richtungen erkannt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "No se detectó ningún deslizamiento en ambos sentidos tras %lld segundos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Aucun balayage dans les deux sens après %lld secondes."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld सेकंड के बाद भी दोनों दिशाओं में स्वाइप नहीं मिला।"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tidak ada gesekan di kedua arah setelah %lld detik."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nessuno scorrimento in entrambe le direzioni dopo %lld secondi."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld 秒間、両方向のスワイプが検出されませんでした。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld초 동안 양방향 쓸어넘기기가 감지되지 않았습니다."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Geen veegbeweging in beide richtingen na %lld seconden."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nie wykryto przesunięcia w obie strony przez %lld sekund."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nenhum gesto nas duas direções após %lld segundos."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nenhum gesto nas duas direções após %lld segundos."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "За %lld секунд не обнаружено смахивания в обе стороны."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Inget svep i båda riktningarna efter %lld sekunder."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ไม่พบการปัดทั้งสองทิศทางหลังจาก %lld วินาที"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld saniye sonunda her iki yönde de kaydırma algılanmadı."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "За %lld секунд не виявлено змахування в обидва боки."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Không thấy thao tác vuốt cả hai chiều sau %lld giây."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld 秒内未检测到双向轻扫。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld 秒內未偵測到雙向滑動。"
-          }
-        }
-      }
-    },
     "No window rules yet": {
       "localizations": {
         "ar": {
@@ -64825,6 +65123,136 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "放置方式"
+          }
+        }
+      }
+    },
+    "Placement unknown": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "الموضع غير معروف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Platzierung unbekannt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Colocación desconocida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Placement inconnu"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "प्लेसमेंट अज्ञात"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Penempatan tidak diketahui"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Posizionamento sconosciuto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "配置が不明"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "배치 알 수 없음"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Plaatsing onbekend"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Umieszczanie nieznane"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Posicionamento desconhecido"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Posicionamento desconhecido"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Размещение неизвестно"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Okänd placering"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ไม่ทราบการจัดวาง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Yerleşim bilinmiyor"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Розміщення невідоме"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Không xác định cách đặt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "放置方式未知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "放置方式未知"
           }
         }
       }
@@ -93326,136 +93754,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "非預期的控制字元。"
-          }
-        }
-      }
-    },
-    "Unknown while stopped": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "غير معروف أثناء التوقف"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Unbekannt (gestoppt)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Desconocido (detenido)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Inconnu à l’arrêt"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "रुके होने पर अज्ञात"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Tidak diketahui saat berhenti"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Sconosciuto se interrotto"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "停止中は不明"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "중지 중에는 알 수 없음"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Onbekend indien gestopt"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Nieznane po zatrzymaniu"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Desconhecido enquanto parado"
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Desconhecido enquanto parado"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Неизвестно при остановке"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Okänt när stoppad"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ไม่ทราบขณะหยุดทำงาน"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Durdurulduğunda bilinmiyor"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Невідомо, доки зупинено"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Không rõ khi đang dừng"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "停止时未知"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "停止時未知"
           }
         }
       }
