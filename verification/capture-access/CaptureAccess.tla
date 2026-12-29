@@ -123,8 +123,11 @@ ConfigReload(enabled) ==
              IF s.overviewStage = "closed" THEN "closed"
              ELSE IF nextAccess = "allowed" THEN "open_previews"
              ELSE "open_no_previews"
-           \* `Overview::follow:578-580`: flipping `session.previews` false -> true
-           \* immediately calls `session.photograph(None, screen)` and `session.set_live(...)`.
+           \* `Overview::follow:578-581`: flipping `session.previews` false -> true
+           \* calls `session.photograph(None, screen)`, and `session.set_live(...)`
+           \* runs on every config change (starting a live lookup whenever previews
+           \* are open and no live stream/pending lookup exists, including right
+           \* after `OverviewLiveRefused` cleared `pending`).
            newlyEnabled == s.overviewStage = "open_no_previews" /\ nextStage = "open_previews"
            stayedEnabled == s.overviewStage = "open_previews" /\ nextStage = "open_previews"
            \* Under current code (`Mutant = "none"`), `session.generation` is not
@@ -145,7 +148,7 @@ ConfigReload(enabled) ==
             !.overviewStage = nextStage,
             !.overviewAccess = nextAccess,
             !.overviewStillInFlight = newlyEnabled,
-            !.overviewLiveInFlight = IF newlyEnabled THEN TRUE ELSE IF stayedEnabled /\ Mutant # "fix_all" THEN s.overviewLiveInFlight ELSE FALSE,
+            !.overviewLiveInFlight = (nextStage = "open_previews"),
             !.overviewPreReloadStill = nextPreReloadStill,
             !.overviewOrphanCurrent = FALSE,
             !.overviewOrphanStale = nextOrphanStale,
@@ -539,7 +542,7 @@ OverviewStaleOrphanRefused ==
        !.overviewStillInFlight = IF nextAccess = "refused" THEN FALSE ELSE @,
        !.overviewLiveInFlight = IF nextAccess = "refused" THEN FALSE ELSE @,
        !.overviewOrphanStale = FALSE,
-       !.staleRefusalPoisoned = @ \/ (nextAccess = "refused")
+       !.overviewStaleRefusalPoisoned = @ \/ (nextAccess = "refused")
      ]
 
 Next ==
