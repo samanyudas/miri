@@ -530,7 +530,7 @@ extension GestureState {
     }
 }
 
-/// Developer-only conditional seam for unavailable setup inspection (`docs/specs/miri-v1.md`).
+/// Developer-only conditional seam for unavailable setup inspection (`decisions/release-scope.md`).
 /// Active only in `Miri Developer` when launched with `-miriDevSimulateUnreadableSetup YES` in the volatile argument
 /// domain so release builds are unaffected and the override can never persist in user defaults.
 public enum SetupInspectionOverride {

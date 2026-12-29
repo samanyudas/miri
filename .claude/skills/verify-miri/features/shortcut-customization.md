@@ -1,9 +1,9 @@
 # Customize shortcuts
 
-Settings > Shortcuts lists all 53 editable actions (51 engine actions plus 2 app-owned actions) with their chords, a pinned shortcut preview panel, an `Updated default shortcuts` section when an upgrade leaves a default chord with another action, and any unlisted `[bindings]` entries under `Other engine bindings`.
+Settings > Shortcuts lists all 55 editable actions (52 engine actions plus 3 app-owned actions) with their chords, the `Hold Control-Option to show shortcut cheat sheet` switch (`miri.shortcuts.cheat_sheet_hold`), a pinned shortcut preview panel, an `Updated default shortcuts` section when an upgrade leaves a default chord with another action, and any unlisted `[bindings]` entries under `Other engine bindings`.
 The person using Miri adds a chord by recording a key press, removes one, excludes apps from a chord, filters the list, and resets to the defaults.
 Miri writes engine actions to `[bindings]` in `config.toml`, and the engine reloads it.
-The two app-owned rows write `[miri].stop_shortcut` (`Stop window manager`) and `[miri].find_window_shortcut` (`Find a window`) instead.
+The three app-owned rows write `[miri].find_window_shortcut` (`Find a window`), `[miri].cheat_sheet_shortcut` (`Shortcut cheat sheet`), and `[miri].stop_shortcut` (`Stop window manager`) instead.
 
 ## Sub-features
 
@@ -18,8 +18,8 @@ The two app-owned rows write `[miri].stop_shortcut` (`Stop window manager`) and 
 - `conflict`: a chord already on the same action shows `<chord> is already a shortcut for this action.`, and a chord held by another action or unlisted binding shows `<chord> is already used by <action title>.`, changing nothing.
   A chord that macOS holds asks in an alert, with `Use Anyway` and `Cancel`.
 - `filter`: the search field, with the placeholder `Search actions or shortcuts` and an inline `Clear Search` button, runs multilingual fuzzy search across all bundled localizations and chords, reordering matches by relevance. With no match, the page shows `Clear Search`.
-- `reset`: `Reset to Defaults…` asks `Replace all shortcuts with Miri's defaults?` with `Replace` and `Cancel`.
-  `Replace` first copies the file to `config.toml.backups/<UUID>.toml` beside `config.toml` when the reset changes the file, restores defaults (setting `default_bindings_version = 7`), removes all `[windows."miri-shortcut-exception-*"]` tables, and clears `[miri].stop_shortcut` and `[miri].find_window_shortcut`.
+- `reset`: `Reset to Defaults…` asks `Reset all shortcuts to defaults?` with `Reset Shortcuts` and `Cancel`.
+  `Reset Shortcuts` first copies the file to `config.toml.backups/<UUID>.toml` beside `config.toml` when the reset changes the file, restores defaults (setting `default_bindings_version = 8`), removes all `[windows."miri-shortcut-exception-*"]` tables, and clears `[miri].stop_shortcut`, `[miri].find_window_shortcut`, and `[miri].cheat_sheet_shortcut`.
 
 ## How to get to it (user POV)
 
@@ -45,7 +45,8 @@ Below, `CFG` is `~/Library/Application Support/Miri Developer/config.toml`.
 - **Conflicts (action, duplicate, and macOS).** Run `V settings`, press `"Add a shortcut for Focus column left"` again, then `V key ctrl+alt-l`. `V ax test dump | rg "is already used by Focus column right."` matches, `Type Shortcut` is gone, and `cmp <run>/added.toml "$CFG"` shows no change. Repeat with `V key ctrl+alt-h` to confirm `is already a shortcut for this action.` with no file change. Repeat with `V key ctrl+cmd-space`: the dump shows an alert, `⌃⌘Space is used by macOS for Emoji and Symbols.`, with `Cancel` and `Use Anyway`; press `Cancel` and confirm the file does not change.
 - **Per-shortcut app exclusion.** With `fixture-2` running, press the chip itself with `V ax test press "⌃⌥H"` to open the `Except in apps` popover, then run `V ax test press "Exclude AXFixture fixture-2 from Control Option H"`. `diff` shows `[windows."miri-shortcut-exception-io.github.samanyudas.miri.verify.fixture-2"]` with `title = ".*"`, `bundle_id = "io.github.samanyudas.miri.verify.fixture-2"`, and `bindings_passthrough = ["ctrl+alt-h"]`. Focus `fixture-2` (`open "<run>/fixtures/fixture-2.app"` and `V focused --wait-for fixture-2`): `V key ctrl+alt-h` leaves focus on `fixture-2`, while `V key ctrl+alt-leftarrow` moves focus to `fixture-1`. Reopen Settings and run `V ax test press "Remove AXFixture fixture-2 from ⌃⌥H exceptions"`; the exception table disappears and `V key ctrl+alt-h` from `fixture-2` focuses `fixture-1` again.
 - **Filter shortcuts with `ax set-value`.** Run `V ax test set-value "Search actions or shortcuts" "maximize"`. `V ax test dump` shows `Maximize or restore window` and `Clear Search` while hiding unrelated rows. Run `V ax test set-value "Search actions or shortcuts" "zxqvbnm"` to confirm the empty state `No shortcuts match` and `Clear Search`, then press `Clear Search` (`V ax test press "Clear Search"`) to restore all rows.
-- **Reset.** Press `Reset to Defaults…`, then `Replace` in a second call. The diff shows the default `[bindings]` with `default_bindings_version = 7` (plus clearing any `[windows."miri-shortcut-exception-*"]` tables and `[miri].stop_shortcut`/`find_window_shortcut` that were present before Reset), and `$CFG.backups/` holds one new file, the same as `<run>/added.toml`.
+- **Reset.** Press `Reset to Defaults…`, then `Reset Shortcuts` in a second call.
+  The diff shows the default `[bindings]` with `default_bindings_version = 8` (plus clearing any `[windows."miri-shortcut-exception-*"]` tables and `[miri].stop_shortcut`/`find_window_shortcut`/`cheat_sheet_shortcut` that were present before Reset), and `$CFG.backups/` holds one new file, the same as `<run>/added.toml`.
 - **Put it back.** Copy `<run>/backup/config.toml` over `$CFG`, check that `diff` is empty, and delete only the backup files this run added. The engine logs one more reload. Prove a restored chord with `V key` from a fixture.
 
 ## Gotchas

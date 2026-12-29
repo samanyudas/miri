@@ -24,7 +24,7 @@ Mid-session Accessibility revocation also stops a running or restarting engine (
 - `permissions`: the Accessibility row names the Privacy & Security pane for the running macOS version (`Accessibility` before macOS 27, `Device Control and Data Access` on 27.0 to 27.2, `System & App Protection Override` on 27.3+).
   Pressing `Open System Settings` for Accessibility invokes `SetupProbe.promptAccessibilityTrust()` only on macOS 27.3+ (`SettingsGuideContent.requiresAccessibilitySystemPrompt`) and skips the redundant system prompt on macOS before 27.3.
   Never change it: the command guard blocks `tccutil reset`, and the permission selftest covers it.
-  Screen Recording permission is not a Setup row; Miri checks it on demand for Layout's `Slide pictures of windows` and `Show window contents on edges next to another display` switches and turns them off with an inline notice if revoked.
+  Screen Recording permission is not a Setup row; Miri checks it on demand for Layout's `Slide pictures of windows`, `Show window contents on edges next to another display`, and `Show pictures of windows` (Window overview) switches and turns them off with an inline notice if revoked.
 - `settings-guide`: pressing `Open System Settings`, `Open Trackpad Settings`, `Open Screen Recording Settings`, or `Open Login Items` opens System Settings and docks a non-activating floating guide panel (`SettingsGuideController.swift`) with a `Dismiss guide` button that auto-hides behind modal sheets and security prompts.
   For Accessibility, the guide docks below System Settings with a draggable app tile on macOS before 27.3, and above System Settings without a drag tile on 27.3+.
   Non-passing gesture checks on Settings > Setup also expose `Open Gestures`; when Three Finger Drag is on, `Three-finger strip swipe` links to Pointer Control with `Open System Settings` instead of `Open Trackpad Settings`.
@@ -34,7 +34,7 @@ Mid-session Accessibility revocation also stops a running or restarting engine (
 - Settings > Setup.
 - The Set Up Miri window on first launch, which shows the status, the checks that blocked a start, the strip swipe choice when a trackpad is connected, and `Show in Dock`.
   `V relaunch --initial-setup` shows it (and recommends four-finger swipe if `strip_gesture` is currently `off` and a trackpad is connected).
-- While Miri waits for setup, `Waiting for setup` shows in the General banner (with `Cancel Automatic Start` and `Open Setup`), the Setup banner, the Settings sidebar status and footer button (`Cancel Automatic Start`), the Diagnostics `Engine` fact card, and as a warning triangle in the menu bar.
+- While Miri waits for setup, `Waiting for setup` shows in the General banner (with `Cancel Automatic Start` and `Open Setup`), the Setup banner, the Settings sidebar status and footer button (`Cancel Automatic Start`), and as a warning triangle in the menu bar.
   `V ax test status` and the menu bar menu read `Waiting for setup: <title of the first blocking check>`.
 
 ## Driving it with verify-miri
@@ -48,7 +48,7 @@ Preconditions:
 - **Add a blocker.** Run `V standin yabai`, then `V ax test press "Check Again"`. The dump shows `Quit yabai before starting Miri. Miri leaves yabai's configuration untouched.` and `Blocks start`.
 - **Check Again leaves the engine running.** Run `V ax test press General`. `V ax test status` still prints `Managing windows`.
 - **Blocked start or restart.** Either press `Diagnostics` then `Restart Engine` directly while the stand-in runs, or run `V ax test press "Stop Window Management"`, wait until `V ax test status` prints `Stopped by you`, then run `V ax test press "Start Window Management"` in a separate call.
-  Either way, `V ax test status` on `General` prints `Waiting for setup: Other window managers`, the General page shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), the Setup page shows its `Waiting for setup` banner, Diagnostics shows `Waiting for setup` in its `Engine` fact card, and `V doctor` reports no running engine (expected exit 1).
+  Either way, `V ax test status` on `General` prints `Waiting for setup: Other window managers`, the General page shows `Open Setup` and `Cancel Automatic Start` (in both the banner and sidebar), the Setup page shows its `Waiting for setup` banner, and `V doctor` reports no running engine (expected exit 1).
 - **Auto-start.** Stop the stand-in by its process ID, which `log.txt` records. Within 4 s a new engine runs, and the status reads `Managing windows`. On 2026-11-25, 2026-12-05, and 2026-12-12 it took about 1 s.
 
 ## Gotchas

@@ -34,7 +34,7 @@ The developer's preferences should be able to override anything here.
 | `GLOSSARY.md` | Domain vocabulary; use its terms. |
 
 Each fact has one owner: GitHub Issues own tasks and specs, `decisions/` owns product behavior, `docs/adr/` owns architecture, and `PROGRESS.md` holds only in-flight state.
-Read `decisions/release-scope.md` and `decisions/design-tree-status.md` before planning or building a feature.
+Read `decisions/release-scope.md` before planning or building a feature.
 If your change contradicts an ADR, state it explicitly instead of overriding it.
 
 ## Commands
@@ -89,7 +89,5 @@ If you need any of these, stop and ask Sam.
 
 ## Deeper docs
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) - workflow, review/merge, issue lifecycle.
+- [CONTRIBUTING.md](CONTRIBUTING.md) - workflow, review/merge, issue lifecycle, and triage labels.
 - [docs/AI-CONTRIBUTIONS.md](docs/AI-CONTRIBUTIONS.md) - evidence standards and live-test lock.
-- [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md), and [domain docs](docs/agents/domain.md).
-- [docs/prototypes/helper-permission.md](docs/prototypes/helper-permission.md) - permission selftest and manual procedure.

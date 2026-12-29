@@ -1,7 +1,7 @@
 # Contributing to Miri
 
 Miri is licensed under AGPL-3.0-or-later, and contributions are accepted under the same license.
-Miri has no supported v1.0.0 release yet (pre-launch validation builds `v0.1.0`-`v0.1.4` use Kelviq sandbox licensing), so check [PROGRESS.md](PROGRESS.md) and the open issues before you start.
+Miri has no supported v1.0.0 release yet (pre-launch `v0.1.x` validation builds use Kelviq sandbox licensing), so check [PROGRESS.md](PROGRESS.md) and the open issues before you start.
 
 ## Set up
 
@@ -48,7 +48,7 @@ Sam removes `needs-info` after answering, and the work continues from step 2.
 
 Discuss a substantial change in an issue first, using the task or feature template.
 The issue states the outcome, acceptance criteria, and the verification level.
-Read [release scope](decisions/release-scope.md) and [design tree status](decisions/design-tree-status.md) before you propose product behavior.
+Read [release scope](decisions/release-scope.md) before you propose product behavior.
 Some features are deliberately deferred to v2.
 
 Engine changes start on the fork's `miri/v0.6.1` branch in `samanyudas/paneru`.
@@ -65,7 +65,7 @@ First it rejects new commits that add a screen recording, or an image outside `a
 | Target | What it proves |
 | --- | --- |
 | `make docs` | Relative links and heading anchors resolve, no em dash appears, and the agent map and handoff record are well formed. |
-| `make harness-tests` | The docs check, the command guard, the CI skip rule, the pushed-media check, and the workflow permissions behave as documented. |
+| `make harness-tests` | The docs check, the command guard, the CI skip rule, the pushed-media check, and the verification runners behave as documented. |
 | `make shell`, `make actions` | Shell scripts and workflows pass ShellCheck and actionlint. |
 | `make compat` | Declared macOS minimums agree, the Rust pin satisfies the engine, and the engine pin is published on the fork branch. |
 | `make swift-lint`, `make engine-lint` | Swift formatting, rustfmt, and Clippy with warnings as errors. |
@@ -76,7 +76,7 @@ First it rejects new commits that add a screen recording, or an image outside `a
 
 `make e2e` reports `observed-ungranted` on a Mac without the Accessibility grant, which is a pass.
 It never establishes which permission entry controls the engine.
-That needs the manual procedure in the [permission prototype record](docs/prototypes/helper-permission.md).
+Proving permission attribution on a signed bundle requires manually toggling Miri in **System Settings > Privacy & Security** and comparing before-and-after checks.
 
 Interface text goes through the string catalog in `Localization/`.
 Pass text to a `String` parameter as `String(localized: "...")`, because SwiftUI localizes only literals that it receives directly, such as in `Text("...")`.
@@ -158,12 +158,19 @@ The legacy labels `fixed (pending release)` and `please confirm close` record hi
 During agent re-evaluation, remove either obsolete label if present, whether the issue stays open or closes.
 Use `gh issue edit <number> --remove-label "<label>"` for each obsolete label present.
 
-New issues start with `needs-triage`.
-The [triage labels](docs/agents/triage-labels.md) describe the next states.
+New issues start with `needs-triage`, and pull requests are not used as a triage surface.
+Use these triage labels on GitHub issues (via `gh issue edit`):
+
+- `needs-triage`: maintainer needs to evaluate this issue.
+- `needs-info`: waiting for information, such as acceptance criteria or a reproduction.
+- `ready-for-agent`: meets [File an issue](#file-an-issue) with checkable acceptance criteria and, for a bug, a recorded reproduction.
+- `ready-for-human`: requires human implementation.
+- `stuck`: blocked by something outside the tracker (such as unavailable hardware); comment with what it waits for and remove `stuck` when cleared.
+- `wontfix`: will not be actioned.
 
 ## Releases
 
-Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.4`) are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
+Miri has no supported v1.0.0 release yet, though pre-launch `v0.1.x` validation builds are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
 The release path builds a Developer ID signed and notarized DMG with Sparkle 2 updates hosted on Cloudflare R2 and a Homebrew cask in `samanyudas/homebrew-tap`.
 See [the release guide](docs/release.md) for prerequisites, credential owners, workflow steps, and remaining acceptance gaps.
 Pushing a tag or publishing a release is Sam's decision, and the command guard blocks both for agents.

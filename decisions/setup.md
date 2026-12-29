@@ -56,7 +56,7 @@ Explain why Miri needs permission to move windows.
 Direct users to the pane under **System Settings > Privacy & Security** that holds the Accessibility permission.
 macOS 27.3 and later name it **System & App Protection Override** (using the system prompt instead of drag-and-drop), macOS 27.0-27.2 name it **Device Control and Data Access**, and macOS 15 and 26 name it **Accessibility**.
 
-On 14 October 2026, the [permission prototype](../docs/prototypes/helper-permission.md) used an ad-hoc development bundle with the release identifiers and showed that turning on Miri alone grants both the app and its engine helper.
+On 14 October 2026, a development-bundle Accessibility comparison showed that turning on Miri alone grants both the app and its engine helper.
 Miri Developer and the Developer ID signed, notarized bundle need the same check before the permission instructions are final.
 See [ADR 0009](../docs/adr/0009-run-the-engine-as-a-helper-process.md).
 
@@ -158,9 +158,9 @@ Stop, Quit, and window recovery follow [App controls and window recovery](releas
 
 Settings provide gaps, width presets, shortcut editing, permission guidance, and access to logs.
 Logs remain local.
-A **Copy Diagnostics** control prepares information for GitHub issues.
+A **Review Diagnostics…** control prepares information for GitHub issues.
 Diagnostics contents and redaction follow [Privacy and diagnostics](release-scope.md#privacy-and-diagnostics).
-**Copy Diagnostics** is in the menu bar menu and on Settings > Diagnostics.
+**Review Diagnostics…** is in the menu bar menu and on Settings > Diagnostics.
 
 Advanced users can edit `~/Library/Application Support/Miri/config.toml`.
 Miri keeps standalone Paneru's configuration files untouched.
@@ -210,7 +210,7 @@ Window management continues while settings are closed.
 
 ### Collect information for an unresolved problem
 
-Use **Copy Diagnostics** to prepare a report.
+Use **Review Diagnostics…** to prepare a report.
 Record the macOS version, Miri version, and observed behavior.
 Use the redacted engine log when relevant.
 Review the diagnostics preview before copying.
