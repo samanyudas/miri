@@ -824,7 +824,7 @@ struct SearchField: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.tertiaryText)
                 }
                 .buttonStyle(.borderless)
-                .help("Clear the search")
+                .help("Clear search")
                 .accessibilityLabel("Clear Search")
             }
         }

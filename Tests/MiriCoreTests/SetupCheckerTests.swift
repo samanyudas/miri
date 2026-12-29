@@ -285,9 +285,9 @@ struct SetupCheckerTests {
             Issue.record("Expected a four-finger conflict")
             return
         }
-        #expect(message.contains("stops swiping between desktops"))
+        #expect(message.contains("disables swiping between desktops"))
         #expect(message.contains("three fingers"))
-        #expect(message.contains("keeps swiping between desktops"))
+        #expect(message.contains("turning it off"))
     }
 
     @Test func reportsGestureConflicts() {

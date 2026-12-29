@@ -42,15 +42,15 @@ struct GestureSettings: View {
                         ])
                 }
                 SettingsRow(
-                    title: String(localized: "Swipe moves"),
+                    title: String(localized: "Swipe scrolls"),
                     detail: String(localized: "Also applies to ⌥-scroll."),
                     spokenDetail: String(localized: "Also applies to Option-scroll.")
                 ) {
                     SegmentedChoice(
-                        label: String(localized: "Swipe moves"), selection: model.setting(\.swipeTarget),
+                        label: String(localized: "Swipe scrolls"), selection: model.setting(\.swipeTarget),
                         options: [
-                            (String(localized: "Under pointer"), .pointer),
-                            (String(localized: "Focused window"), .focused),
+                            (String(localized: "Strip under pointer"), .pointer),
+                            (String(localized: "Focused window's strip"), .focused),
                         ])
                 }
             }
@@ -335,7 +335,7 @@ struct GestureTestSheet: View {
         switch test.phase {
         case .idle, .watching: swipeInstruction
         case .passedAwaitingConfirmation: String(localized: "Did the strip follow your fingers?")
-        case .failed(let reason): reason
+        case .failed(let reason, _): reason
         case .inconclusive:
             String(
                 localized:
@@ -348,7 +348,9 @@ struct GestureTestSheet: View {
         switch test.phase {
         case .idle, .watching: String(localized: "Keep at least two windows on this display so the strip can move.")
         case .passedAwaitingConfirmation: nil
-        case .failed, .inconclusive: String(localized: "The swipe stays off.")
+        case .failed(_, let customDetail): customDetail ?? String(localized: "The swipe stays off.")
+        case .inconclusive:
+            String(localized: "The swipe stays off. Keep at least two windows open on this display and try again.")
         }
     }
 
@@ -394,15 +396,15 @@ struct GestureTestSheet: View {
             Button("Cancel", role: .cancel) { dismiss() }
         case .passedAwaitingConfirmation:
             Button("Cancel", role: .cancel) { dismiss() }
-            Button("No") { test.deny() }
-            Button("Yes, Enable Swipe") {
+            Button("Didn't Follow") { test.deny() }
+            Button("Enable Swipe") {
                 test.confirm()
                 dismiss()
             }
             .prominentButton()
             .keyboardShortcut(.defaultAction)
         case .failed, .inconclusive:
-            Button("Done", role: .cancel) { dismiss() }
+            Button("Close", role: .cancel) { dismiss() }
             Button("Try Again") { test.start() }
                 .prominentButton()
                 .keyboardShortcut(.defaultAction)

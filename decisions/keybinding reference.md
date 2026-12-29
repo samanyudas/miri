@@ -154,7 +154,7 @@ The sheet hides chords excluded for the active app, collapses directional aliase
 | Cycle preset widths forward | ⌃⌥R |
 | Cycle preset widths backward | |
 | Maximize or restore window | ⌃⌥F |
-| Centre column | ⌃⌥C |
+| Center column | ⌃⌥C |
 | Make column wider | ⌃⌥= |
 | Make column narrower | ⌃⌥- |
 | Make window taller | ⌃⌥⇧= |
@@ -238,7 +238,7 @@ Any action not listed here maps directly, and the live run confirmed it.
 | Focus floating window | `window_focus_unmanaged` | None. Listed in Settings without a default shortcut. |
 | Make column wider or narrower | `window_step_grow`, `window_step_shrink` | None. Each press changes the width by `window_resize_step` of the display, 0.05 by default, and stops at full width without wrapping. |
 | Make window taller or shorter | `window_vertical_step_grow`, `window_vertical_step_shrink` | The height changes only for a window in a split-height stack, because a lone window or a window in a full-height stack fills the column height. The neighbouring window absorbs the change and keeps a layout slot of at least 200 points, including the gap. With the default 8-point gap, the native window keeps at least 192 points, subject to its own minimum height. |
-| Centre column | `window_center` | None. The pointer stays where it is. |
+| Center column | `window_center` | None. The pointer stays where it is. |
 | Maximize or restore window | `window_maximize` | None. `window_fullwidth` is the engine's older name for the same command, so a file that binds it keeps working, and Settings lists it under this action. |
 | Focus display above, left, below, or right | `window_focusdisplay_north`, `_west`, `_south`, `_east` | None. Focus goes to the display's last-focused window when it is visible, otherwise to its most visible window. A display with no visible window gets its desktop focused, so its menu bar becomes active and shows Finder. The pointer stays where it is. |
 | Move column to display above, left, below, or right | `window_movedisplay_north`, `_west`, `_south`, `_east` | None. Focus follows the column. |

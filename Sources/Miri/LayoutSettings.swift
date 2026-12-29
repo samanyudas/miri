@@ -84,7 +84,7 @@ struct LayoutSettings: View {
                 ) {
                     Picker("When focusing a column", selection: model.setting(\.autoCenter)) {
                         Text("Reveal on screen").tag(AutoCenterMode.off)
-                        Text("Wide displays only").tag(AutoCenterMode.wide)
+                        Text("Center on wide displays").tag(AutoCenterMode.wide)
                         Text("Always center").tag(AutoCenterMode.always)
                     }
                     .labelsHidden()
@@ -197,20 +197,20 @@ struct LayoutSettings: View {
                 }
             }
             .animation(stackLayoutTransitionAnimation, value: model.settings.stackLayout)
-            SettingsSection(String(localized: "Miri dock")) {
+            SettingsSection(String(localized: "Miri Dock")) {
                 SettingsRow(
-                    title: String(localized: "Show Miri dock"),
+                    title: String(localized: "Show Miri Dock"),
                     detail: String(
                         localized: "Shows the active display's columns, stacks, and off-screen windows."
                     )
                 ) {
-                    RowSwitch(label: String(localized: "Show Miri dock"), isOn: model.setting(\.miriDock))
+                    RowSwitch(label: String(localized: "Show Miri Dock"), isOn: model.setting(\.miriDock))
                         .accessibilityIdentifier("miri.layout.dock.show")
                 }
                 if model.settings.miriDock {
                     SettingsRow(
                         title: String(localized: "Dock placement"),
-                        detail: String(localized: "Drag the dock's handle to any screen edge to move it directly.")
+                        detail: String(localized: "Drag the dock's handle to move it between edges.")
                     ) {
                         SegmentedChoice(
                             label: String(localized: "Dock placement"),
@@ -227,7 +227,7 @@ struct LayoutSettings: View {
                         title: String(localized: "Dock visibility"),
                         detail: String(
                             localized:
-                                "Contextual peek stays hidden while typing and appears during swipes, drags, or edge hover."
+                                "Auto-hide stays hidden while typing and appears during swipes, drags, or edge hover."
                         )
                     ) {
                         SegmentedChoice(
@@ -236,7 +236,7 @@ struct LayoutSettings: View {
                             accessibilityID: "miri.layout.dock.visibility",
                             options: [
                                 (
-                                    String(localized: "Contextual peek"), .contextualPeek,
+                                    String(localized: "Auto-hide"), .contextualPeek,
                                     MiriDockVisibility.contextualPeek.rawValue
                                 ),
                                 (String(localized: "Always visible"), .always, MiriDockVisibility.always.rawValue),
@@ -251,9 +251,9 @@ struct LayoutSettings: View {
                             formattedValue: formattedDockHideDelay,
                             accessibilityID: "miri.layout.dock.hide_delay")
                     }
-                    SettingsRow(title: String(localized: "Dim dock when inactive")) {
+                    SettingsRow(title: String(localized: "Dim dock when not hovered")) {
                         RowSwitch(
-                            label: String(localized: "Dim dock when inactive"),
+                            label: String(localized: "Dim dock when not hovered"),
                             isOn: model.setting(\.miriDockDimInactive)
                         )
                         .accessibilityIdentifier("miri.layout.dock.dim_inactive")
@@ -261,7 +261,10 @@ struct LayoutSettings: View {
                 }
             }
             SettingsSection(String(localized: "Display changes")) {
-                SettingsRow(title: String(localized: "When displays change")) {
+                SettingsRow(
+                    title: String(localized: "When displays change"),
+                    detail: displayLayoutPolicyDetail
+                ) {
                     Picker("When displays change", selection: model.setting(\.displayLayoutPolicy)) {
                         Text("Restore previous layout").tag(DisplayLayoutPolicy.restore)
                         Text("Follow macOS").tag(DisplayLayoutPolicy.keep)
@@ -291,7 +294,8 @@ struct LayoutSettings: View {
                 SettingsRow(
                     title: String(localized: "Show pictures of windows"),
                     detail: String(
-                        localized: "Shows each window instead of its app icon. Needs Screen Recording permission.")
+                        localized:
+                            "Shows each window's contents instead of its app icon. Needs Screen Recording permission.")
                 ) {
                     RowSwitch(
                         label: String(localized: "Show pictures of windows"),
@@ -305,11 +309,14 @@ struct LayoutSettings: View {
             }
             SettingsSection(String(localized: "Displays side by side")) {
                 SettingsRow(
-                    title: String(localized: "Show window contents on edges next to another display"),
-                    detail: String(localized: "Needs Screen Recording permission.")
+                    title: String(localized: "Show peeking windows on shared display edges"),
+                    detail: String(
+                        localized:
+                            "Draws the visible sliver of off-screen windows next to an adjacent display. Needs Screen Recording permission."
+                    )
                 ) {
                     RowSwitch(
-                        label: String(localized: "Show window contents on edges next to another display"),
+                        label: String(localized: "Show peeking windows on shared display edges"),
                         isOn: screenRecordingBinding(.sharedEdgeSlices)
                     )
                     .accessibilityIdentifier("miri.layout.shared_edge_slices")
@@ -367,9 +374,17 @@ struct LayoutSettings: View {
         model.settings.autoCenter == .wide ? String(localized: "Centers on displays 2:1 or wider.") : nil
     }
 
+    private var displayLayoutPolicyDetail: String? {
+        switch model.settings.displayLayoutPolicy {
+        case .restore: nil
+        case .keep: String(localized: "Leaves windows on whichever display macOS places them on.")
+        case .rules: String(localized: "Re-applies your Window Rules, including display assignments.")
+        }
+    }
+
     private var stackLayoutDetail: String? {
         model.settings.stackLayout == .fullHeight
-            ? String(localized: "Shows the active window at full column height.")
+            ? String(localized: "One window fills the column; other stacked windows sit behind it.")
             : nil
     }
 
@@ -443,7 +458,13 @@ struct LayoutSettings: View {
                 model.update { $0.widthPresets = parsed }
             }
         } catch {
-            presetsError = error.description
+            if case .invalidValue(key: "options.preset_column_widths", _) = error {
+                presetsError = String(
+                    localized: "Enter 1 to 10 numbers from 0.05 to 1, narrowest first (for example, 0.33, 0.5, 0.66)."
+                )
+            } else {
+                presetsError = error.description
+            }
         }
     }
 }
@@ -728,7 +749,7 @@ private struct ScreenRecordingNoticeRow: View {
             text:
                 String(
                     localized:
-                        "Off because Miri does not have Screen Recording permission. Turn on Miri there, then switch this on again."
+                        "Off because Miri does not have Screen Recording permission. Allow Miri in System Settings, then turn this back on."
                 )
         ) {
             Button("Open Screen Recording Settings") { model.openScreenRecordingSettings() }

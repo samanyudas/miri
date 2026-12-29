@@ -13,8 +13,9 @@ struct SetupSettings: View {
                 let count = model.setupReviewCount
                 AccessibilityNotification.Announcement(
                     count == 0
-                        ? String(localized: "Checked. Nothing to review.")
-                        : String(localized: "Checked. \(count) to review.")
+                        ? String(localized: "Checked. No issues found.")
+                        // The catalog holds the singular and plural forms.
+                        : String(localized: "Checked. \(count) setup issues.")
                 ).post()
                 // The button says Checked for a moment, so a check that changed nothing still shows it ran.
                 checked = true

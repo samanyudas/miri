@@ -90,12 +90,14 @@ public enum LoginItemPolicy {
                     return .needsLoginItems(
                         String(
                             localized:
-                                "Miri is still set to start at login in System Settings > General > Login Items. \(failure)"
+                                "Miri is still set to start at login in System Settings > General > Login Items. Turn it off there. \(failure)"
                         ))
                 }
                 return .needsLoginItems(
                     String(
-                        localized: "Miri is still set to start at login in System Settings > General > Login Items."))
+                        localized:
+                            "Miri is still set to start at login in System Settings > General > Login Items. Turn it off there."
+                    ))
             case .requiresApproval, .notRegistered, .notFound:
                 if let failure {
                     return .failed(String(localized: "Launch at login could not be changed. \(failure)"))

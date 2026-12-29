@@ -75,7 +75,7 @@ struct DiagnosticsSettings: View {
                 .fixedSize()
         case .failed, .stopped: EmptyView()
         }
-        Button("Copy Diagnostics…") { presenter?.show(.diagnostics) }
+        Button("Review Diagnostics…") { presenter?.show(.diagnostics) }
             .help(String(localized: "Logs stay on this Mac. Miri sends no telemetry."))
             .fixedSize()
     }
@@ -127,14 +127,16 @@ struct DiagnosticsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Review the report before you copy it")
+                Text("Diagnostics report")
                     .font(.heroTitle)
                     .foregroundStyle(Palette.primaryText)
                     .accessibilityAddTraits(.isHeader)
-                Text("Miri removes window titles, document paths, user names, and the configuration file.")
-                    .font(.detail)
-                    .foregroundStyle(Palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Window titles, document paths, user names, and your configuration file are removed. Miri sends nothing automatically."
+                )
+                .font(.detail)
+                .foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             }
             ScrollView {
                 Text(report)
@@ -185,7 +187,7 @@ struct DiagnosticsView: View {
                 .foregroundStyle(Palette.secondaryText)
         }
         // The person pastes the report into the email, so Miri sends nothing itself.
-        Button("Copy and Open Bug Report…") {
+        Button("Copy and Draft Email…") {
             copy()
             NSWorkspace.shared.open(Feedback.bugReport)
         }

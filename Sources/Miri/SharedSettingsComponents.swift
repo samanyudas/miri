@@ -6,10 +6,17 @@ struct ConfigurationIssueNotice: View {
 
     var body: some View {
         if let issue = model.configurationIssue {
-            Banner(
-                kind: .warning, title: String(localized: "The configuration file has a problem"),
-                detail: String(localized: "\(issue.description) Miri does not change the file until it is fixed.")
-            ) {
+            let (title, detail): (String, String) =
+                switch issue {
+                case .unwritable(let reason):
+                    (String(localized: "Could not save configuration"), reason)
+                case .invalidTOML, .invalidValue, .unreadable, .notEditable:
+                    (
+                        String(localized: "Configuration file error"),
+                        String(localized: "\(issue.description) Miri left the file untouched.")
+                    )
+                }
+            Banner(kind: .warning, title: title, detail: detail) {
                 Button("Show Configuration File in Finder") {
                     model.showConfigurationInFinder()
                 }
@@ -38,6 +45,8 @@ struct SetupCheckItem: View {
     var openGestures: (() -> Void)?
     /// Whether the row sits under a "Required to start" label, which already says that it blocks start.
     var inRequiredSection = false
+    /// Emphasizes the System Settings action when this blocker is the primary next step in Initial Setup.
+    var prominentSettingsButton = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -61,10 +70,18 @@ struct SetupCheckItem: View {
                             Button("Open Gestures", action: openGestures)
                         }
                         if let label = check.settingsButtonTitle, let help = check.settingsButtonHelp {
-                            Button(label) {
-                                model.openSystemSettings(for: check)
+                            if prominentSettingsButton {
+                                Button(label) {
+                                    model.openSystemSettings(for: check)
+                                }
+                                .prominentButton()
+                                .help(help)
+                            } else {
+                                Button(label) {
+                                    model.openSystemSettings(for: check)
+                                }
+                                .help(help)
                             }
-                            .help(help)
                         }
                     }
                     .padding(.top, 8)

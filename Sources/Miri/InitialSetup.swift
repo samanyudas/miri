@@ -18,7 +18,11 @@ struct InitialSetupView: View {
                 ConfigurationIssueNotice(model: model)
                 SettingsSection(String(localized: "Window management")) {
                     status
-                    ForEach(model.startBlockers) { check in SetupCheckItem(check: check, model: model) }
+                    ForEach(Array(model.startBlockers.enumerated()), id: \.element.id) { index, check in
+                        SetupCheckItem(
+                            check: check, model: model,
+                            prominentSettingsButton: index == 0)
+                    }
                 }
                 if model.hasTrackpad {
                     swipe
@@ -105,10 +109,18 @@ struct InitialSetupView: View {
 
     private var canStart: Bool { model.engineState == .stopped && model.startBlockers.isEmpty }
 
-    /// Whether the status row holds the main action, Start or Restart, so Done steps back to a plain button.
-    private var statusHasMainAction: Bool {
-        if case .failed = model.engineState { return true }
-        return canStart
+    /// Whether the footer dismiss button should be prominent and take Return: only when no start, restart, or setup
+    /// blocker button already owns the primary action.
+    static func footerIsProminent(engineState: EngineState, startBlockersEmpty: Bool) -> Bool {
+        guard startBlockersEmpty else { return false }
+        switch engineState {
+        case .failed, .stopped: return false
+        case .running, .restarting: return true
+        }
+    }
+
+    private var footerShouldBeProminent: Bool {
+        Self.footerIsProminent(engineState: model.engineState, startBlockersEmpty: model.startBlockers.isEmpty)
     }
 
     private var statusDetail: String {
@@ -116,9 +128,11 @@ struct InitialSetupView: View {
         case .running: String(localized: "Keyboard shortcuts work now.")
         case .restarting: String(localized: "The engine is restarting. Keyboard shortcuts resume when it is ready.")
         case .failed:
-            String(localized: "Restart the engine to manage windows again. Settings > Diagnostics has the log.")
+            model.stoppedAfterClash
+                ? EngineSupervisor.windowConflictFailureReason
+                : String(localized: "Restart the engine to manage windows again. Settings > Diagnostics has the log.")
         case .stopped where !model.startBlockers.isEmpty: AppModel.startsWhenReadySentence
-        case .stopped: String(localized: "Keyboard shortcuts work once Miri starts.")
+        case .stopped: String(localized: "Keyboard shortcuts work once window management starts.")
         }
     }
 
@@ -145,12 +159,14 @@ struct InitialSetupView: View {
                 .font(.detail)
                 .foregroundStyle(Palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if statusHasMainAction {
-                Button("Done") { presenter?.close(.initialSetup) }
-            } else {
-                Button("Done") { presenter?.close(.initialSetup) }
+            let dismissTitle =
+                model.startBlockers.isEmpty ? String(localized: "Done") : String(localized: "Close")
+            if footerShouldBeProminent {
+                Button(dismissTitle) { presenter?.close(.initialSetup) }
                     .prominentButton()
                     .keyboardShortcut(.defaultAction)
+            } else {
+                Button(dismissTitle) { presenter?.close(.initialSetup) }
             }
         }
         .padding(.horizontal, 40)

@@ -55,7 +55,9 @@ public struct SettingsGuideContent: Equatable, Sendable {
                 target: target,
                 title: String(localized: "Screen & System Audio Recording"),
                 instruction: String(
-                    localized: "Turn on Miri in Screen & System Audio Recording, then return to Miri."),
+                    localized:
+                        "Turn on Miri in Screen & System Audio Recording, then return to Miri and turn the setting back on."
+                ),
                 dragTileSupported: false)
         case .loginItems(let enable):
             return SettingsGuideContent(

@@ -136,7 +136,7 @@ struct DefaultBinding: Sendable {
             DefaultBinding(LocalizedStringResource("Cycle preset widths backward"), "window_resize_shrink"),
             // Version 1 offered this as `window_fullwidth`, which the engine still reads as `window_maximize`.
             DefaultBinding(LocalizedStringResource("Maximize or restore window"), "window_maximize", ctrlAlt("f")),
-            DefaultBinding(LocalizedStringResource("Centre column"), "window_center", ctrlAlt("c")),
+            DefaultBinding(LocalizedStringResource("Center column"), "window_center", ctrlAlt("c")),
             DefaultBinding(
                 LocalizedStringResource("Make column wider"), "window_step_grow", ctrlAlt("equal"), version: 2),
             DefaultBinding(

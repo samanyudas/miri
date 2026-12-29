@@ -108,7 +108,7 @@ struct MenuContent: View {
     @ViewBuilder private var contextualNotice: some View {
         if let issue = model.configurationIssue {
             PopoverNotice(title: issue.menuSummary) {
-                Button("Settings…") { openAfterDismiss { presenter.showSettings(.general) } }
+                Button("View Error…") { openAfterDismiss { presenter.showSettings(.general) } }
             }
             .help(issue.description)
         }
@@ -129,7 +129,7 @@ struct MenuContent: View {
             if let blocker = model.startBlockers.first {
                 PopoverNotice(title: blocker.title) {
                     if blocker.id == .accessibility {
-                        Button("Allow…") { openAfterDismiss { model.openSystemSettings(for: blocker) } }
+                        Button("Open Settings…") { openAfterDismiss { model.openSystemSettings(for: blocker) } }
                             .buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("miri.menu.allow")
                     } else {
@@ -142,7 +142,8 @@ struct MenuContent: View {
         case .running, .restarting, .stopped:
             let count = model.setupReviewCount
             if count > 0 {
-                PopoverNotice(title: String(localized: "\(count) to review")) {
+                // The catalog holds the singular and plural forms.
+                PopoverNotice(title: String(localized: "\(count) setup issues")) {
                     Button("Open Setup") { openAfterDismiss { presenter.showSettings(.setup) } }
                         .accessibilityIdentifier("miri.menu.setup")
                 }
@@ -225,7 +226,7 @@ struct MenuContent: View {
             if case .failed = model.engineState {
                 Button("Show Logs in Finder") { openAfterDismiss { model.showLogsInFinder() } }
             }
-            Button("Copy Diagnostics…") {
+            Button("Review Diagnostics…") {
                 openAfterDismiss { presenter.show(.diagnostics) }
             }
             if model.updater.supportsSparkle {
@@ -296,8 +297,9 @@ struct MenuContent: View {
     /// Names how many setup checks to review, with the same count as the Setup badge in Settings.
     private var setupCheckerTitle: String {
         let count = model.setupReviewCount
+        // The catalog holds the singular and plural forms.
         return count == 0
-            ? String(localized: "Setup Checker…") : String(localized: "Setup Checker… (\(count) to review)")
+            ? String(localized: "Setup Checker…") : String(localized: "Setup Checker… (\(count) issues)")
     }
 
     /// Runs a window-opening action on the next main-queue turn so dismissing the popover cannot steal activation back.

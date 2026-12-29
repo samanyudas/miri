@@ -141,16 +141,18 @@ struct ShortcutsSettings: View {
             Button("Cancel", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: { _ in
-            Text("If you use it anyway, one of the two shortcuts may stop working.")
+            Text("Miri may intercept this shortcut before macOS or other apps receive it.")
         }
-        .alert("Replace all shortcuts with Miri's defaults?", isPresented: $confirmingReset) {
-            Button("Replace", role: .destructive) {
+        .alert("Reset all shortcuts to defaults?", isPresented: $confirmingReset) {
+            Button("Reset Shortcuts", role: .destructive) {
                 notice = nil
                 model.resetShortcuts()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Miri backs up your configuration file first.")
+            Text(
+                "This replaces your custom shortcuts and clears all per-app shortcut exceptions. Miri saves a backup of your configuration file first."
+            )
         }
     }
 
@@ -311,8 +313,8 @@ struct ShortcutsSettings: View {
 
     private var conflictTitle: String {
         guard let pendingConflict else { return "" }
-        return String(localized: "\(model.keyLayout.sentenceLabel(for: pendingConflict.chord)) is used by macOS for ")
-            + "\(pendingConflict.shortcut.name)."
+        let chord = model.keyLayout.sentenceLabel(for: pendingConflict.chord)
+        return String(localized: "\(chord) is already used for \(pendingConflict.shortcut.name).")
     }
 
     /// Says what Miri kept and, when the button can move the new default, that moving it takes it from its owner.
@@ -439,10 +441,10 @@ private struct ShortcutChip: View {
                 )
         }
         .buttonStyle(.plain)
-        .help("Except in… for \(KeyLayout.isolated(label))")
-        .accessibilityHint("Except in apps")
+        .help("App exceptions for \(KeyLayout.isolated(label))")
+        .accessibilityHint("App exceptions")
         .contextMenu {
-            Button("Except in…") { isEditingExceptions = true }
+            Button("App Exceptions…") { isEditingExceptions = true }
             Button("Remove", role: .destructive, action: remove)
         }
         .popover(isPresented: $isEditingExceptions, arrowEdge: .bottom) {
@@ -529,11 +531,11 @@ private struct ShortcutExceptionsPopover: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 KeyCap(label: label)
-                Text("Except in apps")
+                Text("App exceptions")
                     .font(.rowTitle.weight(.semibold))
                     .foregroundStyle(Palette.primaryText)
             }
-            Text("Miri leaves this shortcut to these apps when they are in front.")
+            Text("Miri lets these apps handle this shortcut when they are active.")
                 .font(.detail)
                 .foregroundStyle(Palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -575,7 +577,7 @@ private struct ShortcutExceptionsPopover: View {
             if available.isEmpty {
                 Text(
                     query.isEmpty
-                        ? String(localized: "No more apps found.")
+                        ? String(localized: "No other apps found. Use Choose App… to pick one.")
                         : String(localized: "No apps match \u{201C}\(query)\u{201D}.")
                 )
                 .font(.detail)
@@ -650,7 +652,7 @@ private struct RecordingChip: View {
         HStack(spacing: 2) {
             Text(
                 modifiers.isEmpty
-                    ? String(localized: "Type Shortcut") : KeyLayout.isolated(KeyLayout.label(for: modifiers))
+                    ? String(localized: "Press shortcut…") : KeyLayout.isolated(KeyLayout.label(for: modifiers))
             )
             .font(.detail.weight(.medium))
             .foregroundStyle(modifiers.isEmpty ? Palette.secondaryText : Palette.primaryText)

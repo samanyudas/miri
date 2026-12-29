@@ -58,7 +58,7 @@ public enum EngineState: Equatable, Sendable {
     public nonisolated static let windowConflictExitCode: Int32 = 78
     /// Failure message shown when the engine stops itself due to an external window-movement clash.
     public nonisolated static var windowConflictFailureReason: String {
-        String(localized: "Quit the other app, then restart Miri.")
+        String(localized: "Another app kept moving Miri's windows. Quit it, then restart the engine.")
     }
     static let restartDelay: Duration = .seconds(1)
 

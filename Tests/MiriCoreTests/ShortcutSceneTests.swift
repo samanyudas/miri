@@ -103,7 +103,7 @@ struct ShortcutSceneTests {
                 let place = try #require(sketch.place(of: window))
                 #expect(layout.clips[window] == layout.displays[place.display], "\(window) is cut to another display")
             }
-            // Centre column starts with the focused column partly off the display, which is what it fixes.
+            // Center column starts with the focused column partly off the display, which is what it fixes.
             if action == .engine(command: "window_center"), sketch == scene.before { continue }
             let focused = try #require(sketch.focused)
             let place = try #require(sketch.place(of: focused))

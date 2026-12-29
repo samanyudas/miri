@@ -9,6 +9,7 @@ struct LicenseGateView: View {
     @State private var keyInput = ""
     @State private var pasteError: String?
     @State private var keyFieldFocused = false
+    @State private var confirmLeaseDeactivate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.presenter) private var presenter
 
@@ -84,8 +85,11 @@ struct LicenseGateView: View {
                 } else if license.cleanupPending {
                     Banner(
                         kind: .warning,
-                        title: String(localized: "License is no longer valid"),
-                        detail: String(localized: "Deactivation failed")
+                        title: String(localized: "Could not clear saved license"),
+                        detail: String(
+                            localized:
+                                "Miri could not remove the old license file from this Mac. Try again to enter a new key."
+                        )
                     ) {
                         Button("Try Again") {
                             license.retryCleanup()
@@ -171,6 +175,32 @@ struct LicenseGateView: View {
         .onChange(of: license.notice) { _, newValue in
             if newValue != nil { deepLink.clearNotice() }
         }
+        .onChange(of: license.accessState) { _, newState in
+            if case .leaseExpired = newState { return }
+            confirmLeaseDeactivate = false
+        }
+        .alert(leaseDeactivateAlertTitle, isPresented: $confirmLeaseDeactivate) {
+            Button(String(localized: "Deactivate"), role: .destructive) {
+                deepLink.clearNotice()
+                deepLink.cancelReplacement()
+                Task { await license.deactivate() }
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(
+                String(
+                    localized:
+                        "Requires an internet connection. This frees the seat on this Mac so you can enter another license key."
+                )
+            )
+        }
+    }
+
+    private var leaseDeactivateAlertTitle: String {
+        if case .leaseExpired(let expired) = license.accessState {
+            return String(localized: "Deactivate \(expired.maskedKey) on this Mac?")
+        }
+        return String(localized: "Deactivate Miri on this Mac?")
     }
 
     private func primaryButton(
@@ -262,7 +292,7 @@ struct LicenseGateView: View {
             Text(
                 String(
                     localized:
-                        "Key \(expiredLicense.maskedKey) hasn't been verified online in over 14 days. Connect to the internet and verify to resume."
+                        "Key \(expiredLicense.maskedKey) has not been verified online in over 14 days. Connect to the internet and verify to resume."
                 )
             )
             .font(.detail)
@@ -279,13 +309,14 @@ struct LicenseGateView: View {
                 Task { await license.validate() }
             }
 
-            HoverLinkButton(title: String(localized: "Use a different license key"), color: Palette.secondaryText) {
-                deepLink.clearNotice()
-                deepLink.cancelReplacement()
-                Task { await license.deactivate() }
+            HoverLinkButton(
+                title: String(localized: "Deactivate this key to use another…"), color: Palette.secondaryText
+            ) {
+                confirmLeaseDeactivate = true
             }
             .font(.detail)
             .disabled(license.isBusy)
+            .accessibilityIdentifier("miri.license.deactivate_expired")
         }
     }
 
@@ -360,7 +391,7 @@ struct LicenseReplacementBanner: View {
             title: String(localized: "Replace license key?"),
             detail: String(
                 localized:
-                    "Replace \(replacement.currentMaskedKey) with \(replacement.newMaskedKey) on this Mac."
+                    "Activate \(replacement.newMaskedKey) on this Mac and deactivate \(replacement.currentMaskedKey)."
             )
         ) {
             Button(isBusy ? String(localized: "Activating…") : String(localized: "Replace License")) {

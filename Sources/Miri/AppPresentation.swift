@@ -27,7 +27,7 @@ extension AppModel {
     }
 
     /// What happens while Miri waits for setup, in the same words in Settings, Set Up Miri, and the menu.
-    static let startsWhenReadySentence = String(localized: "Miri starts by itself when the required checks pass.")
+    static let startsWhenReadySentence = String(localized: "Miri starts automatically once the required checks pass.")
 
     /// The action that keeps Miri stopped while it waits for setup, which would otherwise start it by itself.
     static let cancelAutomaticStartTitle = String(localized: "Cancel Automatic Start")
@@ -56,7 +56,7 @@ extension AppModel {
             } else if let blocker = startBlockers.first {
                 String(localized: "Waiting for setup: \(blocker.title)")
             } else {
-                stoppedByUser ? String(localized: "Stopped by you") : String(localized: "Stopped")
+                stoppedByUser ? String(localized: "Stopped manually") : String(localized: "Stopped")
             }
         }
     }
@@ -74,7 +74,7 @@ extension AppModel {
                 : String(localized: "Stopped after engine failures")
         case .stopped:
             if !startBlockers.isEmpty { return String(localized: "Waiting for setup") }
-            return stoppedByUser ? String(localized: "Stopped by you") : String(localized: "Stopped")
+            return stoppedByUser ? String(localized: "Stopped manually") : String(localized: "Stopped")
         }
     }
 
