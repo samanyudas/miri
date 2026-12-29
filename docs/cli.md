@@ -220,7 +220,7 @@ miri shortcuts reset
 
 Action names match the engine `[bindings]` keys (such as `window_focus_east` or `window_center`) plus app actions `find_window`, `cheat_sheet`, and `stop`.
 Run `miri shortcuts list` to see every valid action name, its current chords, any per-app exclusions, and any custom bindings.
-Chords use Miri's `config.toml` syntax (for example `ctrl+alt-h`, `ctrl+alt+shift-leftarrow`, or `hyper-c`).
+Chords use Miri's `config.toml` syntax (for example `ctrl+alt-h`, `ctrl+alt+shift-leftarrow`, or `ctrl+alt+shift+cmd-c`).
 If a chord is already assigned to another action, `miri shortcuts add` fails with exit `1` and tells you to use `miri shortcuts move` to reassign it cleanly.
 If a chord conflicts with an enabled macOS system shortcut, `add` and `move` fail with exit `1` unless `--allow-system-conflict` is passed.
 `miri shortcuts exclude` requires the chord to be assigned to an action first.

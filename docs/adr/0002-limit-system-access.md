@@ -16,7 +16,7 @@ With displays side by side, a hidden column cannot leave a slice of its window o
 The engine instead shows a photo of the slice the window would show there.
 The engine takes these photos, and the engine runs as a child process of `Miri.app`.
 
-The **Show window contents on edges next to another display** switch in Settings > Layout controls this use.
+The **Show peeking windows on shared display edges** switch in Settings > Layout controls this use.
 It is off by default, and it writes `[options].shared_edge_slices`.
 Turning it on asks macOS for Screen Recording permission.
 Without the permission, the switch stays off.
@@ -26,7 +26,7 @@ It shows a photo only where the real window cannot show.
 It photographs no other window or part of the screen, keeps the photos in memory only, and sends nothing off the Mac.
 It keeps a window's last photo until the window closes or the switch turns off.
 With the switch off, Miri does not capture the screen.
-Whether macOS attributes the engine's captures to the permission of `Miri.app` must be checked on the signed bundle, as the [permission prototype](../prototypes/helper-permission.md) did for Accessibility under [ADR 0009](0009-run-the-engine-as-a-helper-process.md).
+Whether macOS attributes the engine's captures to the permission of `Miri.app` must be checked on the signed bundle, as the 14 October 2026 development-bundle prototype did for Accessibility under [ADR 0009](0009-run-the-engine-as-a-helper-process.md).
 
 ## Screen Recording for picture slides
 

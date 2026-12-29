@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Miri has no supported v1.0.0 release yet (pre-launch validation builds `v0.1.0`-`v0.1.3` use Kelviq sandbox licensing).
+Miri has no supported v1.0.0 release yet (pre-launch `v0.1.x` validation builds use Kelviq sandbox licensing).
 Security fixes apply to the `main` branch until v1.0.0 ships.
 After that, only the latest stable release receives fixes.
 
@@ -15,11 +15,16 @@ Include the affected version or commit, the steps to reproduce, and the impact y
 ## Scope
 
 Miri holds the macOS Accessibility permission, which lets it read and move other apps' windows.
-If the user turns on either opt-in Screen Recording switch in Settings > Layout (**Show window contents on edges next to another display** or **Slide pictures of windows**), Miri also holds Screen Recording permission.
+If the user turns on any of the three opt-in Screen Recording switches in Settings > Layout (**Show peeking windows on shared display edges**, **Slide pictures of windows**, or **Show pictures of windows** in the window overview), Miri also holds Screen Recording permission.
+When Screen Recording is already granted, [ADR 0002](docs/adr/0002-limit-system-access.md) also permits photographing the desktop wallpaper alone (never app windows) for the window overview background.
+In the current implementation (`Sources/Miri/WindowPicker.swift`), when Screen Recording is already granted, **Find a Window** also captures an in-memory thumbnail of the currently selected window via ScreenCaptureKit even when all three Layout switches are off (it never prompts for the permission on its own).
+When **Dim unfocused windows** is enabled, the engine and app adjust window brightness through SkyLight's `SLSSetWindowListBrightness` API and reset brightness to normal on stop, crash recovery, or startup when dimming is off.
+`Miri.app` also exposes an owner-only (`0600`, same-UID `getpeereid`-checked) local Unix domain socket (`app.sock`) for the bundled `miri` CLI, alongside the engine's Mach IPC service.
 These areas are in scope:
 
-- Any path that lets another process use Miri's Accessibility or Screen Recording permission.
-- Any capture beyond the opt-in edge slices and picture slides that [ADR 0002](docs/adr/0002-limit-system-access.md) allows.
+- Any path that lets another process or user abuse Miri's Accessibility or Screen Recording permission, the engine Mach IPC service, or the `app.sock` Unix domain socket.
+- Any capture beyond the opt-in edge slices, picture slides, overview window previews, and overview wallpaper capture that [ADR 0002](docs/adr/0002-limit-system-access.md) allows (note that **Find a Window** currently captures in-memory thumbnails of the selected window when Screen Recording is already granted, which is outside ADR 0002's approved scope).
+- WindowServer brightness changes via `SLSSetWindowListBrightness` failing to reset cleanly on stop or crash recovery.
 - The bundled engine helper, its signature, and how the app launches it.
 - Configuration parsing and migration.
 - Sparkle 2 update delivery and EdDSA signature verification.

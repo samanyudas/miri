@@ -2,7 +2,6 @@
 
 Status: accepted direction from Sam's design interview on 13 and 14 October 2026.
 The [app acceptance checklist](v1-app-acceptance-checklist.md) records checks derived from accepted app behavior.
-Remaining decisions and engineering prerequisites appear in [Design tree status](design-tree-status.md).
 
 ## Product purpose
 
@@ -56,7 +55,7 @@ The AGPL requires the source to be public by the time any binary is distributed.
 
 Miri sends no telemetry or window-management data off the Mac.
 Update checks and downloads use the network.
-Logs stay local, and a **Copy Diagnostics** control prepares information for GitHub issues.
+Logs stay local, and a **Review Diagnostics…** control prepares information for GitHub issues.
 Diagnostics include versions, monitor setup, permission status, engine status, and redacted logs.
 Window titles, document paths, usernames, and raw configuration are excluded by default.
 Miri provides a preview before copying.
@@ -266,10 +265,8 @@ Settings > Layout also exposes Always center (`options.auto_center`) for users w
 The layout reserves space for the visible macOS Dock without a separate v1 setting.
 Miri respects macOS Reduce Motion and provides a setting to disable animation.
 Either Reduce Motion or the disable-animation setting makes strip movement instant.
-A keyboard slide in v1 is an exponential ease-out.
-Sam chose this on 4 November 2026 in [#278](https://github.com/samanyudas/miri/issues/278).
-A new target during a keyboard slide sets the speed from the remaining distance.
-A spring that keeps its speed across a new keyboard target is deferred to v2.
+Window slides and strip motions follow a critically damped spring (response 0.2 s, landing from rest in about 237 ms at Miri's animation speed) that preserves velocity smoothly across mid-flight target changes, while column resizes follow a short quartic ease-out (~100 ms).
+User-configurable duration and damping controls are deferred to v2.
 Numbered jumps select columns and focus the last-focused window within the selected column.
 Moving the pointer alone does not change focus, and Miri keyboard commands do not move the pointer.
 Clicks, keyboard commands, and macOS window switching still change focus.
@@ -453,9 +450,9 @@ The [v2 roadmap](v2-roadmap.md) records deferred work and candidate improvements
 ## System access
 
 Miri requires Accessibility permission and keeps SIP enabled.
-Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show window contents on edges next to another display**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
+Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show peeking windows on shared display edges**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
 With those switches on, the engine captures only the window and display pictures needed for shared-edge slices, smooth picture slides, or the open window overview, keeps them in memory only, and sends nothing off the Mac.
-With these switches off, Miri captures no app window.
-The one capture left is a photo of the desktop wallpaper alone, for the background of an open window overview, and only if Screen Recording is already granted ([ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews)).
+Under [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews), turning these switches off leaves only one approved capture: a photo of the desktop wallpaper alone for the background of an open window overview when Screen Recording is already granted.
+In current code (`Sources/Miri/WindowPicker.swift`), when Screen Recording is already granted, **Find a Window** also captures an in-memory thumbnail of the selected app window without prompting, even when all three Layout switches are off.
 Undocumented APIs require individual compatibility assessments and defined fallback behavior.
 The accepted boundary is recorded in [ADR 0002](../docs/adr/0002-limit-system-access.md).

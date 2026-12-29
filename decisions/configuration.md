@@ -15,8 +15,7 @@ The app watches the file for external edits.
 If the file is invalid or cannot be written, the engine keeps the last valid settings.
 Miri shows the error in Settings and the menu bar.
 Miri never overwrites a file it could not read correctly.
-This is Miri's required isolation contract, not a verified capability of unmodified Paneru.
-The [pinned-engine assessment](engine-v0.5.2-assessment.md) identifies standalone configuration fallback and Lua discovery that Miri must prevent.
+This isolation contract requires preventing standalone Paneru configuration fallback and Lua discovery.
 
 ## Configuration upgrades
 
@@ -38,7 +37,7 @@ The initial default installation also backs up the file before adding its versio
 | Maximized stacked window opens | Right of its stack | `[options].maximized_window_side`, `"left"` or `"right"`. |
 | When focusing a column | Reveal on screen | `[options].auto_center`: `false` (Reveal on screen), `"wide"` (Wide displays only, aspect ratio 2:1 or wider), or `true` (Always center). |
 | When a window closes, focus | Left | `[options].focus_on_close`, `"left"` or `"right"`. Falls back to the opposite side at the end of a strip. |
-| Show window contents on edges next to another display | Off | `[options].shared_edge_slices`, `true` or `false`. Absent means off. |
+| Show peeking windows on shared display edges | Off | `[options].shared_edge_slices`, `true` or `false`. Absent means off. |
 | New window width | `0.5` of the display's tiling area | `[options].new_window_width`, a ratio above 0 and up to 1, of the width inside the display padding, as the width presets use. Miri writes it when the key is absent. A `[windows]` rule's `width` wins. |
 | When displays change | Restore previous layout | `[options].display_layout_policy`, `"restore"`, `"keep"`, or `"rules"`. Absent means `"restore"`. See [Window rules and displays](#window-rules-and-displays). |
 | Reuse layout on a new display | Off | `[options].portable_display_transfer`, `true` or `false`. Absent means off. It applies only under `"restore"`. |
@@ -70,7 +69,7 @@ The side where a maximized stacked window opens is an engine option, `[options].
 Settings writes it as **Maximized stacked window opens**, and [Maximizing a window](release-scope.md#maximizing-a-window) records the behavior.
 The adjacent column that receives focus when the focused window closes or its app quits is an engine option, `[options].focus_on_close`, which holds `"left"` or `"right"` and defaults to `"left"`.
 Settings writes it as **When a window closes, focus**, and it falls back to the opposite neighbor at the end of a strip ([#562](https://github.com/samanyudas/miri/issues/562)).
-The switch **Show window contents on edges next to another display** writes `[options].shared_edge_slices`, as Sam decided in [#150](https://github.com/samanyudas/miri/issues/150).
+The switch **Show peeking windows on shared display edges** writes `[options].shared_edge_slices`, as Sam decided in [#150](https://github.com/samanyudas/miri/issues/150).
 Turning it on asks for Screen Recording permission, and the switch stays off without it.
 If Miri finds the permission gone when it rechecks its setup, it turns the switch off and says why.
 With it on, the engine shows a photo of each hidden window's slice on an edge next to another display, and a click or drag on that photo reaches the window.
@@ -109,20 +108,15 @@ Inactive-window dimming moved into v1 on 3 December 2026 via WindowServer per-wi
 | `[miri].dim_inactive_percent` | `25` | Dimming strength (`10` to `80`). |
 | `[decorations.inactive.dim].dim_floating` | `false` | Whether floating and Picture-in-Picture windows dim when unfocused. |
 
-Focus borders are deferred to v2.
-The following option names and defaults remain proposals for that future work, pending verification against the pinned engine.
+An opt-in focused window border is available in Settings > Layout (`[decorations.active.border]`), as Sam decided on 16 December 2026.
 
-| Proposed option | Proposed default | Behavior |
+| Key | Default | Behavior |
 | --- | --- | --- |
-| `focus_border` | `false` | Draw an overlay around the focused window. |
-| `focus_border_width` | Unresolved | Border width. |
-| `focus_border_color` | Unresolved | Color in `#RRGGBB` or `#RRGGBBAA` format. |
-| `focus_border_radius` | Unresolved | Border corner radius. |
+| `[decorations.active.border].enabled` | `false` | Draw a colored border around the focused window. |
+| `[decorations.active.border].color` | `#4F6BF5` | Border color in `#RRGGBB` format (engine default `#FFFFFF` when omitted). |
+| `[decorations.active.border].width` | `2.0` | Border width in points (`1.0` to `6.0` in Settings; file accepts `>= 0`). |
 
 Keep pointer movement opt-in.
-
-A focus border is excluded from v1.
-Its width, color, and corner radius need defaults and validation rules before implementation.
 
 ## Miri dock
 
@@ -179,8 +173,8 @@ The setup experience is recorded in [Setup](setup.md).
 
 ## Animation controls
 
-Strip motion should follow the display refresh rate.
-A keyboard slide in v1 uses the exponential ease-out recorded in [V1 interactions](release-scope.md#v1-interactions).
+Strip motion follows the display refresh rate.
+Window slides and strip motions follow the critically damped spring (and column resizes a short quartic ease-out) recorded in [V1 interactions](release-scope.md#v1-interactions).
 Configurable spring duration and damping are deferred to v2.
 V1 follows the Reduce Motion and disable-animation behavior in [V1 interactions](release-scope.md#v1-interactions).
 The **Animate window movement** switch in Settings > Layout writes `[miri].animations`.

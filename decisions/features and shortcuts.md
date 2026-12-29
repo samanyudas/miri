@@ -68,10 +68,9 @@ Directional monitor navigation is required in v1, with accepted bindings in the 
 
 ## Provide visual feedback and layout controls
 
-The minimap is deferred to v2, while inactive-window dimming is implemented in Settings > Layout.
+The minimap is deferred to v2, while inactive-window dimming and an opt-in focused window border (`decorations.active.border.*`) are implemented in Settings > Layout.
 The proposed minimap shows the current position while users navigate, then fades out.
 The fade delay and duration remain unresolved.
-A focus border is deferred to v2.
 
 V2 includes an optional custom Miri dock that can be enabled or disabled.
 The Miri dock is enabled by default.
@@ -83,14 +82,9 @@ Offer configurable width presets, a maximize toggle, width adjustments, height a
 Reserve Dock space as described in [V1 interactions](release-scope.md#v1-interactions).
 Allow separate gaps between windows and at display edges, including zero gaps.
 
-A keyboard slide in v1 uses the engine's exponential ease-out.
-Sam chose this on 4 November 2026 in [#278](https://github.com/samanyudas/miri/issues/278).
-The slide starts when a navigation key is pressed.
-Each frame covers a share of the remaining distance.
-A new target during the slide sets the speed from that new distance.
-The slide does not keep its previous speed.
+Window slides and strip motions follow the engine's critically damped spring (preserving velocity smoothly across mid-flight target changes, landing from rest in about 237 ms at Miri's animation speed), while column resizes follow a short quartic ease-out (~100 ms).
 Synchronize animation with the display refresh rate.
-A spring that keeps its speed across a new keyboard target is deferred to v2, together with duration and damping controls.
+User-configurable duration and damping controls are deferred to v2.
 Follow the Reduce Motion and disable-animation behavior in [V1 interactions](release-scope.md#v1-interactions).
 
 Apply valid settings as users change them.
@@ -126,12 +120,12 @@ Settings visibility, Stop, Quit, and window recovery follow [App controls and wi
 
 Sign the distributed app with a Developer ID and notarize it with Apple.
 Require only Accessibility permission for window management.
-Ask for Screen Recording permission only when the user turns on **Show window contents on edges next to another display**, **Slide pictures of windows**, or **Show pictures of windows** in Settings > Layout.
+Ask for Screen Recording permission only when the user turns on **Show peeking windows on shared display edges**, **Slide pictures of windows**, or **Show pictures of windows** in Settings > Layout.
 Avoid kernel extensions, system modifications, and SIP changes.
 
 Keep window management local to the Mac.
 Require no account and collect no app telemetry.
-Do not capture or read screen contents, except the opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows.
+Do not capture or read screen contents, except the opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows (in current code, **Find a Window** in `Sources/Miri/WindowPicker.swift` also captures an in-memory thumbnail of the selected window when Screen Recording is already granted).
 Do not transmit window-management data.
 Signed release builds connect only for Sparkle 2 updates (as recorded in [Release scope](release-scope.md)) and Kelviq license activation, validation, deactivation, and localized license prices when the license sheet opens.
 

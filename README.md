@@ -11,7 +11,7 @@ Further quality-of-life candidates are recorded in the [V2 roadmap](decisions/v2
 
 ## Status
 
-Miri has no supported v1.0.0 release yet, though pre-launch validation builds (`v0.1.0`-`v0.1.3`) are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
+Miri has no supported v1.0.0 release yet, though pre-launch `v0.1.x` validation builds are published on GitHub, Cloudflare R2, and `samanyudas/homebrew-tap` with Kelviq sandbox licensing.
 The app runs from the menu bar, starts and stops the bundled engine, and owns its configuration file.
 It checks macOS setup, recovers stranded windows when the engine stops, and previews redacted diagnostics.
 Development builds have run on Sam's Mac with the built-in display and an external display.
@@ -47,7 +47,6 @@ The configuration file is `~/Library/Application Support/Miri Developer/config.t
 `make build` produces `.build/app/Miri Developer.app`.
 Development builds use the name Miri Developer and their own bundle identifier, so they never replace or share permissions with an installed Miri release.
 The local signing identity keeps the Accessibility grant across rebuilds.
-The [permission procedure](docs/prototypes/helper-permission.md) explains what the prototype observes.
 See the [CLI reference](docs/cli.md) for controlling and querying a running Miri session with `miri`.
 
 ## Verify
