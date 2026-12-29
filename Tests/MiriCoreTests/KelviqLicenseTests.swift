@@ -11,23 +11,86 @@ import Testing
 }
 
 @Test func checkoutLinkRoutesEnvironmentProductOverrideAndPlanQuery() throws {
-    let sandbox = try #require(KelviqCheckoutLinks.checkoutURL(for: .threeMacs, environment: .sandbox))
+    let orderPattern = /^ord-[0-9a-f]{32}$/
+
+    let sandbox = try #require(
+        KelviqCheckoutLinks.checkoutURL(for: .threeMacs, environment: .sandbox, preferredLanguages: ["en-US"]))
     let sandboxComponents = try #require(URLComponents(url: sandbox, resolvingAgainstBaseURL: false))
     #expect(sandboxComponents.path.hasPrefix("/sandbox/buy/"))
+    #expect(sandboxComponents.queryItems?.contains(URLQueryItem(name: "enabled", value: "miri-3-macs")) == true)
     #expect(sandboxComponents.queryItems?.contains(URLQueryItem(name: "plan_identifier", value: "miri-3-macs")) == true)
+    #expect(sandboxComponents.queryItems?.contains(URLQueryItem(name: "charge_period", value: "ONE_TIME")) == true)
+    #expect(sandboxComponents.queryItems?.contains(URLQueryItem(name: "discounts_enabled", value: "false")) == true)
+    #expect(sandboxComponents.queryItems?.contains(where: { $0.name == "from" }) == false)
 
-    let production = try #require(KelviqCheckoutLinks.checkoutURL(for: .oneMac, environment: .production))
+    let sandboxOrderID = try #require(sandboxComponents.queryItems?.first(where: { $0.name == "customer_id" })?.value)
+    #expect(sandboxOrderID.wholeMatch(of: orderPattern) != nil)
+    let sandboxSuccess = try #require(sandboxComponents.queryItems?.first(where: { $0.name == "success_url" })?.value)
+    #expect(sandboxSuccess == "https://miriwm.app/thanks/#order=\(sandboxOrderID)&from=app")
+
+    let production = try #require(
+        KelviqCheckoutLinks.checkoutURL(
+            for: .oneMac,
+            environment: .production,
+            orderID: "ord-0123456789abcdef0123456789abcdef",
+            preferredLanguages: ["ja-JP"]
+        ))
     let prodComponents = try #require(URLComponents(url: production, resolvingAgainstBaseURL: false))
     #expect(prodComponents.path.hasPrefix("/buy/"))
     #expect(prodComponents.queryItems?.contains(URLQueryItem(name: "plan_identifier", value: "miri-1-mac")) == true)
+    #expect(
+        prodComponents.queryItems?.contains(
+            URLQueryItem(name: "customer_id", value: "ord-0123456789abcdef0123456789abcdef")) == true)
+    #expect(
+        prodComponents.queryItems?.contains(
+            URLQueryItem(
+                name: "success_url",
+                value: "https://miriwm.app/ja/thanks/#order=ord-0123456789abcdef0123456789abcdef&from=app"
+            )) == true)
+    #expect(production.absoluteString.contains("%23order%3Dord-0123456789abcdef0123456789abcdef%26from%3Dapp"))
 
     let override = try #require(
         KelviqCheckoutLinks.checkoutURL(for: .fiveMacs, environment: .sandbox, productID: "custom-product-id"))
     #expect(override.path().contains("/sandbox/buy/custom-product-id/"))
 
     let emptyFallback = try #require(
-        KelviqCheckoutLinks.checkoutURL(for: .twentyMacs, environment: .production, productID: ""))
+        KelviqCheckoutLinks.checkoutURL(for: .twentyMacs, environment: .production, productID: "", orderID: "   "))
     #expect(emptyFallback.path() == production.path())
+    let fallbackComponents = try #require(URLComponents(url: emptyFallback, resolvingAgainstBaseURL: false))
+    let fallbackOrderID = try #require(fallbackComponents.queryItems?.first(where: { $0.name == "customer_id" })?.value)
+    #expect(fallbackOrderID.wholeMatch(of: orderPattern) != nil)
+}
+
+@Test func makeOrderIDProducesDistinctPortalCompatibleTokens() {
+    let orderPattern = /^ord-[0-9a-f]{32}$/
+    let first = KelviqCheckoutLinks.makeOrderID()
+    let second = KelviqCheckoutLinks.makeOrderID()
+    #expect(first.wholeMatch(of: orderPattern) != nil)
+    #expect(second.wholeMatch(of: orderPattern) != nil)
+    #expect(first != second)
+}
+
+@Test(arguments: [
+    (["en-US"], "/thanks/"),
+    (["de-DE"], "/thanks/"),
+    (["fr-FR", "ja-JP"], "/thanks/"),
+    ([], "/thanks/"),
+    (["ja-JP"], "/ja/thanks/"),
+    (["ja"], "/ja/thanks/"),
+    (["ko-KR"], "/ko/thanks/"),
+    (["zh-Hans-CN"], "/zh-hans/thanks/"),
+    (["zh-CN"], "/zh-hans/thanks/"),
+    (["zh-SG"], "/zh-hans/thanks/"),
+    (["zh-Hans-HK"], "/zh-hans/thanks/"),
+    (["zh"], "/zh-hans/thanks/"),
+    (["zh-Hant-TW"], "/zh-hant/thanks/"),
+    (["zh-TW"], "/zh-hant/thanks/"),
+    (["zh-HK"], "/zh-hant/thanks/"),
+    (["zh-MO"], "/zh-hant/thanks/"),
+    (["zh_TW"], "/zh-hant/thanks/"),
+])
+func thanksPathMapsPrimaryPreferredLanguage(languages: [String], expectedPath: String) {
+    #expect(KelviqCheckoutLinks.thanksPath(forPreferredLanguages: languages) == expectedPath)
 }
 
 @Test func activateDecodesInstanceAndPlan() async throws {
