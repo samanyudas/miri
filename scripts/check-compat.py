@@ -59,12 +59,24 @@ def rust_enum_variants_snake(source: str, enum_name: str) -> set[str]:
     return {camel_to_snake(name) for name in re.findall(r"^\s*([A-Z]\w*)\s*(?:\{|,|\()", match.group(1), re.M)}
 
 
+def rust_enum_variant_fields(source: str, enum_name: str) -> dict[str, set[str]]:
+    """Return `{snake_case_variant: {field_name, ...}}` for struct variants of a Rust enum."""
+    match = re.search(rf"\bpub enum {enum_name}\s*\{{(.*?)\n\}}", source, re.S)
+    if not match:
+        return {}
+    variants: dict[str, set[str]] = {}
+    for name, body in re.findall(r"^\s*([A-Z]\w*)\s*\{([^}]*)\}", match.group(1), re.M | re.S):
+        fields = set(re.findall(r"\b([a-z_][a-z0-9_]*)\s*:", body))
+        variants[camel_to_snake(name)] = fields
+    return variants
+
+
 def swift_msgpack_keys(source: str, extension_header: str) -> set[str]:
     """Extract wire map keys read by a live `MessagePackReader` decoder extension."""
     match = re.search(rf"(?m)^{re.escape(extension_header)}\s*\{{(.*?)^\}}", source, re.S)
     if not match:
         return set()
-    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([a-z0-9_]+)"\s*\)', match.group(1)))
+    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', match.group(1)))
 
 
 def swift_msgpack_event_tags(source: str) -> set[str]:
@@ -76,7 +88,40 @@ def swift_msgpack_event_tags(source: str) -> set[str]:
     )
     if not match:
         return set()
-    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([a-z0-9_]+)"\s*\)', match.group(0)))
+    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', match.group(0)))
+
+
+def swift_msgpack_event_payload_keys(source: str) -> tuple[dict[str, set[str]], set[str]]:
+    """Extract per-event payload keys in `decodeSubscribeEventFields` and nested keys in `decodeActiveFocusedWindowId`."""
+    fields_fn = re.search(
+        r"private static func decodeSubscribeEventFields\(.*?\n    private static func decodeActiveFocusedWindowId\(",
+        source,
+        re.S,
+    )
+    active_fn = re.search(
+        r"private static func decodeActiveFocusedWindowId\(.*?\n    static func decodeQueryStateJSON\(",
+        source,
+        re.S,
+    )
+    by_case: dict[str, set[str]] = {}
+    if fields_fn:
+        body = fields_fn.group(0)
+        case_matches = list(re.finditer(r"^\s*case \.(\w+):", body, re.M))
+        for idx, case_match in enumerate(case_matches):
+            case_name = case_match.group(1)
+            if case_name == "other":
+                continue
+            start = case_match.end()
+            end = case_matches[idx + 1].start() if idx + 1 < len(case_matches) else len(body)
+            by_case[camel_to_snake(case_name)] = set(
+                re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', body[start:end])
+            )
+    active_keys = (
+        set(re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', active_fn.group(0)))
+        if active_fn
+        else set()
+    )
+    return by_case, active_keys
 
 
 def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
@@ -118,6 +163,36 @@ def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = RO
             problems.append(
                 f'PaneruWire.decodeSubscribeEvent matches event "{tag}", which is not in StateEvent in '
                 "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/MachEngineTransport.swift to match"
+            )
+    variant_fields = rust_enum_variant_fields(state_rs, "StateEvent")
+    payload_by_case, active_sub_keys = swift_msgpack_event_payload_keys(transport_swift)
+    if not variant_fields or not payload_by_case or not active_sub_keys:
+        problems.append(
+            "cannot parse PaneruWire.decodeSubscribeEventFields / decodeActiveFocusedWindowId in "
+            "Sources/MiriCore/MachEngineTransport.swift or StateEvent fields in "
+            "vendor/paneru/crates/paneru-types/src/types/state.rs"
+        )
+    else:
+        for event_name, swift_keys in sorted(payload_by_case.items()):
+            rust_keys = variant_fields.get(event_name, set())
+            if not rust_keys:
+                problems.append(
+                    f'PaneruWire.decodeSubscribeEventFields decodes payload for "{event_name}", which is missing from '
+                    "StateEvent in vendor/paneru/crates/paneru-types/src/types/state.rs"
+                )
+                continue
+            for key in sorted(swift_keys - rust_keys):
+                problems.append(
+                    f'PaneruWire.decodeSubscribeEventFields ({event_name}) decodes "{key}", which is missing from '
+                    "StateEvent in vendor/paneru/crates/paneru-types/src/types/state.rs; update "
+                    "Sources/MiriCore/MachEngineTransport.swift to match"
+                )
+        active_rust = rust_all_struct_fields(state_rs, "ActiveState")
+        for key in sorted(active_sub_keys - active_rust):
+            problems.append(
+                f'PaneruWire.decodeActiveFocusedWindowId decodes "{key}", which is missing from ActiveState in '
+                "vendor/paneru/crates/paneru-types/src/types/state.rs; update "
+                "Sources/MiriCore/MachEngineTransport.swift to match"
             )
     return problems
 

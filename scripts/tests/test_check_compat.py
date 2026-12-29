@@ -204,19 +204,23 @@ class CheckCompatTest(unittest.TestCase):
             self.assertIn('matches event "on_screen_changed"', joined)
             self.assertIn("Sources/MiriCore/MachEngineTransport.swift", joined)
 
-            # A typo introduced directly in the live MessagePack decoders must also fail.
+            # Mixed-case, hyphenated, and event payload/nested-active typos in live MessagePack decoders must fail.
             (engine / "crates/paneru-types/src/types/state.rs").write_text(state_rs, encoding="utf-8")
             (root / "Sources/MiriCore/EngineQueryState.swift").write_text(
-                query_swift.replace('equalsASCII(key, "manual_override")', 'equalsASCII(key, "manual_overide")'),
+                query_swift.replace('equalsASCII(key, "manual_override")', 'equalsASCII(key, "manualOverride")'),
                 encoding="utf-8",
             )
             (root / "Sources/MiriCore/MachEngineTransport.swift").write_text(
-                transport_swift.replace('equalsASCII(tag, "window_focused")', 'equalsASCII(tag, "window_focusd")'),
+                transport_swift.replace('equalsASCII(tag, "window_focused")', 'equalsASCII(tag, "window-focused")')
+                .replace('equalsASCII(key, "window_id")', 'equalsASCII(key, "windowId")')
+                .replace('equalsASCII(key, "focused_window_id")', 'equalsASCII(key, "focusedWindowId")'),
                 encoding="utf-8",
             )
             typo_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
-            self.assertIn('decodes "manual_overide"', typo_problems)
-            self.assertIn('matches event "window_focusd"', typo_problems)
+            self.assertIn('decodes "manualOverride"', typo_problems)
+            self.assertIn('matches event "window-focused"', typo_problems)
+            self.assertIn('decodes "windowId"', typo_problems)
+            self.assertIn('decodes "focusedWindowId"', typo_problems)
 
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):
         schema_rs = (compat.ENGINE / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")
