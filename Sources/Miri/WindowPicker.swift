@@ -606,7 +606,7 @@ private struct WindowPickerView: View {
                         .foregroundStyle(Palette.tertiaryText)
                 }
                 .buttonStyle(.plain)
-                .help(String(localized: "Clear the search"))
+                .help(String(localized: "Clear search"))
                 .accessibilityLabel(String(localized: "Clear Search"))
 
                 Text(String(localized: "\(session.displayedWindows.count) of \(session.totalWindowCount)"))
@@ -679,7 +679,7 @@ private struct WindowPickerView: View {
 
     @ViewBuilder private var statusView: some View {
         if session.failed {
-            Text("Couldn’t load windows. Open Find a Window to try again.")
+            Text("Could not load windows. Close and reopen Find a Window to try again.")
                 .font(.detail)
                 .foregroundStyle(Palette.secondaryText)
         } else if session.loading {
@@ -820,7 +820,7 @@ private struct WindowPickerView: View {
                         .strokeBorder(Palette.groupRing, lineWidth: 0.5)
                 )
         } else if window.floating {
-            Text("Float")
+            Text("Floating")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(Palette.orange)
                 .padding(.horizontal, 6)

@@ -12,7 +12,10 @@ struct GeneralSettings: View {
             SettingsSection(String(localized: "Startup")) {
                 SettingsRow(
                     title: String(localized: "Launch at login"),
-                    detail: String(localized: "If you stopped Miri before logging out, it stays stopped.")
+                    detail: String(
+                        localized:
+                            "If you stopped window management before logging out, Miri still opens at login without arranging windows."
+                    )
                 ) {
                     RowSwitch(
                         label: String(localized: "Launch at login"),
@@ -38,18 +41,21 @@ struct GeneralSettings: View {
             }
             UpdatesSettingsSection(updater: model.updater)
             SettingsSection(String(localized: "Pointer")) {
-                SettingsRow(title: String(localized: "Focus window under pointer")) {
+                SettingsRow(
+                    title: String(localized: "Focus window under pointer"),
+                    detail: String(localized: "Moves focus without scrolling the strip.")
+                ) {
                     RowSwitch(
                         label: String(localized: "Focus window under pointer"),
                         isOn: model.setting(\.focusFollowsMouse))
                 }
                 SettingsRow(
-                    title: String(localized: "Move the pointer to windows that Miri focuses"),
+                    title: String(localized: "Move pointer to focused window"),
                     detail: String(
                         localized: "Applies when a Miri command focuses a tiled window or switches displays.")
                 ) {
                     RowSwitch(
-                        label: String(localized: "Move the pointer to windows that Miri focuses"),
+                        label: String(localized: "Move pointer to focused window"),
                         isOn: model.setting(\.mouseFollowsFocus))
                 }
             }
@@ -79,11 +85,12 @@ struct GeneralSettings: View {
             }
         case .restarting:
             HeroCard(
-                eyebrow: String(localized: "Restarting"), eyebrowColor: Palette.orange, title: model.statusText,
+                eyebrow: String(localized: "Restarting"), eyebrowColor: Palette.orange,
+                title: String(localized: "Engine stopped unexpectedly"),
                 detail:
                     String(
                         localized:
-                            "The engine stopped unexpectedly. Your windows are back on screen, and Miri restarts it in a moment."
+                            "Your windows are back on screen. Miri will restart the engine in a moment."
                     ),
                 statusValue: model.statusText, tint: Palette.warningTint
             ) {
@@ -112,7 +119,10 @@ struct GeneralSettings: View {
                 kind: .neutral, title: String(localized: "Window management is stopped"),
                 // Only a stop the user chose is remembered across log-ins, so only that one promises it.
                 detail: model.stoppedByUser
-                    ? String(localized: "Your windows stay where they are. Miri stays stopped until you start it.")
+                    ? String(
+                        localized:
+                            "Your windows stay where they are. Window management stays stopped across logins until you start it again."
+                    )
                     : String(localized: "Your windows stay where they are."),
                 accessibilityValue: model.statusText
             ) {

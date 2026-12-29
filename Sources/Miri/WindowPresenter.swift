@@ -148,7 +148,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
                 resizable: true)
         case .diagnostics:
             Descriptor(
-                title: String(localized: "Copy Diagnostics"), designSize: NSSize(width: 640, height: 540),
+                title: String(localized: "Diagnostics Report"), designSize: NSSize(width: 640, height: 540),
                 resizable: true)
         case .initialSetup:
             Descriptor(title: String(localized: "Set Up Miri"), designSize: nil, resizable: false)

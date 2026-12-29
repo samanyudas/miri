@@ -393,7 +393,7 @@ public struct LicenseConfiguration: Equatable, Sendable {
         } catch {
             notice = LicenseNotice(
                 severity: .error,
-                title: String(localized: "Couldn't activate license"),
+                title: String(localized: "Could not activate license"),
                 detail: error.localizedDescription
             )
         }
@@ -450,7 +450,8 @@ public struct LicenseConfiguration: Equatable, Sendable {
                 notice = LicenseNotice(
                     severity: .warning,
                     title: String(localized: "License is no longer valid"),
-                    detail: result.detail ?? String(localized: "Code: \(result.code)")
+                    detail: result.detail
+                        ?? String(localized: "Enter another license key or contact support (code: \(result.code)).")
                 )
                 reconcileGate()
                 scheduleNextCheck()
@@ -489,7 +490,7 @@ public struct LicenseConfiguration: Equatable, Sendable {
             }
             notice = LicenseNotice(
                 severity: .info,
-                title: String(localized: "Mac deactivated"),
+                title: String(localized: "License deactivated on this Mac"),
                 detail: String(localized: "This activation slot is now free to use on another Mac.")
             )
             reconcileGate()
@@ -519,8 +520,10 @@ public struct LicenseConfiguration: Equatable, Sendable {
         } catch {
             notice = LicenseNotice(
                 severity: .error,
-                title: String(localized: "Deactivation failed"),
-                detail: error.localizedDescription
+                title: String(localized: "Could not clear saved license"),
+                detail: String(
+                    localized: "Miri could not remove the old license file from this Mac. \(error.localizedDescription)"
+                )
             )
         }
     }
@@ -640,19 +643,19 @@ public struct LicenseConfiguration: Equatable, Sendable {
             }
             return LicenseNotice(
                 severity: .error,
-                title: String(localized: "Couldn't activate license"),
+                title: String(localized: "Could not activate license"),
                 detail: message
             )
         case .network:
             return LicenseNotice(
                 severity: .error,
-                title: String(localized: "Couldn't reach license server"),
+                title: String(localized: "Could not reach the license server"),
                 detail: String(localized: "Check your internet connection and try again.")
             )
         default:
             return LicenseNotice(
                 severity: .error,
-                title: String(localized: "Couldn't activate license"),
+                title: String(localized: "Could not activate license"),
                 detail: error.localizedDescription
             )
         }

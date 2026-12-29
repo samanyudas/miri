@@ -263,15 +263,15 @@ enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            String(localized: "Kelviq client API key is not configured.")
+            String(localized: "This build is missing license configuration.")
         case .emptyLicenseKey:
             String(localized: "Enter a license key first.")
         case .invalidResponse:
-            String(localized: "Kelviq returned an unexpected response.")
+            String(localized: "The license server returned an unexpected response. Try again later.")
         case .rejected(_, let message):
             message
         case .network(let message):
-            String(localized: "Could not reach Kelviq: \(message)")
+            String(localized: "Could not reach the license server: \(message)")
         }
     }
 }

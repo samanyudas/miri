@@ -9,7 +9,7 @@ import Observation
         case idle
         case watching(movementSeen: Bool)
         case passedAwaitingConfirmation
-        case failed(String)
+        case failed(String, detail: String? = nil)
         case inconclusive
     }
 
@@ -60,7 +60,12 @@ import Observation
 
     func deny() {
         guard phase == .passedAwaitingConfirmation else { return }
-        fail(.failed(String(localized: "You reported that the strip did not follow your fingers.")))
+        fail(
+            .failed(
+                String(localized: "The strip did not follow your fingers."),
+                detail: String(
+                    localized: "The swipe stays off. Check Direction or macOS Trackpad settings, then try again.")
+            ))
     }
 
     func cancel() {
@@ -118,13 +123,20 @@ import Observation
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.macOSActed(String(localized: "macOS switched Spaces.")) }
+            MainActor.assumeIsolated {
+                self?.macOSActed(
+                    String(localized: "macOS switched Spaces instead."),
+                    detail: String(
+                        localized:
+                            "The swipe stays off. Change the conflicting gesture in System Settings > Trackpad > More Gestures, then try again."
+                    ))
+            }
         }
     }
 
-    private func macOSActed(_ reason: String) {
+    private func macOSActed(_ reason: String, detail: String?) {
         switch phase {
-        case .watching, .passedAwaitingConfirmation: fail(.failed(reason))
+        case .watching, .passedAwaitingConfirmation: fail(.failed(reason, detail: detail))
         case .idle, .failed, .inconclusive: break
         }
     }

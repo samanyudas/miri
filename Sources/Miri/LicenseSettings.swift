@@ -68,7 +68,7 @@ struct LicenseSettings: View {
                             .help(
                                 String(
                                     localized:
-                                        "Deactivating pauses Miri here and frees the license for another Mac."
+                                        "Stops Miri on this Mac and frees this seat for another Mac."
                                 )
                             )
                             .fixedSize()
@@ -97,7 +97,7 @@ struct LicenseSettings: View {
             Text(
                 String(
                     localized:
-                        "Window management pauses until you activate again. Your license becomes available on another Mac."
+                        "Window management stops on this Mac until you activate a license again, and this seat becomes available on another Mac."
                 )
             )
         }

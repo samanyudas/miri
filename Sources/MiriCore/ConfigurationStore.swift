@@ -162,7 +162,9 @@ public final class ConfigurationStore {
         var changed = settings
         change(&changed)
         try changed.validate()
-        guard document != nil else { throw issue ?? .unreadable(String(localized: "Reload the file and try again.")) }
+        guard document != nil else {
+            throw issue ?? .unreadable(String(localized: "Fix the configuration file, save it, and try again."))
+        }
         try write(changed, reduceMotion: reduceMotion, replacing: settings)
         settings = changed
     }
@@ -180,7 +182,9 @@ public final class ConfigurationStore {
     /// On failure the file stays unchanged. A reset backs up the file before replacing `[bindings]`.
     public func apply(_ edit: ShortcutEdit) throws {
         guard let current = document else {
-            throw issue ?? ConfigurationIssue.unreadable(String(localized: "Reload the file and try again."))
+            throw issue
+                ?? ConfigurationIssue.unreadable(
+                    String(localized: "Fix the configuration file, save it, and try again."))
         }
         let next: TOMLDocument
         do {
@@ -198,7 +202,7 @@ public final class ConfigurationStore {
     /// Saves a change to `[windows.miri-rule-*]` window rules. On failure the file stays unchanged.
     public func apply(_ edit: WindowRuleEdit) throws(ConfigurationIssue) {
         guard let current = document else {
-            throw issue ?? .unreadable(String(localized: "Reload the file and try again."))
+            throw issue ?? .unreadable(String(localized: "Fix the configuration file, save it, and try again."))
         }
         let rules = WindowRules(document: current)
         let next: TOMLDocument
@@ -353,7 +357,8 @@ public final class ConfigurationStore {
             throw .unwritable(error.localizedDescription)
         }
         guard onDisk == Data(current.text.utf8) else {
-            throw .unwritable(String(localized: "The file changed while Miri was saving. Miri reloaded it. Try again."))
+            throw .unwritable(
+                String(localized: "The file changed while Miri was saving. Miri reloaded it - try your change again."))
         }
         if let backupReason { try backUp(current, before: backupReason) }
         do {

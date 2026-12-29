@@ -37,7 +37,7 @@ MODELED_SWIFT_STATE_FILES = {
     "Sources/MiriCore/Engine.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",
         "make verify-engine-lifecycle",
-        "dc156a3c33b4a9891f9d2d3154f6a95bb2b15fb32f2996dfb69e5aa466f39e04",
+        "aaf8340909ef41515d2e91da2f740b670eaa513c4991491349bdd75745ecade8",
     ),
     "Sources/MiriCore/AppLifecyclePolicy.swift": (
         "verification/engine-lifecycle/EngineLifecycle.tla",
@@ -47,12 +47,12 @@ MODELED_SWIFT_STATE_FILES = {
     "Sources/MiriCore/LicenseManager.swift": (
         "verification/license-manager/LicenseManager.tla",
         "make verify-license-manager",
-        "d7fadbd8345f911560e44bab2c6d410b0ebb5ec60a78d3c400e2c4de92f9f48e",
+        "7f0a9c3a6bd2ba6ba3e018a14339937845c909400bca66aa3540abff9a113d80",
     ),
     "Sources/MiriCore/KelviqLicense.swift": (
         "verification/license-manager/LicenseManager.tla",
         "make verify-license-manager",
-        "1fa06f14a18783e154cd3bb3d12d8afec093a74f20a9cb58daa9beef08fae6ea",
+        "e0bf14033405f59ff06e402dc85627da976ad71f51b63aee1980db4d8113f29a",
     ),
 }
 FORMAL_VERIFICATION_SKILLS = (

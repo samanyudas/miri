@@ -96,19 +96,30 @@ struct WindowRulesSettings: View {
             connectedDisplays = AccessibilityWindows.connectedDisplays()
         }
         .alert(
-            String(localized: "Remove window rule?"),
+            removeRuleAlertTitle,
             isPresented: Binding(get: { ruleToDelete != nil }, set: { if !$0 { ruleToDelete = nil } }),
             presenting: ruleToDelete
         ) { rule in
-            Button("Remove", role: .destructive) {
+            Button("Remove Rule", role: .destructive) {
                 model.removeWindowRule(id: rule.id)
                 ruleToDelete = nil
             }
             Button("Cancel", role: .cancel) { ruleToDelete = nil }
         } message: { _ in
             Text(
-                "Open windows matching this rule will update immediately using any remaining rules and normal defaults."
+                "Open windows matching this rule update immediately using your remaining rules and defaults."
             )
+        }
+    }
+
+    private var removeRuleAlertTitle: String {
+        guard let ruleToDelete else { return String(localized: "Remove window rule?") }
+        switch ruleToDelete.bundleFilter {
+        case .any:
+            return String(localized: "Remove window rule?")
+        case .exact(let bundleID):
+            let appName = InstalledApp.resolve(bundleID: bundleID).name
+            return String(localized: "Remove rule for \(appName)?")
         }
     }
 
@@ -122,7 +133,7 @@ struct WindowRulesSettings: View {
             }
             .controlSize(.large)
             .buttonBorderShape(.roundedRectangle)
-            Button("Add App Rule…") {
+            Button("Add Rule…") {
                 Task {
                     let windows = await OpenWindowInspector.capture(client: model.engineClient)
                     activeSheet = .edit(nil, windows)
@@ -161,7 +172,7 @@ struct WindowRulesSettings: View {
                         Text(app?.name ?? String(localized: "Any App"))
                             .font(.rowTitle.weight(.medium))
                             .foregroundStyle(Palette.primaryText)
-                        Text(Self.matcherSummary(rule.matcher))
+                        Text(Self.matcherSummary(rule.matcher, bundleFilter: rule.bundleFilter))
                             .font(.detail)
                             .foregroundStyle(Palette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -241,9 +252,14 @@ struct WindowRulesSettings: View {
         return parts.formatted(.list(type: .and, width: .narrow))
     }
 
-    fileprivate static func matcherSummary(_ matcher: WindowRule.Matcher) -> String {
+    fileprivate static func matcherSummary(
+        _ matcher: WindowRule.Matcher, bundleFilter: WindowRule.BundleFilter = .exact("")
+    ) -> String {
         switch matcher {
-        case .allWindows: String(localized: "All windows of this app")
+        case .allWindows:
+            bundleFilter == .any
+                ? String(localized: "All windows")
+                : String(localized: "All windows of this app")
         case .identifier(let id): String(localized: "Window identifier: \(id)")
         case .subrole(let subrole): String(localized: "Window type: \(subrole)")
         case .exactTitle(let title): String(localized: "Title is \u{201C}\(title)\u{201D}")
@@ -362,7 +378,7 @@ private enum PlacementChoice: CaseIterable {
         switch self {
         case .float: String(localized: "Float")
         case .keepTiled: String(localized: "Keep tiled")
-        case .unchanged: String(localized: "No change")
+        case .unchanged: String(localized: "Default")
         }
     }
 
@@ -498,7 +514,10 @@ private struct MoreOptionsCard: View {
             .accessibilityValue(isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
 
             if isExpanded {
-                SettingsRow(title: String(localized: "Open in background")) {
+                SettingsRow(
+                    title: String(localized: "Open in background"),
+                    detail: String(localized: "Opens matching windows without focusing them.")
+                ) {
                     RowSwitch(label: String(localized: "Open in background"), isOn: $openInBackground)
                         .accessibilityIdentifier("miri.rules.open_in_background")
                 }
@@ -723,9 +742,10 @@ private struct PickOpenWindowSheet: View {
                 .padding(.bottom, 14)
 
             if openWindows.isEmpty {
-                Text("No open windows from other apps were found.")
+                Text("No open windows from other apps were found. Open the window first, or use Add Rule instead.")
                     .font(.rowTitle)
                     .foregroundStyle(Palette.secondaryText)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal, 20)
             } else {
@@ -808,27 +828,33 @@ private struct PickOpenWindowSheet: View {
                         SettingsGroup {
                             NoticeRow(
                                 kind: .info,
-                                text: String(localized: "No reliable match found for this window.")
+                                text: String(
+                                    localized:
+                                        "This window has no unique identifier, so a saved rule may match other windows of this app."
+                                )
                             )
-                            SettingsRow(title: String(localized: "Match")) {
-                                Picker("Match", selection: $fallbackChoice) {
+                            SettingsRow(title: String(localized: "Apply to")) {
+                                Picker("Apply to", selection: $fallbackChoice) {
                                     Text("All windows of this app").tag(FallbackChoice.allWindows)
                                     Text("Title contains").tag(FallbackChoice.titleContains)
-                                    Text("Float once").tag(FallbackChoice.floatOnce)
+                                    Text("This window only (once)").tag(FallbackChoice.floatOnce)
                                 }
                                 .labelsHidden()
                                 .fixedSize()
                                 .accessibilityIdentifier("miri.rules.scope")
                             }
                             if fallbackChoice == .titleContains {
-                                TextField("Title contains", text: $titleContainsText, prompt: Text("Title contains"))
-                                    .labelsHidden()
-                                    .textFieldStyle(.plain)
-                                    .font(.rowTitle)
-                                    .fieldBox(focused: titleFieldFocused)
-                                    .focused($titleFieldFocused)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
+                                TextField(
+                                    "Part of the window title", text: $titleContainsText,
+                                    prompt: Text("Part of the window title")
+                                )
+                                .labelsHidden()
+                                .textFieldStyle(.plain)
+                                .font(.rowTitle)
+                                .fieldBox(focused: titleFieldFocused)
+                                .focused($titleFieldFocused)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
                             }
                         }
                     }
@@ -868,7 +894,7 @@ private struct PickOpenWindowSheet: View {
                     Button("Cancel", action: onCancel)
                         .keyboardShortcut(.cancelAction)
                     if suggestion == .unreliable && fallbackChoice == .floatOnce {
-                        Button("Float Once") { onFloatOnce(window) }
+                        Button("Float Window") { onFloatOnce(window) }
                             .prominentButton()
                             .keyboardShortcut(.defaultAction)
                     } else {
@@ -997,7 +1023,7 @@ private struct WindowRuleEditorSheet: View {
         let candidate = currentRule
         let needsAppSelection = bundleID.isEmpty && initialRule?.bundleFilter != .any
         VStack(alignment: .leading, spacing: 0) {
-            Text(initialRule == nil ? String(localized: "Add App Rule") : String(localized: "Edit Window Rule"))
+            Text(initialRule == nil ? String(localized: "New Window Rule") : String(localized: "Edit Window Rule"))
                 .font(.heroTitle)
                 .foregroundStyle(Palette.primaryText)
                 .accessibilityAddTraits(.isHeader)
@@ -1037,7 +1063,7 @@ private struct WindowRuleEditorSheet: View {
                             .accessibilityIdentifier("miri.rules.match")
                         }
                         if matcherKind != .allWindows {
-                            TextField("Match value", text: $matcherValue, prompt: Text("Match value"))
+                            TextField(matcherValuePrompt, text: $matcherValue, prompt: Text(matcherValuePrompt))
                                 .labelsHidden()
                                 .textFieldStyle(.plain)
                                 .font(.rowTitle)
@@ -1085,6 +1111,16 @@ private struct WindowRuleEditorSheet: View {
         }
     }
 
+    private var matcherValuePrompt: String {
+        switch matcherKind {
+        case .allWindows: ""
+        case .titleContains: String(localized: "Part of the window title")
+        case .exactTitle: String(localized: "Exact window title")
+        case .identifier: String(localized: "e.g. PreferencesWindow")
+        case .subrole: String(localized: "e.g. AXDialog")
+        }
+    }
+
     private var currentRule: WindowRule {
         let trimmed = matcherValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let matcher: WindowRule.Matcher =
@@ -1123,7 +1159,7 @@ private struct RulePreviewList: View {
                 if !items.isEmpty {
                     if changingCount > 0 {
                         RuleStatusPill(
-                            text: String(localized: "\(changingCount) of \(items.count) change"),
+                            text: String(localized: "\(changingCount) of \(items.count) will change"),
                             emphasized: true)
                     } else {
                         Text(String(localized: "\(items.count) open"))
@@ -1201,7 +1237,7 @@ private struct RulePreviewList: View {
 
     private func statusText(for item: WindowRulePreviewItem) -> String {
         guard let willFloat = item.willFloat else {
-            return String(localized: "Placement unknown")
+            return String(localized: "Unknown while stopped")
         }
         if item.willChange {
             return willFloat ? String(localized: "Will float") : String(localized: "Will tile")

@@ -199,7 +199,7 @@ private struct SidebarRow: View {
         .accessibilityLabel(page.title)
         // A handle that stays the same in every language, for the verify-miri test tool.
         .accessibilityIdentifier("miri.page.\(page.rawValue)")
-        .accessibilityValue(badge > 0 ? "\(badge) to review" : "")
+        .accessibilityValue(badge > 0 ? String(localized: "\(badge) setup issues") : "")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }

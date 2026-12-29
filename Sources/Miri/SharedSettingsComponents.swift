@@ -6,10 +6,20 @@ struct ConfigurationIssueNotice: View {
 
     var body: some View {
         if let issue = model.configurationIssue {
-            Banner(
-                kind: .warning, title: String(localized: "The configuration file has a problem"),
-                detail: String(localized: "\(issue.description) Miri does not change the file until it is fixed.")
-            ) {
+            let (title, detail): (String, String) =
+                switch issue {
+                case .unwritable(let reason):
+                    (String(localized: "Could not save configuration"), reason)
+                case .invalidTOML, .invalidValue, .unreadable, .notEditable:
+                    (
+                        String(localized: "Configuration file error"),
+                        String(
+                            localized:
+                                "\(issue.description) Miri kept your last valid settings and left the file untouched."
+                        )
+                    )
+                }
+            Banner(kind: .warning, title: title, detail: detail) {
                 Button("Show Configuration File in Finder") {
                     model.showConfigurationInFinder()
                 }
@@ -24,7 +34,9 @@ struct ShowInDockRow: View {
     var body: some View {
         SettingsRow(
             title: String(localized: "Show in Dock"),
-            detail: String(localized: "When off, open Miri from its menu bar icon.")
+            detail: String(localized: "When off, Miri appears only in the menu bar, not in the Dock or ⌘-Tab."),
+            spokenDetail: String(
+                localized: "When off, Miri appears only in the menu bar, not in the Dock or Command-Tab.")
         ) {
             RowSwitch(label: String(localized: "Show in Dock"), isOn: model.setting(\.showInDock))
         }

@@ -116,9 +116,11 @@ struct InitialSetupView: View {
         case .running: String(localized: "Keyboard shortcuts work now.")
         case .restarting: String(localized: "The engine is restarting. Keyboard shortcuts resume when it is ready.")
         case .failed:
-            String(localized: "Restart the engine to manage windows again. Settings > Diagnostics has the log.")
+            model.stoppedAfterClash
+                ? EngineSupervisor.windowConflictFailureReason
+                : String(localized: "Restart the engine to manage windows again. Settings > Diagnostics has the log.")
         case .stopped where !model.startBlockers.isEmpty: AppModel.startsWhenReadySentence
-        case .stopped: String(localized: "Keyboard shortcuts work once Miri starts.")
+        case .stopped: String(localized: "Keyboard shortcuts work once window management starts.")
         }
     }
 
@@ -145,10 +147,12 @@ struct InitialSetupView: View {
                 .font(.detail)
                 .foregroundStyle(Palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            let dismissTitle =
+                model.startBlockers.isEmpty ? String(localized: "Done") : String(localized: "Close")
             if statusHasMainAction {
-                Button("Done") { presenter?.close(.initialSetup) }
+                Button(dismissTitle) { presenter?.close(.initialSetup) }
             } else {
-                Button("Done") { presenter?.close(.initialSetup) }
+                Button(dismissTitle) { presenter?.close(.initialSetup) }
                     .prominentButton()
                     .keyboardShortcut(.defaultAction)
             }

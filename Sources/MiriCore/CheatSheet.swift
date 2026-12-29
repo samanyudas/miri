@@ -205,7 +205,7 @@ public struct CheatSheetLayout: Equatable, Sendable {
                 ),
                 SectionSpec(
                     id: "stacks_floating",
-                    title: LocalizedStringResource("Stacks & Floating"),
+                    title: LocalizedStringResource("Stacks & floating"),
                     items: [
                         .action(.engine(command: "window_stack_west")),
                         .action(.engine(command: "window_stack_east")),

@@ -191,7 +191,7 @@ public enum SetupChecker {
                     : .problem(
                         String(
                             localized:
-                                "Turn on Miri in System Settings > Privacy & Security > \(accessibilityPane.name). Miri needs this Accessibility permission to move windows."
+                                "Turn on Miri in System Settings > Privacy & Security > \(accessibilityPane.name). Miri needs this permission to move windows."
                         )
                     ),
                 blocksStart: true, settingsURL: accessibilityURL,
@@ -278,12 +278,12 @@ public enum SetupChecker {
         case .three:
             String(
                 localized:
-                    "Three-finger swipes up and down also open Mission Control or App Exposé. Change them in System Settings > Trackpad > More Gestures."
+                    "Three-finger swipes up and down also open Mission Control or App Exposé. Set them to four fingers or Off in System Settings > Trackpad > More Gestures."
             )
         case .four:
             String(
                 localized:
-                    "Four-finger swipes up and down also open Mission Control or App Exposé. Change them in System Settings > Trackpad > More Gestures."
+                    "Four-finger swipes up and down also open Mission Control or App Exposé. Set them to three fingers or Off in System Settings > Trackpad > More Gestures."
             )
         }
     }
@@ -361,7 +361,7 @@ public enum SetupChecker {
         guard !running.isEmpty else { return .passed }
         let names = ListFormatter.localizedString(byJoining: running)
         return .problem(
-            String(localized: "Quit \(names) before starting Miri. Miri leaves \(names)'s configuration untouched."))
+            String(localized: "Quit \(names) to use Miri. Their configuration stays untouched."))
     }
 
     private static func snappingStatus(_ observation: SetupObservation) -> SetupStatus {
@@ -373,7 +373,7 @@ public enum SetupChecker {
         return .problem(
             String(
                 localized:
-                    "\(names) can move a window that Miri arranges, and the window's column can then change place in the strip. Quit \(names) while Miri manages windows."
+                    "\(names) can move windows out of Miri's layout and reorder their columns. Quit \(names) while using Miri."
             )
         )
     }
@@ -392,7 +392,7 @@ public enum SetupChecker {
             .notChecked(
                 String(
                     localized:
-                        "Open System Settings > Desktop & Dock > Mission Control and make sure Displays have separate Spaces is on."
+                        "Open System Settings > Desktop & Dock > Mission Control and make sure Displays have separate Spaces is on. If you change it, log out and back in."
                 )
             )
         }
@@ -421,7 +421,7 @@ public enum SetupChecker {
             return .problem(
                 String(
                     localized:
-                        "Turn off \(ListFormatter.localizedString(byJoining: on)) in System Settings > Desktop & Dock > Windows. macOS tiling moves windows that Miri arranges, including windows you drag."
+                        "Turn off macOS tiling in System Settings > Desktop & Dock > Windows (\(ListFormatter.localizedString(byJoining: on))). Otherwise macOS moves windows you drag out of Miri's layout."
                 )
             )
         }
@@ -429,7 +429,7 @@ public enum SetupChecker {
             return .notChecked(
                 String(
                     localized:
-                        "Open System Settings > Desktop & Dock > Windows and make sure \(ListFormatter.localizedString(byJoining: unread)) is off."
+                        "Make sure these options are off in System Settings > Desktop & Dock > Windows: \(ListFormatter.localizedString(byJoining: unread))."
                 )
             )
         }
@@ -445,7 +445,7 @@ public enum SetupChecker {
             .problem(
                 String(
                     localized:
-                        "Four-finger swipes switch full-screen apps. Set Swipe between full-screen applications to three fingers in System Settings > Trackpad > More Gestures, which keeps swiping between desktops. Turning it off also stops swiping between desktops."
+                        "macOS uses four-finger swipes to switch full-screen apps. In System Settings > Trackpad > More Gestures, set Swipe between full-screen applications to three fingers (turning it off also disables swiping between desktops)."
                 )
             )
         default:

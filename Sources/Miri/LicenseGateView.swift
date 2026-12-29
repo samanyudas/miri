@@ -84,8 +84,11 @@ struct LicenseGateView: View {
                 } else if license.cleanupPending {
                     Banner(
                         kind: .warning,
-                        title: String(localized: "License is no longer valid"),
-                        detail: String(localized: "Deactivation failed")
+                        title: String(localized: "Could not clear saved license"),
+                        detail: String(
+                            localized:
+                                "Miri could not remove the old license file from this Mac. Try again to enter a new key."
+                        )
                     ) {
                         Button("Try Again") {
                             license.retryCleanup()
@@ -262,7 +265,7 @@ struct LicenseGateView: View {
             Text(
                 String(
                     localized:
-                        "Key \(expiredLicense.maskedKey) hasn't been verified online in over 14 days. Connect to the internet and verify to resume."
+                        "Key \(expiredLicense.maskedKey) has not been verified online in over 14 days. Connect to the internet and verify to resume."
                 )
             )
             .font(.detail)
@@ -279,7 +282,9 @@ struct LicenseGateView: View {
                 Task { await license.validate() }
             }
 
-            HoverLinkButton(title: String(localized: "Use a different license key"), color: Palette.secondaryText) {
+            HoverLinkButton(
+                title: String(localized: "Deactivate this key to use another"), color: Palette.secondaryText
+            ) {
                 deepLink.clearNotice()
                 deepLink.cancelReplacement()
                 Task { await license.deactivate() }
@@ -360,7 +365,7 @@ struct LicenseReplacementBanner: View {
             title: String(localized: "Replace license key?"),
             detail: String(
                 localized:
-                    "Replace \(replacement.currentMaskedKey) with \(replacement.newMaskedKey) on this Mac."
+                    "Activate \(replacement.newMaskedKey) on this Mac and deactivate \(replacement.currentMaskedKey)."
             )
         ) {
             Button(isBusy ? String(localized: "Activating…") : String(localized: "Replace License")) {

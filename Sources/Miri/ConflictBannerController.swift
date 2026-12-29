@@ -102,9 +102,9 @@ private struct ConflictBannerView: View {
     private var message: String {
         switch notice {
         case .competingManager(let names):
-            String(localized: "Quit \(names) to resume.")
+            String(localized: "Quit \(names) to resume automatically.")
         case .externalWindowConflict:
-            String(localized: "Another app was moving windows.")
+            String(localized: "Another app kept moving windows. Quit it before restarting.")
         }
     }
 
