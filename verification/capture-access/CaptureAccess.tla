@@ -1,11 +1,14 @@
 ---------------------------- MODULE CaptureAccess ----------------------------
 (***************************************************************************)
 (* Screen Recording refusal latching and preflight flapping invariants in  *)
-(* Paneru across all three ScreenCaptureKit callers:                       *)
+(* Paneru across the three preview/slice ScreenCaptureKit callers:         *)
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`        *)
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`         *)
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`            *)
-(*     (and `overview_screen.rs` / `overview_screen/live.rs`)              *)
+(*     (and `overview_screen.rs` / `overview_screen/live.rs`, scoped to    *)
+(*     overview window previews: still photos + live streams; wallpaper    *)
+(*     capture in `OverviewScreenOS::load_wallpaper` runs independently of *)
+(*     `[overview].previews` and is outside this model)                    *)
 (*                                                                         *)
 (* Because the three callers share only `configOn`, `preflight`, and       *)
 (* `ConfigReload`, each trace picks `caller \in {"slice", "cover",         *)
@@ -14,7 +17,7 @@
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none" models current Paneru code; "fix_all" models latched overview access; negative mutants revert individual fixes.
+CONSTANT Mutant  \* "none" models current Paneru code; "fix_all" models latched + epoch-guarded overview previews; negative mutants revert individual fixes.
 
 Mutants == {
   "none",
@@ -57,14 +60,22 @@ Init ==
       coverInFlight |-> FALSE,
       coverOrphanCurrent |-> FALSE,
       coverOrphanStale |-> FALSE,
-      \* overview (`ecs/overview.rs`): "closed", "open_no_previews", "open_previews"
-      \* Current code (`Mutant = "none"`) keeps only per-session `previews: bool`
-      \* without a cross-session refusal latch or epoch check (`overviewAccess`).
-      \* `Mutant = "fix_all"` models a cross-session `overviewAccess` refusal latch
-      \* reset only by `ConfigReload`, matching `slice_photos` and `strip_cover`.
+      \* overview window previews (`ecs/overview.rs` + `overview_screen/live.rs`):
+      \* "closed", "open_no_previews", "open_previews".
+      \* Current code (`Mutant = "none"`):
+      \*   1) keeps only per-session `previews: bool` with no cross-session latch;
+      \*   2) `Live::poll` drops `Err(PhotoError::Refused)` without telling
+      \*      `Overview`, so the next selection step retries `set_live`;
+      \*   3) `Overview::follow` keeps `session.generation` unchanged across an
+      \*      enabled `ConfigReload`, so a pre-reload still refusal still matches
+      \*      `session.generation` and drops previews in the fresh epoch.
+      \* `Mutant = "fix_all"` models a cross-session `overviewAccess` refusal
+      \* latch, live-refusal propagation, and config-epoch separation on reload.
       overviewStage |-> "closed",
       overviewAccess |-> IF caller = "overview" /\ configOn /\ preflight THEN "allowed" ELSE "off",
-      overviewInFlight |-> FALSE,
+      overviewStillInFlight |-> FALSE,
+      overviewLiveInFlight |-> FALSE,
+      overviewPreReloadStill |-> FALSE,
       overviewOrphanCurrent |-> FALSE,
       overviewOrphanStale |-> FALSE,
       \* Ghost variables: whether macOS refused a capture since the last config change
@@ -74,7 +85,8 @@ Init ==
       capturedAfterSliceRefusal |-> FALSE,
       capturedAfterCoverRefusal |-> FALSE,
       capturedAfterOverviewRefusal |-> FALSE,
-      staleRefusalPoisoned |-> FALSE
+      staleRefusalPoisoned |-> FALSE,
+      overviewStaleRefusalPoisoned |-> FALSE
     ]
 
 \* macOS tccd preflight flips (for example transient EMFILE returning false then recovering to true).
@@ -111,13 +123,32 @@ ConfigReload(enabled) ==
              IF s.overviewStage = "closed" THEN "closed"
              ELSE IF nextAccess = "allowed" THEN "open_previews"
              ELSE "open_no_previews"
+           \* `Overview::follow:578-580`: flipping `session.previews` false -> true
+           \* immediately calls `session.photograph(None, screen)` and `session.set_live(...)`.
+           newlyEnabled == s.overviewStage = "open_no_previews" /\ nextStage = "open_previews"
+           stayedEnabled == s.overviewStage = "open_previews" /\ nextStage = "open_previews"
+           \* Under current code (`Mutant = "none"`), `session.generation` is not
+           \* bumped when previews stay enabled across `ConfigReload`, so an
+           \* outstanding pre-reload still ask still matches the open session.
+           \* Under `Mutant = "fix_all"`, `ConfigReload` advances the config epoch
+           \* and retires prior-epoch asks to `overviewOrphanStale`.
+           nextPreReloadStill ==
+             IF stayedEnabled /\ Mutant # "fix_all"
+             THEN s.overviewPreReloadStill \/ s.overviewStillInFlight
+             ELSE FALSE
+           nextOrphanStale ==
+             IF stayedEnabled /\ Mutant # "fix_all"
+             THEN s.overviewOrphanStale \/ s.overviewOrphanCurrent
+             ELSE s.overviewOrphanStale \/ s.overviewOrphanCurrent \/ s.overviewStillInFlight \/ s.overviewLiveInFlight \/ s.overviewPreReloadStill
        IN s' = [s EXCEPT
             !.configOn = enabled,
             !.overviewStage = nextStage,
             !.overviewAccess = nextAccess,
-            !.overviewInFlight = FALSE,
+            !.overviewStillInFlight = newlyEnabled,
+            !.overviewLiveInFlight = IF newlyEnabled THEN TRUE ELSE IF stayedEnabled /\ Mutant # "fix_all" THEN s.overviewLiveInFlight ELSE FALSE,
+            !.overviewPreReloadStill = nextPreReloadStill,
             !.overviewOrphanCurrent = FALSE,
-            !.overviewOrphanStale = @ \/ s.overviewOrphanCurrent \/ s.overviewInFlight,
+            !.overviewOrphanStale = nextOrphanStale,
             !.overviewRefused = FALSE
           ]
 
@@ -365,15 +396,15 @@ CoverCheckAccess ==
              ]
 
 (***************************************************************************)
-(* Window overview (`ecs/overview.rs`, `overview_screen.rs`, `live.rs`)    *)
+(* Window overview previews (`ecs/overview.rs`, `overview_screen/live.rs`) *)
 (***************************************************************************)
 
 \* `Overview::open` (`ecs/overview.rs:471-476`):
 \* computes `previews = desk.config.overview_previews() && screen.may_photograph()`
-\* and immediately starts still (`session.photograph`) and live (`session.set_live`)
-\* captures when `previews` is true. Under current code (`Mutant = "none"`),
-\* `Overview` has no cross-session refusal latch, so reopening after a refusal
-\* starts captures again whenever `preflight` is true.
+\* and starts still (`session.photograph`) and live (`session.set_live`)
+\* window preview captures when `previews` is true. Under current code
+\* (`Mutant = "none"`), `Overview` has no cross-session refusal latch, so
+\* reopening after a refusal starts captures again whenever `preflight` is true.
 OverviewOpen ==
   /\ s.caller = "overview"
   /\ s.overviewStage = "closed"
@@ -381,40 +412,103 @@ OverviewOpen ==
          previews == s.configOn /\ s.preflight /\ ~latched
      IN s' = [s EXCEPT
           !.overviewStage = IF previews THEN "open_previews" ELSE "open_no_previews",
-          !.overviewInFlight = previews,
+          !.overviewStillInFlight = previews,
+          !.overviewLiveInFlight = previews,
           !.capturedAfterOverviewRefusal = @ \/ (previews /\ s.overviewRefused)
         ]
 
 \* `Overview::close` (`ecs/overview.rs:480`): destroys `Session` (losing per-session
-\* `previews = false`). An in-flight capture becomes an orphaned reply for the
-\* current config epoch.
+\* `previews = false`). Any in-flight current-epoch still capture becomes an
+\* orphaned reply for the current config epoch; pre-reload still asks retire to stale.
 OverviewClose ==
   /\ s.caller = "overview"
   /\ s.overviewStage # "closed"
   /\ s' = [s EXCEPT
        !.overviewStage = "closed",
-       !.overviewInFlight = FALSE,
-       !.overviewOrphanCurrent = @ \/ s.overviewInFlight
+       !.overviewStillInFlight = FALSE,
+       !.overviewLiveInFlight = FALSE,
+       !.overviewPreReloadStill = FALSE,
+       !.overviewOrphanCurrent = @ \/ s.overviewStillInFlight \/ s.overviewLiveInFlight,
+       !.overviewOrphanStale = @ \/ s.overviewPreReloadStill
      ]
 
-\* `Overview::receive` (`ecs/overview.rs:545-561`): still capture succeeds.
-OverviewReplyOk ==
+\* `Overview::receive` (`ecs/overview.rs:545-561`): still preview capture succeeds.
+OverviewStillReplyOk ==
   /\ s.caller = "overview"
-  /\ s.overviewInFlight
-  /\ s' = [s EXCEPT !.overviewInFlight = FALSE]
+  /\ s.overviewStillInFlight
+  /\ s' = [s EXCEPT !.overviewStillInFlight = FALSE]
 
-\* `Overview::receive`: macOS returns `PhotoError::Refused` for an open session.
+\* `Overview::receive`: macOS returns `PhotoError::Refused` for an open session's still ask.
 \* Current code (`Mutant = "none"`) clears only `session.previews = false`
 \* (`drop_photos`) without latching `overviewAccess = "refused"`.
-OverviewReplyRefused ==
+OverviewStillReplyRefused ==
   /\ s.caller = "overview"
-  /\ s.overviewInFlight
+  /\ s.overviewStillInFlight
   /\ s' = [s EXCEPT
        !.overviewStage = IF s.overviewStage = "open_previews" THEN "open_no_previews" ELSE @,
        !.overviewAccess = IF Mutant = "fix_all" THEN "refused" ELSE @,
-       !.overviewInFlight = FALSE,
+       !.overviewStillInFlight = FALSE,
+       !.overviewLiveInFlight = FALSE,
+       !.overviewPreReloadStill = FALSE,
        !.overviewOrphanCurrent = FALSE,
+       !.overviewOrphanStale = @ \/ s.overviewPreReloadStill \/ (IF Mutant = "fix_all" THEN s.overviewOrphanCurrent \/ s.overviewLiveInFlight ELSE FALSE),
        !.overviewRefused = TRUE
+     ]
+
+\* `Live::poll` (`overview_screen/live.rs:284-289`): live preview lookup succeeds.
+OverviewLiveReplyOk ==
+  /\ s.caller = "overview"
+  /\ s.overviewLiveInFlight
+  /\ s' = [s EXCEPT !.overviewLiveInFlight = FALSE]
+
+\* `Live::poll` (`overview_screen/live.rs:284-289`): `with_shareable_content`
+\* returns `Err(PhotoError::Refused)`. Current code (`Mutant = "none"`) clears
+\* `self.pending` and does NOT notify `Overview`, leaving `session.previews = true`
+\* so the next selection step retries ScreenCaptureKit within the same session.
+\* `Mutant = "fix_all"` reports the refusal to `Overview`, latching `overviewAccess`.
+OverviewLiveRefused ==
+  /\ s.caller = "overview"
+  /\ s.overviewLiveInFlight
+  /\ IF Mutant = "fix_all"
+     THEN s' = [s EXCEPT
+            !.overviewStage = IF s.overviewStage = "open_previews" THEN "open_no_previews" ELSE @,
+            !.overviewAccess = "refused",
+            !.overviewStillInFlight = FALSE,
+            !.overviewLiveInFlight = FALSE,
+            !.overviewOrphanCurrent = FALSE,
+            !.overviewOrphanStale = @ \/ s.overviewOrphanCurrent \/ s.overviewStillInFlight,
+            !.overviewRefused = TRUE
+          ]
+     ELSE s' = [s EXCEPT
+            !.overviewLiveInFlight = FALSE,
+            !.overviewRefused = TRUE
+          ]
+
+\* `Overview::select` -> `Session::set_live` (`ecs/overview.rs:607`): moving the
+\* selection while `session.previews` is still true asks `Live::start` again.
+OverviewSelectLiveRetry ==
+  /\ s.caller = "overview"
+  /\ s.overviewStage = "open_previews"
+  /\ ~s.overviewLiveInFlight
+  /\ s' = [s EXCEPT
+       !.overviewLiveInFlight = TRUE,
+       !.capturedAfterOverviewRefusal = @ \/ s.overviewRefused
+     ]
+
+\* Pre-reload still capture returning `PhotoError::Refused` while the same overview
+\* session stayed open across an enabled `ConfigReload` (`Overview::follow:573`
+\* keeps `session.generation` unchanged, so `Overview::receive:548` accepts the
+\* pre-reload refusal and drops previews in the fresh config epoch).
+OverviewPreReloadStillRefused ==
+  /\ s.caller = "overview"
+  /\ s.overviewStage = "open_previews"
+  /\ s.overviewPreReloadStill
+  /\ s' = [s EXCEPT
+       !.overviewStage = "open_no_previews",
+       !.overviewStillInFlight = FALSE,
+       !.overviewLiveInFlight = FALSE,
+       !.overviewPreReloadStill = FALSE,
+       !.overviewStaleRefusalPoisoned = TRUE
      ]
 
 \* Delayed `PhotoError::Refused` arrives after `Overview::close` for an ask
@@ -427,12 +521,13 @@ OverviewOrphanRefused ==
   /\ s' = [s EXCEPT
        !.overviewStage = IF Mutant = "fix_all" /\ s.overviewStage = "open_previews" THEN "open_no_previews" ELSE @,
        !.overviewAccess = IF Mutant = "fix_all" THEN "refused" ELSE @,
-       !.overviewInFlight = IF Mutant = "fix_all" THEN FALSE ELSE @,
+       !.overviewStillInFlight = IF Mutant = "fix_all" THEN FALSE ELSE @,
+       !.overviewLiveInFlight = IF Mutant = "fix_all" THEN FALSE ELSE @,
        !.overviewOrphanCurrent = FALSE,
        !.overviewRefused = TRUE
      ]
 
-\* Delayed `PhotoError::Refused` arrives for an overview ask from a prior config epoch.
+\* Delayed `PhotoError::Refused` arrives for an overview preview ask from a prior config epoch.
 OverviewStaleOrphanRefused ==
   /\ s.caller = "overview"
   /\ s.configOn
@@ -441,7 +536,8 @@ OverviewStaleOrphanRefused ==
   /\ LET nextAccess == IF Mutant = "stale_refusal_poisons_epoch" THEN "refused" ELSE s.overviewAccess IN
      s' = [s EXCEPT
        !.overviewAccess = nextAccess,
-       !.overviewInFlight = IF nextAccess = "refused" THEN FALSE ELSE @,
+       !.overviewStillInFlight = IF nextAccess = "refused" THEN FALSE ELSE @,
+       !.overviewLiveInFlight = IF nextAccess = "refused" THEN FALSE ELSE @,
        !.overviewOrphanStale = FALSE,
        !.staleRefusalPoisoned = @ \/ (nextAccess = "refused")
      ]
@@ -467,8 +563,12 @@ Next ==
   \/ CoverCheckAccess
   \/ OverviewOpen
   \/ OverviewClose
-  \/ OverviewReplyOk
-  \/ OverviewReplyRefused
+  \/ OverviewStillReplyOk
+  \/ OverviewStillReplyRefused
+  \/ OverviewLiveReplyOk
+  \/ OverviewLiveRefused
+  \/ OverviewSelectLiveRetry
+  \/ OverviewPreReloadStillRefused
   \/ OverviewOrphanRefused
   \/ OverviewStaleOrphanRefused
 
@@ -486,8 +586,9 @@ NoSliceCaptureAfterRefusal == ~s.capturedAfterSliceRefusal
 \* Config reloads.
 NoCoverCaptureAfterRefusal == ~s.capturedAfterCoverRefusal
 
-\* Once macOS refuses an overview capture, no further overview capture starts
-\* across close/reopen until Config reloads.
+\* Once macOS refuses an overview window preview capture (still or live), no
+\* further overview preview capture starts within the session or across
+\* close/reopen until Config reloads. (Excludes wallpaper capture.)
 NoOverviewCaptureAfterRefusal == ~s.capturedAfterOverviewRefusal
 
 \* Any slice refusal immediately latches Refused and empties queued/in-flight work.
@@ -500,7 +601,10 @@ RefusedStandsAcrossPreflightFlap ==
   /\ (s.coverRefused => s.coverAccess = "refused")
   /\ (Mutant = "fix_all" => (s.overviewRefused => s.overviewAccess = "refused"))
 
-\* A delayed Refused reply from a prior Off or Refused epoch never poisons a freshly reopened epoch.
+\* A delayed Refused reply from a prior Off or Refused epoch never poisons a freshly reopened slice/cover epoch.
 StaleRefusalNeverPoisonsFreshEpoch == ~s.staleRefusalPoisoned
+
+\* A pre-reload overview preview Refused reply never disables previews in a freshly reloaded config epoch.
+OverviewStaleRefusalNeverPoisonsFreshEpoch == ~s.overviewStaleRefusalPoisoned
 
 =============================================================================

@@ -40,7 +40,7 @@ The script's exit status:
 | --- | --- | ---: | --- | ---: |
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
-| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 488 | 6 invariants (1 known finding) | 10 |
+| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 1,056 | 7 invariants (2 known findings) | 9 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 261 | 1 invariant, 1 liveness property | 5 |
 
@@ -77,18 +77,20 @@ Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`
 
 ### `capture-access` (`CaptureAccess.tla`)
 
-Models Screen Recording refusal latching and preflight flapping across `slice_photos`, `strip_cover`, and `overview` (disjoint union over the three independent callers).
+Models Screen Recording refusal latching and preflight flapping across `slice_photos`, `strip_cover`, and `overview` window previews (disjoint union over the three independent callers).
 
 | Rule | It means |
 | --- | --- |
 | `NoSliceCaptureAfterRefusal` | Once macOS refuses a showing-slice photo or kept-photo renewal, no further slice capture starts until the config changes. |
 | `NoCoverCaptureAfterRefusal` | Once macOS refuses a strip-cover capture, no further cover capture starts until the config changes. |
-| `NoOverviewCaptureAfterRefusal` | Once macOS refuses an overview capture, no further overview capture starts across close/reopen until the config changes (active finding on `Mutant = "none"`: `Overview` stores only per-session `previews: bool` with no cross-session refusal latch). |
+| `NoOverviewCaptureAfterRefusal` | Once macOS refuses an overview window preview capture (still or live), no further overview window preview capture starts within the session or across close/reopen until the config changes (active finding on `Mutant = "none"`: `Live::poll` drops refusal without notifying `Overview` so selection retries in-session, and `Overview` stores only per-session `previews: bool` with no cross-session refusal latch). |
 | `RefusalClearsSliceQueue` | Any slice refusal latches `Refused` and clears queued and in-flight slice captures. |
 | `RefusedStandsAcrossPreflightFlap` | Transient `CGPreflightScreenCaptureAccess()` flips (`false` -> `true`) never reopen a refused latch. |
-| `StaleRefusalNeverPoisonsFreshEpoch` | A delayed `PhotoError::Refused` reply from an earlier ended epoch never poisons a freshly reopened capture epoch. |
+| `StaleRefusalNeverPoisonsFreshEpoch` | A delayed `PhotoError::Refused` reply from an earlier ended epoch never poisons a freshly reopened slice or cover capture epoch. |
+| `OverviewStaleRefusalNeverPoisonsFreshEpoch` | A pre-reload overview window preview refusal never disables previews in a freshly reloaded config epoch (active finding on `Mutant = "none"`: `Overview::follow` keeps `session.generation` unchanged when previews stay enabled across reload). |
 
-Mutants: `fix_all` (`all_hold`, verifying that a cross-session `overviewAccess` refusal latch resolves `NoOverviewCaptureAfterRefusal` across 312 distinct states), `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`), `drop_delayed_slice_refusal` (`NoSliceCaptureAfterRefusal`), `drop_delayed_cover_refusal` (`NoCoverCaptureAfterRefusal`), `drop_slice_refusal_when_off` (`NoSliceCaptureAfterRefusal`), `drop_cover_refusal_when_off` (`NoCoverCaptureAfterRefusal`), `keep_reload_flag_on_refusal` (`NoCoverCaptureAfterRefusal`), `stale_refusal_poisons_epoch` (`StaleRefusalNeverPoisonsFreshEpoch`).
+Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`), `drop_delayed_slice_refusal` (`NoSliceCaptureAfterRefusal`), `drop_delayed_cover_refusal` (`NoCoverCaptureAfterRefusal`), `drop_slice_refusal_when_off` (`NoSliceCaptureAfterRefusal`), `drop_cover_refusal_when_off` (`NoCoverCaptureAfterRefusal`), `keep_reload_flag_on_refusal` (`NoCoverCaptureAfterRefusal`), `stale_refusal_poisons_epoch` (`StaleRefusalNeverPoisonsFreshEpoch`).
+The runner also checks `Mutant = "fix_all"` (`all_hold`), verifying that a cross-session `overviewAccess` refusal latch, live-refusal propagation, and config-epoch separation on reload satisfy all 7 invariants across 344 distinct states.
 
 ### `cover-morph` (`CoverMorph.tla`)
 
@@ -194,6 +196,7 @@ Source revision last reviewed (`sync-commit`): `2d86ca502124818615a6c79a3cfc0847
 - `FocusLifecycle.tla` bounds the world to 3 windows across 2 apps and `MaxVisits = 4`.
 - `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
 - `CaptureAccess.tla` checks each independent caller (`slice`, `cover`, `overview`) as a disjoint union sharing `configOn`, `preflight`, and `ConfigReload`, abstracts queued slice captures to a small bounded count, tracks one in-flight capture per caller at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
+  Its `overview` branch is scoped to window previews (still photos and live streams); desktop wallpaper capture in `OverviewScreenOS::load_wallpaper` (`overview_screen.rs:164`) runs whenever `may_photograph()` succeeds regardless of `[overview].previews` and is outside this model.
   It does not yet model `ShareableCache` lookup coalescing across a config reload in `slice_screen.rs`, where a post-reload ask that joins an in-flight pre-reload lookup returning `Refused` could receive that refusal under the new epoch.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
 - `SwipeSettle.tla` abstracts wall-clock timeouts (`HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.

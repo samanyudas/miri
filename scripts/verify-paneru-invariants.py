@@ -81,9 +81,13 @@ MODELS = {
             "RefusalClearsSliceQueue",
             "RefusedStandsAcrossPreflightFlap",
             "StaleRefusalNeverPoisonsFreshEpoch",
+            "OverviewStaleRefusalNeverPoisonsFreshEpoch",
         ],
         "properties": [],
-        "findings_on_none": {"NoOverviewCaptureAfterRefusal"},
+        "findings_on_none": {
+            "NoOverviewCaptureAfterRefusal",
+            "OverviewStaleRefusalNeverPoisonsFreshEpoch",
+        },
         "mutants": [
             ("fix_all", "all_hold"),
             ("renewal_ignores_refusal", "breaks:NoSliceCaptureAfterRefusal"),
@@ -381,9 +385,10 @@ def main() -> int:
         states_printed = False
         distinct_states = "?"
         rules_ok = 0
+        findings_seen = 0
         rules_total = len(cfg["invariants"]) + len(cfg["properties"])
         mutants_ok = 0
-        mutants_total = len(cfg["mutants"])
+        mutants_total = sum(1 for _, mode in cfg["mutants"] if mode != "all_hold")
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name != model_name:
                 continue
@@ -395,6 +400,8 @@ def main() -> int:
                 tag = "finding" if verdict == "breaks" and expected == "breaks" else ("ok" if verdict == expected else "UNEXPECTED")
                 if tag == "ok":
                     rules_ok += 1
+                elif tag == "finding":
+                    findings_seen += 1
             elif mutant == "fix_all":
                 expected = "holds"
                 tag = "ok (fix)" if verdict == "holds" else "UNEXPECTED"
@@ -425,8 +432,13 @@ def main() -> int:
                 if m:
                     print(f"            state space (Mutant=fix_all): {m.group(1)} distinct states verified")
                     break
+        rules_cell = (
+            f"{rules_ok}/{rules_total} ({findings_seen} finding{'s' if findings_seen != 1 else ''})"
+            if findings_seen
+            else f"{rules_ok}/{rules_total}"
+        )
         summary_rows.append(
-            f"| `{model_name}` (`{cfg['spec'].name}`) | {distinct_states} | {rules_ok}/{rules_total} | {mutants_ok}/{mutants_total} |"
+            f"| `{model_name}` (`{cfg['spec'].name}`) | {distinct_states} | {rules_cell} | {mutants_ok}/{mutants_total} |"
         )
 
     if args.summary_md:
