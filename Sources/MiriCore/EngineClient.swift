@@ -85,7 +85,6 @@ public enum EngineWindowOperation: Equatable, Sendable {
 }
 
 enum EngineRequest: Equatable, Sendable {
-    case queryState
     case focusWindow(id: Int32)
     case floatWindow(id: Int32)
     case window(EngineWindowOperation)
@@ -96,15 +95,15 @@ protocol EngineTransport: Sendable {
     func queryState(timeout: Duration) async throws -> EngineQueryState
     func send(_ request: EngineRequest, timeout: Duration) async throws
     func openEventStream() -> AsyncStream<MiriDockEngineEvent>
-    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error>
+    func openCLISubscribeStream() -> AsyncThrowingStream<EngineSubscribeEvent, any Error>
 }
 
 extension EngineTransport {
-    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error> {
+    func openCLISubscribeStream() -> AsyncThrowingStream<EngineSubscribeEvent, any Error> {
         AsyncThrowingStream { continuation in
             // Not interface text
             continuation.finish(
-                throwing: EngineClientError.transportFailed("Event JSON streaming not supported."))
+                throwing: EngineClientError.transportFailed("CLI event streaming not supported."))
         }
     }
 }
@@ -168,10 +167,10 @@ public struct EngineClient: Sendable {
         try await transport.send(.window(operation), timeout: requestTimeout)
     }
 
-    /// Opens a single raw engine event JSON stream without auto-reconnecting, failing immediately
+    /// Opens a single typed engine event stream without auto-reconnecting, failing immediately
     /// if the engine Mach service is unavailable. Used by `miri subscribe`.
-    public func subscribeEventJSON() -> AsyncThrowingStream<Data, any Error> {
-        transport.openEventJSONStream()
+    public func subscribeCLIEvents() -> AsyncThrowingStream<EngineSubscribeEvent, any Error> {
+        transport.openCLISubscribeStream()
     }
 
     /// Opens the window overview, or closes an open one.

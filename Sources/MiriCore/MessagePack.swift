@@ -22,16 +22,6 @@ enum MessagePackValue: Equatable, Sendable {
     case binary(Data)
     case array([MessagePackValue])
     case map([MapEntry])
-
-    subscript(key: String) -> MessagePackValue? {
-        guard case .map(let entries) = self else { return nil }
-        for entry in entries {
-            if case .string(let name) = entry.key, name == key {
-                return entry.value
-            }
-        }
-        return nil
-    }
 }
 
 enum MessagePackError: Error, Equatable, Sendable {
@@ -64,24 +54,6 @@ enum MessagePack {
     static func encode(_ value: MessagePackValue) -> Data {
         var out = Data()
         encode(value, into: &out)
-        return out
-    }
-
-    static func decode(_ data: Data) throws -> MessagePackValue {
-        try data.withUnsafeBytes { raw in
-            var reader = MessagePackReader(raw)
-            let value = try reader.decodeValue(depth: 0)
-            if reader.remaining > 0 {
-                throw MessagePackError.trailingBytes(reader.remaining)
-            }
-            return value
-        }
-    }
-
-    /// Serializes a MessagePack value directly into UTF-8 JSON bytes without Foundation `NSNumber` bridging quirks.
-    static func jsonData(from value: MessagePackValue) throws -> Data {
-        var out = Data()
-        try writeJSON(value, into: &out)
         return out
     }
 
@@ -196,75 +168,6 @@ enum MessagePack {
         withUnsafeBytes(of: &be) { bytes in
             out.append(contentsOf: bytes)
         }
-    }
-
-    private static func writeJSON(_ value: MessagePackValue, into out: inout Data) throws {
-        switch value {
-        case .nil:
-            out.append(contentsOf: "null".utf8)
-        case .bool(let flag):
-            out.append(contentsOf: (flag ? "true" : "false").utf8)
-        case .int(let number):
-            out.append(contentsOf: String(number).utf8)
-        case .uint(let number):
-            out.append(contentsOf: String(number).utf8)
-        case .double(let number):
-            guard number.isFinite else { throw MessagePackError.nonFiniteFloat }
-            out.append(contentsOf: String(number).utf8)
-        case .string(let text):
-            writeJSONString(text, into: &out)
-        case .binary(let bytes):
-            out.append(UInt8(ascii: "["))
-            for (index, byte) in bytes.enumerated() {
-                if index > 0 { out.append(UInt8(ascii: ",")) }
-                out.append(contentsOf: String(byte).utf8)
-            }
-            out.append(UInt8(ascii: "]"))
-        case .array(let items):
-            out.append(UInt8(ascii: "["))
-            for (index, item) in items.enumerated() {
-                if index > 0 { out.append(UInt8(ascii: ",")) }
-                try writeJSON(item, into: &out)
-            }
-            out.append(UInt8(ascii: "]"))
-        case .map(let entries):
-            out.append(UInt8(ascii: "{"))
-            for (index, entry) in entries.enumerated() {
-                guard case .string(let name) = entry.key else {
-                    throw MessagePackError.nonStringMapKey
-                }
-                if index > 0 { out.append(UInt8(ascii: ",")) }
-                writeJSONString(name, into: &out)
-                out.append(UInt8(ascii: ":"))
-                try writeJSON(entry.value, into: &out)
-            }
-            out.append(UInt8(ascii: "}"))
-        }
-    }
-
-    private static func writeJSONString(_ text: String, into out: inout Data) {
-        out.append(UInt8(ascii: "\""))
-        for byte in text.utf8 {
-            switch byte {
-            case UInt8(ascii: "\""): out.append(contentsOf: "\\\"".utf8)
-            case UInt8(ascii: "\\"): out.append(contentsOf: "\\\\".utf8)
-            case 0x08: out.append(contentsOf: "\\b".utf8)
-            case 0x0C: out.append(contentsOf: "\\f".utf8)
-            case 0x0A: out.append(contentsOf: "\\n".utf8)
-            case 0x0D: out.append(contentsOf: "\\r".utf8)
-            case 0x09: out.append(contentsOf: "\\t".utf8)
-            case 0x00...0x1F:
-                let hex = "0123456789abcdef"
-                let hi = hex.utf8[hex.utf8.index(hex.utf8.startIndex, offsetBy: Int(byte >> 4))]
-                let lo = hex.utf8[hex.utf8.index(hex.utf8.startIndex, offsetBy: Int(byte & 0x0F))]
-                out.append(contentsOf: [
-                    UInt8(ascii: "\\"), UInt8(ascii: "u"), UInt8(ascii: "0"), UInt8(ascii: "0"), hi, lo,
-                ])
-            default:
-                out.append(byte)
-            }
-        }
-        out.append(UInt8(ascii: "\""))
     }
 }
 
@@ -496,7 +399,7 @@ struct MessagePackReader {
     }
 
     /// Reads a map key as a raw byte slice when it is a string, or skips it and returns `nil` when it is another
-    /// valid MessagePack type (matching `MessagePackValue.subscript(key:)` on outer envelopes).
+    /// valid MessagePack type (ignoring non-string keys on outer envelopes).
     @inline(__always)
     mutating func readOptionalStringKeySlice(depth: Int) throws -> UnsafeRawBufferPointer? {
         guard depth < MessagePack.maxDepth else { throw MessagePackError.nestingTooDeep }
@@ -645,103 +548,5 @@ struct MessagePackReader {
             }
             try skipValue(depth: depth, requireJSONCompatible: requireJSONCompatible)
         }
-    }
-
-    mutating func decodeValue(depth: Int) throws -> MessagePackValue {
-        guard depth < MessagePack.maxDepth else { throw MessagePackError.nestingTooDeep }
-        let marker = try readByte()
-        switch marker {
-        case 0x00...0x7F:
-            return .uint(UInt64(marker))
-        case 0x80...0x8F:
-            return try decodeMap(count: Int(marker & 0x0F), depth: depth + 1)
-        case 0x90...0x9F:
-            return try decodeArray(count: Int(marker & 0x0F), depth: depth + 1)
-        case 0xA0...0xBF:
-            return .string(try decodeStringBytes(Int(marker & 0x1F)))
-        case 0xC0:
-            return .nil
-        case 0xC2:
-            return .bool(false)
-        case 0xC3:
-            return .bool(true)
-        case 0xC4:
-            return .binary(Data(try readSlice(Int(try readByte()))))
-        case 0xC5:
-            return .binary(Data(try readSlice(Int(try readUInt16BE()))))
-        case 0xC6:
-            return .binary(Data(try readSlice(Int(try readUInt32BE()))))
-        case 0xCA:
-            let bits = try readUInt32BE()
-            return .double(Double(Float(bitPattern: bits)))
-        case 0xCB:
-            let bits = try readUInt64BE()
-            return .double(Double(bitPattern: bits))
-        case 0xCC:
-            return .uint(UInt64(try readByte()))
-        case 0xCD:
-            return .uint(UInt64(try readUInt16BE()))
-        case 0xCE:
-            return .uint(UInt64(try readUInt32BE()))
-        case 0xCF:
-            return .uint(try readUInt64BE())
-        case 0xD0:
-            return .int(Int64(Int8(bitPattern: try readByte())))
-        case 0xD1:
-            return .int(Int64(Int16(bitPattern: try readUInt16BE())))
-        case 0xD2:
-            return .int(Int64(Int32(bitPattern: try readUInt32BE())))
-        case 0xD3:
-            return .int(Int64(bitPattern: try readUInt64BE()))
-        case 0xD9:
-            return .string(try decodeStringBytes(Int(try readByte())))
-        case 0xDA:
-            return .string(try decodeStringBytes(Int(try readUInt16BE())))
-        case 0xDB:
-            return .string(try decodeStringBytes(Int(try readUInt32BE())))
-        case 0xDC:
-            return try decodeArray(count: Int(try readUInt16BE()), depth: depth + 1)
-        case 0xDD:
-            return try decodeArray(count: Int(try readUInt32BE()), depth: depth + 1)
-        case 0xDE:
-            return try decodeMap(count: Int(try readUInt16BE()), depth: depth + 1)
-        case 0xDF:
-            return try decodeMap(count: Int(try readUInt32BE()), depth: depth + 1)
-        case 0xE0...0xFF:
-            return .int(Int64(Int8(bitPattern: marker)))
-        default:
-            throw MessagePackError.unsupportedFormat(marker)
-        }
-    }
-
-    private mutating func decodeStringBytes(_ count: Int) throws -> String {
-        let slice = try readSlice(count)
-        if slice.isEmpty { return "" }
-        guard Self.isValidUTF8(slice) else {
-            throw MessagePackError.invalidUTF8
-        }
-        return String(decoding: slice, as: UTF8.self)
-    }
-
-    private mutating func decodeArray(count: Int, depth: Int) throws -> MessagePackValue {
-        guard count >= 0, count <= remaining else { throw MessagePackError.unexpectedEOF }
-        var items: [MessagePackValue] = []
-        items.reserveCapacity(min(count, 1_024))
-        for _ in 0..<count {
-            items.append(try decodeValue(depth: depth))
-        }
-        return .array(items)
-    }
-
-    private mutating func decodeMap(count: Int, depth: Int) throws -> MessagePackValue {
-        guard count >= 0, count <= remaining / 2 else { throw MessagePackError.unexpectedEOF }
-        var entries: [MessagePackValue.MapEntry] = []
-        entries.reserveCapacity(min(count, 256))
-        for _ in 0..<count {
-            let key = try decodeValue(depth: depth)
-            let val = try decodeValue(depth: depth)
-            entries.append(.init(key, val))
-        }
-        return .map(entries)
     }
 }

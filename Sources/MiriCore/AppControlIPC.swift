@@ -207,12 +207,6 @@ public protocol AppControlClient: Sendable {
     func send(_ request: AppControlRequest, timeout: Duration) async throws -> AppControlResponse
 }
 
-extension AppControlClient {
-    public func send(_ request: AppControlRequest) async throws -> AppControlResponse {
-        try await send(request, timeout: .seconds(5))
-    }
-}
-
 private let maxControlFrameBytes = 1 << 20  // 1 MiB
 private let appControlClientQueue = DispatchQueue(
     label: "io.github.samanyudas.miri.app-control-client", qos: .userInitiated, attributes: .concurrent)
@@ -340,7 +334,6 @@ public final class UnixAppControlClient: AppControlClient, Sendable {
 /// Owner-only (`0600`, same-UID `getpeereid`) POSIX `AF_UNIX` server hosted by `Miri.app`.
 public final class UnixAppControlServer: Sendable {
     private static let maxConcurrentConnections = 16
-    private static let defaultConnectionTimeout: Duration = .seconds(5)
 
     private struct State {
         var listenFD: Int32 = -1

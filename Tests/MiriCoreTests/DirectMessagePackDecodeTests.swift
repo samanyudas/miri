@@ -173,7 +173,7 @@ private func makeRealistic30WindowOnScreenEventPayload() -> Data {
 }
 
 struct DirectMessagePackDecodeTests {
-    @Test func randomizedQueryStatesMatchLegacyTripleCodecExactly() throws {
+    @Test func randomizedQueryStatesRoundTripDirectlyWithUnknownFieldsSkipped() throws {
         var rng = SplitMix64(state: 0x5155_4552_5931)
         let strings = [
             "",
@@ -190,14 +190,15 @@ struct DirectMessagePackDecodeTests {
         }
 
         func randomUnknownValue(depth: Int) -> MessagePackValue {
-            let kind = depth >= 2 ? rng.nextInt(5) : rng.nextInt(7)
+            let kind = depth >= 2 ? rng.nextInt(6) : rng.nextInt(8)
             switch kind {
             case 0: return .nil
             case 1: return .bool(rng.nextBool())
             case 2: return .uint(rng.next() % 100_000)
             case 3: return .int(-Int64(rng.next() % 100_000) - 1)
             case 4: return .string(randomString())
-            case 5:
+            case 5: return .binary(Data([0x00, 0x7F, 0xFF]))
+            case 6:
                 let count = rng.nextInt(3)
                 return .array((0..<count).map { _ in randomUnknownValue(depth: depth + 1) })
             default:
@@ -206,225 +207,324 @@ struct DirectMessagePackDecodeTests {
             }
         }
 
-        func maybeAddOptional(
+        func maybeAddOptional<T>(
             _ entries: inout [MessagePackValue.MapEntry],
             key: String,
-            value: () -> MessagePackValue
-        ) {
+            make: () -> (T, MessagePackValue)
+        ) -> T? {
             switch rng.nextInt(3) {
-            case 0: return  // omitted
-            case 1: entries.append(.init(.string(key), .nil))
-            default: entries.append(.init(.string(key), value()))
+            case 0: return nil
+            case 1:
+                entries.append(.init(.string(key), .nil))
+                return nil
+            default:
+                let (swiftVal, wireVal) = make()
+                entries.append(.init(.string(key), wireVal))
+                return swiftVal
             }
         }
 
-        func randomInt32() -> MessagePackValue {
+        func randomInt32() -> (Int32, MessagePackValue) {
             switch rng.nextInt(5) {
-            case 0: return .int(Int64(Int32.min))
-            case 1: return .int(Int64(Int32.max))
-            case 2: return .int(0)
-            case 3: return .int(-Int64(rng.next() % 50_000) - 1)
-            default: return .uint(rng.next() % 50_000)
+            case 0: return (Int32.min, .int(Int64(Int32.min)))
+            case 1: return (Int32.max, .int(Int64(Int32.max)))
+            case 2: return (0, .int(0))
+            case 3:
+                let v = -Int32(rng.next() % 50_000) - 1
+                return (v, .int(Int64(v)))
+            default:
+                let v = Int32(rng.next() % 50_000)
+                return (v, .uint(UInt64(v)))
             }
         }
 
-        func randomUInt32() -> MessagePackValue {
+        func randomUInt32() -> (UInt32, MessagePackValue) {
             switch rng.nextInt(4) {
-            case 0: return .uint(0)
-            case 1: return .uint(UInt64(UInt32.max))
-            case 2: return .int(Int64(rng.next() % 50_000))
-            default: return .uint(rng.next() % 100_000)
+            case 0: return (0, .uint(0))
+            case 1: return (UInt32.max, .uint(UInt64(UInt32.max)))
+            case 2:
+                let v = UInt32(rng.next() % 50_000)
+                return (v, .int(Int64(v)))
+            default:
+                let v = UInt32(rng.next() % 100_000)
+                return (v, .uint(UInt64(v)))
             }
         }
 
-        func randomUInt64() -> MessagePackValue {
+        func randomUInt64() -> (UInt64, MessagePackValue) {
             switch rng.nextInt(4) {
-            case 0: return .uint(0)
-            case 1: return .uint(UInt64.max)
-            case 2: return .int(Int64(rng.next() % 50_000))
-            default: return .uint(rng.next())
+            case 0: return (0, .uint(0))
+            case 1: return (UInt64.max, .uint(UInt64.max))
+            case 2:
+                let v = rng.next() % 50_000
+                return (v, .int(Int64(v)))
+            default:
+                let v = rng.next()
+                return (v, .uint(v))
             }
         }
 
-        func randomFrame() -> MessagePackValue {
+        func randomFrame() -> (EngineQueryState.Frame, MessagePackValue) {
+            let (x, xWire) = randomInt32()
+            let (width, widthWire) = randomInt32()
             var entries: [MessagePackValue.MapEntry] = [
-                .init(.string("x"), randomInt32()),
-                .init(.string("width"), randomInt32()),
+                .init(.string("x"), xWire),
+                .init(.string("width"), widthWire),
             ]
-            maybeAddOptional(&entries, key: "y", value: randomInt32)
-            maybeAddOptional(&entries, key: "height", value: randomInt32)
+            let y = maybeAddOptional(&entries, key: "y", make: randomInt32) ?? 0
+            let height = maybeAddOptional(&entries, key: "height", make: randomInt32) ?? 0
             if rng.nextBool() {
                 entries.append(.init(.string("unknown_frame"), randomUnknownValue(depth: 0)))
             }
-            return .map(entries)
+            return (EngineQueryState.Frame(x: Int(x), y: Int(y), width: Int(width), height: Int(height)), .map(entries))
         }
 
-        func randomWindow() -> MessagePackValue {
-            var entries: [MessagePackValue.MapEntry] = [
-                .init(.string("window_id"), randomInt32())
-            ]
-            maybeAddOptional(&entries, key: "bundle_id") { .string(randomString()) }
-            maybeAddOptional(&entries, key: "app_name") { .string(randomString()) }
-            maybeAddOptional(&entries, key: "title") { .string(randomString()) }
-            maybeAddOptional(&entries, key: "role") { .string(randomString()) }
-            maybeAddOptional(&entries, key: "subrole") { .string(randomString()) }
-            maybeAddOptional(&entries, key: "focused") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "floating") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "minimized") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "visible") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "column", value: randomUInt32)
-            maybeAddOptional(&entries, key: "row", value: randomUInt32)
-            maybeAddOptional(&entries, key: "column_active") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "frame", value: randomFrame)
-            maybeAddOptional(&entries, key: "auto_floats") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "manual_override") { .bool(rng.nextBool()) }
+        func randomWindow() -> (EngineQueryState.Window, MessagePackValue) {
+            let (windowId, windowIdWire) = randomInt32()
+            var entries: [MessagePackValue.MapEntry] = [.init(.string("window_id"), windowIdWire)]
+            let bundleId =
+                maybeAddOptional(&entries, key: "bundle_id") {
+                    let s = randomString()
+                    return (s, .string(s))
+                } ?? ""
+            let appName =
+                maybeAddOptional(&entries, key: "app_name") {
+                    let s = randomString()
+                    return (s, .string(s))
+                } ?? ""
+            let title =
+                maybeAddOptional(&entries, key: "title") {
+                    let s = randomString()
+                    return (s, .string(s))
+                } ?? ""
+            let role = maybeAddOptional(&entries, key: "role") {
+                let s = randomString()
+                return (s, .string(s))
+            }
+            let subrole = maybeAddOptional(&entries, key: "subrole") {
+                let s = randomString()
+                return (s, .string(s))
+            }
+            let focused =
+                maybeAddOptional(&entries, key: "focused") {
+                    let b = rng.nextBool()
+                    return (b, .bool(b))
+                } ?? false
+            let floating =
+                maybeAddOptional(&entries, key: "floating") {
+                    let b = rng.nextBool()
+                    return (b, .bool(b))
+                } ?? false
+            let minimized =
+                maybeAddOptional(&entries, key: "minimized") {
+                    let b = rng.nextBool()
+                    return (b, .bool(b))
+                } ?? false
+            let visible =
+                maybeAddOptional(&entries, key: "visible") {
+                    let b = rng.nextBool()
+                    return (b, .bool(b))
+                } ?? false
+            let column = maybeAddOptional(&entries, key: "column", make: randomUInt32)
+            let row = maybeAddOptional(&entries, key: "row", make: randomUInt32)
+            let columnActive = maybeAddOptional(&entries, key: "column_active") {
+                let b = rng.nextBool()
+                return (b, .bool(b))
+            }
+            let frame = maybeAddOptional(&entries, key: "frame", make: randomFrame)
+            let autoFloats = maybeAddOptional(&entries, key: "auto_floats") {
+                let b = rng.nextBool()
+                return (b, .bool(b))
+            }
+            let manualOverride = maybeAddOptional(&entries, key: "manual_override") {
+                let b = rng.nextBool()
+                return (b, .bool(b))
+            }
+            var displayId: UInt32?
             if rng.nextBool() {
+                let (d, dWire) = randomUInt32()
+                displayId = d
                 entries.append(.init(.string("tabbed"), .bool(rng.nextBool())))
-                entries.append(.init(.string("display_id"), randomUInt32()))
+                entries.append(.init(.string("display_id"), dWire))
                 entries.append(.init(.string("future_window_field"), randomUnknownValue(depth: 0)))
             }
-            return .map(entries)
+            let expected = EngineQueryState.Window(
+                windowId: windowId, bundleId: bundleId, appName: appName, title: title, role: role, subrole: subrole,
+                focused: focused, floating: floating, minimized: minimized, visible: visible, column: column, row: row,
+                columnActive: columnActive, frame: frame, autoFloats: autoFloats, manualOverride: manualOverride,
+                displayId: displayId)
+            return (expected, .map(entries))
         }
 
-        func randomWorkspace() -> MessagePackValue {
-            let winCount = rng.nextInt(6)
-            var entries: [MessagePackValue.MapEntry] = [
-                .init(.string("windows"), .array((0..<winCount).map { _ in randomWindow() }))
-            ]
-            maybeAddOptional(&entries, key: "number", value: randomUInt32)
-            maybeAddOptional(&entries, key: "native_workspace_id", value: randomUInt64)
-            maybeAddOptional(&entries, key: "active") { .bool(rng.nextBool()) }
-            maybeAddOptional(&entries, key: "shown") { .bool(rng.nextBool()) }
+        func randomWorkspace() -> (EngineQueryState.Workspace, MessagePackValue) {
+            let winPairs = (0..<rng.nextInt(6)).map { _ in randomWindow() }
+            var entries: [MessagePackValue.MapEntry] = [.init(.string("windows"), .array(winPairs.map(\.1)))]
+            let number = maybeAddOptional(&entries, key: "number", make: randomUInt32) ?? 0
+            let nativeWorkspaceId = maybeAddOptional(&entries, key: "native_workspace_id", make: randomUInt64) ?? 0
+            let active =
+                maybeAddOptional(&entries, key: "active") {
+                    let b = rng.nextBool()
+                    return (b, .bool(b))
+                } ?? false
+            let shown =
+                maybeAddOptional(&entries, key: "shown") {
+                    let b = rng.nextBool()
+                    return (b, .bool(b))
+                } ?? false
             if rng.nextBool() {
                 entries.append(.init(.string("extra_ws"), randomUnknownValue(depth: 0)))
             }
-            return .map(entries)
+            let expected = EngineQueryState.Workspace(
+                number: number, nativeWorkspaceId: nativeWorkspaceId, active: active, shown: shown,
+                windows: winPairs.map(\.0))
+            return (expected, .map(entries))
         }
 
-        func randomActive() -> MessagePackValue {
+        func randomActive() -> (EngineQueryState.Active, MessagePackValue) {
             var entries: [MessagePackValue.MapEntry] = []
-            maybeAddOptional(&entries, key: "display_id", value: randomUInt32)
-            maybeAddOptional(&entries, key: "native_workspace_id", value: randomUInt64)
-            maybeAddOptional(&entries, key: "virtual_workspace_number", value: randomUInt32)
-            maybeAddOptional(&entries, key: "focused_window_id", value: randomInt32)
+            let displayId = maybeAddOptional(&entries, key: "display_id", make: randomUInt32)
+            let nativeWorkspaceId = maybeAddOptional(&entries, key: "native_workspace_id", make: randomUInt64)
+            let virtualWorkspaceNumber = maybeAddOptional(&entries, key: "virtual_workspace_number", make: randomUInt32)
+            let focusedWindowId = maybeAddOptional(&entries, key: "focused_window_id", make: randomInt32)
+            var focusedBundleId: String?
+            var focusedAppName: String?
+            var focusedWindowTitle: String?
             if rng.nextBool() {
-                entries.append(.init(.string("focused_bundle_id"), .string(randomString())))
-                entries.append(.init(.string("focused_app_name"), .string(randomString())))
-                entries.append(.init(.string("focused_window_title"), .string(randomString())))
+                focusedBundleId = randomString()
+                focusedAppName = randomString()
+                focusedWindowTitle = randomString()
+                entries.append(.init(.string("focused_bundle_id"), .string(focusedBundleId!)))
+                entries.append(.init(.string("focused_app_name"), .string(focusedAppName!)))
+                entries.append(.init(.string("focused_window_title"), .string(focusedWindowTitle!)))
             }
-            return .map(entries)
+            let expected = EngineQueryState.Active(
+                displayId: displayId, nativeWorkspaceId: nativeWorkspaceId,
+                virtualWorkspaceNumber: virtualWorkspaceNumber, focusedWindowId: focusedWindowId,
+                focusedBundleId: focusedBundleId, focusedAppName: focusedAppName,
+                focusedWindowTitle: focusedWindowTitle)
+            return (expected, .map(entries))
         }
 
         for _ in 0..<200 {
-            let wsCount = rng.nextInt(4)
+            let wsPairs = (0..<rng.nextInt(4)).map { _ in randomWorkspace() }
             var stateEntries: [MessagePackValue.MapEntry] = [
-                .init(.string("virtual_workspaces"), .array((0..<wsCount).map { _ in randomWorkspace() }))
+                .init(.string("virtual_workspaces"), .array(wsPairs.map(\.1)))
             ]
-            maybeAddOptional(&stateEntries, key: "active", value: randomActive)
+            let active = maybeAddOptional(&stateEntries, key: "active", make: randomActive) ?? EngineQueryState.Active()
+            var timestamp: UInt64 = 0
             if rng.nextBool() {
+                timestamp = rng.next()
                 stateEntries.append(.init(.string("version"), .uint(1)))
-                stateEntries.append(.init(.string("timestamp"), .uint(rng.next())))
+                stateEntries.append(.init(.string("timestamp"), .uint(timestamp)))
                 stateEntries.append(.init(.string("extra_state"), randomUnknownValue(depth: 0)))
             }
             var queryEntries: [MessagePackValue.MapEntry] = [.init(.string("State"), .map(stateEntries))]
             if rng.nextBool() {
                 queryEntries.insert(.init(.string("extra_query"), randomUnknownValue(depth: 0)), at: 0)
             }
-            let envelope: MessagePackValue = .map([.init(.string("Query"), .map(queryEntries))])
-            let bytes = MessagePack.encode(envelope)
-
-            let legacyJSON = try PaneruWire.decodeQueryStateJSON(bytes)
-            let legacyState = try EngineQueryState(json: legacyJSON)
-            let directState = try PaneruWire.decodeQueryState(bytes)
-            #expect(directState == legacyState)
+            let bytes = MessagePack.encode(.map([.init(.string("Query"), .map(queryEntries))]))
+            let expected = EngineQueryState(active: active, virtualWorkspaces: wsPairs.map(\.0), timestamp: timestamp)
+            #expect(try PaneruWire.decodeQueryState(bytes) == expected)
         }
     }
 
-    @Test func randomizedSubscribeEventsMatchLegacyTripleCodecExactly() throws {
+    @Test func decodesAllDockAndCLISubscribeEventsDirectly() throws {
+        // 1. Bare string & non-map envelopes
+        #expect(
+            try PaneruWire.decodeSubscribeEvent(MessagePack.encode(.string("window_focused")))
+                == .windowFocused(windowId: nil))
+        #expect(
+            try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("window_focused")))
+                == .windowFocused(windowId: nil, bundleId: nil, title: nil))
+        #expect(
+            try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("display_changed")))
+                == .displayChanged(displayId: nil))
+        #expect(try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("on_screen_changed"))) == nil)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("windows_changed"))) == nil)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("virtual_workspace_changed"))) == nil)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("window_title_changed"))) == nil)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("cheat_sheet_hold"))) == nil)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(MessagePack.encode(.string("future_event"))) == nil)
+
+        // 2. All 6 allowlisted CLI events + ignored events with structured map payloads
+        let activeWire: MessagePackValue = .map([
+            .init(.string("display_id"), .uint(2)),
+            .init(.string("native_workspace_id"), .uint(9)),
+            .init(.string("virtual_workspace_number"), .uint(1)),
+            .init(.string("focused_window_id"), .int(55)),
+            .init(.string("focused_bundle_id"), .string("com.apple.Safari")),
+            .init(.string("focused_app_name"), .string("Safari")),
+            .init(.string("focused_window_title"), .string("Docs")),
+        ])
+        let expectedActive = EngineQueryState.Active(
+            displayId: 2, nativeWorkspaceId: 9, virtualWorkspaceNumber: 1, focusedWindowId: 55,
+            focusedBundleId: "com.apple.Safari", focusedAppName: "Safari", focusedWindowTitle: "Docs")
+
+        let windowsChangedBytes = MessagePack.encode(
+            .map([
+                .init(
+                    .string("windows_changed"),
+                    .map([
+                        .init(.string("virtual_workspace_number"), .uint(1)),
+                        .init(.string("active"), activeWire),
+                    ]))
+            ]))
+        #expect(try PaneruWire.decodeSubscribeEvent(windowsChangedBytes) == .layoutChanged)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(windowsChangedBytes) == .windowsChanged(active: expectedActive))
+
+        let stripChangedBytes = MessagePack.encode(
+            .map([.init(.string("virtual_workspace_changed"), .map([.init(.string("active"), activeWire)]))]))
+        #expect(try PaneruWire.decodeSubscribeEvent(stripChangedBytes) == .layoutChanged)
+        #expect(try PaneruWire.decodeCLISubscribeEvent(stripChangedBytes) == .stripChanged(active: expectedActive))
+
+        let titleChangedBytes = MessagePack.encode(
+            .map([
+                .init(
+                    .string("window_title_changed"),
+                    .map([
+                        .init(.string("window_id"), .int(77)),
+                        .init(.string("title"), .string("New Title 🚀")),
+                    ]))
+            ]))
+        #expect(try PaneruWire.decodeSubscribeEvent(titleChangedBytes) == .layoutChanged)
+        #expect(
+            try PaneruWire.decodeCLISubscribeEvent(titleChangedBytes)
+                == .windowTitleChanged(windowId: 77, title: "New Title 🚀"))
+
+        // Missing required fields in CLI events return nil cleanly rather than failing the stream.
+        let incompleteTitle = MessagePack.encode(
+            .map([.init(.string("window_title_changed"), .map([.init(.string("window_id"), .int(77))]))]))
+        #expect(try PaneruWire.decodeCLISubscribeEvent(incompleteTitle) == nil)
+        let incompleteOnScreen = MessagePack.encode(
+            .map([.init(.string("on_screen_changed"), .map([.init(.string("active"), activeWire)]))]))
+        #expect(try PaneruWire.decodeCLISubscribeEvent(incompleteOnScreen) == nil)
+
+        let displayChangedBytes = MessagePack.encode(
+            .map([.init(.string("display_changed"), .map([.init(.string("display_id"), .uint(3))]))]))
+        #expect(try PaneruWire.decodeCLISubscribeEvent(displayChangedBytes) == .displayChanged(displayId: 3))
+
+        // Realistic 30-window payloads decode cleanly on both dock and CLI paths.
+        let statePayload = makeRealistic30WindowQueryStatePayload()
+        let directState = try PaneruWire.decodeQueryState(statePayload)
+        #expect(directState.virtualWorkspaces.flatMap(\.windows).count == 30)
+
+        let eventPayload = makeRealistic30WindowOnScreenEventPayload()
+        #expect(try PaneruWire.decodeSubscribeEvent(eventPayload) == .onScreenChanged(focusedWindowId: 1_003))
+        if case .onScreenChanged(let active, let windows) = try PaneruWire.decodeCLISubscribeEvent(eventPayload) {
+            #expect(active.focusedWindowId == 1_003)
+            #expect(windows.count == 30)
+        } else {
+            Issue.record("Expected CLI onScreenChanged event with 30 windows")
+        }
+
+        // Random raw bytes must never crash either decoder.
         var rng = SplitMix64(state: 0x4556_454E_5431)
-        let tags = [
-            "window_focused",
-            "on_screen_changed",
-            "cheat_sheet_hold",
-            "virtual_workspace_changed",
-            "windows_changed",
-            "window_title_changed",
-            "display_changed",
-            "future_event_variant",
-        ]
-
-        for _ in 0..<250 {
-            let tag = tags[rng.nextInt(tags.count)]
-            let payloadValue: MessagePackValue
-            switch rng.nextInt(5) {
-            case 0:
-                // Bare string unit variant
-                payloadValue = .string(tag)
-            case 1:
-                // Non-map payload
-                payloadValue = .map([.init(.string(tag), rng.nextBool() ? .nil : .uint(rng.next() % 1_000))])
-            default:
-                // Structured map payload
-                var fields: [MessagePackValue.MapEntry] = []
-                switch tag {
-                case "window_focused":
-                    switch rng.nextInt(3) {
-                    case 0: break
-                    case 1: fields.append(.init(.string("window_id"), .nil))
-                    default:
-                        fields.append(
-                            .init(
-                                .string("window_id"),
-                                .int(Int64(Int32(bitPattern: UInt32(truncatingIfNeeded: rng.next()))))))
-                    }
-                    fields.append(.init(.string("bundle_id"), .string("org.example")))
-                    fields.append(.init(.string("title"), .string("Title 🚀")))
-                case "on_screen_changed":
-                    let count = rng.nextInt(4)
-                    fields.append(
-                        .init(
-                            .string("windows"),
-                            .array((0..<count).map { makeRealisticWindowValue(index: $0, focused: $0 == 0) })))
-                    switch rng.nextInt(3) {
-                    case 0: break
-                    case 1: fields.append(.init(.string("active"), .nil))
-                    default:
-                        var activeFields: [MessagePackValue.MapEntry] = [
-                            .init(.string("display_id"), .uint(1)),
-                            .init(.string("focused_app_name"), .string("Safari")),
-                        ]
-                        switch rng.nextInt(3) {
-                        case 0: break
-                        case 1: activeFields.append(.init(.string("focused_window_id"), .nil))
-                        default:
-                            activeFields.append(
-                                .init(.string("focused_window_id"), .int(Int64(rng.next() % 10_000))))
-                        }
-                        fields.append(.init(.string("active"), .map(activeFields)))
-                    }
-                case "cheat_sheet_hold":
-                    for field in ["visible", "shift", "command"] {
-                        switch rng.nextInt(3) {
-                        case 0: break
-                        case 1: fields.append(.init(.string(field), .nil))
-                        default: fields.append(.init(.string(field), .bool(rng.nextBool())))
-                        }
-                    }
-                    if rng.nextBool() {
-                        fields.append(.init(.string("extra"), .uint(rng.next() % 10)))
-                    }
-                default:
-                    fields.append(.init(.string("display_id"), rng.nextBool() ? .nil : .uint(2)))
-                    fields.append(.init(.string("nested"), .array([.bool(true), .double(1.5), .string("ok")])))
-                }
-                payloadValue = .map([.init(.string(tag), .map(fields))])
-            }
-
-            let bytes = MessagePack.encode(payloadValue)
-            let legacyJSON = try PaneruWire.decodeSubscribeEventJSON(bytes)
-            let legacyEvent = try #require(MiriDockEngineEvent.parse(line: legacyJSON))
-            let directEvent = try PaneruWire.decodeSubscribeEvent(bytes)
-            #expect(directEvent == legacyEvent)
+        for _ in 0..<300 {
+            let len = rng.nextInt(48)
+            let raw = Data((0..<len).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
+            _ = try? PaneruWire.decodeQueryState(raw)
+            _ = try? PaneruWire.decodeSubscribeEvent(raw)
+            _ = try? PaneruWire.decodeCLISubscribeEvent(raw)
         }
     }
 
@@ -455,9 +555,7 @@ struct DirectMessagePackDecodeTests {
                 + "a57769647468cd0320"
                 + "a6686569676874d30000000000000258"
         )
-        let legacy = try EngineQueryState(json: PaneruWire.decodeQueryStateJSON(raw))
         let direct = try PaneruWire.decodeQueryState(raw)
-        #expect(direct == legacy)
         #expect(direct.active.displayId == 7)
         #expect(direct.active.nativeWorkspaceId == 42)
         #expect(direct.active.virtualWorkspaceNumber == 3)
@@ -776,78 +874,16 @@ struct DirectMessagePackDecodeTests {
                 MessagePack.encode(
                     .map([.init(.string("cheat_sheet_hold"), .map([.init(.string("visible"), .string("yes"))]))])))
         }
-    }
-
-    @Test func directDecodeTimingComparisonOnRealistic30WindowPayloads() throws {
-        let statePayload = makeRealistic30WindowQueryStatePayload()
-        let eventPayload = makeRealistic30WindowOnScreenEventPayload()
-
-        let legacyState = try EngineQueryState(json: PaneruWire.decodeQueryStateJSON(statePayload))
-        let directState = try PaneruWire.decodeQueryState(statePayload)
-        #expect(directState == legacyState)
-        #expect(directState.virtualWorkspaces.flatMap(\.windows).count == 30)
-
-        let legacyEvent = try #require(
-            MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(eventPayload)))
-        let directEvent = try PaneruWire.decodeSubscribeEvent(eventPayload)
-        #expect(directEvent == legacyEvent)
-        #expect(directEvent == .onScreenChanged(focusedWindowId: 1_003))
-
-        let iterations = 500
-        let clock = ContinuousClock()
-
-        // Warm up
-        for _ in 0..<20 {
-            _ = try EngineQueryState(json: PaneruWire.decodeQueryStateJSON(statePayload))
-            _ = try PaneruWire.decodeQueryState(statePayload)
-            _ = MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(eventPayload))
-            _ = try PaneruWire.decodeSubscribeEvent(eventPayload)
+        #expect(throws: EngineClientError.self) {
+            _ = try PaneruWire.decodeCLISubscribeEvent(
+                MessagePack.encode(
+                    .map([.init(.string("window_title_changed"), .map([.init(.string("window_id"), .string("bad"))]))]))
+            )
         }
-
-        let legacyStateElapsed = try clock.measure {
-            for _ in 0..<iterations {
-                _ = try EngineQueryState(json: PaneruWire.decodeQueryStateJSON(statePayload))
-            }
+        #expect(throws: EngineClientError.self) {
+            _ = try PaneruWire.decodeCLISubscribeEvent(
+                MessagePack.encode(
+                    .map([.init(.string("display_changed"), .map([.init(.string("display_id"), .int(-1))]))])))
         }
-        let directStateElapsed = try clock.measure {
-            for _ in 0..<iterations {
-                _ = try PaneruWire.decodeQueryState(statePayload)
-            }
-        }
-
-        let legacyEventElapsed = try clock.measure {
-            for _ in 0..<iterations {
-                _ = MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(eventPayload))
-            }
-        }
-        let directEventElapsed = try clock.measure {
-            for _ in 0..<iterations {
-                _ = try PaneruWire.decodeSubscribeEvent(eventPayload)
-            }
-        }
-
-        func microseconds(_ duration: Duration) -> Double {
-            let (s, a) = duration.components
-            return Double(s) * 1_000_000.0 + Double(a) / 1_000_000_000_000.0
-        }
-
-        let legacyStateUs = microseconds(legacyStateElapsed) / Double(iterations)
-        let directStateUs = microseconds(directStateElapsed) / Double(iterations)
-        let stateSpeedup = legacyStateUs / max(directStateUs, 0.001)
-
-        let legacyEventUs = microseconds(legacyEventElapsed) / Double(iterations)
-        let directEventUs = microseconds(directEventElapsed) / Double(iterations)
-        let eventSpeedup = legacyEventUs / max(directEventUs, 0.001)
-
-        print(
-            String(
-                format:
-                    "[DirectMessagePackDecode] 30-win QueryState (%d B): legacy=%.1f us/op direct=%.1f us/op (%.2fx faster)",
-                statePayload.count, legacyStateUs, directStateUs, stateSpeedup))
-        print(
-            String(
-                format:
-                    "[DirectMessagePackDecode] 30-win OnScreenChanged (%d B): legacy=%.1f us/op direct=%.1f us/op (%.2fx faster)",
-                eventPayload.count, legacyEventUs, directEventUs, eventSpeedup))
     }
 }

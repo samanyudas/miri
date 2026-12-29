@@ -6,150 +6,69 @@ import Testing
 
 @Suite("Miri dock")
 struct MiriDockTests {
-    private static let sampleStateJSON = Data(
-        """
-        {
-          "version": 1,
-          "timestamp": 100,
-          "active": {
-            "display_id": 1,
-            "native_workspace_id": 10,
-            "virtual_workspace_number": 1,
-            "focused_window_id": 202,
-            "focused_bundle_id": "com.apple.Safari",
-            "focused_app_name": "Safari",
-            "focused_window_title": "Docs"
-          },
-          "virtual_workspaces": [
-            {
-              "number": 1,
-              "native_workspace_id": 10,
-              "active": true,
-              "shown": true,
-              "windows": [
-                {
-                  "window_id": 101,
-                  "bundle_id": "com.apple.Terminal",
-                  "app_name": "Terminal",
-                  "title": "zsh",
-                  "focused": false,
-                  "floating": false,
-                  "display_id": 1,
-                  "frame": { "x": -900, "y": 30, "width": 700, "height": 900 },
-                  "visible": false,
-                  "column": 0,
-                  "row": 0
-                },
-                {
-                  "window_id": 201,
-                  "bundle_id": "com.apple.Safari",
-                  "app_name": "Safari",
-                  "title": "GitHub",
-                  "focused": false,
-                  "floating": false,
-                  "display_id": 1,
-                  "frame": { "x": 10, "y": 30, "width": 700, "height": 450 },
-                  "visible": true,
-                  "column": 1,
-                  "row": 0
-                },
-                {
-                  "window_id": 202,
-                  "bundle_id": "com.apple.Safari",
-                  "app_name": "Safari",
-                  "title": "Docs",
-                  "focused": true,
-                  "floating": false,
-                  "display_id": 1,
-                  "frame": { "x": 10, "y": 480, "width": 700, "height": 450 },
-                  "visible": true,
-                  "column": 1,
-                  "row": 1
-                },
-                {
-                  "window_id": 203,
-                  "bundle_id": "com.apple.Terminal",
-                  "app_name": "Terminal",
-                  "title": "build",
-                  "focused": false,
-                  "floating": false,
-                  "display_id": 1,
-                  "frame": { "x": 10, "y": 700, "width": 700, "height": 230 },
-                  "visible": true,
-                  "column": 1,
-                  "row": 2
-                },
-                {
-                  "window_id": 301,
-                  "bundle_id": "com.apple.Terminal",
-                  "app_name": "Terminal",
-                  "title": "logs",
-                  "focused": false,
-                  "floating": false,
-                  "display_id": 1,
-                  "frame": { "x": 720, "y": 30, "width": 900, "height": 900 },
-                  "visible": true,
-                  "column": 2,
-                  "row": 0
-                },
-                {
-                  "window_id": 401,
-                  "bundle_id": "com.apple.Notes",
-                  "app_name": "Notes",
-                  "title": "Scratch",
-                  "focused": false,
-                  "floating": false,
-                  "display_id": null,
-                  "frame": { "x": 1700, "y": 30, "width": 700, "height": 900 },
-                  "visible": false,
-                  "column": 3,
-                  "row": 0
-                },
-                {
-                  "window_id": 501,
-                  "bundle_id": "io.github.samanyudas.miri.dev",
-                  "app_name": "Miri Developer",
-                  "title": "Miri Settings",
-                  "focused": false,
-                  "floating": true,
-                  "display_id": 1,
-                  "frame": { "x": 200, "y": 100, "width": 880, "height": 640 },
-                  "visible": true,
-                  "column": null,
-                  "row": null
-                }
-              ]
-            },
-            {
-              "number": 1,
-              "native_workspace_id": 20,
-              "active": false,
-              "shown": true,
-              "windows": [
-                {
-                  "window_id": 901,
-                  "bundle_id": "com.apple.Finder",
-                  "app_name": "Finder",
-                  "title": "Downloads",
-                  "focused": false,
-                  "floating": false,
-                  "display_id": 2,
-                  "frame": { "x": 0, "y": 0, "width": 800, "height": 600 },
-                  "visible": true,
-                  "column": 0,
-                  "row": 0
-                }
-              ]
-            }
-          ]
-        }
-        """.utf8)
+    private static let sampleState = EngineQueryState(
+        active: EngineQueryState.Active(
+            displayId: 1,
+            nativeWorkspaceId: 10,
+            virtualWorkspaceNumber: 1,
+            focusedWindowId: 202,
+            focusedBundleId: "com.apple.Safari",
+            focusedAppName: "Safari",
+            focusedWindowTitle: "Docs"),
+        virtualWorkspaces: [
+            EngineQueryState.Workspace(
+                number: 1,
+                nativeWorkspaceId: 10,
+                active: true,
+                shown: true,
+                windows: [
+                    EngineQueryState.Window(
+                        windowId: 101, bundleId: "com.apple.Terminal", appName: "Terminal", title: "zsh",
+                        focused: false, floating: false, visible: false, column: 0, row: 0,
+                        frame: EngineQueryState.Frame(x: -900, y: 30, width: 700, height: 900), displayId: 1),
+                    EngineQueryState.Window(
+                        windowId: 201, bundleId: "com.apple.Safari", appName: "Safari", title: "GitHub",
+                        focused: false, floating: false, visible: true, column: 1, row: 0,
+                        frame: EngineQueryState.Frame(x: 10, y: 30, width: 700, height: 450), displayId: 1),
+                    EngineQueryState.Window(
+                        windowId: 202, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs",
+                        focused: true, floating: false, visible: true, column: 1, row: 1,
+                        frame: EngineQueryState.Frame(x: 10, y: 480, width: 700, height: 450), displayId: 1),
+                    EngineQueryState.Window(
+                        windowId: 203, bundleId: "com.apple.Terminal", appName: "Terminal", title: "build",
+                        focused: false, floating: false, visible: true, column: 1, row: 2,
+                        frame: EngineQueryState.Frame(x: 10, y: 700, width: 700, height: 230), displayId: 1),
+                    EngineQueryState.Window(
+                        windowId: 301, bundleId: "com.apple.Terminal", appName: "Terminal", title: "logs",
+                        focused: false, floating: false, visible: true, column: 2, row: 0,
+                        frame: EngineQueryState.Frame(x: 720, y: 30, width: 900, height: 900), displayId: 1),
+                    EngineQueryState.Window(
+                        windowId: 401, bundleId: "com.apple.Notes", appName: "Notes", title: "Scratch",
+                        focused: false, floating: false, visible: false, column: 3, row: 0,
+                        frame: EngineQueryState.Frame(x: 1700, y: 30, width: 700, height: 900), displayId: nil),
+                    EngineQueryState.Window(
+                        windowId: 501, bundleId: "io.github.samanyudas.miri.dev", appName: "Miri Developer",
+                        title: "Miri Settings", focused: false, floating: true, visible: true,
+                        frame: EngineQueryState.Frame(x: 200, y: 100, width: 880, height: 640), displayId: 1),
+                ]),
+            EngineQueryState.Workspace(
+                number: 1,
+                nativeWorkspaceId: 20,
+                active: false,
+                shown: true,
+                windows: [
+                    EngineQueryState.Window(
+                        windowId: 901, bundleId: "com.apple.Finder", appName: "Finder", title: "Downloads",
+                        focused: false, floating: false, visible: true, column: 0, row: 0,
+                        frame: EngineQueryState.Frame(x: 0, y: 0, width: 800, height: 600), displayId: 2)
+                ]),
+        ],
+        timestamp: 100)
 
-    @Test func projectsActiveStripInOrderWithStacksVisibilityAndExcludedApps() throws {
+    @Test func projectsActiveStripInOrderWithStacksVisibilityAndExcludedApps() {
         let displayBounds = CGRect(x: 0, y: 0, width: 1440, height: 960)
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
         let snapshot = MiriDockSnapshot.project(
-            state: state, excludingBundle: "io.github.samanyudas.miri.dev",
+            state: Self.sampleState, excludingBundle: "io.github.samanyudas.miri.dev",
             displayBounds: displayBounds)
 
         #expect(snapshot.displayId == 1)
@@ -187,9 +106,9 @@ struct MiriDockTests {
         #expect(snapshot.columns[3].visibility.isOffScreen == true)
     }
 
-    @Test func updatingFocusSwitchesHighlightWithoutReprojecting() throws {
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
-        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
+    @Test func updatingFocusSwitchesHighlightWithoutReprojecting() {
+        let snapshot = MiriDockSnapshot.project(
+            state: Self.sampleState, excludingBundle: "io.github.samanyudas.miri.dev")
         let shifted = snapshot.updatingFocus(windowId: 301)
 
         #expect(shifted.focusedWindowId == 301)
@@ -377,9 +296,9 @@ struct MiriDockTests {
         #expect(mixedItems[3].secondaryLabel == String(localized: "Safari - \(String(localized: "Window 4 in stack"))"))
     }
 
-    @Test func unifiedSlotClickActionsAndColumnActiveFromEngineHistory() throws {
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
-        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
+    @Test func unifiedSlotClickActionsAndColumnActiveFromEngineHistory() {
+        let snapshot = MiriDockSnapshot.project(
+            state: Self.sampleState, excludingBundle: "io.github.samanyudas.miri.dev")
         let singleCol = snapshot.columns[0]  // Terminal 101 (unfocused single window)
         let focusedStack = snapshot.columns[1]  // Safari 201, 202 (focused) + Terminal 203
 
@@ -409,36 +328,25 @@ struct MiriDockTests {
 
         // Fresh projection from engine state (e.g., after toggling Miri dock off and back on) resolves
         // the unfocused stack's active window directly from Paneru's `column_active` field.
-        let reloadedJSON = Data(
-            """
-            {
-              "active": { "display_id": 1, "native_workspace_id": 10, "focused_window_id": 301 },
-              "virtual_workspaces": [
-                {
-                  "number": 1, "native_workspace_id": 10, "active": true, "shown": true,
-                  "windows": [
-                    {
-                      "window_id": 201, "bundle_id": "com.apple.Safari", "app_name": "Safari", "title": "Top",
-                      "focused": false, "floating": false, "visible": true, "column": 0, "row": 0,
-                      "column_active": false
-                    },
-                    {
-                      "window_id": 202, "bundle_id": "com.apple.Terminal", "app_name": "Terminal", "title": "Second",
-                      "focused": false, "floating": false, "visible": true, "column": 0, "row": 1,
-                      "column_active": true
-                    },
-                    {
-                      "window_id": 301, "bundle_id": "com.apple.Notes", "app_name": "Notes", "title": "Other",
-                      "focused": true, "floating": false, "visible": true, "column": 1, "row": 0,
-                      "column_active": true
-                    }
-                  ]
-                }
-              ]
-            }
-            """.utf8)
+        let reloadedState = EngineQueryState(
+            active: EngineQueryState.Active(displayId: 1, nativeWorkspaceId: 10, focusedWindowId: 301),
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    number: 1, nativeWorkspaceId: 10, active: true, shown: true,
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 201, bundleId: "com.apple.Safari", appName: "Safari", title: "Top",
+                            focused: false, floating: false, visible: true, column: 0, row: 0, columnActive: false),
+                        EngineQueryState.Window(
+                            windowId: 202, bundleId: "com.apple.Terminal", appName: "Terminal", title: "Second",
+                            focused: false, floating: false, visible: true, column: 0, row: 1, columnActive: true),
+                        EngineQueryState.Window(
+                            windowId: 301, bundleId: "com.apple.Notes", appName: "Notes", title: "Other",
+                            focused: true, floating: false, visible: true, column: 1, row: 0, columnActive: true),
+                    ])
+            ])
         let reloaded = MiriDockSnapshot.project(
-            state: try EngineQueryState(json: reloadedJSON), excludingBundle: "io.github.samanyudas.miri.dev")
+            state: reloadedState, excludingBundle: "io.github.samanyudas.miri.dev")
         #expect(reloaded.columns[0].activeWindow?.id == 202)
         #expect(
             MiriDockSlotClickAction.resolve(for: reloaded.columns[0], openPickerColumnIndex: nil) == .focusWindow(202))
@@ -616,54 +524,54 @@ struct MiriDockTests {
         }
     }
 
-    @Test func parsesEngineSubscriptionEvents() {
-        let focus = MiriDockEngineEvent.parse(line: Data(#"{"event":"window_focused","window_id":42}"#.utf8))
+    @Test func decodesEngineSubscriptionEvents() throws {
+        let focus = try PaneruWire.decodeSubscribeEvent(
+            MessagePack.encode(.map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(42))]))])))
         #expect(focus == .windowFocused(windowId: 42))
 
-        let onScreen = MiriDockEngineEvent.parse(
-            line: Data(
-                #"{"event":"on_screen_changed","windows":[{"window_id":10},{"window_id":20}],"active":{"focused_window_id":20}}"#
-                    .utf8)
-        )
+        let onScreen = try PaneruWire.decodeSubscribeEvent(
+            MessagePack.encode(
+                .map([
+                    .init(
+                        .string("on_screen_changed"),
+                        .map([
+                            .init(
+                                .string("windows"),
+                                .array([
+                                    .map([.init(.string("window_id"), .int(10))]),
+                                    .map([.init(.string("window_id"), .int(20))]),
+                                ])),
+                            .init(.string("active"), .map([.init(.string("focused_window_id"), .int(20))])),
+                        ]))
+                ])))
         #expect(onScreen == .onScreenChanged(focusedWindowId: 20))
 
-        let windows = MiriDockEngineEvent.parse(line: Data(#"{"event":"windows_changed"}"#.utf8))
+        let windows = try PaneruWire.decodeSubscribeEvent(MessagePack.encode(.string("windows_changed")))
         #expect(windows == .layoutChanged)
     }
 
-    @Test func treatsEdgeParkedWindowsAsOffScreenEvenWhenEngineReportsVisibleTrue() throws {
-        let json = Data(
-            """
-            {
-              "active": { "display_id": 2, "native_workspace_id": 36, "focused_window_id": 200 },
-              "virtual_workspaces": [
-                {
-                  "native_workspace_id": 36,
-                  "active": true,
-                  "shown": true,
-                  "windows": [
-                    {
-                      "window_id": 100, "bundle_id": "com.ardia.app", "app_name": "Ardia", "title": "Left",
-                      "focused": false, "floating": false, "visible": true, "column": 0, "row": 0,
-                      "frame": { "x": -578, "y": -1046, "width": 649, "height": 1042 }
-                    },
-                    {
-                      "window_id": 200, "bundle_id": "com.notion.id", "app_name": "Notion", "title": "Center",
-                      "focused": true, "floating": false, "visible": true, "column": 1, "row": 0,
-                      "frame": { "x": 66, "y": -1046, "width": 1912, "height": 1042 }
-                    },
-                    {
-                      "window_id": 300, "bundle_id": "com.helium.app", "app_name": "Helium", "title": "Right",
-                      "focused": false, "floating": false, "visible": true, "column": 2, "row": 0,
-                      "frame": { "x": 1973, "y": -1046, "width": 726, "height": 1042 }
-                    }
-                  ]
-                }
-              ]
-            }
-            """.utf8)
+    @Test func treatsEdgeParkedWindowsAsOffScreenEvenWhenEngineReportsVisibleTrue() {
+        let state = EngineQueryState(
+            active: EngineQueryState.Active(displayId: 2, nativeWorkspaceId: 36, focusedWindowId: 200),
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    nativeWorkspaceId: 36, active: true, shown: true,
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 100, bundleId: "com.ardia.app", appName: "Ardia", title: "Left",
+                            focused: false, floating: false, visible: true, column: 0, row: 0,
+                            frame: EngineQueryState.Frame(x: -578, y: -1046, width: 649, height: 1042)),
+                        EngineQueryState.Window(
+                            windowId: 200, bundleId: "com.notion.id", appName: "Notion", title: "Center",
+                            focused: true, floating: false, visible: true, column: 1, row: 0,
+                            frame: EngineQueryState.Frame(x: 66, y: -1046, width: 1912, height: 1042)),
+                        EngineQueryState.Window(
+                            windowId: 300, bundleId: "com.helium.app", appName: "Helium", title: "Right",
+                            focused: false, floating: false, visible: true, column: 2, row: 0,
+                            frame: EngineQueryState.Frame(x: 1973, y: -1046, width: 726, height: 1042)),
+                    ])
+            ])
         let bounds = CGRect(x: 62, y: -1080, width: 1920, height: 1080)
-        let state = try EngineQueryState(json: json)
         let snapshot = MiriDockSnapshot.project(
             state: state, excludingBundle: "io.github.samanyudas.miri.dev", displayBounds: bounds)
         #expect(snapshot.columns.count == 3)
@@ -673,9 +581,9 @@ struct MiriDockTests {
         #expect(snapshot.visibleColumnRange == 1...1)
     }
 
-    @Test func scrollNavigationHelpersStepColumnsAndStacks() throws {
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
-        let snapshot = MiriDockSnapshot.project(state: state, excludingBundle: "io.github.samanyudas.miri.dev")
+    @Test func scrollNavigationHelpersStepColumnsAndStacks() {
+        let snapshot = MiriDockSnapshot.project(
+            state: Self.sampleState, excludingBundle: "io.github.samanyudas.miri.dev")
         // Column 1 has stacked Safari (201, 202 focused) and Terminal (203).
         #expect(snapshot.adjacentStackWindowId(step: -1) == 201)
         #expect(snapshot.adjacentStackWindowId(step: 1) == 203)
@@ -857,45 +765,37 @@ struct MiriDockTests {
     }
 
     @Test("Contextual peek detects mid-strip swipe when column 0 is edge-parked while keeping visual equality")
-    func revealsPeekWhenMiddleOfStripSwipesWhileFirstColumnIsEdgeParked() throws {
+    func revealsPeekWhenMiddleOfStripSwipesWhileFirstColumnIsEdgeParked() {
         let displayBounds = CGRect(x: 0, y: 0, width: 1440, height: 960)
-        func makeState(middleX: Int) throws -> EngineQueryState {
-            let json = Data(
-                """
-                {
-                  "active": { "display_id": 1, "native_workspace_id": 10, "focused_window_id": 201 },
-                  "virtual_workspaces": [
-                    {
-                      "native_workspace_id": 10, "active": true, "shown": true,
-                      "windows": [
-                        {
-                          "window_id": 101, "bundle_id": "com.apple.Terminal", "app_name": "Terminal", "title": "zsh",
-                          "focused": false, "floating": false, "visible": true, "column": 0, "row": 0,
-                          "display_id": 1, "frame": { "x": -690, "y": 30, "width": 700, "height": 900 }
-                        },
-                        {
-                          "window_id": 201, "bundle_id": "com.apple.Safari", "app_name": "Safari", "title": "Docs",
-                          "focused": true, "floating": false, "visible": true, "column": 1, "row": 0,
-                          "display_id": 1, "frame": { "x": \(middleX), "y": 30, "width": 600, "height": 900 }
-                        },
-                        {
-                          "window_id": 301, "bundle_id": "com.apple.Notes", "app_name": "Notes", "title": "Scratch",
-                          "focused": false, "floating": false, "visible": true, "column": 2, "row": 0,
-                          "display_id": 1, "frame": { "x": \(middleX + 608), "y": 30, "width": 600, "height": 900 }
-                        }
-                      ]
-                    }
-                  ]
-                }
-                """.utf8)
-            return try EngineQueryState(json: json)
+        func makeState(middleX: Int) -> EngineQueryState {
+            EngineQueryState(
+                active: EngineQueryState.Active(displayId: 1, nativeWorkspaceId: 10, focusedWindowId: 201),
+                virtualWorkspaces: [
+                    EngineQueryState.Workspace(
+                        nativeWorkspaceId: 10, active: true, shown: true,
+                        windows: [
+                            EngineQueryState.Window(
+                                windowId: 101, bundleId: "com.apple.Terminal", appName: "Terminal", title: "zsh",
+                                focused: false, floating: false, visible: true, column: 0, row: 0,
+                                frame: EngineQueryState.Frame(x: -690, y: 30, width: 700, height: 900), displayId: 1),
+                            EngineQueryState.Window(
+                                windowId: 201, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs",
+                                focused: true, floating: false, visible: true, column: 1, row: 0,
+                                frame: EngineQueryState.Frame(x: middleX, y: 30, width: 600, height: 900), displayId: 1),
+                            EngineQueryState.Window(
+                                windowId: 301, bundleId: "com.apple.Notes", appName: "Notes", title: "Scratch",
+                                focused: false, floating: false, visible: true, column: 2, row: 0,
+                                frame: EngineQueryState.Frame(x: middleX + 608, y: 30, width: 600, height: 900),
+                                displayId: 1),
+                        ])
+                ])
         }
 
         let before = MiriDockSnapshot.project(
-            state: try makeState(middleX: 20), excludingBundle: "io.github.samanyudas.miri.dev",
+            state: makeState(middleX: 20), excludingBundle: "io.github.samanyudas.miri.dev",
             displayBounds: displayBounds)
         let after = MiriDockSnapshot.project(
-            state: try makeState(middleX: 120), excludingBundle: "io.github.samanyudas.miri.dev",
+            state: makeState(middleX: 120), excludingBundle: "io.github.samanyudas.miri.dev",
             displayBounds: displayBounds)
 
         #expect(before.visibleColumnRange == 1...2)
@@ -949,7 +849,7 @@ struct MiriDockTests {
         #expect(taint.trimmingCharacters(in: .whitespacesAndNewlines) == "first foreign window")
 
         // Projection with allowedWindowIds excludes both on-screen and off-screen foreign tiled windows.
-        let state = try EngineQueryState(json: Self.sampleStateJSON)
+        let state = Self.sampleState
         let foreign = MiriDockSnapshot.foreignWindowDescriptions(
             in: state, excludingBundle: AppIdentity.developerBundleID, allowedWindowIds: [201, 202])
         #expect(foreign.count == 4)
