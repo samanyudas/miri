@@ -119,7 +119,6 @@ final class MachEngineTransport: EngineTransport, Sendable {
         if let fixed = fixedServicePort {
             let kr = mach_port_mod_refs(selfTask, fixed, MACH_PORT_RIGHT_SEND, 1)
             guard kr == KERN_SUCCESS else {
-                // Not interface text
                 throw EngineClientError.transportFailed("Invalid Mach service port (\(kr))")
             }
             return fixed
@@ -143,7 +142,6 @@ final class MachEngineTransport: EngineTransport, Sendable {
         var taskBootstrap = mach_port_t(MACH_PORT_NULL)
         let bpKr = task_get_special_port(selfTask, TASK_BOOTSTRAP_PORT, &taskBootstrap)
         guard bpKr == KERN_SUCCESS, taskBootstrap != mach_port_t(MACH_PORT_NULL) else {
-            // Not interface text
             throw EngineClientError.transportFailed("Failed to read task bootstrap port (\(bpKr))")
         }
         defer { mach_port_deallocate(selfTask, taskBootstrap) }
@@ -153,14 +151,12 @@ final class MachEngineTransport: EngineTransport, Sendable {
             miriBootstrapLookUp(taskBootstrap, cName, &lookedUp)
         }
         guard kr == KERN_SUCCESS, lookedUp != mach_port_t(MACH_PORT_NULL) else {
-            // Not interface text
             throw EngineClientError.transportFailed("Engine Mach service '\(serviceName)' unavailable (\(kr))")
         }
 
         let refKr = mach_port_mod_refs(selfTask, lookedUp, MACH_PORT_RIGHT_SEND, 1)
         guard refKr == KERN_SUCCESS else {
             mach_port_deallocate(selfTask, lookedUp)
-            // Not interface text
             throw EngineClientError.transportFailed("Failed to retain Mach service port (\(refKr))")
         }
 
@@ -217,24 +213,20 @@ final class MachEngineTransport: EngineTransport, Sendable {
                 attempt += 1
                 continue
             }
-            // Not interface text
             throw EngineClientError.transportFailed("Mach send failed (\(rc))")
         }
     }
 
     fileprivate func reportEventDecodeFailure(_ error: EngineClientError, payloadByteCount: Int? = nil) {
         if case .transportFailed = error {
-            // Not interface text
             Self.logger.error(
                 "Failed to receive engine event: \(String(describing: error), privacy: .public)"
             )
         } else if let payloadByteCount {
-            // Not interface text
             Self.logger.error(
                 "Dropped malformed engine event (\(payloadByteCount) bytes): \(String(describing: error), privacy: .public)"
             )
         } else {
-            // Not interface text
             Self.logger.error(
                 "Dropped malformed engine event packet: \(String(describing: error), privacy: .public)"
             )
@@ -348,7 +340,6 @@ private func machTryReceiveOolMessage<Value>(
     var recvBuffer = [UInt64](repeating: 0, count: machRecvBufferBytes / MemoryLayout<UInt64>.size)
     return recvBuffer.withUnsafeMutableBytes { buf in
         guard let base = buf.baseAddress else {
-            // Not interface text
             return .failed(.transportFailed("Failed to allocate Mach receive buffer"), payloadByteCount: nil)
         }
         let headerPtr = base.assumingMemoryBound(to: mach_msg_header_t.self)
@@ -367,7 +358,6 @@ private func machTryReceiveOolMessage<Value>(
             return .peerGone
         }
         guard rc == KERN_SUCCESS else {
-            // Not interface text
             return .failed(.transportFailed("Mach receive failed (\(rc))"), payloadByteCount: nil)
         }
 
@@ -379,14 +369,12 @@ private func machTryReceiveOolMessage<Value>(
             if header.msgh_remote_port != mach_port_t(MACH_PORT_NULL) {
                 mach_port_deallocate(mach_task_self_, header.msgh_remote_port)
             }
-            // Not interface text
             return .failed(.decodingFailed("Expected complex Mach message"), payloadByteCount: nil)
         }
 
         let body = buf.load(fromByteOffset: machHeaderSize, as: mach_msg_body_t.self)
         guard body.msgh_descriptor_count == 1 else {
             mach_msg_destroy(headerPtr)
-            // Not interface text
             return .failed(
                 .decodingFailed("Unexpected Mach descriptor count \(body.msgh_descriptor_count)"),
                 payloadByteCount: nil)
@@ -400,7 +388,6 @@ private func machTryReceiveOolMessage<Value>(
         }
         guard ool.type == mach_msg_descriptor_type_t(MACH_MSG_OOL_DESCRIPTOR) else {
             mach_msg_destroy(headerPtr)
-            // Not interface text
             return .failed(.decodingFailed("Expected OOL payload descriptor"), payloadByteCount: nil)
         }
 
@@ -496,7 +483,6 @@ private final class MachRequestRunner: Sendable {
         var replyPort = mach_port_name_t(MACH_PORT_NULL)
         let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &replyPort)
         guard allocRc == KERN_SUCCESS else {
-            // Not interface text
             finish(with: .failure(EngineClientError.transportFailed("Failed to allocate Mach reply port (\(allocRc))")))
             return
         }
@@ -544,7 +530,6 @@ private final class MachRequestRunner: Sendable {
         case .wouldBlock:
             return
         case .peerGone:
-            // Not interface text
             finish(with: .failure(EngineClientError.transportFailed("Engine exited before answering Mach request")))
         case .failed(let error, _):
             finish(with: .failure(error))
@@ -742,7 +727,6 @@ private final class MachRawJSONSubscriptionSession: Sendable {
         var subPort = mach_port_name_t(MACH_PORT_NULL)
         let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &subPort)
         guard allocRc == KERN_SUCCESS else {
-            // Not interface text
             stop(throwing: EngineClientError.transportFailed("Failed to allocate Mach receive port (\(allocRc))"))
             return
         }
@@ -773,7 +757,6 @@ private final class MachRawJSONSubscriptionSession: Sendable {
         }
         guard notifyRc == KERN_SUCCESS else {
             mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
-            // Not interface text
             stop(throwing: EngineClientError.transportFailed("Failed to arm Mach notification (\(notifyRc))"))
             return
         }
@@ -810,7 +793,6 @@ private final class MachRawJSONSubscriptionSession: Sendable {
             case .wouldBlock:
                 return
             case .peerGone:
-                // Not interface text
                 stop(throwing: EngineClientError.transportFailed("Miri stopped managing windows."))
                 return
             case .failed(let error, let payloadByteCount):
@@ -831,11 +813,11 @@ private final class MachRawJSONSubscriptionSession: Sendable {
 
 /// Wire encoding and decoding for Paneru's `Request`, `Response`, and `StateEvent` MessagePack messages.
 enum PaneruWire {
-    private static let queryTag = "Query"  // Not interface text
-    private static let commandTag = "Command"  // Not interface text
-    private static let subscribeTag = "Subscribe"  // Not interface text
-    private static let stateTag = "State"  // Not interface text
-    private static let errorTag = "Error"  // Not interface text
+    private static let queryTag = "Query"
+    private static let commandTag = "Command"
+    private static let subscribeTag = "Subscribe"
+    private static let stateTag = "State"
+    private static let errorTag = "Error"
 
     private enum SubscribeEventTag {
         case windowFocused
@@ -945,7 +927,6 @@ enum PaneruWire {
 
     private static func encodeWindowIdOperation(key: String, id: Int32) throws -> MessagePackValue {
         guard id > 0 else {
-            // Not interface text
             throw EngineClientError.transportFailed("Invalid window id: \(id)")
         }
         return .map([.init(.string(key), .int(Int64(id)))])
@@ -983,7 +964,6 @@ enum PaneruWire {
                 if reader.remaining > 0 {
                     throw MessagePackError.trailingBytes(reader.remaining)
                 }
-                // Not interface text
                 throw EngineClientError.decodingFailed("Unexpected Mach response payload")
             }
 
@@ -996,14 +976,12 @@ enum PaneruWire {
                     try reader.skipValue(depth: 1, requireJSONCompatible: false)
                     continue
                 }
-                // Not interface text
                 if key.count == 5, MessagePackReader.equalsASCII(key, "Error") {
                     if errorMessage == nil, MessagePackReader.isStringMarker(try reader.peekByte()) {
                         errorMessage = try reader.readString()
                     } else {
                         try reader.skipValue(depth: 1, requireJSONCompatible: false)
                     }
-                    // Not interface text
                 } else if key.count == 5, MessagePackReader.equalsASCII(key, "Query"),
                     decodedState == nil, errorMessage == nil
                 {
@@ -1014,7 +992,6 @@ enum PaneruWire {
                                 try reader.skipValue(depth: 2, requireJSONCompatible: false)
                                 continue
                             }
-                            // Not interface text
                             if queryKey.count == 5, MessagePackReader.equalsASCII(queryKey, "State"),
                                 decodedState == nil
                             {
@@ -1044,17 +1021,14 @@ enum PaneruWire {
                 throw EngineClientError.transportFailed(errorMessage)
             }
             guard let decodedState else {
-                // Not interface text
                 throw EngineClientError.decodingFailed("Unexpected Mach response payload")
             }
             return decodedState
         } catch let error as EngineClientError {
             throw error
         } catch let error as MessagePackError {
-            // Not interface text
             throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
         } catch {
-            // Not interface text
             throw EngineClientError.decodingFailed("Failed to decode state payload: \(error)")
         }
     }
@@ -1091,7 +1065,6 @@ enum PaneruWire {
                     if reader.remaining > 0 {
                         throw MessagePackError.trailingBytes(reader.remaining)
                     }
-                    // Not interface text
                     throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
                 }
 
@@ -1102,7 +1075,6 @@ enum PaneruWire {
                     if reader.remaining > 0 {
                         throw MessagePackError.trailingBytes(reader.remaining)
                     }
-                    // Not interface text
                     throw EngineClientError.decodingFailed("Non-string StateEvent tag")
                 }
 
@@ -1137,7 +1109,6 @@ enum PaneruWire {
                 if reader.remaining > 0 {
                     throw MessagePackError.trailingBytes(reader.remaining)
                 }
-                // Not interface text
                 throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
             }
 
@@ -1148,10 +1119,8 @@ enum PaneruWire {
         } catch let error as EngineClientError {
             throw error
         } catch let error as MessagePackError {
-            // Not interface text
             throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
         } catch {
-            // Not interface text
             throw EngineClientError.decodingFailed("Failed to decode StateEvent payload: \(error)")
         }
     }
@@ -1243,20 +1212,17 @@ enum PaneruWire {
         do {
             root = try MessagePack.decode(payload)
         } catch {
-            // Not interface text
             throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
         }
         if case .string(let message) = root[errorTag] {
             throw EngineClientError.transportFailed(message)
         }
         guard let query = root[queryTag], let state = query[stateTag] else {
-            // Not interface text
             throw EngineClientError.decodingFailed("Unexpected Mach response payload")
         }
         do {
             return try MessagePack.jsonData(from: state)
         } catch {
-            // Not interface text
             throw EngineClientError.decodingFailed("Failed to convert state payload: \(error)")
         }
     }
@@ -1268,7 +1234,6 @@ enum PaneruWire {
         do {
             root = try MessagePack.decode(payload)
         } catch {
-            // Not interface text
             throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
         }
         let flattened: MessagePackValue
@@ -1277,7 +1242,6 @@ enum PaneruWire {
             flattened = .map([.init(.string("event"), .string(tag))])
         case .map(let entries) where entries.count == 1:
             guard case .string(let tag) = entries[0].key else {
-                // Not interface text
                 throw EngineClientError.decodingFailed("Non-string StateEvent tag")
             }
             if case .map(let fields) = entries[0].value {
@@ -1286,13 +1250,11 @@ enum PaneruWire {
                 flattened = .map([.init(.string("event"), .string(tag)), .init(.string("value"), entries[0].value)])
             }
         default:
-            // Not interface text
             throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
         }
         do {
             return try MessagePack.jsonData(from: flattened)
         } catch {
-            // Not interface text
             throw EngineClientError.decodingFailed("Failed to convert StateEvent payload: \(error)")
         }
     }

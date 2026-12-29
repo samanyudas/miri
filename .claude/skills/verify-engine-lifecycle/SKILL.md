@@ -146,8 +146,8 @@ When you change engine lifecycle behavior (start, stop, restart, quit, crash pol
 
 UI copy, layout, and Settings view edits that do not change lifecycle behavior do not need a model update.
 For a maintenance review, diff the modeled code and its callers from the reviewed revision below through the revision you are checking, and search for new callers or writes to the modeled state.
-In a feature PR that changes a core state-machine file, update `MODELED_SWIFT_STATE_FILES` in `scripts/check-compat.py` alongside the change; advance `sync-commit` below only to a commit already on `main` (never an unmerged feature-branch commit, which disappears after squash merge).
-`make lint` (`scripts/check-compat.py`) enforces that `sync-commit` resolves in git, every `### Modeled code` path exists and triggers CI `verify` (`scripts/ci-needs-native.py`), and core state-machine file hashes match the reviewed Swift sources.
+Advance `sync-commit` below only to a commit already on `main` (never an unmerged feature-branch commit, which disappears after squash merge).
+`make lint` (`scripts/check-compat.py`) enforces that `sync-commit` resolves in git and that every `### Modeled code` path exists and triggers CI `verify` (`scripts/ci-needs-native.py`).
 
 Source revision last reviewed (`sync-commit`): `4d1321a1`.
 

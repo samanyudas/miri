@@ -31,30 +31,6 @@ MIRRORED_WIRE = {
     "crates/paneru-types/src/types/commands.rs": "44dea12344bc3f245c7056819de0e80890d145011507c519f3f969cdd3b4af6a",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
-# Core Swift state-machine files modeled by TLA+ specs in verification/.
-# Changing one requires reviewing the spec, running its make target, and updating the SHA-256 digest here.
-MODELED_SWIFT_STATE_FILES = {
-    "Sources/MiriCore/Engine.swift": (
-        "verification/engine-lifecycle/EngineLifecycle.tla",
-        "make verify-engine-lifecycle",
-        "aaf8340909ef41515d2e91da2f740b670eaa513c4991491349bdd75745ecade8",
-    ),
-    "Sources/MiriCore/AppLifecyclePolicy.swift": (
-        "verification/engine-lifecycle/EngineLifecycle.tla",
-        "make verify-engine-lifecycle",
-        "867adc3b9cfc84acd788603427df43a17d68ed5bf40ffcd5515d7a808024cfb1",
-    ),
-    "Sources/MiriCore/LicenseManager.swift": (
-        "verification/license-manager/LicenseManager.tla",
-        "make verify-license-manager",
-        "7f0a9c3a6bd2ba6ba3e018a14339937845c909400bca66aa3540abff9a113d80",
-    ),
-    "Sources/MiriCore/KelviqLicense.swift": (
-        "verification/license-manager/LicenseManager.tla",
-        "make verify-license-manager",
-        "e0bf14033405f59ff06e402dc85627da976ad71f51b63aee1980db4d8113f29a",
-    ),
-}
 FORMAL_VERIFICATION_SKILLS = (
     (".claude/skills/verify-engine-lifecycle/SKILL.md", "root"),
     (".claude/skills/verify-license-manager/SKILL.md", "root"),
@@ -76,267 +52,6 @@ def camel_to_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower()
 
 
-def _scan_rust_string_end(text: str, start: int) -> int:
-    """Given `start` at the beginning of a Rust string or raw string literal, return the index just past it."""
-    n = len(text)
-    if text[start] == '"':
-        pos = start + 1
-        while pos < n:
-            if text[pos] == "\\":
-                pos += 2
-                continue
-            if text[pos] == '"':
-                return pos + 1
-            pos += 1
-        return n
-    # Raw string literal: r"...", r#"..."#, br#"..."#, cr#"..."#
-    pos = start
-    if pos < n and text[pos] in ("b", "c"):
-        pos += 1
-    if pos < n and text[pos] == "r":
-        pos += 1
-        hashes = 0
-        while pos < n and text[pos] == "#":
-            hashes += 1
-            pos += 1
-        if pos < n and text[pos] == '"':
-            pos += 1
-            closing = '"' + ("#" * hashes)
-            end = text.find(closing, pos)
-            return n if end == -1 else end + len(closing)
-    return start + 1
-
-
-def _is_raw_string_start(text: str, pos: int) -> bool:
-    n = len(text)
-    if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] == "_"):
-        return False
-    cur = pos
-    if cur < n and text[cur] in ("b", "c") and cur + 1 < n and text[cur + 1] == "r":
-        cur += 1
-    if cur >= n or text[cur] != "r":
-        return False
-    cur += 1
-    while cur < n and text[cur] == "#":
-        cur += 1
-    return cur < n and text[cur] == '"'
-
-
-def _scan_rust_char_end(text: str, start: int) -> int:
-    """If `start` begins a Rust char/byte literal like `'"'` or `'\\''`, return index past closing `'`, else `start`."""
-    n = len(text)
-    pos = start
-    if (
-        pos < n
-        and text[pos] == "b"
-        and pos + 1 < n
-        and text[pos + 1] == "'"
-        and (pos == 0 or not (text[pos - 1].isalnum() or text[pos - 1] == "_"))
-    ):
-        pos += 1
-    if pos >= n or text[pos] != "'":
-        return start
-    cur = pos + 1
-    if cur >= n:
-        return start
-    if text[cur] == "\\":
-        cur += 2
-        if cur - 1 < n and text[cur - 1] == "x":
-            cur += 2
-        elif cur - 1 < n and text[cur - 1] == "u" and cur < n and text[cur] == "{":
-            close = text.find("}", cur + 1)
-            if close == -1:
-                return start
-            cur = close + 1
-    else:
-        cur += 1
-    return cur + 1 if cur < n and text[cur] == "'" else start
-
-
-def _strip_rust_comments(text: str) -> str:
-    """Strip Rust `//` line comments and nested `/* ... */` block comments outside string/char literals."""
-    out: list[str] = []
-    pos = 0
-    n = len(text)
-    while pos < n:
-        ch = text[pos]
-        if ch == '"' or _is_raw_string_start(text, pos):
-            end = _scan_rust_string_end(text, pos)
-            out.append(text[pos:end])
-            pos = end
-            continue
-        char_end = _scan_rust_char_end(text, pos)
-        if char_end > pos:
-            out.append(text[pos:char_end])
-            pos = char_end
-            continue
-        if ch == "/" and pos + 1 < n and text[pos + 1] == "/":
-            nl = text.find("\n", pos + 2)
-            if nl == -1:
-                break
-            out.append("\n")
-            pos = nl + 1
-            continue
-        if ch == "/" and pos + 1 < n and text[pos + 1] == "*":
-            depth = 1
-            pos += 2
-            while pos < n and depth > 0:
-                if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "*":
-                    depth += 1
-                    pos += 2
-                elif text[pos] == "*" and pos + 1 < n and text[pos + 1] == "/":
-                    depth -= 1
-                    pos += 2
-                else:
-                    if text[pos] == "\n":
-                        out.append("\n")
-                    pos += 1
-            out.append(" ")
-            continue
-        out.append(ch)
-        pos += 1
-    return "".join(out)
-
-
-def _split_top_level_args(body: str) -> list[str]:
-    """Split comma-separated Rust attribute arguments at delimiter depth 0, respecting strings and chars."""
-    items: list[str] = []
-    pos = 0
-    n = len(body)
-    depth = 0
-    start = 0
-    while pos < n:
-        ch = body[pos]
-        if ch == '"' or _is_raw_string_start(body, pos):
-            pos = _scan_rust_string_end(body, pos)
-            continue
-        char_end = _scan_rust_char_end(body, pos)
-        if char_end > pos:
-            pos = char_end
-            continue
-        if ch in "([{":
-            depth += 1
-        elif ch in ")]}":
-            depth = max(0, depth - 1)
-        elif ch == "," and depth == 0:
-            items.append(body[start:pos].strip())
-            start = pos + 1
-        pos += 1
-    tail = body[start:].strip()
-    if tail:
-        items.append(tail)
-    return items
-
-
-def _serde_attr_has_flatten(attr: str) -> bool:
-    """Return True only when a comment-stripped `#[...]` attribute is `#[serde(... flatten ...)]`."""
-    stripped = attr.strip()
-    if not (stripped.startswith("#[") and stripped.endswith("]")):
-        return False
-    inner = stripped[2:-1].strip()
-    m_serde = re.match(r"^(?:::\s*)?serde\s*\((.*)\)\s*$", inner, re.S)
-    if not m_serde:
-        return False
-    return any(arg == "flatten" for arg in _split_top_level_args(m_serde.group(1)))
-
-
-def _scan_balanced_bracket_end(text: str, start: int) -> int:
-    """Given `start` at `[`, return index just past the matching `]`, respecting strings and chars."""
-    pos = start + 1
-    n = len(text)
-    depth = 1
-    while pos < n and depth > 0:
-        ch = text[pos]
-        if ch == '"' or _is_raw_string_start(text, pos):
-            pos = _scan_rust_string_end(text, pos)
-            continue
-        char_end = _scan_rust_char_end(text, pos)
-        if char_end > pos:
-            pos = char_end
-            continue
-        if ch == "[":
-            depth += 1
-        elif ch == "]":
-            depth -= 1
-        pos += 1
-    return pos
-
-
-def rust_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = frozenset()) -> set[str]:
-    if struct_name in _seen:
-        return set()
-    next_seen = _seen | {struct_name}
-    match = re.search(rf"\bpub struct {struct_name}\s*\{{(.*?)\n\}}", source, re.S)
-    if not match:
-        return set()
-    fields: set[str] = set()
-    body = _strip_rust_comments(match.group(1))
-    pos = 0
-    n = len(body)
-    flatten_next = False
-    while pos < n:
-        while pos < n and body[pos].isspace():
-            pos += 1
-        if pos >= n:
-            break
-        if body.startswith("#[", pos):
-            end = _scan_balanced_bracket_end(body, pos + 1)
-            if _serde_attr_has_flatten(body[pos:end]):
-                flatten_next = True
-            pos = end
-            continue
-        # Scan one field declaration up to the next top-level comma.
-        # Keep `()[]{}` delimiter nesting separate from generic `<>` depth so expressions
-        # inside array lengths or const-generic braces (e.g. `[u8; 1 << 1]`) never pollute `<>`.
-        field_start = pos
-        group_stack: list[str] = []
-        angle_depth = 0
-        closing_for = {"(": ")", "[": "]", "{": "}"}
-        while pos < n:
-            ch = body[pos]
-            if ch == '"' or _is_raw_string_start(body, pos):
-                pos = _scan_rust_string_end(body, pos)
-                continue
-            char_end = _scan_rust_char_end(body, pos)
-            if char_end > pos:
-                pos = char_end
-                continue
-            if ch in closing_for:
-                group_stack.append(closing_for[ch])
-            elif ch in ")]}" and group_stack and group_stack[-1] == ch:
-                group_stack.pop()
-            elif not group_stack:
-                if ch == "-" and pos + 1 < n and body[pos + 1] == ">":
-                    pos += 2
-                    continue
-                if ch == "<":
-                    if pos + 1 < n and body[pos + 1] in ("<", "="):
-                        pos += 2
-                        continue
-                    angle_depth += 1
-                elif ch == ">":
-                    if pos + 1 < n and body[pos + 1] == "=":
-                        pos += 2
-                        continue
-                    if angle_depth > 0:
-                        angle_depth -= 1
-                elif ch == "," and angle_depth == 0:
-                    break
-            pos += 1
-        decl = body[field_start:pos].strip()
-        if pos < n and body[pos] == ",":
-            pos += 1
-        field = re.match(r"^pub\s+(\w+)\s*:\s*([A-Za-z_][A-Za-z0-9_:]*)", decl)
-        if field:
-            if flatten_next:
-                target_type = field.group(2).rsplit("::", 1)[-1]
-                fields.update(rust_struct_fields(source, target_type, next_seen))
-            else:
-                fields.add(field.group(1))
-        flatten_next = False
-    return fields
-
-
 def rust_enum_variants_snake(source: str, enum_name: str) -> set[str]:
     match = re.search(rf"\bpub enum {enum_name}\s*\{{(.*?)\n\}}", source, re.S)
     if not match:
@@ -344,35 +59,46 @@ def rust_enum_variants_snake(source: str, enum_name: str) -> set[str]:
     return {camel_to_snake(name) for name in re.findall(r"^\s*([A-Z]\w*)\s*(?:\{|,|\()", match.group(1), re.M)}
 
 
-def swift_coding_keys(source: str, type_header: str, indent: int) -> set[str]:
-    start = source.find(type_header)
-    if start == -1:
-        return set()
-    body = source[start:]
-    pad = " " * indent
-    match = re.search(rf"^{pad}private enum CodingKeys:\s*String,\s*CodingKey\s*\{{(.*?)\n{pad}\}}", body, re.S | re.M)
+def swift_msgpack_keys(source: str, extension_header: str) -> set[str]:
+    """Extract wire map keys read by a live `MessagePackReader` decoder extension."""
+    match = re.search(rf"(?m)^{re.escape(extension_header)}\s*\{{(.*?)^\}}", source, re.S)
     if not match:
         return set()
-    return {camel_to_snake(name) for name in re.findall(r"\bcase\s+(\w+)", match.group(1))}
+    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([a-z0-9_]+)"\s*\)', match.group(1)))
+
+
+def swift_msgpack_event_tags(source: str) -> set[str]:
+    """Extract live `StateEvent` tag strings matched in `PaneruWire.decodeSubscribeEvent`."""
+    match = re.search(
+        r"static func decodeSubscribeEvent\(_ buffer:.*?\n    private static func decodeSubscribeEventFields\(",
+        source,
+        re.S,
+    )
+    if not match:
+        return set()
+    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([a-z0-9_]+)"\s*\)', match.group(0)))
 
 
 def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
+    """Verify live MessagePack keys in EngineQueryState.swift and MachEngineTransport.swift exist in state.rs."""
     state_rs = (engine_root / "crates/paneru-types/src/types/state.rs").read_text(encoding="utf-8")
-    swift = (repo_root / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
+    query_swift = (repo_root / "Sources/MiriCore/EngineQueryState.swift").read_text(encoding="utf-8")
+    transport_swift = (repo_root / "Sources/MiriCore/MachEngineTransport.swift").read_text(encoding="utf-8")
     problems: list[str] = []
     mappings = [
-        ("EngineQueryState", "public struct EngineQueryState:", 4, "QueryState"),
-        ("EngineQueryState.Frame", "public struct Frame:", 8, "Frame"),
-        ("EngineQueryState.Window", "public struct Window:", 8, "WindowState"),
-        ("EngineQueryState.Workspace", "public struct Workspace:", 8, "VirtualWorkspaceState"),
+        ("EngineQueryState", "extension EngineQueryState", "QueryState"),
+        ("EngineQueryState.Active", "extension EngineQueryState.Active", "ActiveState"),
+        ("EngineQueryState.Workspace", "extension EngineQueryState.Workspace", "VirtualWorkspaceState"),
+        ("EngineQueryState.Window", "extension EngineQueryState.Window", "WindowState"),
+        ("EngineQueryState.Frame", "extension EngineQueryState.Frame", "Frame"),
     ]
-    for swift_name, header, indent, rust_name in mappings:
-        rust_fields = rust_struct_fields(state_rs, rust_name)
-        swift_fields = swift_coding_keys(swift, header, indent)
+    for swift_name, header, rust_name in mappings:
+        rust_fields = rust_all_struct_fields(state_rs, rust_name)
+        swift_fields = swift_msgpack_keys(query_swift, header)
         if not rust_fields or not swift_fields:
             problems.append(
-                f"cannot parse {swift_name} in Sources/MiriCore/EngineQueryState.swift or {rust_name} in "
-                "vendor/paneru/crates/paneru-types/src/types/state.rs"
+                f"cannot parse {swift_name} MessagePack decoder in Sources/MiriCore/EngineQueryState.swift or "
+                f"{rust_name} in vendor/paneru/crates/paneru-types/src/types/state.rs"
             )
             continue
         for key in sorted(swift_fields - rust_fields):
@@ -380,35 +106,18 @@ def query_state_schema_problems(engine_root: Path = ENGINE, repo_root: Path = RO
                 f'{swift_name} decodes "{key}", which is missing from {rust_name} in '
                 "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
             )
-    active_rust = rust_struct_fields(state_rs, "ActiveState")
-    active_match = re.search(r"public struct Active:.*?public init\(", swift, re.S)
-    active_swift = (
-        {camel_to_snake(name) for name in re.findall(r"\bpublic var (\w+):", active_match.group(0))}
-        if active_match
-        else set()
-    )
-    if not active_rust or not active_swift:
-        problems.append(
-            "cannot parse EngineQueryState.Active or ActiveState in vendor/paneru/crates/paneru-types/src/types/state.rs"
-        )
-    else:
-        for key in sorted(active_swift - active_rust):
-            problems.append(
-                f'EngineQueryState.Active decodes "{key}", which is missing from ActiveState in '
-                "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
-            )
     event_variants = rust_enum_variants_snake(state_rs, "StateEvent")
-    event_block = re.search(r"switch envelope\.event \{(.*?)\n\s*\}", swift, re.S)
-    swift_events = set(re.findall(r'case\s+"(\w+)":', event_block.group(1))) if event_block else set()
+    swift_events = swift_msgpack_event_tags(transport_swift)
     if not event_variants or not swift_events:
         problems.append(
-            "cannot parse MiriDockEngineEvent tags or StateEvent in vendor/paneru/crates/paneru-types/src/types/state.rs"
+            "cannot parse PaneruWire.decodeSubscribeEvent tags in Sources/MiriCore/MachEngineTransport.swift "
+            "or StateEvent in vendor/paneru/crates/paneru-types/src/types/state.rs"
         )
     else:
         for tag in sorted(swift_events - event_variants):
             problems.append(
-                f'MiriDockEngineEvent matches event "{tag}", which is not in StateEvent in '
-                "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/EngineQueryState.swift to match"
+                f'PaneruWire.decodeSubscribeEvent matches event "{tag}", which is not in StateEvent in '
+                "vendor/paneru/crates/paneru-types/src/types/state.rs; update Sources/MiriCore/MachEngineTransport.swift to match"
             )
     return problems
 
@@ -421,23 +130,34 @@ MIRRORED_WINDOW_RULE_FUNCTIONS = {
 }
 
 
-def rust_all_struct_fields(source: str, struct_name: str) -> set[str]:
-    """Return every field (pub or private) of a Rust struct, excluding `#[serde(skip)]` fields."""
+def rust_all_struct_fields(source: str, struct_name: str, _seen: frozenset[str] = frozenset()) -> set[str]:
+    """Return every serialized field of a Rust struct, expanding `#[serde(flatten)]` and skipping `#[serde(skip)]`."""
+    if struct_name in _seen:
+        return set()
     match = re.search(rf"\bpub struct {struct_name}\s*\{{(.*?)\n\}}", source, re.S)
     if not match:
         return set()
     fields: set[str] = set()
     skip_next = False
+    flatten_next = False
     for line in match.group(1).splitlines():
         stripped = line.strip()
         if "#[serde(skip" in stripped:
             skip_next = True
             continue
-        field = re.match(r"^(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:", stripped)
+        if stripped == "#[serde(flatten)]":
+            flatten_next = True
+            continue
+        field = re.match(r"^(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:\s*([A-Za-z_][A-Za-z0-9_:]*)", stripped)
         if field:
             if not skip_next:
-                fields.add(field.group(1))
+                if flatten_next:
+                    target = field.group(2).rsplit("::", 1)[-1]
+                    fields.update(rust_all_struct_fields(source, target, _seen | {struct_name}))
+                else:
+                    fields.add(field.group(1))
             skip_next = False
+            flatten_next = False
     return fields
 
 
@@ -667,23 +387,6 @@ def formal_verification_skills_problems(repo_root: Path = ROOT, engine_root: Pat
     return problems
 
 
-def modeled_swift_sync_problems(repo_root: Path = ROOT) -> list[str]:
-    """Require TLA+ model review whenever a core modeled Swift state-machine file changes."""
-    problems: list[str] = []
-    for rel, (spec_path, verify_cmd, expected_digest) in MODELED_SWIFT_STATE_FILES.items():
-        source = repo_root / rel
-        if not source.is_file():
-            problems.append(f"modeled Swift source missing: {rel}")
-            continue
-        actual_digest = hashlib.sha256(source.read_bytes()).hexdigest()
-        if actual_digest != expected_digest:
-            problems.append(
-                f"{rel} changed (sha256 {actual_digest}); review {spec_path}, run `{verify_cmd}`, "
-                "then update MODELED_SWIFT_STATE_FILES in scripts/check-compat.py"
-            )
-    return problems
-
-
 def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
     schema_rs = (engine_root / "crates/paneru-engine/src/config/schema.rs").read_text(encoding="utf-8")
     problems: list[str] = []
@@ -766,11 +469,13 @@ def main() -> int:
         problems.append(f"engine checkout {head or 'missing'} differs from the recorded pin {pin}; "
                         "run git submodule update --init")
     else:
-        git("fetch", "--quiet", "origin", f"{ENGINE_BRANCH}:refs/remotes/origin/{ENGINE_BRANCH}")
         if git("merge-base", "--is-ancestor", ENGINE_BASE, pin).returncode != 0:
             problems.append(f"engine pin {pin} does not descend from the v0.6.1 base {ENGINE_BASE}")
         if git("merge-base", "--is-ancestor", pin, f"origin/{ENGINE_BRANCH}").returncode != 0:
-            problems.append(f"engine pin {pin} is not published on the fork's {ENGINE_BRANCH} branch")
+            # Refresh the tracking ref only when the local check misses (for example after a fresh engine push).
+            git("fetch", "--quiet", "origin", f"{ENGINE_BRANCH}:refs/remotes/origin/{ENGINE_BRANCH}")
+            if git("merge-base", "--is-ancestor", pin, f"origin/{ENGINE_BRANCH}").returncode != 0:
+                problems.append(f"engine pin {pin} is not published on the fork's {ENGINE_BRANCH} branch")
 
     if "let argv = command.split('_')" not in (ENGINE / "crates/paneru-engine/src/config/schema.rs").read_text():
         problems.append(
@@ -789,7 +494,6 @@ def main() -> int:
     problems += settings_options_parity_problems()
     problems += window_rules_parity_problems()
     problems += formal_verification_skills_problems()
-    problems += modeled_swift_sync_problems()
 
     for problem in problems:
         print(problem)

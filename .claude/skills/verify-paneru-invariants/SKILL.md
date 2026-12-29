@@ -17,7 +17,7 @@ make verify-paneru-invariants
 ```
 
 It runs `python3 scripts/verify-paneru-invariants.py` and takes about 4 seconds after the first run.
-It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/verify-engine-lifecycle.py`.
+It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/tlc_runner.py`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later binary and `tla2tools.jar` instead.
 
 Add `--traces` to print full state values for every counterexample and mutant path:

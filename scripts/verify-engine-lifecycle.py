@@ -7,18 +7,14 @@ tools or a run fail.
 """
 import argparse
 import concurrent.futures
-import hashlib
 import os
-import platform
-import re
-import subprocess
 import sys
-import tarfile
-import tempfile
-import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tlc_runner  # noqa: E402
+
+ROOT = tlc_runner.ROOT
 MODEL = ROOT / "verification" / "engine-lifecycle"
 SPEC = MODEL / "EngineLifecycle.tla"
 
@@ -70,61 +66,34 @@ MUTANTS = {
     "missing_permission_drops_recovery": "MissingPermissionKeepsRecovery",
 }
 
-TLA2TOOLS = (
-    "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
-    "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+JVM_FLAGS = tlc_runner.JVM_FLAGS
+PROPERTY_JVM_FLAGS = tlc_runner.C2_JVM_FLAGS
+DISTINCT_STATES_RE = tlc_runner.DISTINCT_STATES_RE
+tools = tlc_runner.tools
+parse_shard = tlc_runner.parse_shard
+
+# Ordered heaviest-first so round-robin sharding balances CI shards evenly.
+HEAVY_PROPERTIES_ORDER = (
+    "BlockedPollResumes",
+    "CompetingManagerStops",
+    "RecoveryPollStops",
+    "BlockedEngineStops",
+    "PendingRecoveryCompletes",
+    "BlockedPollStops",
+    "QuitFinishes",
 )
-TEMURIN = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/"
-JRE = {
-    ("Darwin", "arm64"): (
-        TEMURIN + "OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13_9.tar.gz",
-        "225bab0a09491ef06835488cd942f5d2befa9a0410a2484f0c8bbcf7506ec09a",
-        "jdk-21.0.13+9-jre/Contents/Home/bin/java",
-    ),
-    ("Linux", "x86_64"): (
-        TEMURIN + "OpenJDK21U-jre_x64_linux_hotspot_21.0.13_9.tar.gz",
-        "a535a1df9c6284d9618872984e026ae0352d1f7e9e0605425c0e6114f47351dd",
-        "jdk-21.0.13+9-jre/bin/java",
-    ),
-}
-# A full run takes about 2 seconds, so a run past this limit has a model with no bound.
-TLC_TIMEOUT = 120
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "miri" / "verification"
 
 
-def download(url: str, sha256: str, destination: Path) -> None:
-    if destination.exists() and hashlib.sha256(destination.read_bytes()).hexdigest() == sha256:
-        return
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Downloading {url}", file=sys.stderr)
-    with urllib.request.urlopen(url) as response:
-        data = response.read()
-    if hashlib.sha256(data).hexdigest() != sha256:
-        sys.exit(f"Checksum mismatch for {url}")
-    destination.write_bytes(data)
+def _ordered_properties() -> list[str]:
+    rank = {name: i for i, name in enumerate(HEAVY_PROPERTIES_ORDER)}
+    return sorted(PROPERTIES, key=lambda name: (rank.get(name, len(rank)), PROPERTIES.index(name)))
 
 
-def tools() -> tuple[str, str]:
-    """Returns the java binary and tla2tools.jar. JAVA and TLA2TOOLS override the pinned downloads."""
-    jar = os.environ.get("TLA2TOOLS")
-    if not jar:
-        path = CACHE / "tla2tools-1.7.4.jar"
-        download(*TLA2TOOLS, path)
-        jar = str(path)
-    java = os.environ.get("JAVA")
-    if not java:
-        key = (platform.system(), platform.machine())
-        if key not in JRE:
-            sys.exit(f"No pinned Java for {key}. Set JAVA to a Java 11 or later binary.")
-        url, sha256, binary = JRE[key]
-        archive = CACHE / Path(url).name
-        java_path = CACHE / binary
-        if not java_path.exists():
-            download(url, sha256, archive)
-            with tarfile.open(archive) as tar:
-                tar.extractall(CACHE, filter="tar")
-        java = str(java_path)
-    return java, jar
+def _tlc_jvm_and_workers(properties: list[str], mutant: str) -> tuple[list[str], int]:
+    if properties and mutant == "none":
+        workers = max(1, min(4, os.cpu_count() or 1))
+        return PROPERTY_JVM_FLAGS, workers
+    return JVM_FLAGS, 1
 
 
 def run_tlc(java: str, jar: str, rule: str, mutant: str) -> tuple[str, str, str]:
@@ -139,88 +108,19 @@ def run_tlc_rules(
     java: str, jar: str, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
     """Checks one or more rules in a single TLC JVM. Returns ("holds"|"breaks"|"error", output)."""
-    try:
-        return _run_tlc_rules(java, jar, invariants, properties, mutant)
-    except OSError as error:
-        return "error", f"Java could not start: {error}"
-    except subprocess.TimeoutExpired:
-        return "error", (
-            f"TLC ran longer than {TLC_TIMEOUT} seconds. The model's state space is probably unbounded. "
-            "Check the bounds in EngineLifecycle.tla before anything else."
-        )
-
-
-# Short-lived single-worker TLC JVMs run in parallel for invariants and mutants; SerialGC + C1-only + bounded heap
-# avoid startup overhead. Baseline temporal properties explore the full state graph and Büchi tableau, where C2 JIT
-# + ParallelGC + multi-worker TLC cuts wall time by ~4x.
-JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
-PROPERTY_JVM_FLAGS = ["-XX:+UseParallelGC", "-Xms64m", "-Xmx512m"]
-# Ordered heaviest-first so round-robin sharding balances CI shards evenly.
-HEAVY_PROPERTIES_ORDER = (
-    "BlockedPollResumes",
-    "CompetingManagerStops",
-    "RecoveryPollStops",
-    "BlockedEngineStops",
-    "PendingRecoveryCompletes",
-    "BlockedPollStops",
-    "QuitFinishes",
-)
-DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
-
-
-def parse_shard(raw: str | None) -> tuple[int, int] | None:
-    if raw is None:
-        return None
-    match = re.fullmatch(r"(\d+)/(\d+)", raw)
-    if not match:
-        raise ValueError(f"invalid --shard {raw!r}; expected K/N (for example 1/3)")
-    index, total = int(match.group(1)), int(match.group(2))
-    if total < 1 or not (1 <= index <= total):
-        raise ValueError(f"invalid --shard {raw!r}; K must be in 1..N")
-    return index, total
-
-
-def _ordered_properties() -> list[str]:
-    rank = {name: i for i, name in enumerate(HEAVY_PROPERTIES_ORDER)}
-    return sorted(PROPERTIES, key=lambda name: (rank.get(name, len(rank)), PROPERTIES.index(name)))
-
-
-def _select_shard(items: list, shard: tuple[int, int] | None) -> list:
-    if shard is None:
-        return items
-    index, total = shard
-    return [item for i, item in enumerate(items) if (i % total) == (index - 1)]
-
-
-def _tlc_jvm_and_workers(properties: list[str], mutant: str) -> tuple[list[str], int]:
-    if properties and mutant == "none":
-        workers = max(1, min(4, os.cpu_count() or 1))
-        return PROPERTY_JVM_FLAGS, workers
-    return JVM_FLAGS, 1
-
-
-def _run_tlc_rules(
-    java: str, jar: str, invariants: list[str], properties: list[str], mutant: str
-) -> tuple[str, str]:
     jvm_flags, workers = _tlc_jvm_and_workers(properties, mutant)
-    with tempfile.TemporaryDirectory() as tmp:
-        # TLC looks for the config next to the spec, so both go in the scratch folder.
-        (Path(tmp) / SPEC.name).write_bytes(SPEC.read_bytes())
-        cfg_lines = ["SPECIFICATION Spec", f'CONSTANT Mutant = "{mutant}"']
-        cfg_lines += [f"INVARIANT {rule}" for rule in invariants]
-        cfg_lines += [f"PROPERTY {rule}" for rule in properties]
-        (Path(tmp) / "check.cfg").write_text("\n".join(cfg_lines) + "\n")
-        result = subprocess.run(
-            [java, *jvm_flags, f"-Djava.io.tmpdir={tmp}", "-cp", jar, "tlc2.TLC",
-             "-workers", str(workers), "-metadir", "states", "-config", "check.cfg", SPEC.name],
-            cwd=tmp, capture_output=True, text=True, timeout=TLC_TIMEOUT,
-        )
-    output = result.stdout + result.stderr
-    if "Model checking completed. No error has been found." in output:
-        return "holds", output
-    if re.search(r"Invariant \w+ is violated|Temporal properties were violated", output):
-        return "breaks", output
-    return "error", output
+    return tlc_runner.run_tlc_rules(
+        java,
+        jar,
+        SPEC,
+        invariants,
+        properties,
+        mutant,
+        check_deadlock=True,
+        jvm_flags=jvm_flags,
+        workers=workers,
+        timeout_hint="The model's state space is probably unbounded. Check the bounds in EngineLifecycle.tla before anything else.",
+    )
 
 
 def check_all_rules(
@@ -234,7 +134,7 @@ def check_all_rules(
     """Checks all baseline rules (batching invariants into one JVM when no findings are expected) plus mutants."""
     all_rules = INVARIANTS + PROPERTIES
     all_mutant_jobs = [(rule, mutant) for mutant, rule in MUTANTS.items()] if include_mutants else []
-    mutant_jobs = _select_shard(all_mutant_jobs, shard)
+    mutant_jobs = tlc_runner.select_shard(all_mutant_jobs, shard)
     run_invariants = shard is None or shard[0] == 1
     batch_none = not KNOWN_FINDINGS and bool(INVARIANTS)
 
@@ -243,7 +143,7 @@ def check_all_rules(
         # in one JVM serializes them. Each baseline property uses multi-worker C2 TLC, so run properties sequentially
         # to give TLC all available cores without oversubscribing, then fan out fast single-worker invariants/mutants.
         batched_properties = PROPERTIES if len(PROPERTIES) <= 1 else []
-        parallel_properties = [] if batched_properties else _select_shard(_ordered_properties(), shard)
+        parallel_properties = [] if batched_properties else tlc_runner.select_shard(_ordered_properties(), shard)
         batched_rules = (INVARIANTS + batched_properties) if run_invariants else []
 
         property_results = [
@@ -281,13 +181,12 @@ def check_all_rules(
             mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
         return none_results + property_results + mutant_results
 
-    selected_rules = _select_shard(all_rules, shard)
+    selected_rules = tlc_runner.select_shard(all_rules, shard)
     jobs = [(rule, "none") for rule in selected_rules] + mutant_jobs
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         return list(pool.map(lambda job: (job[1], *single_runner(java, jar, *job)), jobs))
 
 
-STATE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
 FIELDS = [
     "app",
     "engine",
@@ -313,36 +212,12 @@ FIELDS = [
 
 def trace(output: str) -> list[str]:
     """The counterexample as one line for each step, with the fields a reader needs."""
-    lines, step, record = [], None, ""
-
-    def flush() -> None:
-        if step is None:
-            return
-        values = []
-        for field in FIELDS:
-            found = re.search(rf"\b{field} \|-> (<<[^>]*>>|\{{[^}}]*\}}|\"[^\"]*\"|\w+)", record)
-            if found:
-                values.append(f"{field}={found.group(1)}")
-        lines.append(f"{step}: " + ", ".join(values))
-
-    for line in output.splitlines():
-        match = STATE.match(line)
-        if match:
-            flush()
-            record = ""
-            if match.group(2):
-                step = f"{match.group(1)}. {match.group(2)}"
-            elif "Stuttering" in line:
-                step = None
-                lines.append("   then nothing more happens, forever")
-            else:
-                step = None
-                lines.append(f"   then {line.split(':', 1)[0].lower()}, and the steps from there repeat forever")
-            continue
-        if step is not None:
-            record += " " + line.strip()
-    flush()
-    return lines
+    return tlc_runner.format_field_trace(
+        output,
+        FIELDS,
+        r'<<[^>]*>>|\{[^}]*\}|"[^"]*"|\w+',
+        verbose_stutter=True,
+    )
 
 
 def main() -> int:

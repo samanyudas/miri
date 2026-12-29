@@ -3,19 +3,18 @@
 
 The steps and the meaning of each result are in .claude/skills/verify-license-manager/SKILL.md.
 Reuses the pinned Temurin 21 JRE and tla2tools 1.7.4 jar cached by
-scripts/verify-engine-lifecycle.py in ~/.cache/miri/verification.
+scripts/tlc_runner.py in ~/.cache/miri/verification.
 """
 import argparse
 import concurrent.futures
-import importlib.util
 import os
-import re
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tlc_runner  # noqa: E402
+
+ROOT = tlc_runner.ROOT
 MODEL = ROOT / "verification" / "license-manager"
 SPEC = MODEL / "LicenseManager.tla"
 
@@ -42,21 +41,8 @@ MUTANTS = {
     "keep_timer_when_blocked": "BlockedGateHasNoLeaseTimer",
     "skip_refresh_retry_when_due": "DueLeaseSchedulesRefreshRetry",
 }
-TLC_TIMEOUT = 120
 
-
-def load_tools() -> tuple[str, str]:
-    spec = importlib.util.spec_from_file_location(
-        "verify_engine_lifecycle", ROOT / "scripts" / "verify-engine-lifecycle.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    assert spec and spec.loader
-    spec.loader.exec_module(module)
-    return module.tools()
-
-
-JVM_FLAGS = ["-XX:+UseSerialGC", "-Xms64m", "-Xmx256m", "-XX:TieredStopAtLevel=1"]
-DISTINCT_STATES_RE = re.compile(r"(?m)^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.")
+DISTINCT_STATES_RE = tlc_runner.DISTINCT_STATES_RE
 
 
 def run_tlc(java: str, jar: str, rule: str, mutant: str) -> tuple[str, str, str]:
@@ -69,44 +55,15 @@ def run_tlc(java: str, jar: str, rule: str, mutant: str) -> tuple[str, str, str]
 def run_tlc_rules(
     java: str, jar: str, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
-    try:
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / SPEC.name).write_bytes(SPEC.read_bytes())
-            cfg_lines = ["CHECK_DEADLOCK FALSE", "SPECIFICATION Spec", f'CONSTANT Mutant = "{mutant}"']
-            cfg_lines += [f"INVARIANT {rule}" for rule in invariants]
-            cfg_lines += [f"PROPERTY {rule}" for rule in properties]
-            (Path(tmp) / "check.cfg").write_text("\n".join(cfg_lines) + "\n")
-            result = subprocess.run(
-                [
-                    java,
-                    *JVM_FLAGS,
-                    f"-Djava.io.tmpdir={tmp}",
-                    "-cp",
-                    jar,
-                    "tlc2.TLC",
-                    "-workers",
-                    "1",
-                    "-metadir",
-                    "states",
-                    "-config",
-                    "check.cfg",
-                    SPEC.name,
-                ],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=TLC_TIMEOUT,
-            )
-    except OSError as error:
-        return "error", f"Java could not start: {error}"
-    except subprocess.TimeoutExpired:
-        return "error", f"TLC ran longer than {TLC_TIMEOUT} seconds."
-    output = result.stdout + result.stderr
-    if "Model checking completed. No error has been found." in output:
-        return "holds", output
-    if re.search(r"Invariant \w+ is violated|Temporal properties were violated", output):
-        return "breaks", output
-    return "error", output
+    return tlc_runner.run_tlc_rules(
+        java,
+        jar,
+        SPEC,
+        invariants,
+        properties,
+        mutant,
+        check_deadlock=False,
+    )
 
 
 def check_all_rules(
@@ -148,7 +105,6 @@ def check_all_rules(
         return list(pool.map(lambda job: (job[1], *single_runner(java, jar, *job)), jobs))
 
 
-STATE = re.compile(r"^State (\d+): <(\w+)|^State \d+: Stuttering|^Back to state \d+")
 FIELDS = [
     "stored",
     "lease",
@@ -167,33 +123,7 @@ FIELDS = [
 
 
 def trace(output: str) -> list[str]:
-    lines, step, record = [], None, ""
-
-    def flush() -> None:
-        if step is None:
-            return
-        values = []
-        for field in FIELDS:
-            found = re.search(rf"\b{field} \|-> (\"[^\"]*\"|\w+)", record)
-            if found:
-                values.append(f"{field}={found.group(1)}")
-        lines.append(f"{step}: " + ", ".join(values))
-
-    for line in output.splitlines():
-        match = STATE.match(line)
-        if match:
-            flush()
-            record = ""
-            if match.group(2):
-                step = f"{match.group(1)}. {match.group(2)}"
-            else:
-                step = None
-                lines.append(line.strip())
-            continue
-        if step is not None:
-            record += " " + line.strip()
-    flush()
-    return lines
+    return tlc_runner.format_field_trace(output, FIELDS, r'"[^"]*"|\w+')
 
 
 def main() -> int:
@@ -203,7 +133,7 @@ def main() -> int:
     parser.add_argument("--summary-md", type=Path, help="append a Markdown verification summary row to this path")
     args = parser.parse_args()
 
-    java, jar = load_tools()
+    java, jar = tlc_runner.tools()
     results = check_all_rules(java, jar, include_mutants=args.mutants)
 
     unexpected = False

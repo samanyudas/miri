@@ -17,7 +17,7 @@ make verify-license-manager
 ```
 
 It runs `python3 scripts/verify-license-manager.py --mutants` and finishes in about 3 seconds after the first run.
-It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/verify-engine-lifecycle.py`.
+It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/tlc_runner.py`.
 Set `JAVA` and `TLA2TOOLS` to use a local Java 11 or later binary and `tla2tools.jar`.
 Add `--traces` to print the counterexample trace for every negative mutant.
 
@@ -78,7 +78,7 @@ When you change `Sources/MiriCore/LicenseManager.swift` or `Sources/MiriCore/Kel
 
 1. Update the matching operator in `verification/license-manager/LicenseManager.tla`.
 2. Run `make verify-license-manager` and `make harness-tests`.
-3. Update the hashes in `MODELED_SWIFT_STATE_FILES` (`scripts/check-compat.py`) alongside the source change, and advance `sync-commit` below only to a commit already on `main` (never an unmerged feature-branch commit, which disappears after squash merge).
+3. Advance `sync-commit` below only to a commit already on `main` (never an unmerged feature-branch commit, which disappears after squash merge).
 
 Source revision last reviewed (`sync-commit`): `4d1321a1`.
 

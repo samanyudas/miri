@@ -22,6 +22,14 @@ import sys
 from pathlib import Path
 
 ROOTS = ("Sources/Miri", "Sources/MiriCore")
+# Pure CLI and IPC protocol files never render localized UI text.
+NON_UI_FILES = {
+    "Sources/Miri/AppControlHandler.swift",
+    "Sources/MiriCore/AppControlIPC.swift",
+    "Sources/MiriCore/MachEngineTransport.swift",
+    "Sources/MiriCore/MiriCLI.swift",
+    "Sources/MiriCore/MiriCLIConfig.swift",
+}
 NOT_INTERFACE = "// Not interface text"
 SKIPPED_LINE = re.compile(r"\b(Logger|logger|log\.|print\(|NSLog|fatalError|precondition|assert|#expect|#require)")
 CODE_WORD = re.compile(r"^[a-z0-9_.+\-/:]*$|^[A-Z]{1,3}[a-z]+[A-Z]\w*$|^[a-z]+[A-Z][A-Za-z]*$|^[A-Z0-9_]+$|^[\w-]+(/[\w-]+)+$|^<[a-z]+>$")
@@ -201,6 +209,8 @@ def candidates(root: Path):
     for folder in ROOTS:
         for path in sorted((root / folder).glob("**/*.swift")):
             relative = path.relative_to(root).as_posix()
+            if relative in NON_UI_FILES:
+                continue
             source = path.read_text(encoding="utf-8")
             skipped = marked_lines(source.splitlines())
             found, code_lines = scan(source)

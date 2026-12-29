@@ -151,7 +151,7 @@ jobs:
             v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Set up sccache (Cloudflare R2)
         id: sccache
-        uses: ./.github/actions/setup-sccache-r2
+        uses: ./vendor/paneru/.github/actions/setup-sccache-r2
         with:
           account-id: ${{ vars.R2_ACCOUNT_ID }}
           bucket: ${{ vars.SCCACHE_R2_BUCKET }}
@@ -172,7 +172,7 @@ jobs:
           grep -Eq '^test result: ok\. [1-9]' prop.log || { echo "::error::No property test ran"; exit 1; }
       - name: Stop sccache and check R2 stats
         if: always() && steps.sccache.outputs.enabled == 'true'
-        uses: ./.github/actions/stop-sccache-r2
+        uses: ./vendor/paneru/.github/actions/stop-sccache-r2
 
   engine-libfuzzer:
     name: Engine libFuzzer sweep
