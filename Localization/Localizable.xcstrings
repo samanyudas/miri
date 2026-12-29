@@ -41405,132 +41405,132 @@
         }
       }
     },
-    "If you stopped window management before logging out, Miri still opens at login without arranging windows.": {
+    "If you stopped Miri before logging out, it stays stopped.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "إذا أوقفت إدارة النوافذ قبل تسجيل الخروج، يظل Miri يفتح عند تسجيل الدخول دون ترتيب النوافذ."
+            "value": "إذا أوقفت Miri قبل تسجيل الخروج، فسيبقى متوقفًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Wenn du die Fensterverwaltung vor dem Abmelden gestoppt hast, öffnet sich Miri beim Anmelden trotzdem, ohne Fenster anzuordnen."
+            "value": "Wenn du Miri vor dem Abmelden gestoppt hast, bleibt es gestoppt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Si detuviste la gestión de ventanas antes de cerrar sesión, Miri se abre igualmente al iniciar sesión sin organizar las ventanas."
+            "value": "Si detuviste Miri antes de cerrar sesión, sigue detenido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Si vous avez arrêté la gestion des fenêtres avant de vous déconnecter, Miri s’ouvre tout de même à la connexion sans organiser les fenêtres."
+            "value": "Si vous avez arrêté Miri avant de vous déconnecter, il reste arrêté."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "यदि आपने लॉग आउट करने से पहले विंडो प्रबंधन रोका था, तो Miri लॉगिन पर खुलेगा लेकिन विंडो को व्यवस्थित नहीं करेगा।"
+            "value": "अगर आपने लॉग आउट करने से पहले Miri को रोका था, तो वह रुका रहता है।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Jika Anda menghentikan pengelolaan jendela sebelum keluar, Miri tetap terbuka saat masuk tanpa menata jendela."
+            "value": "Jika Anda menghentikan Miri sebelum keluar, Miri tetap berhenti."
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Se hai interrotto la gestione delle finestre prima di uscire dalla sessione, Miri si apre comunque al login senza disporre le finestre."
+            "value": "Se hai interrotto Miri prima di uscire dalla sessione, resta interrotto."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ログアウト前にウインドウ管理を停止していた場合、Miri はログイン時に起動しますが、ウインドウの配置は行いません。"
+            "value": "ログアウト前にMiriを停止していた場合は、停止したままになります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "로그아웃 전에 윈도우 관리를 중지했다면, 로그인 시 Miri가 열리더라도 윈도우를 정렬하지 않습니다."
+            "value": "로그아웃하기 전에 Miri를 중지했다면 중지된 상태로 유지됩니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Als je het vensterbeheer vóór het uitloggen hebt gestopt, opent Miri toch bij het inloggen zonder vensters te ordenen."
+            "value": "Als je Miri hebt gestopt voordat je afmeldde, blijft het gestopt."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Jeśli zatrzymasz zarządzanie oknami przed wylogowaniem, Miri nadal otworzy się po zalogowaniu bez układania okien."
+            "value": "Jeśli zatrzymasz Miri przed wylogowaniem, po zalogowaniu pozostanie zatrzymane."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Se você parou o gerenciamento de janelas antes de encerrar a sessão, o Miri ainda abre ao iniciar sessão sem organizar as janelas."
+            "value": "Se você parou o Miri antes de encerrar a sessão, ele continua parado."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Se parou a gestão de janelas antes de terminar a sessão, o Miri continua a abrir ao iniciar sessão sem organizar as janelas."
+            "value": "Se parou o Miri antes de terminar a sessão, este continua parado."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Если вы остановили управление окнами перед выходом из системы, Miri всё равно откроется при входе, но не будет упорядочивать окна."
+            "value": "Если вы остановили Miri перед выходом из системы, она останется остановленной."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Om du stoppade fönsterhanteringen innan du loggade ut öppnas Miri ändå vid inloggning utan att ordna fönster."
+            "value": "Om du stoppade Miri innan du loggade ut förblir det stoppat."
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "หากคุณหยุดการจัดการหน้าต่างก่อนออกจากระบบ Miri จะยังเปิดเมื่อเข้าสู่ระบบโดยไม่จัดเรียงหน้าต่าง"
+            "value": "ถ้าคุณหยุด Miri ก่อนออกจากระบบ Miri จะยังคงหยุดอยู่"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Oturumu kapatmadan önce pencere yönetimini durdurduysanız Miri yine de girişte açılır ancak pencereleri düzenlemez."
+            "value": "Oturumu kapatmadan önce Miri’yi durdurduysanız durmuş olarak kalır."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Якщо ви зупинили керування вікнами перед виходом із системи, Miri все одно відкриється під час входу, але не впорядковуватиме вікна."
+            "value": "Якщо ви зупинили Miri перед виходом із системи, вона залишиться зупиненою."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nếu bạn đã dừng quản lý cửa sổ trước khi đăng xuất, Miri vẫn mở khi đăng nhập nhưng không sắp xếp cửa sổ."
+            "value": "Nếu bạn dừng Miri trước khi đăng xuất, Miri sẽ vẫn dừng."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "如果你在退出登录前停止了窗口管理，Miri 仍会在登录时打开，但不会排列窗口。"
+            "value": "如果你在退出登录前停止了 Miri，它会保持停止状态。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "如果你在登出前停止了視窗管理，Miri 仍會在登入時開啟，但不會排列視窗。"
+            "value": "如果你在登出前停止了Miri，它會保持停止。"
           }
         }
       }
@@ -96982,262 +96982,132 @@
         }
       }
     },
-    "When off, Miri appears only in the menu bar, not in the Dock or Command-Tab.": {
+    "When off, open Miri from its menu bar icon.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "عند الإيقاف، يظهر Miri في شريط القوائم فقط، وليس في شريط الأيقونات أو Command-Tab."
+            "value": "عند الإيقاف، افتح Miri من أيقونته في شريط القوائم."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Wenn deaktiviert, erscheint Miri nur in der Menüleiste, nicht im Dock oder bei Befehl-Tab."
+            "value": "Wenn ausgeschaltet, öffne Miri über sein Symbol in der Menüleiste."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Si está desactivado, Miri aparece solo en la barra de menús, no en el Dock ni en Comando-Tab."
+            "value": "Si está desactivado, abre Miri desde su icono de la barra de menús."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Lorsque ce réglage est désactivé, Miri apparaît uniquement dans la barre des menus, pas dans le Dock ni dans Commande-Tab."
+            "value": "Si cette option est désactivée, ouvrez Miri depuis son icône dans la barre des menus."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "बंद होने पर, Miri केवल मेन्यू बार में दिखाई देता है, Dock या Command-Tab में नहीं।"
+            "value": "बंद होने पर, Miri को उसके मेन्यू बार आइकॉन से खोलें।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Saat mati, Miri hanya muncul di bar menu, tidak di Dock atau Command-Tab."
+            "value": "Saat mati, buka Miri dari ikonnya di bar menu."
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Quando è disattivato, Miri appare solo nella barra dei menu, non nel Dock o in Comando-Tab."
+            "value": "Se è disattivato, apri Miri dalla sua icona nella barra dei menu."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "オフにすると、Miri はメニューバーのみに表示され、Dock や Command-Tab には表示されません。"
+            "value": "オフのときは、メニューバーのアイコンからMiriを開きます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "끄면 Miri가 메뉴 막대에만 표시되고 Dock이나 Command-Tab에는 나타나지 않습니다."
+            "value": "끄면 메뉴 막대 아이콘에서 Miri를 여십시오."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Wanneer uitgeschakeld verschijnt Miri alleen in de menubalk, niet in het Dock of bij Command-Tab."
+            "value": "Als dit uit staat, open je Miri via het symbool in de menubalk."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Gdy wyłączone, Miri pojawia się tylko na pasku menu, a nie w Docku ani w Command-Tab."
+            "value": "Gdy ta opcja jest wyłączona, otwieraj Miri ikoną na pasku menu."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Quando desativado, o Miri aparece apenas na barra de menus, não no Dock nem em Command-Tab."
+            "value": "Quando desativado, abra o Miri pelo ícone na barra de menus."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Quando desativado, o Miri aparece apenas na barra de menus, não na Dock nem em Comando-Tab."
+            "value": "Quando desativado, abra o Miri a partir do ícone na barra de menus."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Когда выключено, Miri отображается только в строке меню, но не в Dock и не в Command-Tab."
+            "value": "Если выключено, открывайте Miri значком в строке меню."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "När detta är av visas Miri bara i menyraden, inte i Dock eller Kommando-Tab."
+            "value": "När det är av öppnar du Miri från dess symbol i menyraden."
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "เมื่อปิด Miri จะแสดงเฉพาะในแถบเมนู ไม่แสดงใน Dock หรือ Command-Tab"
+            "value": "เมื่อปิด ให้เปิด Miri จากไอคอนในแถบเมนู"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Kapalıyken Miri yalnızca menü çubuğunda görünür; Dock’ta veya Command-Tab’de görünmez."
+            "value": "Kapalıyken Miri’yi menü çubuğu simgesinden açın."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Коли вимкнено, Miri відображається лише на смузі меню, але не в Dock і не в Command-Tab."
+            "value": "Якщо вимкнено, відкривайте Miri значком на смузі меню."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Khi tắt, Miri chỉ hiện trên thanh menu, không hiện trong Dock hay Command-Tab."
+            "value": "Khi tắt, hãy mở Miri từ biểu tượng trên thanh menu."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "关闭后，Miri 仅显示在菜单栏中，不会出现在程序坞或 Command-Tab 中。"
+            "value": "关闭时，请从菜单栏图标打开 Miri。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "關閉時，Miri 只會顯示在選單列中，不會出現在 Dock 或 Command-Tab 中。"
-          }
-        }
-      }
-    },
-    "When off, Miri appears only in the menu bar, not in the Dock or ⌘-Tab.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "عند الإيقاف، يظهر Miri في شريط القوائم فقط، وليس في شريط الأيقونات أو ⌘-Tab."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Wenn deaktiviert, erscheint Miri nur in der Menüleiste, nicht im Dock oder bei ⌘-Tab."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Si está desactivado, Miri aparece solo en la barra de menús, no en el Dock ni en ⌘-Tab."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Lorsque ce réglage est désactivé, Miri apparaît uniquement dans la barre des menus, pas dans le Dock ni dans ⌘-Tab."
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "बंद होने पर, Miri केवल मेन्यू बार में दिखाई देता है, Dock या ⌘-Tab में नहीं।"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Saat mati, Miri hanya muncul di bar menu, tidak di Dock atau ⌘-Tab."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Quando è disattivato, Miri appare solo nella barra dei menu, non nel Dock o in ⌘-Tab."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "オフにすると、Miri はメニューバーのみに表示され、Dock や ⌘-Tab には表示されません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "끄면 Miri가 메뉴 막대에만 표시되고 Dock이나 ⌘-Tab에는 나타나지 않습니다."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Wanneer uitgeschakeld verschijnt Miri alleen in de menubalk, niet in het Dock of bij ⌘-Tab."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Gdy wyłączone, Miri pojawia się tylko na pasku menu, a nie w Docku ani w ⌘-Tab."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Quando desativado, o Miri aparece apenas na barra de menus, não no Dock nem em ⌘-Tab."
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Quando desativado, o Miri aparece apenas na barra de menus, não na Dock nem em ⌘-Tab."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Когда выключено, Miri отображается только в строке меню, но не в Dock и не в ⌘-Tab."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "När detta är av visas Miri bara i menyraden, inte i Dock eller ⌘-Tab."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "เมื่อปิด Miri จะแสดงเฉพาะในแถบเมนู ไม่แสดงใน Dock หรือ ⌘-Tab"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Kapalıyken Miri yalnızca menü çubuğunda görünür; Dock’ta veya ⌘-Tab’de görünmez."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Коли вимкнено, Miri відображається лише на смузі меню, але не в Dock і не в ⌘-Tab."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Khi tắt, Miri chỉ hiện trên thanh menu, không hiện trong Dock hay ⌘-Tab."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "关闭后，Miri 仅显示在菜单栏中，不会出现在程序坞或 ⌘-Tab 中。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "關閉時，Miri 只會顯示在選單列中，不會出現在 Dock 或 ⌘-Tab 中。"
+            "value": "關閉時，請從選單列圖像打開Miri。"
           }
         }
       }

@@ -12,10 +12,7 @@ struct GeneralSettings: View {
             SettingsSection(String(localized: "Startup")) {
                 SettingsRow(
                     title: String(localized: "Launch at login"),
-                    detail: String(
-                        localized:
-                            "If you stopped window management before logging out, Miri still opens at login without arranging windows."
-                    )
+                    detail: String(localized: "If you stopped Miri before logging out, it stays stopped.")
                 ) {
                     RowSwitch(
                         label: String(localized: "Launch at login"),

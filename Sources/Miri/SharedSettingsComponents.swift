@@ -34,9 +34,7 @@ struct ShowInDockRow: View {
     var body: some View {
         SettingsRow(
             title: String(localized: "Show in Dock"),
-            detail: String(localized: "When off, Miri appears only in the menu bar, not in the Dock or ⌘-Tab."),
-            spokenDetail: String(
-                localized: "When off, Miri appears only in the menu bar, not in the Dock or Command-Tab.")
+            detail: String(localized: "When off, open Miri from its menu bar icon.")
         ) {
             RowSwitch(label: String(localized: "Show in Dock"), isOn: model.setting(\.showInDock))
         }
