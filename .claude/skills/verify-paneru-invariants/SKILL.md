@@ -1,12 +1,12 @@
 ---
 name: verify-paneru-invariants
-description: Model-check Paneru focus history, drag-drop tiling, async window writer, capture access, display reconciliation, resize-cover morph, and swipe/paging/settling invariants with TLA+ when changing vendor/paneru focus, drag/tiling, window_writer, capture, display, strip_cover/resize, or scroll/input code.
+description: Model-check Paneru focus history, async window writer, capture access, resize-cover morph, and swipe/settling invariants with TLA+ when changing vendor/paneru focus, window_writer, capture/overview, strip_cover/resize, or scroll/input code.
 ---
 
 # Verify Paneru invariants
 
 Unit tests check the sequences of events someone wrote down.
-This check runs TLC over seven TLA+ state-machine models of Paneru's core Rust subsystems (focus history, drag-drop tiling, async window writes, Screen Recording capture access, multi-display reconciliation, resize-cover morphing, and swipe/paging/settling) and verifies every invariant, liveness property, and negative mutant.
+This check runs TLC over five TLA+ state-machine models of Paneru's core Rust subsystems (focus history, async window writes, Screen Recording capture access, resize-cover morphing, and continuous swipe/settling) and verifies every invariant, liveness property, and negative mutant.
 
 ## Run it
 
@@ -16,7 +16,7 @@ From the repository root:
 make verify-paneru-invariants
 ```
 
-It runs `python3 scripts/verify-paneru-invariants.py` and takes about 4 seconds after the first run.
+It runs `python3 scripts/verify-paneru-invariants.py` and takes about 12 seconds after the first run.
 It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/verify-engine-lifecycle.py`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later binary and `tla2tools.jar` instead.
 
@@ -28,7 +28,7 @@ python3 scripts/verify-paneru-invariants.py --traces
 
 The script's exit status:
 
-- `0`: every rule and mutant across all seven models gives its expected result.
+- `0`: every rule and mutant across all five models gives its expected result.
 - `1`: at least one rule or mutant gives an `UNEXPECTED` result.
   Read [Read the result](#read-the-result).
 - `2`: a tool or TLC run failed, or TLC ran longer than 120 seconds.
@@ -37,14 +37,12 @@ The script's exit status:
 ## The models
 
 | Model | Spec | Distinct states | Rules | Mutants |
-| --- | --- | --- | --- | --- |
+| --- | --- | ---: | --- | ---: |
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
-| `drag-tiling` | `verification/drag-tiling/DragDropTiling.tla` | 840 | 4 invariants, 1 liveness property | 5 |
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
-| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 4,296 | 5 invariants | 9 |
-| `display-reconcile` | `verification/display-reconcile/DisplayReconcile.tla` | 1,484 | 7 invariants, 1 liveness property | 8 |
+| `capture-access` | `verification/capture-access/CaptureAccess.tla` | 1,056 | 7 invariants (2 known findings) | 9 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
-| `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 5,846 | 3 invariants, 2 liveness properties | 14 |
+| `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 261 | 1 invariant, 1 liveness property | 5 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -60,20 +58,6 @@ Models implicit focus, `VisitHistory`, `ApplicationHidden`, and floating-survivo
 | `CloseFocusesVisibleSurvivor` | Closing the last tiled window while a floating window is visible focuses a visible survivor. |
 
 Mutants: `stale_stepping` (`SteppingNeverSwallowsClick`), `per_entity_hide` (`HiddenAppNeverReactivated`), `no_floating_survivor` (`CloseFocusesVisibleSurvivor`), `forget_keeps_intermediate_stepping` (`SteppingNeverSwallowsClick`), `non_step_keeps_stepping` (`SteppingNeverSwallowsClick`).
-
-### `drag-tiling` (`DragDropTiling.tla`)
-
-Models drag/drop, `DropUndo`, `drag_edge_scroll`, mid-drag despawn, and `NativeResizeStart` async snap observation.
-
-| Rule | It means |
-| --- | --- |
-| `UndoDoesNotCorruptActiveDrag` | `undo_tiled_drop` never overwrites layout or focus while a newer drag is active. |
-| `UndoOriginMatchesStrip` | `undo_tiled_drop` retargets `NativeResizeStart` to an origin matching `stripPos`. |
-| `SnapCandidateSurvivesJitter` | A detected thirds-snap candidate is not lost to jitter or expiry past `TILED_DROP_WINDOW`. |
-| `DeadWindowDropPreservesMaximized` | Dropping a window that vanished mid-drag never unmaximizes the destination column. |
-| `DragEventuallyIdle` | An active drag always eventually returns to idle. |
-
-Mutants: `keep_undo_on_new_drag` (`UndoDoesNotCorruptActiveDrag`), `stale_undo_origin` (`UndoOriginMatchesStrip`), `drop_snap_candidate_on_jitter` (`SnapCandidateSurvivesJitter`), `expire_during_settling` (`SnapCandidateSurvivesJitter`), `drop_without_home_check` (`DeadWindowDropPreservesMaximized`).
 
 ### `window-writer` (`WindowWriter.tla`)
 
@@ -93,34 +77,20 @@ Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`
 
 ### `capture-access` (`CaptureAccess.tla`)
 
-Models Screen Recording refusal latching and preflight flapping across `slice_photos` and `strip_cover`.
+Models Screen Recording refusal latching and preflight flapping across `slice_photos`, `strip_cover`, and `overview` window previews (disjoint union over the three independent callers).
 
 | Rule | It means |
 | --- | --- |
 | `NoSliceCaptureAfterRefusal` | Once macOS refuses a showing-slice photo or kept-photo renewal, no further slice capture starts until the config changes. |
 | `NoCoverCaptureAfterRefusal` | Once macOS refuses a strip-cover capture, no further cover capture starts until the config changes. |
+| `NoOverviewCaptureAfterRefusal` | Once macOS refuses an overview window preview capture (still or live), no further overview window preview capture starts within the session or across close/reopen until the config changes (active finding on `Mutant = "none"`: `Live::poll` drops refusal without notifying `Overview` so selection retries in-session, and `Overview` stores only per-session `previews: bool` with no cross-session refusal latch). |
 | `RefusalClearsSliceQueue` | Any slice refusal latches `Refused` and clears queued and in-flight slice captures. |
 | `RefusedStandsAcrossPreflightFlap` | Transient `CGPreflightScreenCaptureAccess()` flips (`false` -> `true`) never reopen a refused latch. |
-| `StaleRefusalNeverPoisonsFreshEpoch` | A delayed `PhotoError::Refused` reply from an earlier ended epoch never poisons a freshly reopened capture epoch. |
+| `StaleRefusalNeverPoisonsFreshEpoch` | A delayed `PhotoError::Refused` reply from an earlier ended epoch never poisons a freshly reopened slice or cover capture epoch. |
+| `OverviewStaleRefusalNeverPoisonsFreshEpoch` | A pre-reload overview window preview refusal never disables previews in a freshly reloaded config epoch (active finding on `Mutant = "none"`: `Overview::follow` keeps `session.generation` unchanged when previews stay enabled across reload). |
 
 Mutants: `renewal_ignores_refusal` (`NoSliceCaptureAfterRefusal`), `slice_preflight_flap` (`RefusedStandsAcrossPreflightFlap`), `cover_preflight_flap` (`NoCoverCaptureAfterRefusal`), `drop_delayed_slice_refusal` (`NoSliceCaptureAfterRefusal`), `drop_delayed_cover_refusal` (`NoCoverCaptureAfterRefusal`), `drop_slice_refusal_when_off` (`NoSliceCaptureAfterRefusal`), `drop_cover_refusal_when_off` (`NoCoverCaptureAfterRefusal`), `keep_reload_flag_on_refusal` (`NoCoverCaptureAfterRefusal`), `stale_refusal_poisons_epoch` (`StaleRefusalNeverPoisonsFreshEpoch`).
-
-### `display-reconcile` (`DisplayReconcile.tla`)
-
-Models `DisplayReconcileState` (`is_settling()` deferral, retries, two-pass settle), `DisplayHomes` burst-start freezing, absent-home retention, `portable_display_transfer`, and `DisplayLayoutPolicy::Rules`.
-
-| Rule | It means |
-| --- | --- |
-| `SettlingDefersTiledFrames` | Tiled frame echoes are deferred while `DisplayReconcileState::is_settling()` is true ([#656](https://github.com/samanyudas/miri/issues/656)). |
-| `BurstPreservesInitialFreeze` | Later display events during an active burst never overwrite `present_at_freeze`. |
-| `AbsentHomeSurvivesFinalPass` | A home whose display is absent at `Pass::Final` without transfer stays retained as returning. |
-| `TransferOnlyOnFinalPass` | Portable display transfer runs only on `Pass::Final` and targets only newly arrived displays. |
-| `RulesOnlyOnFinalPass` | `DisplayLayoutPolicy::Rules` applies only on `Pass::Final`, never on `Pass::First`. |
-| `IncompleteScanNeverAppliesBeforeRetriesExhausted` | Incomplete OS display scans retry while `retry_index < MaxRetries` before applying. |
-| `EmptyScanNeverWipesDisplays` | Empty OS display scans never wipe existing displays even after retries are exhausted. |
-| `ReconcileEventuallyQuiescent` | Every finite display reconfiguration burst eventually settles back to idle. |
-
-Mutants: `refreeze_on_burst_restart` (`BurstPreservesInitialFreeze`), `process_frames_while_settling` (`SettlingDefersTiledFrames`), `drop_absent_home_on_final` (`AbsentHomeSurvivesFinalPass`), `transfer_on_first_pass` (`TransferOnlyOnFinalPass`), `rules_on_first_pass` (`RulesOnlyOnFinalPass`), `apply_incomplete_immediately` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `no_reset_retries_on_final` (`IncompleteScanNeverAppliesBeforeRetriesExhausted`), `apply_empty_on_exhaustion` (`EmptyScanNeverWipesDisplays`).
+The runner also checks `Mutant = "fix_all"` (`all_hold`), verifying that a cross-session `overviewAccess` refusal latch, live-refusal propagation, and config-epoch separation on reload satisfy all 7 invariants across 344 distinct states.
 
 ### `cover-morph` (`CoverMorph.tla`)
 
@@ -157,14 +127,12 @@ Mutants: `unveil_before_width_fits` (`NeverUnveilWiderThanPresented`), `stale_tu
 
 ### `swipe-settle` (`SwipeSettle.tla`)
 
-Models trackpad gesture arming (`SwipeAccumulator`), `PageGestureState` (`PageInFlight::{Dispatched, AwaitingFocus}`, `PAGE_GESTURE_TIMEOUT`, `VERIFY_FOCUS_TIMEOUT`, bounded net-direction queue), Bevy's double-buffered `PageFocusRequest` preemption, `Scrolling` (`ScrollInput::{Gesture, Wheel}`, `RETOUCH_WINDOW`, `HELD_FINGERS_TIMEOUT`), `SettleEase`, `ManualStripOffset` clearing, `CoverSwipe` to `CoverSlide` handoff, and generation/epoch invalidation across workspace switches, config reloads, keyboard commands, and Mission Control.
+Models trackpad gesture arming (`SwipeAccumulator`), continuous `Scrolling` (`ScrollInput::{Gesture, Wheel}`, `RETOUCH_WINDOW`, `HELD_FINGERS_TIMEOUT`), `SettleEase`, `ManualStripOffset` clearing, `CoverSwipe` to `CoverSlide` handoff, and interrupts from workspace switches, config reloads, keyboard commands, and Mission Control.
+Miri strips `[swipe.gesture].paging` in `Sources/MiriCore/Settings.swift`, so paging mode is intentionally omitted.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Paging: Paging mode touches down or earns focus step
-    Paging --> Paging: Verified OS focus confirmed and next step pending
-    Paging --> Idle: All steps cleared, timeout, or boundary interrupt
     Idle --> TrackingFingers: Continuous swipe commits or wheel tick
     TrackingFingers --> TrackingFingers: Retouch within RETOUCH_WINDOW
     TrackingFingers --> Coasting: Lift, idle pause, or HELD_FINGERS_TIMEOUT
@@ -180,13 +148,10 @@ stateDiagram-v2
 
 | Rule | It means |
 | --- | --- |
-| `StaleGenerationNeverDispatches` | A stale paging generation or a gesture from a prior workspace, Space, or config epoch never dispatches a step or mutates focus on the new strip, including on boundary frames. |
-| `NoUnboundedPendingQueue` | Pending paging steps stay bounded to one net-direction run up to `MaxPending` and never linger once paging is disabled or reset. |
 | `NoOvershootOrDriftOnCancel` | Interrupting or cancelling a swipe or settle never leaves an orphaned `ManualStripOffset` under active scrolling, a stale `CoverSwipe` without an active scroll, or uncovered `Scrolling` fighting a deliberate `RepositionMarker`. |
-| `InFlightEventuallyClears` | Every active paging gesture, queued step, or `PageInFlight` (`Dispatched` or `AwaitingFocus`) eventually dispatches or clears once inputs stop, even if fingers never lift, OS focus confirmation is dropped, or keyboard focus preempts the double-buffered `PageFocusRequest`. |
 | `SettlingEventuallyIdle` | Every active swipe, coasting phase, `SettleEase`, or `CoverSwipe`/`CoverSlide` handoff eventually settles or cancels back to idle with no cover left up, even if `TouchpadUp` is dropped. |
 
-Mutants: `stale_generation_dispatches` (`StaleGenerationNeverDispatches`), `boundary_after_page_dispatch` (`StaleGenerationNeverDispatches`), `keep_paging_on_workspace_switch` (`StaleGenerationNeverDispatches`), `keep_paging_on_config_reload` (`StaleGenerationNeverDispatches`), `unbounded_pending_queue` (`NoUnboundedPendingQueue`), `drop_touchdown_idle_timer` (`InFlightEventuallyClears`), `strand_pending_after_confirm` (`InFlightEventuallyClears`), `drop_awaiting_focus_timeout` (`InFlightEventuallyClears`), `wedge_dispatched_on_key_preempt` (`InFlightEventuallyClears`), `drop_held_fingers_timeout` (`SettlingEventuallyIdle`), `wedge_settle_ease` (`SettlingEventuallyIdle`), `keep_manual_offset_on_swipe` (`NoOvershootOrDriftOnCancel`), `orphan_cover_swipe_on_cancel` (`NoOvershootOrDriftOnCancel`), `keep_scrolling_on_keyboard_reposition` (`NoOvershootOrDriftOnCancel`).
+Mutants: `drop_held_fingers_timeout` (`SettlingEventuallyIdle`), `wedge_settle_ease` (`SettlingEventuallyIdle`), `keep_manual_offset_on_swipe` (`NoOvershootOrDriftOnCancel`), `orphan_cover_swipe_on_cancel` (`NoOvershootOrDriftOnCancel`), `keep_scrolling_on_keyboard_reposition` (`NoOvershootOrDriftOnCancel`).
 
 ## Read the result
 
@@ -207,7 +172,7 @@ Find out why before proceeding.
 
 ## Keep the models in step
 
-When you change Paneru focus history, drag/tiling, async window-writer, capture-access, display-reconcile, resize-cover morph, or swipe/paging/settling state transitions on `samanyudas/paneru` branch `miri/v0.6.1` (and repin `vendor/paneru/`):
+When you change Paneru focus history, async window-writer, capture-access, overview capture, resize-cover morph, or swipe/settling state transitions on `samanyudas/paneru` branch `miri/v0.6.1` (and repin `vendor/paneru/`):
 
 1. Update the matching action or invariant in the corresponding `.tla` file under `verification/`.
 2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
@@ -221,22 +186,19 @@ Source revision last reviewed (`sync-commit`): `2d86ca502124818615a6c79a3cfc0847
 ### Modeled code
 
 - `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
-- `drag-tiling`: `vendor/paneru/crates/paneru-engine/src/ecs/drag.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/drag/tiling.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/resize_verify.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/frame_update.rs`, and `vendor/paneru/crates/paneru-engine/src/commands/resize.rs` (`DropUndo`, `drag_edge_scroll`, mid-drag despawn, `NativeResizeStart`, and `undo_tiled_drop`).
 - `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
-- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, and `vendor/paneru/crates/paneru-engine/src/slice_screen.rs` (`SliceAccess`, `Access`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, `keep_cover_photos`, `refresh_configuration_trigger`, `PreflightCache`, `ShareableCache`, and `RecentPhotoCache`).
-- `display-reconcile`: `vendor/paneru/crates/paneru-engine/src/ecs/display.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/systems/frame_update.rs` (`DisplayReconcileState`, `reconcile_displays`, `finish_display_reconcile`, `DisplayHomes::freeze`, and `DisplayHomes::settle`).
+- `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/live.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, and `vendor/paneru/crates/paneru-engine/src/slice_screen.rs` (`SliceAccess`, `Access`, `Overview::open`, `Overview::receive`, `Overview::follow`, `OverviewScreenOS`, `Live::poll`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, `keep_cover_photos`, `refresh_configuration_trigger`, `PreflightCache`, `ShareableCache`, and `RecentPhotoCache`).
 - `cover-morph`: `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover/resize.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/maximize.rs` (`CoverMorph`, `Stage`, `cover_resizes`, `start_waiting_morphs`, `refresh_morph_pictures`, `apply_morph_replies`, `unveil_ready_pictures`, `lift_morphs`, `hold_frames`, and `undo_refused_maximize`).
-- `swipe-settle`: `vendor/paneru/crates/paneru-engine/src/ecs.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/commands.rs`, `vendor/paneru/crates/paneru-engine/src/commands/resize.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/animation.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs` (`SwipeAccumulator`, `PageGestureState`, `PageInFlight`, `PageFocusConfirmed`, `reset_paging_on_boundary_events`, `refresh_configuration_trigger`, `paging_gesture`, `swipe_gesture`, `swiping_timeout`, `land_unshown_strips`, `settle_strip`, `SettleEase`, `ManualStripOffset`, `CoverSwipe`, `complete_page_focus`, `apply_window_focus`, `command_move_focus`, schedule ordering, input demux, reposition completion, and layout ordering).
+- `swipe-settle`: `vendor/paneru/crates/paneru-engine/src/ecs.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/animation.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs` (`SwipeAccumulator`, `swipe_gesture`, `swiping_timeout`, `land_unshown_strips`, `settle_strip`, `SettleEase`, `ManualStripOffset`, `CoverSwipe`, `reconcile_scroll_and_reposition`, input demux, reposition completion, and layout ordering).
 
 ## What the check does not cover
 
 - `FocusLifecycle.tla` bounds the world to 3 windows across 2 apps and `MaxVisits = 4`.
-- `DragDropTiling.tla` abstracts wall-clock timers into `MaxClock = 4` ticks with `DropWindow = 2`, and uses 2 windows with `w2` starting maximized.
 - `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
-- `CaptureAccess.tla` abstracts queued slice captures to a small bounded count, tracks one in-flight slice capture and one in-flight cover capture at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
+- `CaptureAccess.tla` checks each independent caller (`slice`, `cover`, `overview`) as a disjoint union sharing `configOn`, `preflight`, and `ConfigReload`, abstracts queued slice captures to a small bounded count, tracks one in-flight capture per caller at a time, and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
+  Its `overview` branch is scoped to window previews (still photos and live streams); desktop wallpaper capture in `OverviewScreenOS::load_wallpaper` (`overview_screen.rs:164`) runs whenever `may_photograph()` succeeds regardless of `[overview].previews` and is outside this model.
   It does not yet model `ShareableCache` lookup coalescing across a config reload in `slice_screen.rs`, where a post-reload ask that joins an in-flight pre-reload lookup returning `Refused` could receive that refusal under the new epoch.
-- `DisplayReconcile.tla` bounds the topology to 3 displays (`D1` built-in plus `D2`/`D3` external), `MaxRetries = 4`, and 2 reconfiguration bursts.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
-- `SwipeSettle.tla` abstracts wall-clock timeouts (`PAGE_GESTURE_TIMEOUT`, `VERIFY_FOCUS_TIMEOUT`, `HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, bounds pending paging steps to `MaxPending = 2`, generations to `MaxGen = 3`, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.
+- `SwipeSettle.tla` abstracts wall-clock timeouts (`HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.
