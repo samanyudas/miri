@@ -23,7 +23,6 @@ class VerifyLicenseManagerTest(unittest.TestCase):
         for mutant, rule in verify.MUTANTS.items():
             self.assertIn(mutant, declared, mutant)
             self.assertIn(rule, verify.INVARIANTS + verify.PROPERTIES, mutant)
-        self.assertLessEqual(verify.KNOWN_FINDINGS, set(verify.INVARIANTS + verify.PROPERTIES))
 
     def test_the_combined_config_lists_every_rule(self):
         config = (verify.MODEL / "LicenseManager.cfg").read_text(encoding="utf-8")

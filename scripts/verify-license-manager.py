@@ -29,7 +29,6 @@ INVARIANTS = [
     "DueLeaseSchedulesRefreshRetry",
 ]
 PROPERTIES: list[str] = []
-KNOWN_FINDINGS: set[str] = set()
 MUTANTS = {
     "drop_stale_validate_guard": "StaleValidationNeverResurrects",
     "drop_generation_guard": "StaleValidationNeverResurrects",
@@ -73,36 +72,31 @@ def check_all_rules(
     runner=run_tlc_rules,
     single_runner=run_tlc,
 ) -> list[tuple[str, str, str, str]]:
-    """Checks all baseline rules (batched in one JVM when no findings are expected) plus mutants."""
+    """Checks all baseline rules (batched in one JVM) plus mutants."""
     all_rules = INVARIANTS + PROPERTIES
     mutant_jobs = []
     if include_mutants:
         mutant_jobs = [(rule, mutant) for mutant, rule in MUTANTS.items()]
         mutant_jobs.append(("StaleValidationNeverRevokesNewer", "drop_stale_validate_guard"))
-    batch_none = not KNOWN_FINDINGS
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        if batch_none:
-            combined_future = pool.submit(runner, java, jar, INVARIANTS, PROPERTIES, "none")
-            mutant_futures = [
-                (mutant, rule, pool.submit(single_runner, java, jar, rule, mutant))
-                for rule, mutant in mutant_jobs
+        combined_future = pool.submit(runner, java, jar, INVARIANTS, PROPERTIES, "none")
+        mutant_futures = [
+            (mutant, rule, pool.submit(single_runner, java, jar, rule, mutant))
+            for rule, mutant in mutant_jobs
+        ]
+        verdict, output = combined_future.result()
+        if verdict == "holds":
+            none_results = [("none", rule, "holds", output) for rule in all_rules]
+        elif verdict == "error":
+            none_results = [("none", all_rules[0], "error", output)]
+        else:
+            none_results = [
+                ("none", *res)
+                for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), all_rules)
             ]
-            verdict, output = combined_future.result()
-            if verdict == "holds":
-                none_results = [("none", rule, "holds", output) for rule in all_rules]
-            elif verdict == "error":
-                none_results = [("none", all_rules[0], "error", output)]
-            else:
-                none_results = [
-                    ("none", *res)
-                    for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), all_rules)
-                ]
-            mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
-            return none_results + mutant_results
-
-        jobs = [(rule, "none") for rule in all_rules] + mutant_jobs
-        return list(pool.map(lambda job: (job[1], *single_runner(java, jar, *job)), jobs))
+        mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
+        return none_results + mutant_results
 
 
 FIELDS = [
@@ -138,18 +132,18 @@ def main() -> int:
 
     unexpected = False
     for mutant, rule, verdict, output in results:
-        expected = "breaks" if rule in KNOWN_FINDINGS or mutant != "none" else "holds"
+        expected = "breaks" if mutant != "none" else "holds"
         label = rule if mutant == "none" else f"{rule} with mutant {mutant}"
         if verdict == "error":
             print(f"ERROR     {label}: TLC did not finish.\n{output}")
             return 2
         if verdict == expected:
-            status = "finding" if mutant == "none" and verdict == "breaks" else "ok"
+            status = "ok"
         else:
             status = "UNEXPECTED"
             unexpected = True
         print(f"{status:<11}{label} {verdict}")
-        if verdict == "breaks" and (status == "UNEXPECTED" or status == "finding" or args.traces):
+        if verdict == "breaks" and (status == "UNEXPECTED" or args.traces):
             for line in trace(output):
                 print(f"          {line}")
     distinct_states = "?"

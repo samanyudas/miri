@@ -117,6 +117,29 @@ NeedsPicture(t) ==
 
 BothAlive(t) == t.w1Alive /\ t.w2Alive
 
+\* Shared morph teardown fields reset when returning to idle (`LiftMorph` and `AbortMorph`).
+IdleReset(t, coverShown) ==
+  [t EXCEPT
+    !.stage = "idle",
+    !.coverShown = coverShown,
+    !.turnsLeft = 0,
+    !.waitFromW = 0,
+    !.openPending = FALSE,
+    !.waitTick = 0,
+    !.refusingWidth = FALSE,
+    !.landedTicks = 0,
+    !.landingTick = 0,
+    !.staleTitle = FALSE,
+    !.refreshGen = 0,
+    !.refreshSize = 0,
+    !.morphAsked = {},
+    !.staged = NoReply,
+    !.pendingW = 0,
+    !.pendingGen = 0,
+    !.pendingEpoch = 0,
+    !.pendingTurn = 0
+  ]
+
 \* Start a regular horizontal resize morph from idle (`cover_resizes`, resize.rs:746-925).
 StartResize(targetW) ==
   /\ s.stage = "idle"
@@ -353,27 +376,9 @@ LiftMorph(settledNow) ==
          nextWait == IF s.landingTick < LandingTimeout THEN s.landingTick + 1 ELSE LandingTimeout
          timedOut == (s.landingTick + 1 >= LandingTimeout) /\ (Mutant # "drop_landing_timeout")
      IN IF nextSettled >= LandedFrames \/ timedOut
-        THEN s' = [s EXCEPT
-               !.stage = "idle",
-               !.coverShown = FALSE,
-               !.turnsLeft = 0,
-               !.waitFromW = 0,
+        THEN s' = [IdleReset(s, FALSE) EXCEPT
                !.shownW = s.toW,
-               !.picturedW = s.toW,
-               !.openPending = FALSE,
-               !.waitTick = 0,
-               !.refusingWidth = FALSE,
-               !.landedTicks = 0,
-               !.landingTick = 0,
-               !.staleTitle = FALSE,
-               !.refreshGen = 0,
-               !.refreshSize = 0,
-               !.morphAsked = {},
-               !.staged = NoReply,
-               !.pendingW = 0,
-               !.pendingGen = 0,
-               !.pendingEpoch = 0,
-               !.pendingTurn = 0
+               !.picturedW = s.toW
              ]
         ELSE /\ (nextSettled # s.landedTicks \/ nextWait # s.landingTick)
              /\ s' = [s EXCEPT
@@ -534,26 +539,7 @@ DespawnWindow(w) ==
 AbortMorph ==
   /\ s.stage \in {"waiting", "moving", "landing"}
   /\ (~BothAlive(s) \/ s.access # "allowed")
-  /\ s' = [s EXCEPT
-       !.stage = "idle",
-       !.coverShown = IF Mutant = "orphan_cover_on_abort" THEN TRUE ELSE FALSE,
-       !.turnsLeft = 0,
-       !.waitFromW = 0,
-       !.openPending = FALSE,
-       !.waitTick = 0,
-       !.refusingWidth = FALSE,
-       !.landedTicks = 0,
-       !.landingTick = 0,
-       !.staleTitle = FALSE,
-       !.refreshGen = 0,
-       !.refreshSize = 0,
-       !.morphAsked = {},
-       !.staged = NoReply,
-       !.pendingW = 0,
-       !.pendingGen = 0,
-       !.pendingEpoch = 0,
-       !.pendingTurn = 0
-     ]
+  /\ s' = IdleReset(s, Mutant = "orphan_cover_on_abort")
 
 Next ==
   \/ (\E w \in Widths : StartResize(w))

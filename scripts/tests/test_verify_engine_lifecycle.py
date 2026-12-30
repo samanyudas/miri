@@ -18,7 +18,6 @@ class VerifyEngineLifecycleTest(unittest.TestCase):
             self.assertRegex(spec_text, rf"(?m)^{rule} ==", rule)
         for mutant in verify.MUTANTS:
             self.assertIn(f'"{mutant}"', spec_text.split("Mutants ==", 1)[1].split("\n", 1)[0])
-        self.assertLessEqual(verify.KNOWN_FINDINGS, set(verify.INVARIANTS + verify.PROPERTIES))
 
     def test_the_combined_config_lists_every_rule(self):
         config = (verify.MODEL / "EngineLifecycle.cfg").read_text(encoding="utf-8")
