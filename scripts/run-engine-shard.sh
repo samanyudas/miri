@@ -46,7 +46,7 @@ case "$shard" in
             exit 0
         fi
         # Use 6 test threads on 3-core macOS runners to hide thread-pool/mock wait bubbles
-        # across the suites without wall-clock budget assertions (perf_budget lives in lifecycle_and_invariants).
+        # across the suites without wall-clock budget assertions.
         threads="${ENGINE_TEST_THREADS:-6}"
         env -u CARGO_BUILD_TARGET cargo test "${engine[@]}" --workspace --lib --bins -- --test-threads="$threads"
         # Only run `--workspace --exclude paneru --tests` if a member crate actually defines integration tests;

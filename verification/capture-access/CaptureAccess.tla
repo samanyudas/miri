@@ -54,7 +54,7 @@ Init ==
       \* earlier config epoch (`config_epoch_generation`).
       sliceOrphanCurrent |-> FALSE,
       sliceOrphanStale |-> FALSE,
-      \* strip_cover::Access: "off", "allowed", "refused"
+      \* strip_cover (slice_photos::CaptureAccess): "off", "allowed", "refused"
       coverAccess |-> IF caller = "cover" /\ configOn /\ preflight THEN "allowed" ELSE "off",
       coverConfigReloaded |-> FALSE,
       coverInFlight |-> FALSE,
@@ -230,7 +230,7 @@ SliceReplyRefused ==
 
 \* Delayed PhotoError::Refused arrives for a superseded, timed-out, or
 \* preflight-interrupted slice ask from the current config epoch
-\* (`slice_photos.rs: is_current_epoch`). Latches even while sliceAccess = "off".
+\* (`slice_photos.rs: CaptureEpoch::is_current_epoch`). Latches even while sliceAccess = "off".
 SliceOrphanRefused ==
   /\ s.caller = "slice"
   /\ s.configOn
@@ -340,7 +340,7 @@ CoverReplyRefused ==
 
 \* Delayed PhotoError::Refused arrives for a timed-out, retitled, aborted, or
 \* preflight-interrupted cover ask from the current config epoch
-\* (`strip_cover.rs: is_current_epoch`). Latches even while coverAccess = "off".
+\* (`slice_photos.rs: CaptureEpoch::is_current_epoch`, via `strip_cover.rs`). Latches even while coverAccess = "off".
 CoverOrphanRefused ==
   /\ s.caller = "cover"
   /\ s.configOn
