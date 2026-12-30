@@ -93,9 +93,11 @@ def swift_msgpack_event_tags(source: str) -> set[str]:
     )
     if not dock_match or not cli_match:
         return set()
-    tags = set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', dock_match.group(0)))
-    tags |= set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', cli_match.group(0)))
-    return tags
+    dock_tags = set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', dock_match.group(0)))
+    cli_tags = set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', cli_match.group(0)))
+    if not dock_tags or not cli_tags:
+        return set()
+    return dock_tags | cli_tags
 
 
 def _extract_switch_case_keys(body: str, ignore_cases: set[str]) -> dict[str, set[str]]:
@@ -132,10 +134,13 @@ def swift_msgpack_event_payload_keys(source: str) -> tuple[dict[str, set[str]], 
     )
     by_case: dict[str, set[str]] = {}
     if dock_fields_fn and cli_fields_fn:
-        for case_name, keys in _extract_switch_case_keys(dock_fields_fn.group(0), {"other"}).items():
-            by_case.setdefault(case_name, set()).update(keys)
-        for case_name, keys in _extract_switch_case_keys(cli_fields_fn.group(0), {"ignored"}).items():
-            by_case.setdefault(case_name, set()).update(keys)
+        dock_cases = _extract_switch_case_keys(dock_fields_fn.group(0), {"other"})
+        cli_cases = _extract_switch_case_keys(cli_fields_fn.group(0), {"ignored"})
+        if dock_cases and cli_cases:
+            for case_name, keys in dock_cases.items():
+                by_case.setdefault(case_name, set()).update(keys)
+            for case_name, keys in cli_cases.items():
+                by_case.setdefault(case_name, set()).update(keys)
     active_keys = (
         set(re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', active_fn.group(0)))
         if active_fn

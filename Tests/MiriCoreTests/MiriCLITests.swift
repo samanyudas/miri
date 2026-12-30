@@ -34,6 +34,10 @@ private final class StubCLITransport: EngineTransport, Sendable {
         storage.withLock { $0.sentRequests }
     }
 
+    var queryCount: Int {
+        storage.withLock { $0.queryCount }
+    }
+
     func queryState(timeout: Duration) async throws -> EngineQueryState {
         let result = storage.withLock { state -> Result<EngineQueryState, any Error> in
             state.queryCount += 1
@@ -574,6 +578,7 @@ struct MiriCLIRunnerTests {
         let version = await MiriCLI.run(arguments: ["--version"], bundleInfo: sampleBundle, client: client)
         #expect(version == MiriCLIResult(exitCode: 0, stdout: "miri 2.0.0\n", stderr: ""))
         #expect(transport.sentRequests.isEmpty)
+        #expect(transport.queryCount == 0)
     }
 
     @Test func windowCommandSendsOperationOverClientAndExitsZero() async {
@@ -814,6 +819,7 @@ struct MiriCLIRunnerTests {
         #expect(devResult.exitCode == 2)
         #expect(devResult.stderr.contains("--dev"))
         #expect(transport.sentRequests.isEmpty)
+        #expect(transport.queryCount == 0)
     }
 
     @Test func queryActiveAndQueryOnScreenFilterAndSortDeterministically() async throws {

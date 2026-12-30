@@ -329,7 +329,13 @@ struct MessagePackCodecTests {
 
         let rustDisplay = hexData("81af646973706c61795f6368616e67656481aa646973706c61795f6964c0")
         #expect(try PaneruWire.decodeSubscribeEvent(rustDisplay) == .layoutChanged)
-        #expect(try PaneruWire.decodeCLISubscribeEvent(rustDisplay) == .displayChanged(displayId: nil))
+        let decodedDisplay = try #require(try PaneruWire.decodeCLISubscribeEvent(rustDisplay))
+        #expect(decodedDisplay == .displayChanged(displayId: nil))
+        let encodedDisplay = try #require(MiriCLI.encodeSubscribeEvent(decodedDisplay))
+        let displayJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(encodedDisplay.utf8)) as? [String: Any])
+        #expect(displayJSON["event"] as? String == "display_changed")
+        #expect(displayJSON["display_id"] is NSNull)
     }
 
     @Test func paneruWireWindowOperationsMatchRustGoldenMessagePackBytes() throws {
