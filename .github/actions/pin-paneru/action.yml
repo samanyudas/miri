@@ -1,0 +1,43 @@
+name: Pin Paneru timestamps and revision
+description: Output the pinned vendor/paneru revision (and optional Xcode/SDK stamp) and normalize tracked mtimes to HEAD.
+inputs:
+  include-xcode:
+    description: Emit Xcode build and macOS SDK stamp as the xcode output.
+    required: false
+    default: "false"
+outputs:
+  rev:
+    description: Checked-out vendor/paneru commit SHA.
+    value: ${{ steps.pin.outputs.rev }}
+  xcode:
+    description: Xcode build and macOS SDK stamp when include-xcode is true.
+    value: ${{ steps.pin.outputs.xcode }}
+runs:
+  using: composite
+  steps:
+    - name: Pin Paneru timestamps and revision
+      id: pin
+      shell: bash
+      env:
+        INCLUDE_XCODE: ${{ inputs.include-xcode }}
+      run: |
+        rev=$(git -C vendor/paneru rev-parse HEAD)
+        echo "rev=$rev" >> "$GITHUB_OUTPUT"
+        if [[ "$INCLUDE_XCODE" == "true" ]]; then
+          sdk_ver=$(xcrun --sdk macosx --show-sdk-version)
+          xcode_plist="$(xcode-select -p)/../version.plist"
+          if [[ -f "$xcode_plist" ]]; then
+            xcode_build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$xcode_plist")
+          else
+            xcode_build="$sdk_ver"
+          fi
+          echo "xcode=${xcode_build}-sdk${sdk_ver}" >> "$GITHUB_OUTPUT"
+        fi
+        python3 - <<'PY'
+        import os, subprocess
+        ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
+        for rel in subprocess.check_output(["git", "-C", "vendor/paneru", "ls-files"], text=True).splitlines():
+            path = os.path.join("vendor/paneru", rel)
+            if os.path.exists(path) and not os.path.islink(path):
+                os.utime(path, (ts, ts))
+        PY

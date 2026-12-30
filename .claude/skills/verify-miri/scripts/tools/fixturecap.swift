@@ -649,6 +649,15 @@ func waitForStop(seconds: Double, abortStream: AsyncStream<Void>? = nil) async {
   sources.forEach { $0.cancel() }
 }
 
+func writePNG(_ image: CGImage, to out: URL) {
+  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+    fail("cannot write \(out.path)")
+  }
+  CGImageDestinationAddImage(destination, image, nil)
+  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
+  print(out.path)
+}
+
 let arguments = CommandLine.arguments
 if arguments.count == 2 && arguments[1] == "sync-dock-guard" {
   postDockGuardSyncNotification()
@@ -682,12 +691,7 @@ case "still":
   {
     fail(err)
   }
-  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-    fail("cannot write \(out.path)")
-  }
-  CGImageDestinationAddImage(destination, image, nil)
-  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
-  print(out.path)
+  writePNG(image, to: out)
 case "record":
   guard arguments.count >= 6, let seconds = Double(arguments[3]) else {
     fail("record needs <out.mov> <seconds> <display> [--pid-layers <pid>:<layers>] [--allowed-display-pids <pids>] [--allowed-display-windows <wids>] [<window>...]")
@@ -867,23 +871,13 @@ case "notice-still":
   let (contentFilter, config) = try await noticeFilter(
     windowID: number(arguments[3]), expectedPID: expectedPID, margin: margin)
   let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
-  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-    fail("cannot write \(out.path)")
-  }
-  CGImageDestinationAddImage(destination, image, nil)
-  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
-  print(out.path)
+  writePNG(image, to: out)
 case "menu-bar-still":
   guard arguments.count == 7 else { fail("menu-bar-still needs <out.png> <x> <y> <w> <h>") }
   let rect = CGRect(x: double(arguments[3]), y: double(arguments[4]), width: double(arguments[5]), height: double(arguments[6]))
   let (contentFilter, config) = try await menuBarFilter(rect: rect)
   let image: CGImage = try await SCScreenshotManager.captureImage(contentFilter: contentFilter, configuration: config)
-  guard let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-    fail("cannot write \(out.path)")
-  }
-  CGImageDestinationAddImage(destination, image, nil)
-  if !CGImageDestinationFinalize(destination) { fail("cannot write \(out.path)") }
-  print(out.path)
+  writePNG(image, to: out)
 case "menu-bar-record":
   guard arguments.count == 8, let seconds = Double(arguments[3]) else { fail("menu-bar-record needs <out.mov> <seconds> <x> <y> <w> <h>") }
   let rect = CGRect(x: double(arguments[4]), y: double(arguments[5]), width: double(arguments[6]), height: double(arguments[7]))

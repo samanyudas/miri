@@ -1,0 +1,38 @@
+name: Prepare Swift build inputs
+description: Restore tracked Swift source mtimes and fetch Sparkle with a deterministic commit mtime so SwiftPM incremental caches stay warm.
+inputs:
+  include-tests:
+    description: Include Tests/ when restoring Swift source timestamps.
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Restore Swift source timestamps
+      shell: bash
+      env:
+        INCLUDE_TESTS: ${{ inputs.include-tests }}
+      run: |
+        python3 - <<'PY'
+        import os, subprocess
+        paths = ["Package.swift", "Sources"]
+        if os.environ.get("INCLUDE_TESTS") == "true":
+            paths.append("Tests")
+        for path in subprocess.check_output(["git", "ls-files", *paths], text=True).splitlines():
+            ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
+            os.utime(path, (ts, ts))
+        PY
+    - name: Prepare Sparkle framework
+      shell: bash
+      run: |
+        scripts/fetch-sparkle.sh
+        python3 - <<'PY'
+        import os, subprocess
+        ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", "scripts/fetch-sparkle.sh"], text=True).strip())
+        for root, dirs, files in os.walk("vendor/Sparkle.xcframework", topdown=False):
+            for name in files + dirs:
+                path = os.path.join(root, name)
+                if not os.path.islink(path):
+                    os.utime(path, (ts, ts))
+        os.utime("vendor/Sparkle.xcframework", (ts, ts))
+        PY
