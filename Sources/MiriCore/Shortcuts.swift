@@ -353,38 +353,23 @@ public struct Shortcuts: Sendable {
             .integer(Int64(DefaultBinding.currentVersion)), table: ["miri"], key: DefaultBinding.versionKey)
     }
 
-    /// Each changed default that kept its old chords, and each chord of a version 4 or later action that
-    /// another binding holds.
+    /// Each chord of a version 7 or later default action that another binding holds.
     func keptDefaults() -> [KeptDefault] {
-        func owner(of chord: Chord, for action: ShortcutAction) -> ShortcutOwner? {
-            guard case .usedBy(let owner) = rejection(adding: chord, to: action) else {
-                return nil
-            }
-            return owner
-        }
-        let changes = DefaultBinding.keptChanges(in: document).compactMap { change -> KeptDefault? in
-            let action = ShortcutAction.engine(command: EngineCommand.canonical(change.command) ?? change.command)
-            return change.wanted.lazy.compactMap { chord in
-                owner(of: chord, for: action).map {
-                    KeptDefault(action: action, kept: change.kept, wanted: chord, owner: $0)
-                }
-            }.first
-        }
         guard case .integer(let offered) = document.value(at: DefaultBinding.versionPath) else {
-            return changes
+            return []
         }
-        let additions = DefaultBinding.table.filter {
+        return DefaultBinding.table.filter {
             $0.version >= DefaultBinding.reportsHeldChordsSince && $0.version <= offered
         }.flatMap { row -> [KeptDefault] in
             let action = ShortcutAction.engine(command: EngineCommand.canonical(row.command) ?? row.command)
             let kept = chords(for: action)
             return row.chords.filter { chord in !kept.contains { layout.conflicts($0, chord) } }.compactMap { chord in
-                owner(of: chord, for: action).map {
-                    KeptDefault(action: action, kept: kept, wanted: chord, owner: $0)
+                guard case .usedBy(let owner) = rejection(adding: chord, to: action) else {
+                    return nil
                 }
+                return KeptDefault(action: action, kept: kept, wanted: chord, owner: owner)
             }
         }
-        return changes + additions
     }
 
     /// An engine binding takes the key press first, then Stop, then Find a window, then Shortcut cheat sheet.

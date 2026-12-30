@@ -293,30 +293,8 @@ enum SettingsTab: String, CaseIterable {
 
     func launch(findWindow: @escaping () -> Void) {
         self.findWindow = findWindow
-        miriDock = MiriDockController(
-            host: MiriDockHost(
-                engineClient: engineClient,
-                log: log,
-                supportDirectory: paths.support,
-                isEngineRunning: { [weak self] in self?.engineState.isRunning ?? false },
-                settings: { [weak self] in self?.settings ?? MiriSettings() },
-                reduceMotion: { [weak self] in self?.reduceMotion ?? false },
-                updatePlacement: { [weak self] placement in
-                    self?.update { $0.miriDockPlacement = placement }
-                }))
-        cheatSheet = CheatSheetController(
-            host: CheatSheetHost(
-                isEngineRunning: { [weak self] in self?.engineState.isRunning ?? false },
-                settings: { [weak self] in self?.settings ?? MiriSettings() },
-                shortcuts: { [weak self] in self?.shortcuts },
-                keyLayout: { [weak self] in self?.keyLayout ?? KeyLayout.current },
-                frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
-                reduceMotion: { [weak self] in self?.reduceMotion ?? false },
-                isVoiceOverEnabled: { NSWorkspace.shared.isVoiceOverEnabled },
-                isRecordingShortcut: { [weak self] in self?.isRecordingShortcut ?? false },
-                setTransientEscape: { [weak self] action in
-                    self?.applicationShortcuts.setTransientEscape(action)
-                }))
+        miriDock = MiriDockController(model: self)
+        cheatSheet = CheatSheetController(model: self)
         let stoppedOrphans = stopOrphanedEngines()
         let hadInterruptedSession = defaults.bool(forKey: Self.recoveryPendingKey)
         // The first write of the file needs the gesture settings and conflicts, so the swipe stays on across launches.

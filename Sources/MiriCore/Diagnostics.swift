@@ -32,14 +32,12 @@ public struct Redactor: Sendable {
 public struct CrashReportSummary: Equatable, Sendable {
     private static let maxCrashFileBytes = 262_144
 
-    public let fileName: String
     public let appName: String
     public let timestamp: String
     public let exception: String
     public let topFrames: [String]
 
-    public init(fileName: String, appName: String, timestamp: String, exception: String, topFrames: [String]) {
-        self.fileName = fileName
+    public init(appName: String, timestamp: String, exception: String, topFrames: [String]) {
         self.appName = appName
         self.timestamp = timestamp
         self.exception = exception
@@ -47,7 +45,7 @@ public struct CrashReportSummary: Equatable, Sendable {
     }
 
     /// Parses a two-JSON-object macOS `.ips` file, returning `nil` if malformed or not a crash report.
-    static func parse(ipsData: Data, fileName: String) -> CrashReportSummary? {
+    static func parse(ipsData: Data) -> CrashReportSummary? {
         guard !ipsData.isEmpty, ipsData.count <= Self.maxCrashFileBytes,
             let text = String(data: ipsData, encoding: .utf8),
             let split = text.firstIndex(of: "\n")
@@ -97,7 +95,7 @@ public struct CrashReportSummary: Equatable, Sendable {
             }
         }
         return CrashReportSummary(
-            fileName: fileName, appName: appName, timestamp: timestamp, exception: exception, topFrames: topFrames)
+            appName: appName, timestamp: timestamp, exception: exception, topFrames: topFrames)
     }
 
     /// Scans `directory` (defaults to `~/Library/Logs/DiagnosticReports`) for recent Miri / `miri-engine` `.ips` files.
@@ -128,7 +126,7 @@ public struct CrashReportSummary: Equatable, Sendable {
         for url in matching.prefix(limit) {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard size > 0, size <= Self.maxCrashFileBytes, let data = try? Data(contentsOf: url) else { continue }
-            if let summary = parse(ipsData: data, fileName: url.lastPathComponent) {
+            if let summary = parse(ipsData: data) {
                 summaries.append(summary)
             }
         }

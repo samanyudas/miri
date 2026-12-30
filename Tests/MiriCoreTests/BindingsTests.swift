@@ -188,64 +188,6 @@ final class DefaultBindingsTests {
         #expect(bindings?["window_manage"] == .string("ctrl+alt-t"))
     }
 
-    @Test func aVersionOneFileMovesUnchangedResizeDefaultsAndKeepsChangedOnes() throws {
-        let original = """
-            [bindings]
-            window_grow = "ctrl+alt-equal"
-            window_shrink = "alt-minus"
-            window_vertical_grow = ["ctrl+alt+shift-equal", "fn-f1"]
-            window_vertical_shrink = "ctrl+alt+shift-minus"
-            window_focus_west = "ctrl+alt-leftarrow"
-
-            [miri]
-            default_bindings_version = 1
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_grow"] == nil)
-        #expect(bindings?["window_step_grow"] == .string("ctrl+alt-equal"))
-        #expect(bindings?["window_vertical_shrink"] == nil)
-        #expect(bindings?["window_vertical_step_shrink"] == .string("ctrl+alt+shift-minus"))
-        #expect(bindings?["window_shrink"] == .string("alt-minus"))
-        #expect(bindings?["window_step_shrink"] == .string("ctrl+alt-minus"))
-        #expect(bindings?["window_vertical_grow"] == .array([.string("ctrl+alt+shift-equal"), .string("fn-f1")]))
-        #expect(bindings?["window_vertical_step_grow"] == nil)
-        #expect(bindings?["window_focus_east"] == nil)
-        // This file deleted every first and last column default, so their replacements stay unbound.
-        for command in [
-            "window_focusedge_west", "window_focusedge_east", "window_moveedge_west", "window_moveedge_east",
-            "window_swap_first", "window_swap_last",
-        ] {
-            #expect(bindings?[command] == nil)
-        }
-        #expect(bindings?["window_focusdisplay_west"] == nil)
-        #expect(
-            bindings?["window_movedisplay_south"]
-                == .array([
-                    .string("ctrl+alt+cmd+shift-downarrow"), .string("ctrl+alt+cmd+shift-j"),
-                    .string("ctrl+alt+cmd+shift-s"),
-                ]))
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-    }
-
-    @Test func deletedVersionOneResizeShortcutsStayDeletedAfterUpgrade() throws {
-        let (store, document) = try load("[miri]\ndefault_bindings_version = 1\n")
-        #expect(store.issue == nil)
-        for command in [
-            "window_step_grow", "window_step_shrink", "window_vertical_step_grow", "window_vertical_step_shrink",
-        ] {
-            #expect(document.value(at: ["bindings", command]) == nil)
-        }
-        #expect(document.value(at: ["bindings", "window_focusedge_west"]) == nil)
-        #expect(
-            document.value(at: ["bindings", "window_focusdisplay_north"])
-                == .array([.string("ctrl+alt+cmd-uparrow"), .string("ctrl+alt+cmd-k"), .string("ctrl+alt+cmd-w")]))
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-    }
-
     @Test func anUpgradeAddsTheOverviewShortcut() throws {
         let (_, added) = try load("[miri]\ndefault_bindings_version = 7\n")
         #expect(added.value(at: ["bindings", "overview"]) == .string("ctrl+alt-o"))
@@ -253,15 +195,25 @@ final class DefaultBindingsTests {
             added.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
     }
 
-    @Test func anUpgradeLeavesATakenOverviewChordAlone() throws {
+    @Test func anUpgradeLeavesATakenOverviewChordAloneAndReportsIt() throws {
         let (store, taken) = try load(
             "[miri]\ndefault_bindings_version = 7\n[bindings]\nwindow_center = \"ctrl+alt-o\"\n")
         #expect(store.issue == nil)
         #expect(taken.value(at: ["bindings", "window_center"]) == .string("ctrl+alt-o"))
         #expect(taken.value(at: ["bindings", "overview"]) == nil)
+        #expect(
+            store.keptDefaults == [
+                KeptDefault(
+                    action: .engine(command: "overview"), kept: [],
+                    wanted: Chord([.control, .option], "o"),
+                    owner: .action(.engine(command: "window_center")))
+            ])
+        let (restarted, _) = try load()
+        #expect(restarted.issue == nil)
+        #expect(restarted.keptDefaults == store.keptDefaults)
     }
 
-    @Test func keepsUnversionedUserBindingsThatMatchRetiredDefaults() throws {
+    @Test func keepsUnversionedUserBindingsThatHoldDefaultChords() throws {
         let original = """
             [bindings]
             window_grow = "ctrl+alt-equal"
@@ -282,194 +234,17 @@ final class DefaultBindingsTests {
             document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
     }
 
-    @Test(arguments: [1, 2])
-    func anUpgradeMovesUnchangedJoinDefaultsSoOpeningBracketMeansLeft(version: Int) throws {
-        let original = """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = "ctrl+alt-leftbracket"
-            window_unstack_east = "ctrl+alt+shift-rightbracket"
-            window_unstack_west = "ctrl+alt+shift-leftbracket"
-
-            [miri]
-            default_bindings_version = \(version)
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_stack_west"] == .string("ctrl+alt-leftbracket"))
-        #expect(bindings?["window_stack_east"] == .string("ctrl+alt-rightbracket"))
-        #expect(bindings?["window_unstack_east"] == .string("ctrl+alt+shift-rightbracket"))
-        #expect(bindings?["window_unstack_west"] == .string("ctrl+alt+shift-leftbracket"))
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        #expect(store.keptDefaults.isEmpty)
-    }
-
-    @Test func aCustomizedJoinStaysAndItsUnchangedCounterpartMovesToAFreeChord() throws {
-        let original = """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = "ctrl+alt-p"
-
-            [miri]
-            default_bindings_version = 2
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_stack_west"]) == .string("ctrl+alt-leftbracket"))
-        #expect(document.value(at: ["bindings", "window_stack_east"]) == .string("ctrl+alt-p"))
-        #expect(store.keptDefaults.isEmpty)
-    }
-
-    @Test func aCustomizedJoinOnTheNewChordKeepsItsCounterpartOnTheOldOneAndReportsIt() throws {
-        let original = """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = ["ctrl+alt-leftbracket", "fn-f1"]
-
-            [miri]
-            default_bindings_version = 2
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_stack_west"]) == .string("ctrl+alt-rightbracket"))
-        #expect(
-            document.value(at: ["bindings", "window_stack_east"])
-                == .array([.string("ctrl+alt-leftbracket"), .string("fn-f1")]))
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        #expect(
-            store.keptDefaults == [
-                KeptDefault(
-                    action: .engine(command: "window_stack_west"), kept: [Chord([.control, .option], "rightbracket")],
-                    wanted: Chord([.control, .option], "leftbracket"),
-                    owner: .action(.engine(command: "window_stack_east")))
-            ])
-        store.load(reduceMotion: false)
-        #expect(store.keptDefaults.count == 1)
-        try store.apply(.resetToDefaults)
-        #expect(store.keptDefaults.isEmpty)
-        #expect(
-            store.shortcuts?.chords(for: .engine(command: "window_stack_west")) == [
-                Chord([.control, .option], "leftbracket")
-            ])
-    }
-
-    @Test func aKeptJoinNoticeEndsWhenTheShortcutsNoLongerMatchIt() throws {
-        let original = """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = ["ctrl+alt-leftbracket", "fn-f1"]
-
-            [miri]
-            default_bindings_version = 2
-            """
-        let (store, document) = try load(original)
-        #expect(store.keptDefaults.count == 1)
-        let freed = document.text.replacingOccurrences(of: "[\"ctrl+alt-leftbracket\", \"fn-f1\"]", with: "\"fn-f1\"")
-        try freed.write(to: url, atomically: true, encoding: .utf8)
-        store.load(reduceMotion: false)
-        #expect(store.issue == nil)
-        #expect(store.keptDefaults.isEmpty)
-
-        try original.write(to: url, atomically: true, encoding: .utf8)
-        store.load(reduceMotion: false)
-        #expect(store.keptDefaults.count == 1)
-        try store.apply(
-            .remove(Chord([.control, .option], "rightbracket"), from: .engine(command: "window_stack_west")))
-        #expect(store.keptDefaults.isEmpty)
-    }
-
-    @Test func aKeptJoinNoticeSurvivesARestart() throws {
-        let (first, _) = try load(
-            """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = ["ctrl+alt-leftbracket", "fn-f1"]
-
-            [miri]
-            default_bindings_version = 2
-            """)
-        let (restarted, document) = try load()
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        #expect(restarted.keptDefaults.count == 1)
-        #expect(restarted.keptDefaults == first.keptDefaults)
-    }
-
-    @Test func aBlockedJoinMoveCanBlockItsCounterpartSoNoChordIsShared() throws {
-        let original = """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = "ctrl+alt-leftbracket"
-            quit = "ctrl+alt-leftbracket"
-
-            [miri]
-            default_bindings_version = 2
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_stack_west"]) == .string("ctrl+alt-rightbracket"))
-        #expect(document.value(at: ["bindings", "window_stack_east"]) == .string("ctrl+alt-leftbracket"))
-        #expect(
-            store.keptDefaults.map(\.owner) == [
-                .action(.engine(command: "window_stack_east")), .action(.engine(command: "window_stack_west")),
-            ])
-    }
-
-    @Test func aDeletedJoinStaysDeletedAndItsCounterpartMoves() throws {
-        let original = """
-            [bindings]
-            window_stack_east = "ctrl+alt-leftbracket"
-
-            [miri]
-            default_bindings_version = 2
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_stack_west"]) == nil)
-        #expect(document.value(at: ["bindings", "window_stack_east"]) == .string("ctrl+alt-rightbracket"))
-    }
-
-    @Test func keepsUnversionedJoinBindingsThatMatchTheOldDefaults() throws {
-        let original = """
-            [bindings]
-            window_stack_west = "ctrl+alt-rightbracket"
-            window_stack_east = "ctrl+alt-leftbracket"
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.text.hasPrefix(original + "\n"))
-        #expect(document.value(at: ["bindings", "window_stack_west"]) == .string("ctrl+alt-rightbracket"))
-        #expect(document.value(at: ["bindings", "window_stack_east"]) == .string("ctrl+alt-leftbracket"))
-        // Each join still has its old default, and the other join holds its new one.
-        #expect(store.keptDefaults.map(\.wanted.key) == ["leftbracket", "rightbracket"])
-    }
-
-    @Test func leavesOldJoinDefaultsInABindingsTableMiriCannotEdit() throws {
-        let original = """
-            bindings = { window_stack_west = "ctrl+alt-rightbracket", window_stack_east = "ctrl+alt-leftbracket" }
-            [miri]
-            default_bindings_version = 2
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.text.hasPrefix(original))
-        #expect(document.value(at: ["miri", "default_bindings_version"]) == .integer(2))
-    }
-
     @Test func backsUpTheOriginalFileBeforeUpgradingDefaults() throws {
         let original = """
             # My shortcuts.
             [bindings]
-            window_grow = "ctrl+alt-equal"
+            window_center = "ctrl+alt-c"
             [miri]
-            default_bindings_version = 1
+            default_bindings_version = 7
             """
         let (store, document) = try load(original)
         #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_grow"]) == nil)
+        #expect(document.value(at: ["bindings", "overview"]) == .string("ctrl+alt-o"))
         let backupDirectory = url.appendingPathExtension("backups")
         let manager = FileManager.default
         #expect(manager.fileExists(atPath: backupDirectory.path))
@@ -484,7 +259,7 @@ final class DefaultBindingsTests {
     }
 
     @Test func leavesTheOriginalFileUntouchedWhenItsBackupCannotBeCreated() throws {
-        let original = "[miri]\ndefault_bindings_version = 1\n"
+        let original = "[miri]\ndefault_bindings_version = 7\n"
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let backupDirectory = url.appendingPathExtension("backups")
         try "occupied".write(to: backupDirectory, atomically: true, encoding: .utf8)
@@ -769,18 +544,15 @@ final class DefaultBindingsTests {
 
     @Test func anUpgradeLeavesAStopChordToStop() throws {
         let original = """
-            [bindings]
-            window_grow = "ctrl+alt-g"
-
             [miri]
-            default_bindings_version = 1
-            stop_shortcut = "ctrl+alt-equal"
+            default_bindings_version = 7
+            stop_shortcut = "ctrl+alt-o"
             """
         let (store, document) = try load(original)
         #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_step_grow"]) == nil)
-        #expect(document.value(at: ["miri", "stop_shortcut"]) == .string("ctrl+alt-equal"))
-        #expect(store.stopChordsToRegister == [Chord([.control, .option], "equal")])
+        #expect(document.value(at: ["bindings", "overview"]) == nil)
+        #expect(document.value(at: ["miri", "stop_shortcut"]) == .string("ctrl+alt-o"))
+        #expect(store.stopChordsToRegister == [Chord([.control, .option], "o")])
     }
 
     @Test func aVersionAboveTheCurrentOneAddsNothing() throws {
@@ -887,70 +659,6 @@ final class DefaultBindingsTests {
         #expect(Chord(engineText: text) == nil)
     }
 
-    /// The `[bindings]` table that version 3 of the default set wrote.
-    private static let version3Defaults = """
-        [bindings]
-        window_focus_west = ["ctrl+alt-leftarrow", "ctrl+alt-h"]
-        window_focus_east = ["ctrl+alt-rightarrow", "ctrl+alt-l"]
-        window_focus_north = ["ctrl+alt-uparrow", "ctrl+alt-k"]
-        window_focus_south = ["ctrl+alt-downarrow", "ctrl+alt-j"]
-        window_focus_first = "ctrl+alt+cmd-leftarrow"
-        window_focus_last = "ctrl+alt+cmd-rightarrow"
-        window_focus_1 = "ctrl+alt-1"
-        window_focus_2 = "ctrl+alt-2"
-        window_focus_3 = "ctrl+alt-3"
-        window_focus_4 = "ctrl+alt-4"
-        window_focus_5 = "ctrl+alt-5"
-        window_focus_6 = "ctrl+alt-6"
-        window_focus_7 = "ctrl+alt-7"
-        window_focus_8 = "ctrl+alt-8"
-        window_focus_9 = "ctrl+alt-9"
-        window_swap_west = ["ctrl+alt+shift-leftarrow", "ctrl+alt+shift-h"]
-        window_swap_east = ["ctrl+alt+shift-rightarrow", "ctrl+alt+shift-l"]
-        window_swap_north = ["ctrl+alt+shift-uparrow", "ctrl+alt+shift-k"]
-        window_swap_south = ["ctrl+alt+shift-downarrow", "ctrl+alt+shift-j"]
-        window_swap_first = "ctrl+alt+cmd+shift-leftarrow"
-        window_swap_last = "ctrl+alt+cmd+shift-rightarrow"
-        window_nextdisplay = "ctrl+alt-n"
-        window_focusdisplay_north = "ctrl+alt+cmd-w"
-        window_focusdisplay_west = "ctrl+alt+cmd-a"
-        window_focusdisplay_south = "ctrl+alt+cmd-s"
-        window_focusdisplay_east = "ctrl+alt+cmd-d"
-        window_movedisplay_north = "ctrl+alt+cmd+shift-w"
-        window_movedisplay_west = "ctrl+alt+cmd+shift-a"
-        window_movedisplay_south = "ctrl+alt+cmd+shift-s"
-        window_movedisplay_east = "ctrl+alt+cmd+shift-d"
-        window_resize = "ctrl+alt-r"
-        window_maximize = "ctrl+alt-f"
-        window_center = "ctrl+alt-c"
-        window_step_grow = "ctrl+alt-equal"
-        window_step_shrink = "ctrl+alt-minus"
-        window_vertical_step_grow = "ctrl+alt+shift-equal"
-        window_vertical_step_shrink = "ctrl+alt+shift-minus"
-        window_equalize = "ctrl+alt-0"
-        window_stack_west = "ctrl+alt-leftbracket"
-        window_stack_east = "ctrl+alt-rightbracket"
-        window_unstack_east = "ctrl+alt+shift-rightbracket"
-        window_unstack_west = "ctrl+alt+shift-leftbracket"
-        window_manage = "ctrl+alt-t"
-
-        """
-
-    private func version3File(replacing changes: [String: String?] = [:], version: Int? = 3) -> String {
-        var lines = Self.version3Defaults.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        for (key, value) in changes {
-            let index = lines.firstIndex { $0.hasPrefix("\(key) = ") }
-            switch (index, value) {
-            case (let index?, let value?): lines[index] = "\(key) = \(value)"
-            case (let index?, nil): lines.remove(at: index)
-            case (nil, let value?): lines.insert("\(key) = \(value)", at: 1)
-            case (nil, nil): break
-            }
-        }
-        let bindings = lines.joined(separator: "\n")
-        return version.map { bindings + "[miri]\ndefault_bindings_version = \($0)\n" } ?? bindings
-    }
-
     private func chords(in bindings: TOMLValue?) -> [String] {
         guard case .table(let entries) = bindings else { return [] }
         return entries.values.flatMap { value -> [String] in
@@ -960,120 +668,6 @@ final class DefaultBindingsTests {
             default: []
             }
         }
-    }
-
-    @Test func anUnchangedVersion3FileUpgradesToTheNewInstallSet() throws {
-        let (fresh, freshDocument) = try load()
-        #expect(fresh.issue == nil)
-        try FileManager.default.removeItem(at: url)
-        let (store, document) = try load(version3File())
-        #expect(store.issue == nil)
-        #expect(store.keptDefaults.isEmpty)
-        #expect(document.value(at: ["bindings"]) == freshDocument.value(at: ["bindings"]))
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        let all = chords(in: document.value(at: ["bindings"]))
-        #expect(Set(all).count == all.count)
-    }
-
-    @Test func aCustomizedFirstColumnBindingStaysAndTheMonitorActionGetsItsChords() throws {
-        let (store, document) = try load(
-            version3File(replacing: ["window_focus_first": "\"ctrl+alt+cmd-f\""]))
-        #expect(store.issue == nil)
-        #expect(store.keptDefaults.isEmpty)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_focus_first"] == .string("ctrl+alt+cmd-f"))
-        #expect(bindings?["window_focusedge_west"] == nil)
-        #expect(
-            bindings?["window_focusdisplay_west"]
-                == .array([.string("ctrl+alt+cmd-leftarrow"), .string("ctrl+alt+cmd-h"), .string("ctrl+alt+cmd-a")]))
-    }
-
-    @Test func aChordAnotherBindingHoldsStaysWithItAndIsReported() throws {
-        let (store, document) = try load(
-            version3File(replacing: ["window_center": "\"ctrl+alt+cmd-h\"", "window_resize": "\"ctrl+alt-a\""]))
-        #expect(store.issue == nil)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_center"] == .string("ctrl+alt+cmd-h"))
-        #expect(
-            bindings?["window_focusdisplay_west"]
-                == .array([.string("ctrl+alt+cmd-leftarrow"), .string("ctrl+alt+cmd-a")]))
-        #expect(bindings?["window_focus_west"] == .array([.string("ctrl+alt-leftarrow"), .string("ctrl+alt-h")]))
-        #expect(
-            Set(store.keptDefaults) == [
-                KeptDefault(
-                    action: .engine(command: "window_focus_west"),
-                    kept: [Chord([.control, .option], "leftarrow"), Chord([.control, .option], "h")],
-                    wanted: Chord([.control, .option], "a"), owner: .action(.cyclePresetWidths)),
-                KeptDefault(
-                    action: .engine(command: "window_focusdisplay_west"),
-                    kept: [
-                        Chord([.control, .option, .command], "leftarrow"), Chord([.control, .option, .command], "a"),
-                    ],
-                    wanted: Chord([.control, .option, .command], "h"),
-                    owner: .action(.engine(command: "window_center"))),
-            ])
-        let all = chords(in: bindings)
-        #expect(Set(all).count == all.count)
-    }
-
-    @Test func deletedFirstColumnAndMonitorBindingsLeaveTheEdgeActionUnbound() throws {
-        let (store, document) = try load(
-            version3File(replacing: ["window_focus_first": nil, "window_focusdisplay_west": nil]))
-        #expect(store.issue == nil)
-        #expect(store.keptDefaults.isEmpty)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_focusedge_west"] == nil)
-        #expect(bindings?["window_focus_first"] == nil)
-        #expect(bindings?["window_focusdisplay_west"] == nil)
-        #expect(
-            bindings?["window_focusdisplay_east"]
-                == .array([.string("ctrl+alt+cmd-rightarrow"), .string("ctrl+alt+cmd-l"), .string("ctrl+alt+cmd-d")]))
-    }
-
-    @Test func emptiedFirstColumnAndMonitorBindingsLeaveTheEdgeActionUnbound() throws {
-        let (store, document) = try load(
-            version3File(replacing: ["window_focus_first": "[]", "window_focusdisplay_west": "[]"]))
-        #expect(store.issue == nil)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_focusedge_west"] == nil)
-        #expect(bindings?["window_focus_first"] == .array([]))
-        #expect(bindings?["window_focusdisplay_west"] == .array([]))
-    }
-
-    @Test func oneDeletedPredecessorStillGivesTheFirstPositionMoveItsChords() throws {
-        let (store, document) = try load(version3File(replacing: ["window_swap_first": nil]))
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_moveedge_west"]) == nil)
-        #expect(
-            document.value(at: ["bindings", "window_swap_first"])
-                == .array([
-                    .string("ctrl+alt+cmd+shift-leftarrow"), .string("ctrl+alt+cmd+shift-h"),
-                    .string("ctrl+alt+cmd+shift-a"),
-                ]))
-        #expect(document.value(at: ["bindings", "window_movedisplay_west"]) == nil)
-    }
-
-    @Test func anUnversionedFileWithTheOldDefaultsKeepsThemUntilAReset() throws {
-        let original = version3File(version: nil)
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.text.hasPrefix(original))
-        let bindings = document.value(at: ["bindings"])
-        for command in [
-            "window_focusedge_west", "window_focusedge_east", "window_moveedge_west", "window_moveedge_east",
-        ] {
-            #expect(bindings?[command] == nil)
-        }
-        #expect(bindings?["window_focus_west"] == .array([.string("ctrl+alt-leftarrow"), .string("ctrl+alt-h")]))
-        #expect(bindings?["window_focusdisplay_west"] == .string("ctrl+alt+cmd-a"))
-        let all = chords(in: bindings)
-        #expect(Set(all).count == all.count)
-        try store.apply(.resetToDefaults)
-        #expect(
-            store.shortcuts?.chords(for: .engine(command: "window_focusdisplay_west")).count == 3)
-        #expect(store.shortcuts?.chords(for: .engine(command: "window_swap_first")).count == 3)
-        #expect(store.shortcuts?.document.value(at: ["bindings", "window_focusedge_west"]) == nil)
     }
 
     @Test func retiredActionsStayListedForCustomBindings() throws {
@@ -1090,314 +684,6 @@ final class DefaultBindingsTests {
             store.shortcuts?.chords(for: .engine(command: "window_focus_first")) == [
                 Chord([.control, .option, .command], "f")
             ])
-    }
-
-    private func version4File(replacing changes: [String: String?] = [:], version: Int? = 4) -> String {
-        var bindings = [
-            "window_focusedge_west": "[\"ctrl+alt+cmd-leftarrow\", \"ctrl+alt+cmd-h\", \"ctrl+alt+cmd-a\"]",
-            "window_focusedge_east": "[\"ctrl+alt+cmd-rightarrow\", \"ctrl+alt+cmd-l\", \"ctrl+alt+cmd-d\"]",
-            "window_moveedge_west":
-                "[\"ctrl+alt+cmd+shift-leftarrow\", \"ctrl+alt+cmd+shift-h\", \"ctrl+alt+cmd+shift-a\"]",
-            "window_moveedge_east":
-                "[\"ctrl+alt+cmd+shift-rightarrow\", \"ctrl+alt+cmd+shift-l\", \"ctrl+alt+cmd+shift-d\"]",
-        ]
-        for (command, value) in changes { bindings[command] = value }
-        let text = "[bindings]\n" + bindings.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)\n" }.joined()
-        return version.map { text + "[miri]\ndefault_bindings_version = \($0)\n" } ?? text
-    }
-
-    @Test func version4EdgeDefaultsTransferToDirectMonitorFocusAndOneJobMoves() throws {
-        let original = version4File()
-        let before = try TOMLDocument(original)
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(store.keptDefaults.isEmpty)
-        for (side, end) in [("west", "first"), ("east", "last")] {
-            #expect(document.value(at: ["bindings", "window_focusedge_\(side)"]) == nil)
-            #expect(document.value(at: ["bindings", "window_moveedge_\(side)"]) == nil)
-            #expect(
-                document.value(at: ["bindings", "window_focusdisplay_\(side)"])
-                    == before.value(at: ["bindings", "window_focusedge_\(side)"]))
-            #expect(
-                document.value(at: ["bindings", "window_swap_\(end)"])
-                    == before.value(at: ["bindings", "window_moveedge_\(side)"]))
-        }
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        let all = chords(in: document.value(at: ["bindings"]))
-        #expect(Set(all).count == all.count)
-    }
-
-    @Test(arguments: [false, true])
-    func deletedOrEmptiedVersion4EdgeFocusDoesNotEnableMonitorFocus(emptied: Bool) throws {
-        let (store, document) = try load(
-            version4File(replacing: ["window_focusedge_west": emptied ? "[]" : nil]))
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_focusedge_west"]) == (emptied ? .array([]) : nil))
-        #expect(document.value(at: ["bindings", "window_focusdisplay_west"]) == nil)
-        #expect(store.shortcuts?.chords(for: .engine(command: "window_focusdisplay_east")).count == 3)
-    }
-
-    @Test(
-        arguments: ["window_focusdisplay_west", "window_focusdisplay_west_custom"], ["[]", "\"ctrl+alt+cmd-f\""])
-    func anExistingDirectMonitorValueKeepsItsEdgePredecessor(command: String, custom: String) throws {
-        let original = version4File(replacing: [command: custom])
-        let before = try TOMLDocument(original)
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(
-            document.value(at: ["bindings", command])
-                == before.value(at: ["bindings", command]))
-        #expect(
-            document.value(at: ["bindings", "window_focusedge_west"])
-                == before.value(at: ["bindings", "window_focusedge_west"]))
-        let all = chords(in: document.value(at: ["bindings"]))
-        #expect(Set(all).count == all.count)
-    }
-
-    @Test func aVersion4DirectMonitorScalarIsACustomBinding() throws {
-        let (store, document) = try load(
-            version4File(replacing: [
-                "window_focusedge_west": nil, "window_focusdisplay_west": "\"ctrl+alt+cmd-a\"",
-            ]))
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_focusdisplay_west"]) == .string("ctrl+alt+cmd-a"))
-    }
-
-    @Test func customizedEdgeFocusKeepsItsChordAndReportsTheMonitorConflictAcrossRestart() throws {
-        let (store, document) = try load(
-            version4File(replacing: ["window_focusedge_west": "\"ctrl+alt+cmd-h\""]))
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_focusedge_west"]) == .string("ctrl+alt+cmd-h"))
-        #expect(
-            document.value(at: ["bindings", "window_focusdisplay_west"])
-                == .array([.string("ctrl+alt+cmd-leftarrow"), .string("ctrl+alt+cmd-a")]))
-        #expect(
-            store.keptDefaults == [
-                KeptDefault(
-                    action: .engine(command: "window_focusdisplay_west"),
-                    kept: [
-                        Chord([.control, .option, .command], "leftarrow"), Chord([.control, .option, .command], "a"),
-                    ],
-                    wanted: Chord([.control, .option, .command], "h"), owner: .other("window_focusedge_west"))
-            ])
-        #expect(
-            store.shortcuts?.others.contains(
-                Shortcuts.OtherBinding(
-                    key: "window_focusedge_west", chords: [Chord([.control, .option, .command], "h")]))
-                == true)
-        let (restarted, _) = try load()
-        #expect(restarted.issue == nil)
-        #expect(restarted.keptDefaults == store.keptDefaults)
-        try document.text.replacingOccurrences(of: "window_focusedge_west = \"ctrl+alt+cmd-h\"\n", with: "").write(
-            to: url, atomically: true, encoding: .utf8)
-        restarted.load(reduceMotion: false)
-        #expect(restarted.keptDefaults.isEmpty)
-    }
-
-    @Test func transferredFocusDefaultsRespectStopAndOtherChordOwnersAcrossRestart() throws {
-        let original =
-            version4File(replacing: ["window_center": "\"ctrl+alt+cmd-leftarrow\""])
-            + "stop_shortcut = \"ctrl+alt+cmd-h\"\n"
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_focusedge_west"]) == nil)
-        #expect(document.value(at: ["bindings", "window_focusdisplay_west"]) == .string("ctrl+alt+cmd-a"))
-        #expect(document.value(at: ["bindings", "window_center"]) == .string("ctrl+alt+cmd-leftarrow"))
-        #expect(store.stopChordsToRegister == [Chord([.control, .option, .command], "h")])
-        #expect(Set(store.keptDefaults.map(\.owner)) == [.action(.engine(command: "window_center")), .action(.stop)])
-        let (restarted, _) = try load()
-        #expect(restarted.issue == nil)
-        #expect(restarted.keptDefaults == store.keptDefaults)
-    }
-
-    @Test func aVersion3MonitorScalarGainsOnlyFreeChordsWhenFirstColumnAndStopAreCustomized() throws {
-        let original =
-            version3File(replacing: [
-                "window_focus_first": "[\"ctrl+alt+cmd-leftarrow\", \"ctrl+alt+cmd-f\"]"
-            ]) + "stop_shortcut = \"ctrl+alt+cmd-h\"\n"
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_focusdisplay_west"]) == .string("ctrl+alt+cmd-a"))
-        #expect(
-            document.value(at: ["bindings", "window_focus_first"])
-                == .array([.string("ctrl+alt+cmd-leftarrow"), .string("ctrl+alt+cmd-f")]))
-        #expect(
-            Set(store.keptDefaults.map(\.owner)) == [.action(.engine(command: "window_focus_first")), .action(.stop)])
-    }
-
-    @Test func aVersion3FileKeepsAManuallyAddedVersion4EdgeDefault() throws {
-        let original = version4File(version: 3)
-        let before = try TOMLDocument(original)
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        for (side, end) in [("west", "first"), ("east", "last")] {
-            for edge in ["focusedge", "moveedge"] {
-                #expect(
-                    document.value(at: ["bindings", "window_\(edge)_\(side)"])
-                        == before.value(at: ["bindings", "window_\(edge)_\(side)"]))
-            }
-            #expect(document.value(at: ["bindings", "window_focusdisplay_\(side)"]) == nil)
-            #expect(document.value(at: ["bindings", "window_swap_\(end)"]) == nil)
-        }
-    }
-
-    @Test func aVersion1FileKeepsAManuallyAddedVersion2MonitorDefault() throws {
-        let (store, document) = try load(
-            """
-            [bindings]
-            window_focusdisplay_west = "ctrl+alt+cmd-a"
-            [miri]
-            default_bindings_version = 1
-            """)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_focusdisplay_west"]) == .string("ctrl+alt+cmd-a"))
-    }
-
-    @Test func unversionedEdgeFocusDefaultsStayUntilReset() throws {
-        let original = version4File(version: nil)
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.text.hasPrefix(original))
-        #expect(document.value(at: ["bindings", "window_focusdisplay_west"]) == nil)
-        #expect(document.value(at: ["bindings", "window_focusdisplay_east"]) == nil)
-        #expect(document.value(at: ["bindings", "window_swap_first"]) == nil)
-        #expect(document.value(at: ["bindings", "window_swap_last"]) == nil)
-        try store.apply(.resetToDefaults)
-        for (side, end) in [("west", "first"), ("east", "last")] {
-            #expect(store.shortcuts?.document.value(at: ["bindings", "window_focusedge_\(side)"]) == nil)
-            #expect(store.shortcuts?.chords(for: .engine(command: "window_focusdisplay_\(side)")).count == 3)
-            #expect(store.shortcuts?.chords(for: .engine(command: "window_swap_\(end)")).count == 3)
-        }
-    }
-
-    @Test func deletedFirstPositionAndMonitorMovesLeaveTheFirstPositionMoveUnbound() throws {
-        let (store, document) = try load(
-            version3File(replacing: ["window_swap_first": nil, "window_movedisplay_west": "[]"]))
-        #expect(store.issue == nil)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_swap_first"] == nil)
-        #expect(bindings?["window_movedisplay_west"] == .array([]))
-        #expect(bindings?["window_moveedge_west"] == nil)
-        #expect(
-            bindings?["window_swap_last"]
-                == .array([
-                    .string("ctrl+alt+cmd+shift-rightarrow"), .string("ctrl+alt+cmd+shift-l"),
-                    .string("ctrl+alt+cmd+shift-d"),
-                ]))
-    }
-
-    @Test func aCustomizedFirstPositionMoveStaysAndKeepsTheMonitorMoveDefault() throws {
-        let (store, document) = try load(
-            version3File(replacing: ["window_swap_first": "\"ctrl+alt+cmd+shift-f\""]))
-        #expect(store.issue == nil)
-        let bindings = document.value(at: ["bindings"])
-        #expect(bindings?["window_swap_first"] == .string("ctrl+alt+cmd+shift-f"))
-        #expect(bindings?["window_movedisplay_west"] == .string("ctrl+alt+cmd+shift-a"))
-        #expect(bindings?["window_moveedge_west"] == nil)
-        #expect(bindings?["window_movedisplay_east"] == nil)
-        let all = chords(in: bindings)
-        #expect(Set(all).count == all.count)
-    }
-
-    /// A file with the unchanged defaults that version 5 wrote, with `changes` applied. A `nil` value deletes the key.
-    private func version5File(replacing changes: [String: TOMLValue?] = [:]) throws -> String {
-        let moves = { (keys: [String]) in TOMLValue.array(keys.map { .string("ctrl+alt+cmd+shift-\($0)") }) }
-        var bindings: [String: TOMLValue?] = [
-            "window_swap_first": nil, "window_swap_last": nil,
-            "window_moveedge_west": moves(["leftarrow", "h", "a"]),
-            "window_moveedge_east": moves(["rightarrow", "l", "d"]),
-            "window_focusedge_west": .array([]), "window_focusedge_east": .array([]),
-        ]
-        bindings.merge(changes) { $1 }
-        var document = try DefaultBinding.adding(to: TOMLDocument(""))
-        for (key, value) in bindings.sorted(by: { $0.key < $1.key }) {
-            document =
-                try value.map { try document.setting($0, table: ["bindings"], key: key) }
-                ?? document.removing(table: ["bindings"], key: key)
-        }
-        return try document.setting(.integer(5), table: ["miri"], key: "default_bindings_version").text
-    }
-
-    @Test func anUnchangedVersion5FileUpgradesToTheNewInstallSet() throws {
-        let (fresh, freshDocument) = try load()
-        #expect(fresh.issue == nil)
-        try FileManager.default.removeItem(at: url)
-        let (store, document) = try load(try version5File())
-        #expect(store.issue == nil)
-        #expect(store.keptDefaults.isEmpty)
-        #expect(document.value(at: ["bindings"]) == freshDocument.value(at: ["bindings"]))
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        #expect(store.shortcuts?.others == [])
-    }
-
-    @Test(arguments: [
-        "window_moveedge_west", "window_moveedge_east", "window_focusedge_west", "window_focusedge_east",
-    ])
-    func aCustomShortcutOnARemovedActionStaysAndShowsAsAnOtherBinding(command: String) throws {
-        let version5Moves = try TOMLDocument(version5File())
-        let (store, document) = try load(try version5File(replacing: [command: .string("fn-f1")]))
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", command]) == .string("fn-f1"))
-        #expect(!ShortcutAction.editable.contains(.engine(command: command)))
-        #expect(store.shortcuts?.others == [Shortcuts.OtherBinding(key: command, chords: [Chord([.function], "f1")])])
-        // The removed action keeps its own chord, so the one-job move still gets every default chord.
-        for (side, end) in [("west", "first"), ("east", "last")] {
-            #expect(
-                document.value(at: ["bindings", "window_swap_\(end)"])
-                    == version5Moves.value(at: ["bindings", "window_moveedge_\(side)"]))
-        }
-        #expect(store.keptDefaults.isEmpty)
-    }
-
-    @Test func aTrimmedEdgeMoveStaysAndTheFirstPositionMoveGetsOnlyFreeChords() throws {
-        let original = try version5File(replacing: [
-            "window_moveedge_west": .array([.string("ctrl+alt+cmd+shift-leftarrow")])
-        ])
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(
-            document.value(at: ["bindings", "window_moveedge_west"])
-                == .array([.string("ctrl+alt+cmd+shift-leftarrow")]))
-        #expect(
-            document.value(at: ["bindings", "window_swap_first"])
-                == .array([.string("ctrl+alt+cmd+shift-h"), .string("ctrl+alt+cmd+shift-a")]))
-        #expect(
-            store.keptDefaults == [
-                KeptDefault(
-                    action: .engine(command: "window_swap_first"),
-                    kept: [
-                        Chord([.control, .option, .command, .shift], "h"),
-                        Chord([.control, .option, .command, .shift], "a"),
-                    ],
-                    wanted: Chord([.control, .option, .command, .shift], "leftarrow"),
-                    owner: .other("window_moveedge_west"))
-            ])
-    }
-
-    @Test(arguments: [nil, TOMLValue.array([])])
-    func aDeletedOrEmptiedVersion5EdgeMoveLeavesTheFirstPositionMoveUnbound(value: TOMLValue?) throws {
-        let (store, document) = try load(try version5File(replacing: ["window_moveedge_west": value]))
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_moveedge_west"]) == value)
-        #expect(document.value(at: ["bindings", "window_swap_first"]) == nil)
-        #expect(store.shortcuts?.chords(for: .engine(command: "window_swap_last")).count == 3)
-        #expect(store.keptDefaults.isEmpty)
-    }
-
-    @Test(arguments: ["window_swap_first", "window_swap_first_custom"])
-    func anExistingFirstPositionMoveKeepsItsEdgePredecessor(command: String) throws {
-        let original = try version5File(replacing: [command: .string("fn-f1")])
-        let before = try TOMLDocument(original)
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", command]) == .string("fn-f1"))
-        #expect(
-            document.value(at: ["bindings", "window_moveedge_west"])
-                == before.value(at: ["bindings", "window_moveedge_west"]))
-        #expect(document.value(at: ["bindings", "window_moveedge_east"]) == nil)
-        #expect(store.shortcuts?.chords(for: .engine(command: "window_swap_last")).count == 3)
     }
 
     @Test func removedTwoJobActionsAreNotListed() {

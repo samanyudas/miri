@@ -91,13 +91,21 @@ enum AccessibilityWindows {
         }
     }
 
-    static func openWindowsOfRegularApps() -> [(app: NSRunningApplication, window: AXUIElement)] {
+    /// Lightweight `Sendable` snapshot of a regular application for off-MainActor AX window inspection.
+    nonisolated struct RegularAppSnapshot: Sendable {
+        let pid: pid_t
+        let bundleID: String
+        let appName: String
+    }
+
+    static func regularApplicationSnapshots() -> [RegularAppSnapshot] {
         guard isTrusted else { return [] }
-        return regularApplications().flatMap { app -> [(app: NSRunningApplication, window: AXUIElement)] in
-            guard app.bundleIdentifier?.isEmpty == false else { return [] }
-            return windows(of: app.processIdentifier).compactMap { window in
-                attribute(kAXMinimizedAttribute, of: window) as? Bool == true ? nil : (app, window)
-            }
+        return regularApplications().compactMap { app in
+            guard let bundleID = app.bundleIdentifier, !bundleID.isEmpty else { return nil }
+            return RegularAppSnapshot(
+                pid: app.processIdentifier,
+                bundleID: bundleID,
+                appName: app.localizedName ?? bundleID)
         }
     }
 

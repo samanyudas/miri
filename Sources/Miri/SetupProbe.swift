@@ -270,7 +270,7 @@ enum SetupProbe {
             optionDragTiling: tilingPreference("EnableTilingOptionAccelerator"),
             hasTrackpad: hasConnectedTrackpad,
             runningBundleIdentifiers: Set(workspace.runningApplications.compactMap(\.bundleIdentifier)),
-            runningProcessNames: processNames(),
+            runningProcessNames: runningCompetingProcessNames(),
             macOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
             macOSMinorVersion: ProcessInfo.processInfo.operatingSystemVersion.minorVersion,
             threeFingerVerticalSwipe: gestures.threeFingerVerticalSwipe,
@@ -322,21 +322,5 @@ enum SetupProbe {
             }
         }
         return matched
-    }
-
-    /// The names of the current user's processes, so command-line window managers are found too.
-    private static func processNames() -> Set<String> {
-        let count = proc_listallpids(nil, 0)
-        guard count > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(count) + 32)
-        let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        var names = Set<String>()
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        for pid in pids.prefix(Int(max(0, filled))) where pid > 0 && pid != getpid() {
-            let length = Int(proc_name(pid, &buffer, UInt32(buffer.count)))
-            guard length > 0 else { continue }
-            names.insert(String(decoding: buffer.prefix(length).map { UInt8(bitPattern: $0) }, as: UTF8.self))
-        }
-        return names
     }
 }

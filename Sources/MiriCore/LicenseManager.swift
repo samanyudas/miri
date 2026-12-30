@@ -113,7 +113,7 @@ public struct LicenseConfiguration: Equatable, Sendable {
     func invalidate()
 }
 
-@MainActor private final class RunLoopLicenseTimer: LicenseTimerHandle {
+@MainActor final class RunLoopLicenseTimer: LicenseTimerHandle {
     private var timer: Timer?
 
     init(interval: TimeInterval, handler: @escaping @MainActor () -> Void) {

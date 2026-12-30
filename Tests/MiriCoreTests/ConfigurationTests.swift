@@ -964,6 +964,11 @@ final class GestureConfigurationTests {
         let bom = Data([0xEF, 0xBB, 0xBF])
         try (bom + Data("# mine\n[options]\n".utf8)).write(to: url)
 
+        let readOnly = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        readOnly.loadReadOnly(reduceMotion: false)
+        #expect(readOnly.issue == nil)
+        #expect(readOnly.shortcuts?.document.text.hasPrefix("\u{FEFF}# mine\n") == true)
+
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         store.load(reduceMotion: false)
         #expect(store.issue == nil)
@@ -971,6 +976,19 @@ final class GestureConfigurationTests {
 
         try store.update(reduceMotion: false) { $0.widthPresets = [0.33, 0.66] }
         #expect(try Data(contentsOf: url).starts(with: bom + Data("# mine\n".utf8)))
+    }
+
+    @Test func loadReadOnlyReportsInvalidUTF8ConsistentlyWithLoad() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data([0xFF, 0xFE, 0x00]).write(to: url)
+
+        let readOnly = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        readOnly.loadReadOnly(reduceMotion: false)
+        guard case .unreadable(let message) = readOnly.issue else {
+            Issue.record("Expected unreadable issue, got \(String(describing: readOnly.issue))")
+            return
+        }
+        #expect(message == String(localized: "The file is not UTF-8 text."))
     }
 
     @Test func successfulRuleSaveClearsTransientUnwritableIssueFromLoad() throws {

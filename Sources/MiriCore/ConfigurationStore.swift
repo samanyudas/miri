@@ -66,8 +66,7 @@ public final class ConfigurationStore {
     public func loadReadOnly(reduceMotion: Bool = false) {
         document = nil
         writtenGestureFingers = nil
-        let manager = FileManager.default
-        if !manager.fileExists(atPath: url.path) {
+        if !FileManager.default.fileExists(atPath: url.path) {
             do {
                 let empty = try TOMLDocument(Self.header)
                 let withDefaults = (try? DefaultBinding.adding(to: empty, layout: layout)) ?? empty
@@ -79,29 +78,9 @@ public final class ConfigurationStore {
             }
             return
         }
-        let text: String
-        do {
-            text = try String(contentsOf: url, encoding: .utf8)
-        } catch {
-            issue = .unreadable(error.localizedDescription)
-            return
-        }
         do throws(ConfigurationIssue) {
-            let parsed: TOMLDocument
-            do { parsed = try TOMLDocument(text) } catch { throw .invalidTOML(error) }
-            let bindings = DefaultBinding.inspect(in: parsed, layout: layout)
-            let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
-            let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
-            let cheatSheetIssue = Shortcuts.applicationShortcutIssue(.cheatSheet, in: parsed, layout: layout)
-            if case .usable = bindings {
-                syncApplicationShortcuts(
-                    from: parsed, stopIssue: stopIssue, findIssue: findIssue, cheatSheetIssue: cheatSheetIssue)
-            }
-            let read = try MiriSettings(document: parsed)
-            if let issue = bindings.issue ?? stopIssue ?? findIssue ?? cheatSheetIssue { throw issue }
-            document = parsed
-            settings = read
-            issue = nil
+            let text = try readUTF8Text()
+            let (parsed, read) = try parseLoadedDocument(text)
             // Run the same in-memory editability check as `load()` without committing to disk so inline engine tables
             // such as `options = { stack_limit = 3 }` surface the same `.notEditable` issue offline.
             do {
@@ -113,11 +92,11 @@ public final class ConfigurationStore {
                 }
                 _ = try DefaultBinding.adding(to: applied.document, layout: layout)
             } catch let error as TOMLEditError {
-                issue = .notEditable(error.description)
+                throw .notEditable(error.description)
             } catch let error as ConfigurationIssue {
-                issue = error
+                throw error
             } catch {
-                issue = .notEditable(String(describing: error))
+                throw .notEditable(String(describing: error))
             }
         } catch {
             issue = error
@@ -128,33 +107,32 @@ public final class ConfigurationStore {
     public func load(reduceMotion: Bool) {
         document = nil
         writtenGestureFingers = nil
-        let text: String
-        do {
-            text = try read()
-        } catch {
-            issue = error
-            return
-        }
         do throws(ConfigurationIssue) {
-            let parsed: TOMLDocument
-            do { parsed = try TOMLDocument(text) } catch { throw .invalidTOML(error) }
-            let bindings = DefaultBinding.inspect(in: parsed, layout: layout)
-            let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
-            let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
-            let cheatSheetIssue = Shortcuts.applicationShortcutIssue(.cheatSheet, in: parsed, layout: layout)
-            if case .usable = bindings {
-                syncApplicationShortcuts(
-                    from: parsed, stopIssue: stopIssue, findIssue: findIssue, cheatSheetIssue: cheatSheetIssue)
-            }
-            let read = try MiriSettings(document: parsed)
-            if let issue = bindings.issue ?? stopIssue ?? findIssue ?? cheatSheetIssue { throw issue }
-            document = parsed
-            settings = read
-            issue = nil
+            let text = try readCreatingIfMissing()
+            let (_, read) = try parseLoadedDocument(text)
             try write(read, reduceMotion: reduceMotion)
         } catch {
             issue = error
         }
+    }
+
+    private func parseLoadedDocument(_ text: String) throws(ConfigurationIssue) -> (TOMLDocument, MiriSettings) {
+        let parsed: TOMLDocument
+        do { parsed = try TOMLDocument(text) } catch { throw .invalidTOML(error) }
+        let bindings = DefaultBinding.inspect(in: parsed, layout: layout)
+        let stopIssue = Shortcuts.applicationShortcutIssue(.stop, in: parsed, layout: layout)
+        let findIssue = Shortcuts.applicationShortcutIssue(.findWindow, in: parsed, layout: layout)
+        let cheatSheetIssue = Shortcuts.applicationShortcutIssue(.cheatSheet, in: parsed, layout: layout)
+        if case .usable = bindings {
+            syncApplicationShortcuts(
+                from: parsed, stopIssue: stopIssue, findIssue: findIssue, cheatSheetIssue: cheatSheetIssue)
+        }
+        let read = try MiriSettings(document: parsed)
+        if let issue = bindings.issue ?? stopIssue ?? findIssue ?? cheatSheetIssue { throw issue }
+        document = parsed
+        settings = read
+        issue = nil
+        return (parsed, read)
     }
 
     /// Validates and saves a change. On failure the file and the current settings stay unchanged.
@@ -221,7 +199,7 @@ public final class ConfigurationStore {
         clearTransientIssue()
     }
 
-    private func read() throws(ConfigurationIssue) -> String {
+    private func readCreatingIfMissing() throws(ConfigurationIssue) -> String {
         let manager = FileManager.default
         if !manager.fileExists(atPath: url.path) {
             do {
@@ -233,6 +211,10 @@ public final class ConfigurationStore {
                 throw .unwritable(error.localizedDescription)
             }
         }
+        return try readUTF8Text()
+    }
+
+    private func readUTF8Text() throws(ConfigurationIssue) -> String {
         let data: Data
         do { data = try Data(contentsOf: url) } catch { throw .unreadable(error.localizedDescription) }
         // `String(data:encoding:)` drops a leading byte order mark, so the next save would remove it from the file.

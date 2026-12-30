@@ -34,13 +34,6 @@ public enum MiriDeepLink: Equatable, Sendable {
         }
         return .activate(key: normalized)
     }
-
-    /// Formats a license key as `MIR-...1234` for UI display, matching `StoredLicense.maskedKey`.
-    public static func maskedKey(_ raw: String) -> String {
-        let trimmed = MiriLicenseKey.normalized(raw)
-        guard trimmed.count > 8 else { return trimmed }
-        return "\(trimmed.prefix(4))...\(trimmed.suffix(4))"
-    }
 }
 
 /// Pure routing decision for an incoming `miri://` deep link given the current license state.
@@ -89,7 +82,7 @@ public enum LicenseDeepLinkAction: Equatable, Sendable {
                 return .confirmReplace(
                     currentMaskedKey: stored.maskedKey,
                     newKey: key,
-                    newMaskedKey: MiriDeepLink.maskedKey(key),
+                    newMaskedKey: MiriLicenseKey.masked(key),
                     showInSettings: !isBlockingStart
                 )
             case .leaseExpired(let expired):
@@ -99,7 +92,7 @@ public enum LicenseDeepLinkAction: Equatable, Sendable {
                 return .confirmReplace(
                     currentMaskedKey: expired.maskedKey,
                     newKey: key,
-                    newMaskedKey: MiriDeepLink.maskedKey(key),
+                    newMaskedKey: MiriLicenseKey.masked(key),
                     showInSettings: !isBlockingStart
                 )
             }

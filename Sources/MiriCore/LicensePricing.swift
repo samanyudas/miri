@@ -257,23 +257,6 @@ public enum LicensePricingStatus: Equatable, Sendable {
     case offline
 }
 
-@MainActor private final class PricingRetryTimer: LicenseTimerHandle {
-    private var timer: Timer?
-
-    init(interval: TimeInterval, handler: @escaping @MainActor () -> Void) {
-        let timer = Timer(timeInterval: interval, repeats: false) { _ in
-            MainActor.assumeIsolated { handler() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-    }
-
-    func invalidate() {
-        timer?.invalidate()
-        timer = nil
-    }
-}
-
 /// Fetches and caches localized Kelviq pricing for the license sheet with bundled USD fallback.
 @MainActor @Observable public final class LicensePricingStore {
     public static let offlineRetryInterval: TimeInterval = 5
@@ -321,7 +304,7 @@ public enum LicensePricingStatus: Equatable, Sendable {
         self.locale = locale
         self.scheduleTimer =
             scheduleTimer ?? { interval, handler in
-                PricingRetryTimer(interval: interval, handler: handler)
+                RunLoopLicenseTimer(interval: interval, handler: handler)
             }
 
         let resolvedProductID = KelviqProductOfferingClient.resolvedProductID(

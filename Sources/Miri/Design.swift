@@ -111,7 +111,6 @@ extension EnvironmentValues {
 
 struct SettingsPage<Trailing: View, Content: View>: View {
     let title: String
-    var subtitle: String?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @Environment(\.titleBarHeight) private var titleBarHeight
@@ -120,19 +119,10 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(title)
-                            .font(.pageTitle)
-                            .foregroundStyle(Palette.primaryText)
-                            .accessibilityAddTraits(.isHeader)
-                        if let subtitle, !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.rowTitle)
-                                .foregroundStyle(Palette.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: 520, alignment: .leading)
-                        }
-                    }
+                    Text(title)
+                        .font(.pageTitle)
+                        .foregroundStyle(Palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     trailing
                 }
@@ -151,8 +141,8 @@ struct SettingsPage<Trailing: View, Content: View>: View {
 }
 
 extension SettingsPage where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, subtitle: subtitle, trailing: { EmptyView() }, content: content)
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, trailing: { EmptyView() }, content: content)
     }
 }
 
@@ -603,7 +593,6 @@ struct RowSwitch: View {
 
 struct KeyCap: View {
     let label: String
-    var minWidth: CGFloat = 52
     var spokenLabel = true
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -613,7 +602,7 @@ struct KeyCap: View {
             .foregroundStyle(Palette.primaryText)
             .lineLimit(1)
             .padding(.horizontal, 8)
-            .frame(minWidth: minWidth, minHeight: 22)
+            .frame(minWidth: 52, minHeight: 22)
             .accessibilityLabel(spokenLabel ? Self.spoken(label) : label)
             .background(Palette.chip, in: .rect(cornerRadius: 5))
             .overlay {
@@ -922,7 +911,6 @@ struct MiriAppIcon: View {
 
 struct NumericStepperRow<Value: Strideable>: View {
     let title: String
-    let detail: String?
     let value: Binding<Value>
     let range: ClosedRange<Value>
     let step: Value.Stride
@@ -931,7 +919,6 @@ struct NumericStepperRow<Value: Strideable>: View {
 
     init(
         title: String,
-        detail: String? = nil,
         value: Binding<Value>,
         in range: ClosedRange<Value>,
         step: Value.Stride = 1,
@@ -939,7 +926,6 @@ struct NumericStepperRow<Value: Strideable>: View {
         accessibilityID: String? = nil
     ) {
         self.title = title
-        self.detail = detail
         self.value = value
         self.range = range
         self.step = step
@@ -948,7 +934,7 @@ struct NumericStepperRow<Value: Strideable>: View {
     }
 
     var body: some View {
-        SettingsRow(title: title, detail: detail) {
+        SettingsRow(title: title) {
             Stepper(value: value, in: range, step: step) {
                 LiveText(formattedValue)
                     .font(.rowTitle)
