@@ -1013,7 +1013,7 @@ private struct WindowRuleEditorSheet: View {
     let onSave: (WindowRule) -> Void
     let onCancel: () -> Void
 
-    @State private var installedApps: [InstalledApp] = []
+    @State private var installedApps: [InstalledApp]?
     @State private var bundleID: String
     @State private var matcherKind: MatcherKind
     @State private var matcherValue: String
@@ -1073,18 +1073,20 @@ private struct WindowRuleEditorSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     SettingsGroup {
                         SettingsRow(title: String(localized: "Application")) {
+                            let apps = installedApps ?? []
                             Picker("Application", selection: $bundleID) {
                                 Text("Choose an app…").tag("")
-                                ForEach(installedApps) { app in
+                                ForEach(apps) { app in
                                     Text(app.name).tag(app.bundleID)
                                 }
-                                if !bundleID.isEmpty && !installedApps.contains(where: { $0.bundleID == bundleID }) {
+                                if !bundleID.isEmpty && !apps.contains(where: { $0.bundleID == bundleID }) {
                                     Text(bundleID)
                                         .truncationMode(.middle)
                                         .tag(bundleID)
                                 }
                             }
                             .labelsHidden()
+                            .disabled(installedApps == nil)
                             .frame(maxWidth: 260, alignment: .trailing)
                             .accessibilityIdentifier("miri.rules.application")
                         }
@@ -1134,7 +1136,9 @@ private struct WindowRuleEditorSheet: View {
         .frame(width: 504, height: 560)
         .background(Palette.content)
         .task {
-            if installedApps.isEmpty { installedApps = await InstalledApp.loadAllInstalled() }
+            if installedApps == nil, let loaded = await InstalledApp.loadAllInstalled() {
+                installedApps = loaded
+            }
         }
     }
 

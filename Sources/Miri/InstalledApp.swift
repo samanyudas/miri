@@ -45,7 +45,8 @@ struct InstalledApp: Identifiable, Hashable {
         return InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
     }
 
-    static func loadAllInstalled() async -> [InstalledApp] {
+    static func loadAllInstalled() async -> [InstalledApp]? {
+        guard !Task.isCancelled else { return nil }
         let ownBundleID = Bundle.main.bundleIdentifier
         var byID: [String: InstalledApp] = [:]
 
@@ -56,7 +57,9 @@ struct InstalledApp: Identifiable, Hashable {
             byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: path)
         }
 
-        let scanned = await scanApplicationBundles(ownBundleID: ownBundleID, existingIDs: Set(byID.keys))
+        guard let scanned = await scanApplicationBundles(ownBundleID: ownBundleID, existingIDs: Set(byID.keys)),
+            !Task.isCancelled
+        else { return nil }
         for entry in scanned where byID[entry.bundleID] == nil {
             byID[entry.bundleID] = InstalledApp(bundleID: entry.bundleID, name: entry.name, path: entry.path)
         }
@@ -69,7 +72,7 @@ struct InstalledApp: Identifiable, Hashable {
     @concurrent
     private static func scanApplicationBundles(
         ownBundleID: String?, existingIDs: Set<String>
-    ) async -> [(bundleID: String, name: String, path: String)] {
+    ) async -> [(bundleID: String, name: String, path: String)]? {
         let roots = [
             URL(fileURLWithPath: "/Applications"),  // Not interface text
             URL(fileURLWithPath: "/System/Applications"),  // Not interface text
@@ -79,12 +82,13 @@ struct InstalledApp: Identifiable, Hashable {
         var seen = existingIDs
         var results: [(bundleID: String, name: String, path: String)] = []
         for root in roots {
-            guard !Task.isCancelled else { return results }
+            guard !Task.isCancelled else { return nil }
             guard
                 let items = try? FileManager.default.contentsOfDirectory(
                     at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
             else { continue }
             for url in items where url.pathExtension == "app" {
+                guard !Task.isCancelled else { return nil }
                 guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier,
                     bundleID != ownBundleID, seen.insert(bundleID).inserted
                 else { continue }
@@ -92,7 +96,7 @@ struct InstalledApp: Identifiable, Hashable {
                 results.append((bundleID: bundleID, name: name, path: url.path))
             }
         }
-        return results
+        return Task.isCancelled ? nil : results
     }
 
     nonisolated private static func displayName(for url: URL) -> String? {
