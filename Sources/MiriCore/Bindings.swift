@@ -222,6 +222,19 @@ struct DefaultBinding: Sendable {
         rowsByCanonicalCommand[command]
     }
 
+    /// Legacy Paneru commands that cover the same job as a current default. An unversioned file that already binds
+    /// one skips adding the replacement default so old and new actions do not duplicate the same job.
+    private static let unversionedPredecessors: [String: [String]] = [
+        "window_step_grow": ["window_grow"],
+        "window_step_shrink": ["window_shrink"],
+        "window_vertical_step_grow": ["window_vertical_grow"],
+        "window_vertical_step_shrink": ["window_vertical_shrink"],
+        "window_focusdisplay_west": ["window_focus_first", "window_focusedge_west"],
+        "window_focusdisplay_east": ["window_focus_last", "window_focusedge_east"],
+        "window_swap_first": ["window_movedisplay_west", "window_moveedge_west"],
+        "window_swap_last": ["window_movedisplay_east", "window_moveedge_east"],
+    ]
+
     private static func addingEditable(to document: TOMLDocument, layout: KeyLayout) throws -> TOMLDocument {
         let offered: Int
         switch document.value(at: versionPath) {
@@ -241,6 +254,12 @@ struct DefaultBinding: Sendable {
         let bound = Set(boundCommands(in: existing))
         for row in table
         where row.version > offered && !bound.contains(EngineCommand.canonical(row.command) ?? row.command) {
+            if offered == 0,
+                let predecessors = unversionedPredecessors[row.command],
+                predecessors.contains(where: { bound.contains(EngineCommand.canonical($0) ?? $0) })
+            {
+                continue
+            }
             let free = row.chords.filter { chord in !taken.contains { layout.conflicts($0, chord) } }
             guard !free.isEmpty else { continue }
             taken += free

@@ -87,10 +87,13 @@ enum OpenWindowInspector {
         apps: [AccessibilityWindows.RegularAppSnapshot]
     ) -> [OpenWindowSnapshot] {
         guard AccessibilityWindows.isTrusted else { return [] }
-        return apps.flatMap { app in
-            AccessibilityWindows.windows(of: app.pid).compactMap { window -> OpenWindowSnapshot? in
+        var snapshots: [OpenWindowSnapshot] = []
+        for app in apps {
+            if Task.isCancelled { return [] }
+            for window in AccessibilityWindows.windows(of: app.pid) {
+                if Task.isCancelled { return [] }
                 guard AccessibilityWindows.attribute(kAXMinimizedAttribute, of: window) as? Bool != true else {
-                    return nil
+                    continue
                 }
                 let role = AccessibilityWindows.attribute(kAXRoleAttribute, of: window) as? String
                 let subrole = AccessibilityWindows.attribute(kAXSubroleAttribute, of: window) as? String
@@ -99,19 +102,21 @@ enum OpenWindowInspector {
                 let rawIdentifier = AccessibilityWindows.attribute("AXIdentifier", of: window) as? String
                 let identifier = rawIdentifier?.isEmpty == false ? rawIdentifier : nil
                 let autoFloats = AccessibilityWindows.isAttributeSettable(kAXSizeAttribute, of: window) == false
-                return OpenWindowSnapshot(
-                    id: AccessibilityWindows.windowID(of: window),
-                    pid: app.pid,
-                    bundleID: app.bundleID,
-                    appName: app.appName,
-                    title: title,
-                    role: role,
-                    subrole: subrole,
-                    identifier: identifier,
-                    isFloating: false,
-                    autoFloats: autoFloats,
-                    hasLivePlacement: false)
+                snapshots.append(
+                    OpenWindowSnapshot(
+                        id: AccessibilityWindows.windowID(of: window),
+                        pid: app.pid,
+                        bundleID: app.bundleID,
+                        appName: app.appName,
+                        title: title,
+                        role: role,
+                        subrole: subrole,
+                        identifier: identifier,
+                        isFloating: false,
+                        autoFloats: autoFloats,
+                        hasLivePlacement: false))
             }
         }
+        return snapshots
     }
 }

@@ -713,57 +713,61 @@ final class DefaultBindingsTests {
         }
     }
 
-    @Test func version6UpgradeAddsBringFloatingWindowsToFront() throws {
+    @Test func unversionedFileSkipsReplacementDefaultsForBoundPredecessors() throws {
         let original = """
             [bindings]
-            window_manage = "ctrl+alt-t"
-
-            [miri]
-            default_bindings_version = 6
+            window_movedisplay_west = "ctrl+alt-g"
+            window_focusedge_east = "ctrl+alt-p"
             """
         let (store, document) = try load(original)
         #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_raise_floating"]) == .string("ctrl+alt+shift-f"))
-        #expect(document.value(at: ["bindings", "window_focus_managed"]) == nil)
-        #expect(
-            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
-        #expect(store.keptDefaults.isEmpty)
-        #expect(ShortcutAction.editable.contains(.engine(command: "window_raise_floating")))
-        #expect(ShortcutAction.editable.contains(.engine(command: "window_focus_managed")))
+        #expect(document.value(at: ["bindings", "window_movedisplay_west"]) == .string("ctrl+alt-g"))
+        #expect(document.value(at: ["bindings", "window_swap_first"]) == nil)
+        #expect(document.value(at: ["bindings", "window_focusedge_east"]) == .string("ctrl+alt-p"))
+        #expect(document.value(at: ["bindings", "window_focusdisplay_east"]) == nil)
+        #expect(document.value(at: ["bindings", "window_swap_last"]) != nil)
     }
 
-    @Test func version6UpgradeReportsHeldBringFloatingWindowsChord() throws {
-        let original = """
-            [bindings]
-            window_center = "ctrl+alt+shift-f"
+    @Test func unversionedFileAddsAndReportsBringFloatingWindowsToFront() throws {
+        let (freshStore, freshDocument) = try load("[bindings]\nwindow_manage = \"ctrl+alt-t\"\n")
+        #expect(freshStore.issue == nil)
+        #expect(freshDocument.value(at: ["bindings", "window_raise_floating"]) == .string("ctrl+alt+shift-f"))
+        #expect(freshDocument.value(at: ["bindings", "window_focus_managed"]) == nil)
+        #expect(freshStore.keptDefaults.isEmpty)
+        #expect(ShortcutAction.editable.contains(.engine(command: "window_raise_floating")))
+        #expect(ShortcutAction.editable.contains(.engine(command: "window_focus_managed")))
 
-            [miri]
-            default_bindings_version = 6
-            """
-        let (store, document) = try load(original)
-        #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_center"]) == .string("ctrl+alt+shift-f"))
-        #expect(document.value(at: ["bindings", "window_raise_floating"]) == nil)
+        let (heldStore, heldDocument) = try load("[bindings]\nwindow_center = \"ctrl+alt+shift-f\"\n")
+        #expect(heldStore.issue == nil)
+        #expect(heldDocument.value(at: ["bindings", "window_center"]) == .string("ctrl+alt+shift-f"))
+        #expect(heldDocument.value(at: ["bindings", "window_raise_floating"]) == nil)
         #expect(
-            store.keptDefaults == [
+            heldStore.keptDefaults == [
                 KeptDefault(
                     action: .engine(command: "window_raise_floating"), kept: [],
                     wanted: Chord([.control, .option, .shift], "f"),
                     owner: .action(.engine(command: "window_center")))
             ])
+
+        let (customStore, customDocument) = try load("[bindings]\nwindow_raise_floating = \"ctrl+alt-g\"\n")
+        #expect(customStore.issue == nil)
+        #expect(customDocument.value(at: ["bindings", "window_raise_floating"]) == .string("ctrl+alt-g"))
+        #expect(customStore.keptDefaults.isEmpty)
     }
 
-    @Test func version6UpgradeKeepsExistingBringFloatingWindowsBinding() throws {
+    @Test func version7UpgradeKeepsExistingOverviewBinding() throws {
         let original = """
             [bindings]
-            window_raise_floating = "ctrl+alt-g"
+            overview = "ctrl+alt-g"
 
             [miri]
-            default_bindings_version = 6
+            default_bindings_version = 7
             """
         let (store, document) = try load(original)
         #expect(store.issue == nil)
-        #expect(document.value(at: ["bindings", "window_raise_floating"]) == .string("ctrl+alt-g"))
+        #expect(document.value(at: ["bindings", "overview"]) == .string("ctrl+alt-g"))
+        #expect(
+            document.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
         #expect(store.keptDefaults.isEmpty)
     }
 
