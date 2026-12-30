@@ -5,7 +5,6 @@ public enum MiriCLIJSON: Encodable, Equatable, Sendable {
     case null
     case bool(Bool)
     case int(Int)
-    case uint(UInt64)
     case double(Double)
     case string(String)
     case array([MiriCLIJSON])
@@ -20,9 +19,6 @@ public enum MiriCLIJSON: Encodable, Equatable, Sendable {
             var container = encoder.singleValueContainer()
             try container.encode(value)
         case .int(let value):
-            var container = encoder.singleValueContainer()
-            try container.encode(value)
-        case .uint(let value):
             var container = encoder.singleValueContainer()
             try container.encode(value)
         case .double(let value):
@@ -145,136 +141,10 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         self == .sharedEdgeSlices || self == .slideWindowPictures || self == .overviewPreviews
     }
 
-    public var section: String {
-        switch self {
-        case .launchAtLogin, .showInDock, .focusFollowsMouse, .mouseFollowsFocus,
-            .autoCheckUpdates, .autoInstallUpdates:
-            "general"
-        case .cheatSheetHold:
-            "shortcuts"
-        case .stripGesture, .reverseSwipe, .stripScrolling, .swipeTarget, .overviewGesture:
-            "gestures"
-        default:
-            "layout"
-        }
-    }
-
-    public var typeName: String {
-        switch self {
-        case .launchAtLogin, .showInDock, .focusFollowsMouse, .mouseFollowsFocus,
-            .autoCheckUpdates, .autoInstallUpdates, .focusBorder, .animations,
-            .sharedEdgeSlices, .slideWindowPictures, .overviewPreviews, .dimInactiveWindows,
-            .dimFloatingWindows, .miriDock, .miriDockDimInactive,
-            .portableDisplayTransfer, .cheatSheetHold, .reverseSwipe:
-            "bool"
-        case .innerGap, .outerGap, .dimInactivePercent, .miriDockHideDelayMs:
-            "int"
-        case .focusBorderWidth:
-            "number"
-        case .focusBorderColor:
-            "hex_color"
-        case .widthPresets:
-            "number[]"
-        case .newWindowWidth:
-            "ratio_or_app"
-        case .stackLimit:
-            "int_or_fit"
-        case .stackLayout, .maximizedWindowSide, .focusOnClose, .autoCenter,
-            .miriDockPlacement, .miriDockVisibility, .displayLayoutPolicy,
-            .stripGesture, .stripScrolling, .swipeTarget, .overviewGesture:
-            "enum"
-        }
-    }
-
-    public var allowedDescription: String {
-        switch self {
-        case .launchAtLogin, .showInDock, .focusFollowsMouse, .mouseFollowsFocus,
-            .autoCheckUpdates, .autoInstallUpdates, .focusBorder, .animations,
-            .sharedEdgeSlices, .slideWindowPictures, .overviewPreviews, .dimInactiveWindows,
-            .dimFloatingWindows, .miriDock, .miriDockDimInactive,
-            .portableDisplayTransfer, .cheatSheetHold, .reverseSwipe:
-            "true | false"
-        case .innerGap, .outerGap:
-            "integer \(MiriSettings.gapRange.lowerBound)...\(MiriSettings.gapRange.upperBound)"
-        case .widthPresets:
-            "1..10 increasing ratios in 0.05...1.0 (e.g. 0.25,0.33,0.5,0.66,0.75)"
-        case .newWindowWidth:
-            "ratio in (0, 1] or \"app\""
-        case .stackLimit:
-            "integer >= 1 or \"fit\""
-        case .stackLayout:
-            "split | full_height"
-        case .maximizedWindowSide:
-            "left | right"
-        case .focusOnClose:
-            "left | right"
-        case .autoCenter:
-            "off | wide | always (aliases: false, true)"
-        case .focusBorderColor:
-            "#RRGGBB"
-        case .focusBorderWidth:
-            "number >= 0 (recommended 1...6)"
-        case .dimInactivePercent:
-            "integer \(MiriSettings.dimInactivePercentRange.lowerBound)...\(MiriSettings.dimInactivePercentRange.upperBound)"
-        case .miriDockPlacement:
-            "top_left | left | right | bottom"
-        case .miriDockVisibility:
-            "contextual_peek | always"
-        case .miriDockHideDelayMs:
-            "integer \(MiriSettings.dockHideDelayMsRange.lowerBound)...\(MiriSettings.dockHideDelayMsRange.upperBound)"
-        case .displayLayoutPolicy:
-            "restore | keep | rules"
-        case .stripGesture, .overviewGesture:
-            "off | three | four"
-        case .stripScrolling:
-            "continuous | window"
-        case .swipeTarget:
-            "pointer | focused"
-        }
-    }
-
-    public var summary: String {
-        switch self {
-        case .launchAtLogin: "Launch Miri automatically at login."
-        case .showInDock: "Show Miri's icon in the macOS Dock and Cmd-Tab."
-        case .focusFollowsMouse: "Focus the window under the pointer as it moves."
-        case .mouseFollowsFocus: "Move the pointer to windows focused by Miri commands."
-        case .autoCheckUpdates: "Check for updates automatically (direct DMG installs only)."
-        case .autoInstallUpdates: "Install updates silently in the background (direct DMG installs only)."
-        case .innerGap: "Gap in points between adjacent tiled windows."
-        case .outerGap: "Gap in points between tiled windows and display edges."
-        case .widthPresets: "Ordered column width ratios cycled by resize commands."
-        case .newWindowWidth: "Initial width ratio for new windows, or \"app\" to keep the app's width."
-        case .stackLimit: "Maximum windows per stack, or \"fit\" (fit display / no limit in full_height)."
-        case .stackLayout: "Split stacked windows vertically or show the active window at full height."
-        case .maximizedWindowSide: "Side of its stack where a maximized stacked window opens."
-        case .focusOnClose: "Adjacent column focused when the active window closes."
-        case .autoCenter: "When focusing a column automatically centers it on its display."
-        case .focusBorder: "Draw a rounded border around the focused window."
-        case .focusBorderColor: "Hex color (#RRGGBB) for the focused window border."
-        case .focusBorderWidth: "Width in points for the focused window border."
-        case .animations: "Animate strip and window movement."
-        case .sharedEdgeSlices: "Show off-screen window edge slices next to another display (Screen Recording)."
-        case .slideWindowPictures: "Slide captured window pictures during strip motion (Screen Recording)."
-        case .overviewPreviews: "Show window pictures in the window overview (Screen Recording)."
-        case .dimInactiveWindows: "Dim unfocused windows across displays."
-        case .dimInactivePercent: "Dimming strength percentage for unfocused windows."
-        case .dimFloatingWindows: "Also dim unfocused floating and Picture-in-Picture windows."
-        case .miriDock: "Show the Miri strip dock."
-        case .miriDockPlacement: "Display edge holding the Miri dock."
-        case .miriDockVisibility: "Show the Miri dock on peek or always."
-        case .miriDockHideDelayMs: "Auto-hide delay in milliseconds for contextual peek."
-        case .miriDockDimInactive: "Dim the Miri dock when inactive-window dimming is active."
-        case .displayLayoutPolicy: "How layouts respond when monitors connect or disconnect."
-        case .portableDisplayTransfer: "Carry a disconnected display's layout onto a new display under restore."
-        case .cheatSheetHold: "Show the shortcut cheat sheet when holding Control-Option."
-        case .stripGesture: "Trackpad swipe finger count for strip scrolling."
-        case .reverseSwipe: "Reverse trackpad strip swipe direction."
-        case .stripScrolling: "Continuous strip scrolling or window-by-window stepping."
-        case .swipeTarget: "Whether swipes move the strip under the pointer or the focused strip."
-        case .overviewGesture: "Trackpad swipe finger count for opening (up) and closing (down) the window overview."
-        }
-    }
+    public var section: String { spec.section }
+    public var typeName: String { spec.typeName }
+    public var allowedDescription: String { spec.allowed }
+    public var summary: String { spec.summary }
 
     public func defaultJSONValue() -> MiriCLIJSON {
         let defaults = MiriSettings()
@@ -283,269 +153,17 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
     }
 
     public func readJSONValue(from settings: MiriSettings, updater: MiriCLIUpdaterState? = nil) -> MiriCLIJSON {
-        switch self {
-        case .launchAtLogin: return .bool(settings.launchAtLogin)
-        case .showInDock: return .bool(settings.showInDock)
-        case .focusFollowsMouse: return .bool(settings.focusFollowsMouse)
-        case .mouseFollowsFocus: return .bool(settings.mouseFollowsFocus)
-        case .autoCheckUpdates:
-            guard let updater, updater.supported else { return .null }
-            return .bool(updater.autoCheckUpdates)
-        case .autoInstallUpdates:
-            guard let updater, updater.supported else { return .null }
-            return .bool(updater.autoInstallUpdates)
-        case .innerGap: return .int(settings.innerGap)
-        case .outerGap: return .int(settings.outerGap)
-        case .widthPresets: return .array(settings.widthPresets.map(MiriCLIJSON.double))
-        case .newWindowWidth:
-            switch settings.newWindowWidth {
-            case .ratio(let ratio): return .double(ratio)
-            case .appSize: return .string("app")
-            }
-        case .stackLimit:
-            switch settings.stackLimit {
-            case .fit: return .string("fit")
-            case .count(let count): return .int(count)
-            }
-        case .stackLayout: return .string(settings.stackLayout.rawValue)
-        case .maximizedWindowSide: return .string(settings.maximizedWindowSide.rawValue)
-        case .focusOnClose: return .string(settings.focusOnClose.rawValue)
-        case .autoCenter:
-            switch settings.autoCenter {
-            case .off: return .string("off")
-            case .wide: return .string("wide")
-            case .always: return .string("always")
-            }
-        case .focusBorder: return .bool(settings.focusBorder)
-        case .focusBorderColor: return .string(settings.focusBorderColor)
-        case .focusBorderWidth: return .double(settings.focusBorderWidth)
-        case .animations: return .bool(settings.animations)
-        case .sharedEdgeSlices: return .bool(settings.sharedEdgeSlices)
-        case .slideWindowPictures: return .bool(settings.slideWindowPictures)
-        case .overviewPreviews: return .bool(settings.overviewPreviews)
-        case .dimInactiveWindows: return .bool(settings.dimInactiveWindows)
-        case .dimInactivePercent: return .int(settings.dimInactivePercent)
-        case .dimFloatingWindows: return .bool(settings.dimFloatingWindows)
-        case .miriDock: return .bool(settings.miriDock)
-        case .miriDockPlacement: return .string(settings.miriDockPlacement.rawValue)
-        case .miriDockVisibility: return .string(settings.miriDockVisibility.rawValue)
-        case .miriDockHideDelayMs: return .int(settings.miriDockHideDelayMs)
-        case .miriDockDimInactive: return .bool(settings.miriDockDimInactive)
-        case .displayLayoutPolicy: return .string(settings.displayLayoutPolicy.rawValue)
-        case .portableDisplayTransfer: return .bool(settings.portableDisplayTransfer)
-        case .cheatSheetHold: return .bool(settings.cheatSheetHold)
-        case .stripGesture: return .string(settings.stripGesture.rawValue)
-        case .reverseSwipe: return .bool(settings.reverseSwipe)
-        case .stripScrolling: return .string(settings.stripScrolling.rawValue)
-        case .swipeTarget: return .string(settings.swipeTarget.rawValue)
-        case .overviewGesture:
-            switch settings.overviewFingers {
-            case nil: return .string("off")
-            case .three: return .string("three")
-            case .four: return .string("four")
-            }
-        }
+        spec.read(settings, updater)
     }
 
     /// Parses and applies a string value to `settings`. Fails with `MiriCLIUsageError` for invalid syntax/ranges.
     public func apply(_ input: String, to settings: inout MiriSettings) throws(MiriCLIUsageError) {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch self {
-        case .launchAtLogin: settings.launchAtLogin = try Self.parseBool(trimmed, key: rawValue)
-        case .showInDock: settings.showInDock = try Self.parseBool(trimmed, key: rawValue)
-        case .focusFollowsMouse: settings.focusFollowsMouse = try Self.parseBool(trimmed, key: rawValue)
-        case .mouseFollowsFocus: settings.mouseFollowsFocus = try Self.parseBool(trimmed, key: rawValue)
-        case .autoCheckUpdates, .autoInstallUpdates:
-            _ = try Self.parseBool(trimmed, key: rawValue)
-        case .innerGap:
-            settings.innerGap = try Self.parseInt(trimmed, in: MiriSettings.gapRange, key: rawValue)
-        case .outerGap:
-            settings.outerGap = try Self.parseInt(trimmed, in: MiriSettings.gapRange, key: rawValue)
-        case .widthPresets:
-            settings.widthPresets = try Self.parseWidthPresets(trimmed)
-        case .newWindowWidth:
-            if trimmed.lowercased() == "app" {
-                settings.newWindowWidth = .appSize
-            } else if let ratio = Double(trimmed), ratio.isFinite, ratio > 0, ratio <= 1 {
-                settings.newWindowWidth = .ratio(ratio)
-            } else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-        case .stackLimit:
-            if trimmed.lowercased() == "fit" {
-                settings.stackLimit = .fit
-            } else if let count = Int(trimmed), count >= 1 {
-                settings.stackLimit = .count(count)
-            } else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-        case .stackLayout:
-            let normalized = trimmed.lowercased().replacingOccurrences(of: "-", with: "_")
-            guard let parsed = StackLayout(rawValue: normalized) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.stackLayout = parsed
-        case .maximizedWindowSide:
-            guard let parsed = MaximizedWindowSide(rawValue: trimmed.lowercased()) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.maximizedWindowSide = parsed
-        case .focusOnClose:
-            guard let parsed = FocusOnClose(rawValue: trimmed.lowercased()) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.focusOnClose = parsed
-        case .autoCenter:
-            switch trimmed.lowercased() {
-            case "off", "false": settings.autoCenter = .off
-            case "wide": settings.autoCenter = .wide
-            case "always", "true": settings.autoCenter = .always
-            default:
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-        case .focusBorder: settings.focusBorder = try Self.parseBool(trimmed, key: rawValue)
-        case .focusBorderColor:
-            guard let normalized = MiriSettings.normalizedHexColor(trimmed) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.focusBorderColor = normalized
-        case .focusBorderWidth:
-            guard let width = Double(trimmed), width.isFinite, width >= 0 else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.focusBorderWidth = width
-        case .animations: settings.animations = try Self.parseBool(trimmed, key: rawValue)
-        case .sharedEdgeSlices: settings.sharedEdgeSlices = try Self.parseBool(trimmed, key: rawValue)
-        case .slideWindowPictures: settings.slideWindowPictures = try Self.parseBool(trimmed, key: rawValue)
-        case .overviewPreviews: settings.overviewPreviews = try Self.parseBool(trimmed, key: rawValue)
-        case .dimInactiveWindows: settings.dimInactiveWindows = try Self.parseBool(trimmed, key: rawValue)
-        case .dimInactivePercent:
-            settings.dimInactivePercent = try Self.parseInt(
-                trimmed, in: MiriSettings.dimInactivePercentRange, key: rawValue)
-        case .dimFloatingWindows: settings.dimFloatingWindows = try Self.parseBool(trimmed, key: rawValue)
-        case .miriDock: settings.miriDock = try Self.parseBool(trimmed, key: rawValue)
-        case .miriDockPlacement:
-            let normalized = trimmed.lowercased().replacingOccurrences(of: "-", with: "_")
-            guard let parsed = MiriDockPlacement(rawValue: normalized) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.miriDockPlacement = parsed
-        case .miriDockVisibility:
-            let normalized = trimmed.lowercased().replacingOccurrences(of: "-", with: "_")
-            guard let parsed = MiriDockVisibility(rawValue: normalized) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.miriDockVisibility = parsed
-        case .miriDockHideDelayMs:
-            settings.miriDockHideDelayMs = try Self.parseInt(
-                trimmed, in: MiriSettings.dockHideDelayMsRange, key: rawValue)
-        case .miriDockDimInactive: settings.miriDockDimInactive = try Self.parseBool(trimmed, key: rawValue)
-        case .displayLayoutPolicy:
-            guard let parsed = DisplayLayoutPolicy(rawValue: trimmed.lowercased()) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.displayLayoutPolicy = parsed
-        case .portableDisplayTransfer:
-            settings.portableDisplayTransfer = try Self.parseBool(trimmed, key: rawValue)
-        case .cheatSheetHold: settings.cheatSheetHold = try Self.parseBool(trimmed, key: rawValue)
-        case .stripGesture:
-            guard let parsed = StripGesture(rawValue: trimmed.lowercased()) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.stripGesture = parsed
-        case .reverseSwipe: settings.reverseSwipe = try Self.parseBool(trimmed, key: rawValue)
-        case .stripScrolling:
-            guard let parsed = StripScrolling(rawValue: trimmed.lowercased()) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.stripScrolling = parsed
-        case .swipeTarget:
-            guard let parsed = SwipeTarget(rawValue: trimmed.lowercased()) else {
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-            settings.swipeTarget = parsed
-        case .overviewGesture:
-            switch trimmed.lowercased() {
-            case "off": settings.overviewFingers = nil
-            case "three": settings.overviewFingers = .three
-            case "four": settings.overviewFingers = .four
-            default:
-                throw MiriCLIUsageError(
-                    message: "Invalid value '\(trimmed)' for '\(rawValue)'. Expected \(allowedDescription).",
-                    topic: .settings)
-            }
-        }
+        try spec.apply(trimmed, rawValue, &settings)
     }
 
     public func reset(in settings: inout MiriSettings) {
-        let defaults = MiriSettings()
-        switch self {
-        case .launchAtLogin: settings.launchAtLogin = defaults.launchAtLogin
-        case .showInDock: settings.showInDock = defaults.showInDock
-        case .focusFollowsMouse: settings.focusFollowsMouse = defaults.focusFollowsMouse
-        case .mouseFollowsFocus: settings.mouseFollowsFocus = defaults.mouseFollowsFocus
-        case .autoCheckUpdates, .autoInstallUpdates: break
-        case .innerGap: settings.innerGap = defaults.innerGap
-        case .outerGap: settings.outerGap = defaults.outerGap
-        case .widthPresets: settings.widthPresets = defaults.widthPresets
-        case .newWindowWidth: settings.newWindowWidth = defaults.newWindowWidth
-        case .stackLimit: settings.stackLimit = defaults.stackLimit
-        case .stackLayout: settings.stackLayout = defaults.stackLayout
-        case .maximizedWindowSide: settings.maximizedWindowSide = defaults.maximizedWindowSide
-        case .focusOnClose: settings.focusOnClose = defaults.focusOnClose
-        case .autoCenter: settings.autoCenter = defaults.autoCenter
-        case .focusBorder: settings.focusBorder = defaults.focusBorder
-        case .focusBorderColor: settings.focusBorderColor = defaults.focusBorderColor
-        case .focusBorderWidth: settings.focusBorderWidth = defaults.focusBorderWidth
-        case .animations: settings.animations = defaults.animations
-        case .sharedEdgeSlices: settings.sharedEdgeSlices = defaults.sharedEdgeSlices
-        case .slideWindowPictures: settings.slideWindowPictures = defaults.slideWindowPictures
-        case .overviewPreviews: settings.overviewPreviews = defaults.overviewPreviews
-        case .dimInactiveWindows: settings.dimInactiveWindows = defaults.dimInactiveWindows
-        case .dimInactivePercent: settings.dimInactivePercent = defaults.dimInactivePercent
-        case .dimFloatingWindows: settings.dimFloatingWindows = defaults.dimFloatingWindows
-        case .miriDock: settings.miriDock = defaults.miriDock
-        case .miriDockPlacement: settings.miriDockPlacement = defaults.miriDockPlacement
-        case .miriDockVisibility: settings.miriDockVisibility = defaults.miriDockVisibility
-        case .miriDockHideDelayMs: settings.miriDockHideDelayMs = defaults.miriDockHideDelayMs
-        case .miriDockDimInactive: settings.miriDockDimInactive = defaults.miriDockDimInactive
-        case .displayLayoutPolicy: settings.displayLayoutPolicy = defaults.displayLayoutPolicy
-        case .portableDisplayTransfer: settings.portableDisplayTransfer = defaults.portableDisplayTransfer
-        case .cheatSheetHold: settings.cheatSheetHold = defaults.cheatSheetHold
-        case .stripGesture: settings.stripGesture = defaults.stripGesture
-        case .reverseSwipe: settings.reverseSwipe = defaults.reverseSwipe
-        case .stripScrolling: settings.stripScrolling = defaults.stripScrolling
-        case .swipeTarget: settings.swipeTarget = defaults.swipeTarget
-        case .overviewGesture: settings.overviewFingers = defaults.overviewFingers
-        }
+        spec.reset(&settings, MiriSettings())
     }
 
     public static func parseBool(_ raw: String, key: String) throws(MiriCLIUsageError) -> Bool {
@@ -558,7 +176,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    private static func parseInt(
+    fileprivate static func parseInt(
         _ raw: String, in range: ClosedRange<Int>, key: String
     ) throws(MiriCLIUsageError) -> Int {
         guard let value = Int(raw), range.contains(value) else {
@@ -569,23 +187,403 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
         return value
     }
 
-    private static func parseWidthPresets(_ raw: String) throws(MiriCLIUsageError) -> [Double] {
-        var stripped = raw
-        if stripped.hasPrefix("["), stripped.hasSuffix("]") {
-            stripped = String(stripped.dropFirst().dropLast())
-        }
-        do {
-            return try MiriSettings.parseWidthPresets(stripped)
-        } catch {
-            throw MiriCLIUsageError(
-                message:
-                    "Invalid value '\(raw)' for 'width_presets'. Expected 1..10 increasing ratios in 0.05...1.0 (e.g. 0.25,0.33,0.5,0.66,0.75).",
-                topic: .settings)
+    fileprivate static func invalidValue(_ raw: String, key: String, allowed: String) -> MiriCLIUsageError {
+        MiriCLIUsageError(
+            message: "Invalid value '\(raw)' for '\(key)'. Expected \(allowed).",
+            topic: .settings)
+    }
+
+    private var spec: SettingSpec {
+        switch self {
+        case .launchAtLogin:
+            .bool(section: "general", \.launchAtLogin, summary: "Launch Miri automatically at login.")
+        case .showInDock:
+            .bool(section: "general", \.showInDock, summary: "Show Miri's icon in the macOS Dock and Cmd-Tab.")
+        case .focusFollowsMouse:
+            .bool(
+                section: "general", \.focusFollowsMouse,
+                summary: "Focus the window under the pointer as it moves.")
+        case .mouseFollowsFocus:
+            .bool(
+                section: "general", \.mouseFollowsFocus,
+                summary: "Move the pointer to windows focused by Miri commands.")
+        case .autoCheckUpdates:
+            .updater(
+                \.autoCheckUpdates,
+                summary: "Check for updates automatically (direct DMG installs only).")
+        case .autoInstallUpdates:
+            .updater(
+                \.autoInstallUpdates,
+                summary: "Install updates silently in the background (direct DMG installs only).")
+        case .innerGap:
+            .int(\.innerGap, in: MiriSettings.gapRange, summary: "Gap in points between adjacent tiled windows.")
+        case .outerGap:
+            .int(
+                \.outerGap, in: MiriSettings.gapRange,
+                summary: "Gap in points between tiled windows and display edges.")
+        case .widthPresets:
+            .custom(
+                typeName: "number[]",
+                allowed: "1..10 increasing ratios in 0.05...1.0 (e.g. 0.25,0.33,0.5,0.66,0.75)",
+                \.widthPresets,
+                summary: "Ordered column width ratios cycled by resize commands.",
+                read: { .array($0.map(MiriCLIJSON.double)) },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    let stripped =
+                        raw.hasPrefix("[") && raw.hasSuffix("]") ? String(raw.dropFirst().dropLast()) : raw
+                    do {
+                        return try MiriSettings.parseWidthPresets(stripped)
+                    } catch {
+                        throw Self.invalidValue(raw, key: key, allowed: allowed)
+                    }
+                })
+        case .newWindowWidth:
+            .custom(
+                typeName: "ratio_or_app",
+                allowed: "ratio in (0, 1] or \"app\"",
+                \.newWindowWidth,
+                summary: "Initial width ratio for new windows, or \"app\" to keep the app's width.",
+                read: { value in
+                    switch value {
+                    case .ratio(let ratio): .double(ratio)
+                    case .appSize: .string("app")
+                    }
+                },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    if raw.lowercased() == "app" { return .appSize }
+                    if let ratio = Double(raw), ratio.isFinite, ratio > 0, ratio <= 1 { return .ratio(ratio) }
+                    throw Self.invalidValue(raw, key: key, allowed: allowed)
+                })
+        case .stackLimit:
+            .custom(
+                typeName: "int_or_fit",
+                allowed: "integer >= 1 or \"fit\"",
+                \.stackLimit,
+                summary: "Maximum windows per stack, or \"fit\" (fit display / no limit in full_height).",
+                read: { value in
+                    switch value {
+                    case .fit: .string("fit")
+                    case .count(let count): .int(count)
+                    }
+                },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    if raw.lowercased() == "fit" { return .fit }
+                    if let count = Int(raw), count >= 1 { return .count(count) }
+                    throw Self.invalidValue(raw, key: key, allowed: allowed)
+                })
+        case .stackLayout:
+            .rawEnum(
+                \.stackLayout, allowed: "split | full_height", normalizeHyphens: true,
+                summary: "Split stacked windows vertically or show the active window at full height.")
+        case .maximizedWindowSide:
+            .rawEnum(
+                \.maximizedWindowSide, allowed: "left | right",
+                summary: "Side of its stack where a maximized stacked window opens.")
+        case .focusOnClose:
+            .rawEnum(
+                \.focusOnClose, allowed: "left | right",
+                summary: "Adjacent column focused when the active window closes.")
+        case .autoCenter:
+            .custom(
+                typeName: "enum",
+                allowed: "off | wide | always (aliases: false, true)",
+                \.autoCenter,
+                summary: "When focusing a column automatically centers it on its display.",
+                read: { value in
+                    switch value {
+                    case .off: .string("off")
+                    case .wide: .string("wide")
+                    case .always: .string("always")
+                    }
+                },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    switch raw.lowercased() {
+                    case "off", "false": .off
+                    case "wide": .wide
+                    case "always", "true": .always
+                    default: throw Self.invalidValue(raw, key: key, allowed: allowed)
+                    }
+                })
+        case .focusBorder:
+            .bool(\.focusBorder, summary: "Draw a rounded border around the focused window.")
+        case .focusBorderColor:
+            .custom(
+                typeName: "hex_color",
+                allowed: "#RRGGBB",
+                \.focusBorderColor,
+                summary: "Hex color (#RRGGBB) for the focused window border.",
+                read: { .string($0) },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    guard let normalized = MiriSettings.normalizedHexColor(raw) else {
+                        throw Self.invalidValue(raw, key: key, allowed: allowed)
+                    }
+                    return normalized
+                })
+        case .focusBorderWidth:
+            .custom(
+                typeName: "number",
+                allowed: "number >= 0 (recommended 1...6)",
+                \.focusBorderWidth,
+                summary: "Width in points for the focused window border.",
+                read: { .double($0) },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    guard let width = Double(raw), width.isFinite, width >= 0 else {
+                        throw Self.invalidValue(raw, key: key, allowed: allowed)
+                    }
+                    return width
+                })
+        case .animations:
+            .bool(\.animations, summary: "Animate strip and window movement.")
+        case .sharedEdgeSlices:
+            .bool(
+                \.sharedEdgeSlices,
+                summary: "Show off-screen window edge slices next to another display (Screen Recording).")
+        case .slideWindowPictures:
+            .bool(
+                \.slideWindowPictures,
+                summary: "Slide captured window pictures during strip motion (Screen Recording).")
+        case .overviewPreviews:
+            .bool(\.overviewPreviews, summary: "Show window pictures in the window overview (Screen Recording).")
+        case .dimInactiveWindows:
+            .bool(\.dimInactiveWindows, summary: "Dim unfocused windows across displays.")
+        case .dimInactivePercent:
+            .int(
+                \.dimInactivePercent, in: MiriSettings.dimInactivePercentRange,
+                summary: "Dimming strength percentage for unfocused windows.")
+        case .dimFloatingWindows:
+            .bool(\.dimFloatingWindows, summary: "Also dim unfocused floating and Picture-in-Picture windows.")
+        case .miriDock:
+            .bool(\.miriDock, summary: "Show the Miri strip dock.")
+        case .miriDockPlacement:
+            .rawEnum(
+                \.miriDockPlacement, allowed: "top_left | left | right | bottom", normalizeHyphens: true,
+                summary: "Display edge holding the Miri dock.")
+        case .miriDockVisibility:
+            .rawEnum(
+                \.miriDockVisibility, allowed: "contextual_peek | always", normalizeHyphens: true,
+                summary: "Show the Miri dock on peek or always.")
+        case .miriDockHideDelayMs:
+            .int(
+                \.miriDockHideDelayMs, in: MiriSettings.dockHideDelayMsRange,
+                summary: "Auto-hide delay in milliseconds for contextual peek.")
+        case .miriDockDimInactive:
+            .bool(\.miriDockDimInactive, summary: "Dim the Miri dock when inactive-window dimming is active.")
+        case .displayLayoutPolicy:
+            .rawEnum(
+                \.displayLayoutPolicy, allowed: "restore | keep | rules",
+                summary: "How layouts respond when monitors connect or disconnect.")
+        case .portableDisplayTransfer:
+            .bool(
+                \.portableDisplayTransfer,
+                summary: "Carry a disconnected display's layout onto a new display under restore.")
+        case .cheatSheetHold:
+            .bool(
+                section: "shortcuts", \.cheatSheetHold,
+                summary: "Show the shortcut cheat sheet when holding Control-Option.")
+        case .stripGesture:
+            .rawEnum(
+                section: "gestures", \.stripGesture, allowed: "off | three | four",
+                summary: "Trackpad swipe finger count for strip scrolling.")
+        case .reverseSwipe:
+            .bool(section: "gestures", \.reverseSwipe, summary: "Reverse trackpad strip swipe direction.")
+        case .stripScrolling:
+            .rawEnum(
+                section: "gestures", \.stripScrolling, allowed: "continuous | window",
+                summary: "Continuous strip scrolling or window-by-window stepping.")
+        case .swipeTarget:
+            .rawEnum(
+                section: "gestures", \.swipeTarget, allowed: "pointer | focused",
+                summary: "Whether swipes move the strip under the pointer or the focused strip.")
+        case .overviewGesture:
+            .custom(
+                section: "gestures",
+                typeName: "enum",
+                allowed: "off | three | four",
+                \.overviewFingers,
+                summary: "Trackpad swipe finger count for opening (up) and closing (down) the window overview.",
+                read: { value in
+                    switch value {
+                    case nil: .string("off")
+                    case .three: .string("three")
+                    case .four: .string("four")
+                    }
+                },
+                parse: { raw, key, allowed throws(MiriCLIUsageError) in
+                    switch raw.lowercased() {
+                    case "off": nil
+                    case "three": .three
+                    case "four": .four
+                    default: throw Self.invalidValue(raw, key: key, allowed: allowed)
+                    }
+                })
         }
     }
 }
 
-/// Shared JSON formatting and rule/shortcut/settings helpers used by both `Miri.app` and offline `miri` CLI.
+private struct SettingSpec {
+    let section: String
+    let typeName: String
+    let allowed: String
+    let summary: String
+    let read: (MiriSettings, MiriCLIUpdaterState?) -> MiriCLIJSON
+    let apply: (String, String, inout MiriSettings) throws(MiriCLIUsageError) -> Void
+    let reset: (inout MiriSettings, MiriSettings) -> Void
+
+    static func bool(
+        section: String = "layout",
+        _ keyPath: WritableKeyPath<MiriSettings, Bool>,
+        summary: String
+    ) -> SettingSpec {
+        SettingSpec(
+            section: section,
+            typeName: "bool",
+            allowed: "true | false",
+            summary: summary,
+            read: { settings, _ in .bool(settings[keyPath: keyPath]) },
+            apply: { raw, key, settings throws(MiriCLIUsageError) in
+                settings[keyPath: keyPath] = try MiriCLISettingKey.parseBool(raw, key: key)
+            },
+            reset: { settings, defaults in settings[keyPath: keyPath] = defaults[keyPath: keyPath] })
+    }
+
+    static func updater(
+        _ keyPath: KeyPath<MiriCLIUpdaterState, Bool>,
+        summary: String
+    ) -> SettingSpec {
+        SettingSpec(
+            section: "general",
+            typeName: "bool",
+            allowed: "true | false",
+            summary: summary,
+            read: { _, updater in
+                guard let updater, updater.supported else { return .null }
+                return .bool(updater[keyPath: keyPath])
+            },
+            apply: { raw, key, _ throws(MiriCLIUsageError) in
+                _ = try MiriCLISettingKey.parseBool(raw, key: key)
+            },
+            reset: { _, _ in })
+    }
+
+    static func int(
+        section: String = "layout",
+        _ keyPath: WritableKeyPath<MiriSettings, Int>,
+        in range: ClosedRange<Int>,
+        summary: String
+    ) -> SettingSpec {
+        SettingSpec(
+            section: section,
+            typeName: "int",
+            allowed: "integer \(range.lowerBound)...\(range.upperBound)",
+            summary: summary,
+            read: { settings, _ in .int(settings[keyPath: keyPath]) },
+            apply: { raw, key, settings throws(MiriCLIUsageError) in
+                settings[keyPath: keyPath] = try MiriCLISettingKey.parseInt(raw, in: range, key: key)
+            },
+            reset: { settings, defaults in settings[keyPath: keyPath] = defaults[keyPath: keyPath] })
+    }
+
+    static func rawEnum<Value: RawRepresentable>(
+        section: String = "layout",
+        _ keyPath: WritableKeyPath<MiriSettings, Value>,
+        allowed: String,
+        normalizeHyphens: Bool = false,
+        summary: String
+    ) -> SettingSpec where Value.RawValue == String {
+        SettingSpec(
+            section: section,
+            typeName: "enum",
+            allowed: allowed,
+            summary: summary,
+            read: { settings, _ in .string(settings[keyPath: keyPath].rawValue) },
+            apply: { raw, key, settings throws(MiriCLIUsageError) in
+                let normalized =
+                    normalizeHyphens ? raw.lowercased().replacingOccurrences(of: "-", with: "_") : raw.lowercased()
+                guard let parsed = Value(rawValue: normalized) else {
+                    throw MiriCLISettingKey.invalidValue(raw, key: key, allowed: allowed)
+                }
+                settings[keyPath: keyPath] = parsed
+            },
+            reset: { settings, defaults in settings[keyPath: keyPath] = defaults[keyPath: keyPath] })
+    }
+
+    static func custom<Value>(
+        section: String = "layout",
+        typeName: String,
+        allowed: String,
+        _ keyPath: WritableKeyPath<MiriSettings, Value>,
+        summary: String,
+        read: @escaping (Value) -> MiriCLIJSON,
+        parse: @escaping (String, String, String) throws(MiriCLIUsageError) -> Value
+    ) -> SettingSpec {
+        SettingSpec(
+            section: section,
+            typeName: typeName,
+            allowed: allowed,
+            summary: summary,
+            read: { settings, _ in read(settings[keyPath: keyPath]) },
+            apply: { raw, key, settings throws(MiriCLIUsageError) in
+                settings[keyPath: keyPath] = try parse(raw, key, allowed)
+            },
+            reset: { settings, defaults in settings[keyPath: keyPath] = defaults[keyPath: keyPath] })
+    }
+}
+
+/// Read-only configuration snapshot shared by both live (`AppModel`) and offline (`ConfigurationStore`) CLI execution.
+public struct MiriCLIConfigSnapshot: Sendable {
+    public let appliedLive: Bool
+    public let configPath: String
+    public let keyLayout: KeyLayout
+    public let updater: MiriCLIUpdaterState?
+    public let configurationIssue: ConfigurationIssue?
+    public let settings: MiriSettings
+    /// `true` when `settings` can be served for read-only queries (live keeps last valid settings in memory;
+    /// offline requires a parsed document or an absent file using defaults).
+    public let hasReadableSettings: Bool
+    public let windowRules: WindowRules?
+    public let shortcuts: Shortcuts?
+
+    public init(
+        appliedLive: Bool,
+        configPath: String,
+        keyLayout: KeyLayout,
+        updater: MiriCLIUpdaterState?,
+        configurationIssue: ConfigurationIssue?,
+        settings: MiriSettings,
+        hasReadableSettings: Bool,
+        windowRules: WindowRules?,
+        shortcuts: Shortcuts?
+    ) {
+        self.appliedLive = appliedLive
+        self.configPath = configPath
+        self.keyLayout = keyLayout
+        self.updater = updater
+        self.configurationIssue = configurationIssue
+        self.settings = settings
+        self.hasReadableSettings = hasReadableSettings
+        self.windowRules = windowRules
+        self.shortcuts = shortcuts
+    }
+}
+
+/// Validated execution plan produced by `MiriCLIConfig.plan(_:snapshot:)`.
+/// Read-only queries, validation failures, and no-op mutations resolve directly to `.respond`.
+public enum MiriCLIConfigPlan: Sendable {
+    case respond(AppControlResponse)
+    case setUpdater(key: MiriCLISettingKey, enabled: Bool)
+    case saveSetting(key: MiriCLISettingKey, candidate: MiriSettings, changed: Bool)
+    case resetAllSettings
+    case saveRule(rule: WindowRule, existingID: String?, beforeIDs: Set<String>)
+    case removeRule(id: String)
+    case moveRule(id: String, offset: Int)
+    case addShortcut(action: ShortcutAction, chord: Chord, allowSystemConflict: Bool)
+    case moveShortcut(action: ShortcutAction, from: ShortcutAction, chord: Chord, allowSystemConflict: Bool)
+    case removeShortcuts(action: ShortcutAction, chords: [Chord])
+    case setShortcutExclusion(chord: Chord, bundleID: String, adding: Bool, before: [String])
+    case resetShortcuts
+}
+
+/// Shared JSON formatting, request planning, and rule/shortcut/settings helpers used by both `Miri.app` and offline `miri` CLI.
 public enum MiriCLIConfig {
     public static let schemaVersion = 1
 
@@ -597,9 +595,21 @@ public enum MiriCLIConfig {
         }
     }
 
+    public static func jsonResponse(_ fields: [String: MiriCLIJSON]) -> AppControlResponse {
+        var payload = fields
+        payload["version"] = .int(schemaVersion)
+        return encodeJSON(.object(payload))
+    }
+
+    public static func errorResponse(_ message: String, exitCode: Int32 = MiriCLI.exitRuntimeError)
+        -> AppControlResponse
+    {
+        .failure(exitCode: exitCode, stderr: "Error: \(message)\n")
+    }
+
     // MARK: - Settings payloads
 
-    public static func settingsListJSON(
+    private static func settingsListJSON(
         settings: MiriSettings,
         updater: MiriCLIUpdaterState?,
         configPath: String,
@@ -638,7 +648,7 @@ public enum MiriCLIConfig {
         ])
     }
 
-    public static func settingGetJSON(
+    private static func settingGetJSON(
         key: MiriCLISettingKey,
         settings: MiriSettings,
         updater: MiriCLIUpdaterState?,
@@ -656,15 +666,14 @@ public enum MiriCLIConfig {
         ])
     }
 
-    public static func settingMutationJSON(
+    public static func settingMutationResponse(
         key: MiriCLISettingKey,
         value: MiriCLIJSON,
         changed: Bool,
         appliedLive: Bool,
         extra: [String: MiriCLIJSON] = [:]
-    ) -> MiriCLIJSON {
+    ) -> AppControlResponse {
         var dict: [String: MiriCLIJSON] = [
-            "version": .int(schemaVersion),
             "key": .string(key.rawValue),
             "value": value,
             "changed": .bool(changed),
@@ -673,12 +682,16 @@ public enum MiriCLIConfig {
         for (extraKey, extraValue) in extra {
             dict[extraKey] = extraValue
         }
-        return .object(dict)
+        return jsonResponse(dict)
+    }
+
+    public static func settingsResetAllResponse(changed: Bool, appliedLive: Bool) -> AppControlResponse {
+        jsonResponse(["changed": .bool(changed), "applied_live": .bool(appliedLive)])
     }
 
     // MARK: - Window Rules helpers
 
-    public static func ruleJSON(_ rule: WindowRule, managed: Bool) -> MiriCLIJSON {
+    private static func ruleJSON(_ rule: WindowRule, managed: Bool) -> MiriCLIJSON {
         let matcherObj: MiriCLIJSON =
             switch rule.matcher {
             case .allWindows:
@@ -717,12 +730,31 @@ public enum MiriCLIConfig {
         ])
     }
 
-    public static func rulesListJSON(_ windowRules: WindowRules) -> MiriCLIJSON {
+    private static func rulesListJSON(_ windowRules: WindowRules) -> MiriCLIJSON {
         let managed = windowRules.rules.map { ruleJSON($0, managed: true) }
         return .object([
             "version": .int(schemaVersion),
             "count": .int(managed.count),
             "rules": .array(managed),
+        ])
+    }
+
+    public static func ruleSavedResponse(_ rule: WindowRule, appliedLive: Bool) -> AppControlResponse {
+        jsonResponse(["applied_live": .bool(appliedLive), "rule": ruleJSON(rule, managed: true)])
+    }
+
+    public static func ruleRemovedResponse(id: String, appliedLive: Bool) -> AppControlResponse {
+        jsonResponse(["removed_id": .string(id), "applied_live": .bool(appliedLive)])
+    }
+
+    public static func ruleMovedResponse(
+        id: String, changed: Bool, rules: [WindowRule], appliedLive: Bool
+    ) -> AppControlResponse {
+        jsonResponse([
+            "id": .string(id),
+            "changed": .bool(changed),
+            "applied_live": .bool(appliedLive),
+            "rules": .array(rules.map { ruleJSON($0, managed: true) }),
         ])
     }
 
@@ -877,7 +909,7 @@ public enum MiriCLIConfig {
         return chord
     }
 
-    public static func shortcutsListJSON(_ shortcuts: Shortcuts) -> MiriCLIJSON {
+    private static func shortcutsListJSON(_ shortcuts: Shortcuts) -> MiriCLIJSON {
         let actions: [MiriCLIJSON] = ShortcutAction.editable.map { action in
             let chords = shortcuts.chords(for: action)
             var exclusionsMap: [String: MiriCLIJSON] = [:]
@@ -908,6 +940,54 @@ public enum MiriCLIConfig {
         ])
     }
 
+    public static func shortcutMutationResponse(
+        action: ShortcutAction,
+        chord: Chord,
+        chords: [Chord],
+        changed: Bool,
+        appliedLive: Bool,
+        movedFrom: ShortcutAction? = nil
+    ) -> AppControlResponse {
+        var payload: [String: MiriCLIJSON] = [
+            "action": .string(actionIdentifier(for: action)),
+            "chord": .string(chord.description),
+            "chords": .array(chords.map { .string($0.description) }),
+            "changed": .bool(changed),
+            "applied_live": .bool(appliedLive),
+        ]
+        if let movedFrom {
+            payload["moved_from"] = .string(actionIdentifier(for: movedFrom))
+        }
+        return jsonResponse(payload)
+    }
+
+    public static func shortcutRemovedResponse(
+        action: ShortcutAction, chords: [Chord], changed: Bool, appliedLive: Bool
+    ) -> AppControlResponse {
+        jsonResponse([
+            "action": .string(actionIdentifier(for: action)),
+            "chords": .array(chords.map { .string($0.description) }),
+            "changed": .bool(changed),
+            "applied_live": .bool(appliedLive),
+        ])
+    }
+
+    public static func shortcutExclusionResponse(
+        chord: Chord, bundleID: String, excludedApps: [String], changed: Bool, appliedLive: Bool
+    ) -> AppControlResponse {
+        jsonResponse([
+            "chord": .string(chord.description),
+            "bundle_id": .string(bundleID),
+            "excluded_apps": .array(excludedApps.map(MiriCLIJSON.string)),
+            "changed": .bool(changed),
+            "applied_live": .bool(appliedLive),
+        ])
+    }
+
+    public static func shortcutsResetResponse(appliedLive: Bool) -> AppControlResponse {
+        jsonResponse(["reset": .bool(true), "applied_live": .bool(appliedLive)])
+    }
+
     public static func formatShortcutRejection(
         _ rejection: ShortcutRejection,
         chord: Chord,
@@ -925,6 +1005,270 @@ public enum MiriCLIConfig {
             }
             return "Shortcut '\(chord.description)' is already assigned to custom binding '\(owner.title)'."
         }
+    }
+
+    public static func systemShortcutConflictMessage(chord: Chord, name: String) -> String {
+        "Shortcut '\(chord.description)' conflicts with macOS shortcut '\(name)'. Re-run with --allow-system-conflict to override."
+    }
+
+    // MARK: - Shared request planning (used by both live AppControlHandler and offline CLI)
+
+    /// Validates a `settings`, `rules`, or `shortcuts` request against `snapshot` and either returns the completed
+    /// response (for reads, errors, and no-ops) or the single state mutation that live or offline storage must persist.
+    public static func plan(
+        _ request: AppControlRequest,
+        snapshot: MiriCLIConfigSnapshot
+    ) -> MiriCLIConfigPlan {
+        let unreadableMessage = snapshot.configurationIssue?.description ?? "Could not read configuration."
+
+        switch request {
+        case .settingsList:
+            guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
+            return .respond(
+                encodeJSON(
+                    settingsListJSON(
+                        settings: snapshot.settings,
+                        updater: snapshot.updater,
+                        configPath: snapshot.configPath,
+                        appliedLive: snapshot.appliedLive,
+                        configurationIssue: snapshot.configurationIssue)))
+
+        case .settingsGet(let rawKey):
+            guard let key = MiriCLISettingKey.parse(rawKey) else {
+                return .respond(.failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey)))
+            }
+            guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
+            return .respond(
+                encodeJSON(
+                    settingGetJSON(
+                        key: key,
+                        settings: snapshot.settings,
+                        updater: snapshot.updater,
+                        configurationIssue: snapshot.configurationIssue)))
+
+        case .settingsSet(let rawKey, let rawValue):
+            guard let key = MiriCLISettingKey.parse(rawKey) else {
+                return .respond(.failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey)))
+            }
+            if key.isUpdaterSetting {
+                do {
+                    let enabled = try MiriCLISettingKey.parseBool(rawValue, key: key.rawValue)
+                    return .setUpdater(key: key, enabled: enabled)
+                } catch {
+                    return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+                }
+            }
+            var candidate = snapshot.settings
+            do {
+                try key.apply(rawValue, to: &candidate)
+            } catch {
+                return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+            }
+            if !snapshot.appliedLive, key.requiresScreenRecording,
+                key.readJSONValue(from: candidate) == .bool(true)
+            {
+                return .respond(
+                    errorResponse(
+                        "Enabling '\(key.rawValue)' requires Miri to be running with Screen Recording permission."))
+            }
+            guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
+            return .saveSetting(key: key, candidate: candidate, changed: candidate != snapshot.settings)
+
+        case .settingsReset(let rawKey):
+            guard let rawKey else {
+                guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
+                return .resetAllSettings
+            }
+            guard let key = MiriCLISettingKey.parse(rawKey) else {
+                return .respond(.failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey)))
+            }
+            if key.isUpdaterSetting {
+                return .setUpdater(key: key, enabled: key == .autoCheckUpdates)
+            }
+            guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
+            var candidate = snapshot.settings
+            key.reset(in: &candidate)
+            return .saveSetting(key: key, candidate: candidate, changed: candidate != snapshot.settings)
+
+        case .rulesList:
+            guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
+            return .respond(encodeJSON(rulesListJSON(rules)))
+
+        case .rulesAdd(let mutation):
+            guard let existingRules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
+            let rule: WindowRule
+            do {
+                rule = try buildNewRule(from: mutation)
+            } catch {
+                return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+            }
+            return .saveRule(rule: rule, existingID: nil, beforeIDs: Set(existingRules.rules.map(\.id)))
+
+        case .rulesUpdate(let id, let mutation):
+            guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
+            guard let existing = rules.rules.first(where: { $0.id == id }) else {
+                return .respond(errorResponse(missingRuleMessage(id)))
+            }
+            let updated: WindowRule
+            do {
+                updated = try buildUpdatedRule(existing: existing, mutation: mutation)
+            } catch {
+                return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+            }
+            if updated == existing {
+                return .respond(ruleSavedResponse(existing, appliedLive: snapshot.appliedLive))
+            }
+            return .saveRule(rule: updated, existingID: id, beforeIDs: [])
+
+        case .rulesRemove(let id):
+            guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
+            guard rules.rules.contains(where: { $0.id == id }) else {
+                return .respond(errorResponse(missingRuleMessage(id)))
+            }
+            return .removeRule(id: id)
+
+        case .rulesMove(let id, let offset):
+            guard offset != 0 else {
+                return .respond(
+                    errorResponse("Move offset must be a non-zero integer.", exitCode: MiriCLI.exitUsageError))
+            }
+            guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
+            guard rules.rules.contains(where: { $0.id == id }) else {
+                return .respond(errorResponse(missingRuleMessage(id)))
+            }
+            guard rules.moveTargetIndex(for: id, offset: offset) != nil else {
+                return .respond(
+                    ruleMovedResponse(id: id, changed: false, rules: rules.rules, appliedLive: snapshot.appliedLive))
+            }
+            return .moveRule(id: id, offset: offset)
+
+        case .shortcutsList:
+            guard let shortcuts = snapshot.shortcuts else { return .respond(errorResponse(unreadableMessage)) }
+            return .respond(encodeJSON(shortcutsListJSON(shortcuts)))
+
+        case .shortcutsAdd(let rawAction, let rawChord, let allowSystemConflict):
+            return planShortcutMutation(
+                snapshot: snapshot, unreadableMessage: unreadableMessage,
+                rawAction: rawAction, rawChord: rawChord, move: false, allowSystemConflict: allowSystemConflict)
+
+        case .shortcutsMove(let rawAction, let rawChord, let allowSystemConflict):
+            return planShortcutMutation(
+                snapshot: snapshot, unreadableMessage: unreadableMessage,
+                rawAction: rawAction, rawChord: rawChord, move: true, allowSystemConflict: allowSystemConflict)
+
+        case .shortcutsRemove(let rawAction, let rawChord):
+            guard let shortcuts = snapshot.shortcuts else { return .respond(errorResponse(unreadableMessage)) }
+            guard let action = parseShortcutAction(rawAction) else {
+                return .respond(.failure(exitCode: MiriCLI.exitUsageError, stderr: unknownActionMessage(rawAction)))
+            }
+            let chord: Chord
+            do {
+                chord = try parseShortcutChord(rawChord, layout: snapshot.keyLayout)
+            } catch {
+                return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+            }
+            let matching = shortcuts.chords(for: action).filter { snapshot.keyLayout.conflicts($0, chord) }
+            if matching.isEmpty {
+                return .respond(
+                    shortcutRemovedResponse(
+                        action: action, chords: shortcuts.chords(for: action), changed: false,
+                        appliedLive: snapshot.appliedLive))
+            }
+            return .removeShortcuts(action: action, chords: matching)
+
+        case .shortcutsExclude(let rawChord, let bundleID):
+            return planShortcutExclusion(
+                snapshot: snapshot, unreadableMessage: unreadableMessage,
+                rawChord: rawChord, bundleID: bundleID, adding: true)
+
+        case .shortcutsUnexclude(let rawChord, let bundleID):
+            return planShortcutExclusion(
+                snapshot: snapshot, unreadableMessage: unreadableMessage,
+                rawChord: rawChord, bundleID: bundleID, adding: false)
+
+        case .shortcutsReset:
+            guard snapshot.shortcuts != nil else { return .respond(errorResponse(unreadableMessage)) }
+            return .resetShortcuts
+
+        case .status, .start, .stop, .restart, .quit, .open:
+            return .respond(errorResponse("Miri is not running. Open Miri first."))
+        }
+    }
+
+    private static func planShortcutMutation(
+        snapshot: MiriCLIConfigSnapshot,
+        unreadableMessage: String,
+        rawAction: String,
+        rawChord: String,
+        move: Bool,
+        allowSystemConflict: Bool
+    ) -> MiriCLIConfigPlan {
+        guard let shortcuts = snapshot.shortcuts else { return .respond(errorResponse(unreadableMessage)) }
+        guard let action = parseShortcutAction(rawAction) else {
+            return .respond(.failure(exitCode: MiriCLI.exitUsageError, stderr: unknownActionMessage(rawAction)))
+        }
+        let chord: Chord
+        do {
+            chord = try parseShortcutChord(rawChord, layout: snapshot.keyLayout)
+        } catch {
+            return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+        }
+        if let rejection = shortcuts.rejection(adding: chord, to: action) {
+            switch rejection {
+            case .alreadyAssigned:
+                return .respond(
+                    shortcutMutationResponse(
+                        action: action, chord: chord, chords: shortcuts.chords(for: action),
+                        changed: false, appliedLive: snapshot.appliedLive))
+            case .usedBy(let owner):
+                if move, let ownerAction = owner.action {
+                    return .moveShortcut(
+                        action: action, from: ownerAction, chord: chord, allowSystemConflict: allowSystemConflict)
+                }
+                return .respond(errorResponse(formatShortcutRejection(rejection, chord: chord, targetAction: action)))
+            }
+        }
+        return .addShortcut(action: action, chord: chord, allowSystemConflict: allowSystemConflict)
+    }
+
+    private static func planShortcutExclusion(
+        snapshot: MiriCLIConfigSnapshot,
+        unreadableMessage: String,
+        rawChord: String,
+        bundleID: String,
+        adding: Bool
+    ) -> MiriCLIConfigPlan {
+        guard let shortcuts = snapshot.shortcuts else { return .respond(errorResponse(unreadableMessage)) }
+        let trimmedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedBundle.isEmpty else {
+            return .respond(errorResponse("Bundle ID cannot be empty.", exitCode: MiriCLI.exitUsageError))
+        }
+        let chord: Chord
+        do {
+            chord = try parseShortcutChord(rawChord, layout: snapshot.keyLayout)
+        } catch {
+            return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+        }
+        if adding, shortcuts.owner(of: chord) == nil {
+            return .respond(
+                errorResponse(
+                    "Shortcut '\(chord.description)' is not assigned to any action. Assign it with 'miri shortcuts add <action> \(chord.description)' before excluding an app."
+                ))
+        }
+        let before = shortcuts.excludedApps(for: chord)
+        let alreadyExcluded = before.contains(trimmedBundle)
+        let changed = adding ? !alreadyExcluded : alreadyExcluded
+        if !changed {
+            return .respond(
+                shortcutExclusionResponse(
+                    chord: chord, bundleID: trimmedBundle, excludedApps: before,
+                    changed: false, appliedLive: snapshot.appliedLive))
+        }
+        return .setShortcutExclusion(chord: chord, bundleID: trimmedBundle, adding: adding, before: before)
+    }
+
+    private static func missingRuleMessage(_ id: String) -> String {
+        "Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs."
     }
 
     // MARK: - Offline execution (when Miri.app is not running)
@@ -953,533 +1297,139 @@ public enum MiriCLIConfig {
         attachPreservedGestureFingers(to: readStore)
         readStore.loadReadOnly(reduceMotion: reduceMotion)
 
-        func makeWritableStore() -> ConfigurationStore {
+        let snapshot = MiriCLIConfigSnapshot(
+            appliedLive: false,
+            configPath: configURL.path,
+            keyLayout: layout,
+            updater: nil,
+            configurationIssue: readStore.issue,
+            settings: readStore.settings,
+            hasReadableSettings: readStore.shortcuts != nil,
+            windowRules: readStore.windowRules,
+            shortcuts: readStore.shortcuts)
+
+        func commitStore(_ body: (ConfigurationStore) throws -> AppControlResponse) -> AppControlResponse {
             let writeStore = ConfigurationStore(url: configURL, appBundleIdentifier: bundleID, layout: layout)
             attachPreservedGestureFingers(to: writeStore)
             writeStore.load(reduceMotion: reduceMotion)
-            return writeStore
+            do {
+                return try body(writeStore)
+            } catch let issue as ConfigurationIssue {
+                return errorResponse(issue.description)
+            } catch {
+                return errorResponse("\(error)")
+            }
         }
 
-        switch request {
-        case .settingsList:
-            if let issue = readStore.issue, readStore.shortcuts == nil {
-                return .failure(stderr: "Error: \(issue.description)\n")
+        func commitShortcutEdit(_ edit: ShortcutEdit, action: ShortcutAction, chord: Chord, movedFrom: ShortcutAction?)
+            -> AppControlResponse
+        {
+            commitStore { writeStore in
+                try writeStore.apply(edit)
+                return shortcutMutationResponse(
+                    action: action, chord: chord, chords: writeStore.shortcuts?.chords(for: action) ?? [],
+                    changed: true, appliedLive: false, movedFrom: movedFrom)
             }
-            return encodeJSON(
-                settingsListJSON(
-                    settings: readStore.settings,
-                    updater: nil,
-                    configPath: configURL.path,
-                    appliedLive: false,
-                    configurationIssue: readStore.issue))
+        }
 
-        case .settingsGet(let rawKey):
-            guard let key = MiriCLISettingKey.parse(rawKey) else {
-                return .failure(
-                    exitCode: MiriCLI.exitUsageError,
-                    stderr: unknownSettingMessage(rawKey))
-            }
-            if let issue = readStore.issue, readStore.shortcuts == nil {
-                return .failure(stderr: "Error: \(issue.description)\n")
-            }
-            return encodeJSON(
-                settingGetJSON(
-                    key: key,
-                    settings: readStore.settings,
-                    updater: nil,
-                    configurationIssue: readStore.issue))
+        switch plan(request, snapshot: snapshot) {
+        case .respond(let response):
+            return response
 
-        case .settingsSet(let rawKey, let rawValue):
-            guard let key = MiriCLISettingKey.parse(rawKey) else {
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey))
-            }
-            if key.isUpdaterSetting {
-                return .failure(
-                    stderr: "Error: '\(key.rawValue)' requires Miri to be running (direct DMG installs only).\n")
-            }
-            if key.requiresScreenRecording {
-                do {
-                    if try MiriCLISettingKey.parseBool(rawValue, key: key.rawValue) {
-                        return .failure(
-                            stderr:
-                                "Error: Enabling '\(key.rawValue)' requires Miri to be running with Screen Recording permission.\n"
-                        )
-                    }
-                } catch {
-                    return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-                }
-            }
-            guard readStore.shortcuts != nil else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            var candidate = readStore.settings
-            do {
-                try key.apply(rawValue, to: &candidate)
-            } catch {
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-            }
-            let changed = candidate != readStore.settings
+        case .setUpdater(let key, _):
+            return errorResponse("'\(key.rawValue)' requires Miri to be running (direct DMG installs only).")
+
+        case .saveSetting(let key, let candidate, let changed):
             if !changed {
-                return encodeJSON(
-                    settingMutationJSON(
-                        key: key,
-                        value: key.readJSONValue(from: readStore.settings, updater: nil),
-                        changed: false,
-                        appliedLive: false))
+                return settingMutationResponse(
+                    key: key, value: key.readJSONValue(from: readStore.settings, updater: nil),
+                    changed: false, appliedLive: false)
             }
-            let writeStore = makeWritableStore()
-            do {
+            return commitStore { writeStore in
                 try writeStore.update(reduceMotion: reduceMotion) { $0 = candidate }
-            } catch {
-                return .failure(stderr: "Error: \(error.description)\n")
-            }
-            return encodeJSON(
-                settingMutationJSON(
-                    key: key,
-                    value: key.readJSONValue(from: writeStore.settings, updater: nil),
-                    changed: true,
-                    appliedLive: false))
-
-        case .settingsReset(let rawKey):
-            if let rawKey {
-                guard let key = MiriCLISettingKey.parse(rawKey) else {
-                    return .failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey))
-                }
-                if key.isUpdaterSetting {
-                    return .failure(
-                        stderr: "Error: '\(key.rawValue)' requires Miri to be running (direct DMG installs only).\n")
-                }
-                guard readStore.shortcuts != nil else {
-                    let message = readStore.issue?.description ?? "Could not read configuration."
-                    return .failure(stderr: "Error: \(message)\n")
-                }
-                var candidate = readStore.settings
-                key.reset(in: &candidate)
-                let changed = candidate != readStore.settings
-                if !changed {
-                    return encodeJSON(
-                        settingMutationJSON(
-                            key: key,
-                            value: key.readJSONValue(from: readStore.settings, updater: nil),
-                            changed: false,
-                            appliedLive: false))
-                }
-                let writeStore = makeWritableStore()
-                do {
-                    try writeStore.update(reduceMotion: reduceMotion) { $0 = candidate }
-                } catch {
-                    return .failure(stderr: "Error: \(error.description)\n")
-                }
-                return encodeJSON(
-                    settingMutationJSON(
-                        key: key,
-                        value: key.readJSONValue(from: writeStore.settings, updater: nil),
-                        changed: true,
-                        appliedLive: false))
-            } else {
-                guard readStore.shortcuts != nil else {
-                    let message = readStore.issue?.description ?? "Could not read configuration."
-                    return .failure(stderr: "Error: \(message)\n")
-                }
-                let defaults = MiriSettings()
-                let changed = readStore.settings != defaults
-                if changed {
-                    let writeStore = makeWritableStore()
-                    do {
-                        try writeStore.update(reduceMotion: reduceMotion) { $0 = defaults }
-                    } catch {
-                        return .failure(stderr: "Error: \(error.description)\n")
-                    }
-                }
-                return encodeJSON(
-                    .object([
-                        "version": .int(schemaVersion),
-                        "changed": .bool(changed),
-                        "applied_live": .bool(false),
-                    ]))
+                return settingMutationResponse(
+                    key: key, value: key.readJSONValue(from: writeStore.settings, updater: nil),
+                    changed: true, appliedLive: false)
             }
 
-        case .rulesList:
-            guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            return encodeJSON(rulesListJSON(rules))
-
-        case .rulesAdd(let mutation):
-            guard readStore.windowRules != nil else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            let rule: WindowRule
-            do {
-                rule = try buildNewRule(from: mutation)
-            } catch {
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-            }
-            let writeStore = makeWritableStore()
-            let beforeIDs = Set(writeStore.windowRules?.rules.map(\.id) ?? [])
-            do {
-                try writeStore.apply(.save(rule))
-            } catch {
-                return .failure(stderr: "Error: \(error.description)\n")
-            }
-            let created = writeStore.windowRules?.rules.first { !beforeIDs.contains($0.id) } ?? rule
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "applied_live": .bool(false),
-                    "rule": ruleJSON(created, managed: true),
-                ]))
-
-        case .rulesUpdate(let id, let mutation):
-            guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            guard let existing = rules.rules.first(where: { $0.id == id }) else {
-                let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
-                return .failure(stderr: msg)
-            }
-            let updated: WindowRule
-            do {
-                updated = try buildUpdatedRule(existing: existing, mutation: mutation)
-            } catch {
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-            }
-            if updated == existing {
-                return encodeJSON(
-                    .object([
-                        "version": .int(schemaVersion),
-                        "applied_live": .bool(false),
-                        "rule": ruleJSON(existing, managed: true),
-                    ]))
-            }
-            let writeStore = makeWritableStore()
-            do {
-                try writeStore.apply(.save(updated))
-            } catch {
-                return .failure(stderr: "Error: \(error.description)\n")
-            }
-            let saved = writeStore.windowRules?.rules.first(where: { $0.id == id }) ?? updated
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "applied_live": .bool(false),
-                    "rule": ruleJSON(saved, managed: true),
-                ]))
-
-        case .rulesRemove(let id):
-            guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            guard rules.rules.contains(where: { $0.id == id }) else {
-                let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
-                return .failure(stderr: msg)
-            }
-            let writeStore = makeWritableStore()
-            do {
-                try writeStore.apply(.remove(id: id))
-            } catch {
-                return .failure(stderr: "Error: \(error.description)\n")
-            }
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "removed_id": .string(id),
-                    "applied_live": .bool(false),
-                ]))
-
-        case .rulesMove(let id, let offset):
-            guard offset != 0 else {
-                return .failure(
-                    exitCode: MiriCLI.exitUsageError,
-                    stderr: "Error: Move offset must be a non-zero integer.\n")
-            }
-            guard let rules = readStore.windowRules else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            guard rules.rules.contains(where: { $0.id == id }) else {
-                let msg = "Error: Window rule '\(id)' was not found. Run 'miri rules list' to inspect IDs.\n"
-                return .failure(stderr: msg)
-            }
-            let changed = rules.moveTargetIndex(for: id, offset: offset) != nil
+        case .resetAllSettings:
+            let defaults = MiriSettings()
+            let changed = readStore.settings != defaults
             if !changed {
-                return encodeJSON(
-                    .object([
-                        "version": .int(schemaVersion),
-                        "id": .string(id),
-                        "changed": .bool(false),
-                        "applied_live": .bool(false),
-                        "rules": .array(rules.rules.map { ruleJSON($0, managed: true) }),
-                    ]))
+                return settingsResetAllResponse(changed: false, appliedLive: false)
             }
-            let writeStore = makeWritableStore()
-            do {
+            return commitStore { writeStore in
+                try writeStore.update(reduceMotion: reduceMotion) { $0 = defaults }
+                return settingsResetAllResponse(changed: true, appliedLive: false)
+            }
+
+        case .saveRule(let rule, let existingID, let beforeIDs):
+            return commitStore { writeStore in
+                try writeStore.apply(.save(rule))
+                let saved: WindowRule =
+                    if let existingID {
+                        writeStore.windowRules?.rules.first { $0.id == existingID } ?? rule
+                    } else {
+                        writeStore.windowRules?.rules.first { !beforeIDs.contains($0.id) } ?? rule
+                    }
+                return ruleSavedResponse(saved, appliedLive: false)
+            }
+
+        case .removeRule(let id):
+            return commitStore { writeStore in
+                try writeStore.apply(.remove(id: id))
+                return ruleRemovedResponse(id: id, appliedLive: false)
+            }
+
+        case .moveRule(let id, let offset):
+            return commitStore { writeStore in
                 try writeStore.apply(.move(id: id, offset: offset))
-            } catch {
-                return .failure(stderr: "Error: \(error.description)\n")
+                return ruleMovedResponse(
+                    id: id, changed: true, rules: writeStore.windowRules?.rules ?? [], appliedLive: false)
             }
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "id": .string(id),
-                    "changed": .bool(true),
-                    "applied_live": .bool(false),
-                    "rules": .array((writeStore.windowRules?.rules ?? []).map { ruleJSON($0, managed: true) }),
-                ]))
 
-        case .shortcutsList:
-            guard let shortcuts = readStore.shortcuts else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
+        case .addShortcut(let action, let chord, let allowSystemConflict):
+            if !allowSystemConflict, let conflict = SystemShortcuts.load(layout: layout).conflict(for: chord) {
+                return errorResponse(systemShortcutConflictMessage(chord: chord, name: conflict.name))
             }
-            return encodeJSON(shortcutsListJSON(shortcuts))
+            return commitShortcutEdit(.add(chord, to: action), action: action, chord: chord, movedFrom: nil)
 
-        case .shortcutsAdd(let rawAction, let rawChord, let allowSystemConflict):
-            return executeOfflineShortcutMutation(
-                readStore: readStore, makeWritableStore: makeWritableStore,
-                rawAction: rawAction, rawChord: rawChord, move: false,
-                allowSystemConflict: allowSystemConflict, layout: layout)
+        case .moveShortcut(let action, let ownerAction, let chord, let allowSystemConflict):
+            if !allowSystemConflict, let conflict = SystemShortcuts.load(layout: layout).conflict(for: chord) {
+                return errorResponse(systemShortcutConflictMessage(chord: chord, name: conflict.name))
+            }
+            return commitShortcutEdit(
+                .move(chord, from: ownerAction, to: action), action: action, chord: chord, movedFrom: ownerAction)
 
-        case .shortcutsMove(let rawAction, let rawChord, let allowSystemConflict):
-            return executeOfflineShortcutMutation(
-                readStore: readStore, makeWritableStore: makeWritableStore,
-                rawAction: rawAction, rawChord: rawChord, move: true,
-                allowSystemConflict: allowSystemConflict, layout: layout)
-
-        case .shortcutsRemove(let rawAction, let rawChord):
-            guard let shortcuts = readStore.shortcuts else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
-            }
-            guard let action = parseShortcutAction(rawAction) else {
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: unknownActionMessage(rawAction))
-            }
-            let chord: Chord
-            do {
-                chord = try parseShortcutChord(rawChord, layout: layout)
-            } catch {
-                return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-            }
-            let matching = shortcuts.chords(for: action).filter { layout.conflicts($0, chord) }
-            if matching.isEmpty {
-                let currentChords = shortcuts.chords(for: action).map(\.description)
-                return encodeJSON(
-                    .object([
-                        "version": .int(schemaVersion),
-                        "action": .string(actionIdentifier(for: action)),
-                        "chords": .array(currentChords.map(MiriCLIJSON.string)),
-                        "changed": .bool(false),
-                        "applied_live": .bool(false),
-                    ]))
-            }
-            let writeStore = makeWritableStore()
-            for existing in matching {
-                do {
+        case .removeShortcuts(let action, let chords):
+            return commitStore { writeStore in
+                for existing in chords {
                     try writeStore.apply(.remove(existing, from: action))
-                } catch {
-                    return .failure(stderr: "Error: \(error)\n")
                 }
+                return shortcutRemovedResponse(
+                    action: action, chords: writeStore.shortcuts?.chords(for: action) ?? [],
+                    changed: true, appliedLive: false)
             }
-            let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "action": .string(actionIdentifier(for: action)),
-                    "chords": .array(updatedChords.map(MiriCLIJSON.string)),
-                    "changed": .bool(true),
-                    "applied_live": .bool(false),
-                ]))
 
-        case .shortcutsExclude(let rawChord, let bundleID):
-            return executeOfflineExclusion(
-                readStore: readStore, makeWritableStore: makeWritableStore,
-                rawChord: rawChord, bundleID: bundleID, adding: true, layout: layout)
-
-        case .shortcutsUnexclude(let rawChord, let bundleID):
-            return executeOfflineExclusion(
-                readStore: readStore, makeWritableStore: makeWritableStore,
-                rawChord: rawChord, bundleID: bundleID, adding: false, layout: layout)
-
-        case .shortcutsReset:
-            guard readStore.shortcuts != nil else {
-                let message = readStore.issue?.description ?? "Could not read configuration."
-                return .failure(stderr: "Error: \(message)\n")
+        case .setShortcutExclusion(let chord, let bundleID, let adding, let before):
+            return commitStore { writeStore in
+                let edit: ShortcutEdit =
+                    adding
+                    ? .addExclusion(bundleID: bundleID, for: chord)
+                    : .removeExclusion(bundleID: bundleID, for: chord)
+                try writeStore.apply(edit)
+                let after = writeStore.shortcuts?.excludedApps(for: chord) ?? before
+                return shortcutExclusionResponse(
+                    chord: chord, bundleID: bundleID, excludedApps: after,
+                    changed: after != before, appliedLive: false)
             }
-            let writeStore = makeWritableStore()
-            do {
+
+        case .resetShortcuts:
+            return commitStore { writeStore in
                 try writeStore.apply(.resetToDefaults)
-            } catch {
-                return .failure(stderr: "Error: \(error)\n")
-            }
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "reset": .bool(true),
-                    "applied_live": .bool(false),
-                ]))
-
-        case .status, .start, .stop, .restart, .quit, .open:
-            return .failure(stderr: "Error: Miri is not running. Open Miri first.\n")
-        }
-    }
-
-    private static func executeOfflineShortcutMutation(
-        readStore: ConfigurationStore,
-        makeWritableStore: () -> ConfigurationStore,
-        rawAction: String,
-        rawChord: String,
-        move: Bool,
-        allowSystemConflict: Bool,
-        layout: KeyLayout
-    ) -> AppControlResponse {
-        guard let shortcuts = readStore.shortcuts else {
-            let message = readStore.issue?.description ?? "Could not read configuration."
-            return .failure(stderr: "Error: \(message)\n")
-        }
-        guard let action = parseShortcutAction(rawAction) else {
-            return .failure(exitCode: MiriCLI.exitUsageError, stderr: unknownActionMessage(rawAction))
-        }
-        let chord: Chord
-        do {
-            chord = try parseShortcutChord(rawChord, layout: layout)
-        } catch {
-            return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-        }
-
-        if let rejection = shortcuts.rejection(adding: chord, to: action) {
-            switch rejection {
-            case .alreadyAssigned:
-                return encodeJSON(
-                    .object([
-                        "version": .int(schemaVersion),
-                        "action": .string(actionIdentifier(for: action)),
-                        "chord": .string(chord.description),
-                        "chords": .array(shortcuts.chords(for: action).map { .string($0.description) }),
-                        "changed": .bool(false),
-                        "applied_live": .bool(false),
-                    ]))
-            case .usedBy(let owner):
-                if move, let ownerAction = owner.action {
-                    if !allowSystemConflict, let conflict = SystemShortcuts.load(layout: layout).conflict(for: chord) {
-                        return .failure(
-                            stderr:
-                                "Error: Shortcut '\(chord.description)' conflicts with macOS shortcut '\(conflict.name)'. Re-run with --allow-system-conflict to override.\n"
-                        )
-                    }
-                    let writeStore = makeWritableStore()
-                    do {
-                        try writeStore.apply(.move(chord, from: ownerAction, to: action))
-                    } catch {
-                        return .failure(stderr: "Error: \(error)\n")
-                    }
-                    let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
-                    return encodeJSON(
-                        .object([
-                            "version": .int(schemaVersion),
-                            "action": .string(actionIdentifier(for: action)),
-                            "chord": .string(chord.description),
-                            "moved_from": .string(actionIdentifier(for: ownerAction)),
-                            "chords": .array(updatedChords.map(MiriCLIJSON.string)),
-                            "changed": .bool(true),
-                            "applied_live": .bool(false),
-                        ]))
-                }
-                let detail = formatShortcutRejection(rejection, chord: chord, targetAction: action)
-                return .failure(stderr: "Error: \(detail)\n")
+                return shortcutsResetResponse(appliedLive: false)
             }
         }
-
-        if !allowSystemConflict, let conflict = SystemShortcuts.load(layout: layout).conflict(for: chord) {
-            return .failure(
-                stderr:
-                    "Error: Shortcut '\(chord.description)' conflicts with macOS shortcut '\(conflict.name)'. Re-run with --allow-system-conflict to override.\n"
-            )
-        }
-
-        let writeStore = makeWritableStore()
-        do {
-            try writeStore.apply(.add(chord, to: action))
-        } catch {
-            return .failure(stderr: "Error: \(error)\n")
-        }
-        let updatedChords = writeStore.shortcuts?.chords(for: action).map(\.description) ?? []
-        return encodeJSON(
-            .object([
-                "version": .int(schemaVersion),
-                "action": .string(actionIdentifier(for: action)),
-                "chord": .string(chord.description),
-                "chords": .array(updatedChords.map(MiriCLIJSON.string)),
-                "changed": .bool(true),
-                "applied_live": .bool(false),
-            ]))
-    }
-
-    private static func executeOfflineExclusion(
-        readStore: ConfigurationStore,
-        makeWritableStore: () -> ConfigurationStore,
-        rawChord: String,
-        bundleID: String,
-        adding: Bool,
-        layout: KeyLayout
-    ) -> AppControlResponse {
-        guard let shortcuts = readStore.shortcuts else {
-            let message = readStore.issue?.description ?? "Could not read configuration."
-            return .failure(stderr: "Error: \(message)\n")
-        }
-        let trimmedBundle = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedBundle.isEmpty else {
-            return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: Bundle ID cannot be empty.\n")
-        }
-        let chord: Chord
-        do {
-            chord = try parseShortcutChord(rawChord, layout: layout)
-        } catch {
-            return .failure(exitCode: MiriCLI.exitUsageError, stderr: "Error: \(error.message)\n")
-        }
-        if adding, shortcuts.owner(of: chord) == nil {
-            let msg =
-                "Error: Shortcut '\(chord.description)' is not assigned to any action. Assign it with 'miri shortcuts add <action> \(chord.description)' before excluding an app.\n"
-            return .failure(stderr: msg)
-        }
-        let before = shortcuts.excludedApps(for: chord)
-        let alreadyExcluded = before.contains(trimmedBundle)
-        let changed = adding ? !alreadyExcluded : alreadyExcluded
-        if !changed {
-            return encodeJSON(
-                .object([
-                    "version": .int(schemaVersion),
-                    "chord": .string(chord.description),
-                    "bundle_id": .string(trimmedBundle),
-                    "excluded_apps": .array(before.map(MiriCLIJSON.string)),
-                    "changed": .bool(false),
-                    "applied_live": .bool(false),
-                ]))
-        }
-        let writeStore = makeWritableStore()
-        do {
-            let edit: ShortcutEdit =
-                adding
-                ? .addExclusion(bundleID: trimmedBundle, for: chord)
-                : .removeExclusion(bundleID: trimmedBundle, for: chord)
-            try writeStore.apply(edit)
-        } catch {
-            return .failure(stderr: "Error: \(error)\n")
-        }
-        let after = writeStore.shortcuts?.excludedApps(for: chord) ?? before
-        return encodeJSON(
-            .object([
-                "version": .int(schemaVersion),
-                "chord": .string(chord.description),
-                "bundle_id": .string(trimmedBundle),
-                "excluded_apps": .array(after.map(MiriCLIJSON.string)),
-                "changed": .bool(after != before),
-                "applied_live": .bool(false),
-            ]))
     }
 
     private struct PreservedGestureState {
@@ -1489,7 +1439,9 @@ public enum MiriCLIConfig {
     }
 
     private static func readExistingGestureState(at url: URL) -> PreservedGestureState? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8),
+        guard let data = try? Data(contentsOf: url),
+            let text = String(validating: data, as: UTF8.self),
+            text.contains("fingers_count"),
             let doc = try? TOMLDocument(text),
             let settings = try? MiriSettings(document: doc),
             case .integer(let count) = doc.value(at: ["swipe", "gesture", "fingers_count"]),
