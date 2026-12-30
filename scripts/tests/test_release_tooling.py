@@ -220,6 +220,9 @@ class ReleaseToolingTests(unittest.TestCase):
             rendered,
         )
 
+        with_pre = CHANGELOG.render_changelog(releases, include_prereleases=True)
+        self.assertLess(with_pre.index("## [v1.0.0-rc.10]"), with_pre.index("## [v1.0.0-rc.2]"))
+
     def test_changelog_handles_bot_authors_new_contributors_breaking_changes_and_sub_bullets(self):
         releases = [
             {
@@ -236,8 +239,7 @@ class ReleaseToolingTests(unittest.TestCase):
                     "  - avoids empty focus on hide\n"
                     "  - keeps floating windows reachable\n"
                     "### Added\n"
-                    "- **Added: Smart gaps**\n"
-                    "  Keeps outer padding \u2014 even on secondary displays.\n"
+                    "- **Smart gaps** - Keeps outer padding \u2014 even on secondary displays.\n"
                     "## New Contributors\n"
                     "* @newbie made their first contribution in https://github.com/samanyudas/miri/pull/702\n"
                     "### Install\n"
@@ -268,6 +270,31 @@ class ReleaseToolingTests(unittest.TestCase):
             "  Keeps outer padding - even on secondary displays.",
             rendered,
         )
+
+    def test_changelog_strict_mode_rejects_unreviewed_and_todo_entries(self):
+        unreviewed = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": "* feat(ui): raw bullet by @samanyudas in https://github.com/samanyudas/miri/pull/710\n",
+            }
+        ]
+        with self.assertRaises(ValueError):
+            CHANGELOG.render_changelog(unreviewed, strict=True)
+
+        unresolved = [
+            {
+                "tag_name": "v1.0.0",
+                "draft": False,
+                "prerelease": False,
+                "published_at": "2026-12-12T18:00:00Z",
+                "body": f"### Added\n- **Added: New feature**\n  {CHANGELOG.DRAFT_DETAIL_PLACEHOLDER}\n",
+            }
+        ]
+        with self.assertRaises(ValueError):
+            CHANGELOG.render_changelog(unresolved, strict=True)
 
     def test_changelog_draft_formatter_handles_footers_internal_drops_empty_draft_and_fetch_errors(self):
         raw_notes = (

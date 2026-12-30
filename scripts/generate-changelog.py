@@ -35,6 +35,7 @@ CONVENTIONAL_RE = re.compile(
 BOLD_ONLY_RE = re.compile(
     r"^\*\*(?P<headline>[^*]+)\*\*(?:\s*\(\[#(?P<num>\d+)\]\((?P<url>https://[^)\s]+)\)\))?\s*$"
 )
+BOLD_COLON_RE = re.compile(r"^\*\*(?P<label>[^*]+?)(?::\*\*|\*\*(?::|\s+-))\s*(?P<detail>.+)$")
 BOLD_LEAD_RE = re.compile(r"^\*\*(?P<label>[^*]+?)\*\*\s+(?P<rest>.+)$")
 STANDALONE_BOLD_RE = re.compile(r"^\*\*([^*]+)\*\*\s*$")
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
@@ -285,6 +286,7 @@ def parse_release_body(
     body: str,
     *,
     draft_pr_bodies: dict[int, str] | None = None,
+    strict: bool = False,
 ) -> tuple[str | None, list[ChangelogEntry]]:
     """Parse a GitHub Release markdown body into an optional intro line and two-line entries."""
     cleaned = HTML_COMMENT_RE.sub("", (body or "").replace("\r\n", "\n")).strip()
@@ -365,11 +367,15 @@ def parse_release_body(
             bold_only = BOLD_ONLY_RE.match(item_text)
             if bold_only:
                 if not continuation_lines:
+                    if strict:
+                        raise ValueError(f"Release entry is missing its one-line detail: {item_text}")
                     continue
                 headline = sanitize_text(bold_only.group("headline"))
                 pr_num = int(bold_only.group("num")) if bold_only.group("num") else None
                 pr_url = bold_only.group("url")
                 detail = ensure_sentence(joined_continuation)
+                if strict and re.search(r"\bTODO:", detail):
+                    raise ValueError(f"Release entry still contains an unresolved TODO placeholder: {detail}")
                 section = infer_section_from_headline(headline, default=current_section)
                 entries.append(
                     ChangelogEntry(
@@ -385,6 +391,8 @@ def parse_release_body(
             # 2. GitHub auto-generated PR bullet: `* feat(scope): subject by @user in https://.../pull/N`.
             pr_match = PR_BULLET_RE.match(item_text)
             if pr_match:
+                if strict and draft_pr_bodies is None:
+                    raise ValueError(f"Unreviewed auto-generated PR bullet in release body: {item_text}")
                 raw_title = pr_match.group("title").strip()
                 pr_num = int(pr_match.group("number"))
                 pr_url = pr_match.group("url")
@@ -415,7 +423,28 @@ def parse_release_body(
                 )
                 continue
 
-            # 3. Legacy plain narrative bullet.
+            if strict:
+                raise ValueError(f"Release entry is not in two-line bold-headline format: {item_text}")
+
+            # 3. Inline bold-colon bullet: `- **Label:** Detail.` or `- **Label** - Detail.`
+            bold_colon = BOLD_COLON_RE.match(item_text)
+            if bold_colon:
+                label = sanitize_text(bold_colon.group("label")).rstrip(":")
+                detail_text = bold_colon.group("detail")
+                if continuation_lines:
+                    detail_text = f"{detail_text} {joined_continuation}"
+                headline = format_headline(current_verb, label)
+                section = infer_section_from_headline(headline, default=current_section)
+                entries.append(
+                    ChangelogEntry(
+                        section=section,
+                        headline=headline,
+                        detail=ensure_sentence(detail_text),
+                    )
+                )
+                continue
+
+            # 4. Legacy plain narrative bullet.
             headline = derive_narrative_headline(item_text, current_verb)
             detail_source = item_text
             if continuation_lines:
@@ -436,12 +465,16 @@ def parse_release_body(
     return intro, entries
 
 
-def filter_releases(releases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def filter_releases(
+    releases: list[dict[str, Any]],
+    *,
+    include_prereleases: bool = False,
+) -> list[dict[str, Any]]:
     filtered = [
         rel
         for rel in releases
         if not rel.get("draft", False)
-        and not rel.get("prerelease", False)
+        and (include_prereleases or not rel.get("prerelease", False))
         and rel.get("tag_name")
     ]
     filtered.sort(
@@ -557,8 +590,10 @@ def render_changelog(
     releases: list[dict[str, Any]],
     *,
     repo: str = DEFAULT_REPO,
+    include_prereleases: bool = False,
+    strict: bool = False,
 ) -> str:
-    filtered = filter_releases(releases)
+    filtered = filter_releases(releases, include_prereleases=include_prereleases)
 
     lines: list[str] = [
         "# Changelog",
@@ -580,7 +615,7 @@ def render_changelog(
 
         lines.extend(["", f"## [{tag}]({release_url}) - {date_str}"])
 
-        intro, entries = parse_release_body(release.get("body") or "")
+        intro, entries = parse_release_body(release.get("body") or "", strict=strict)
         if intro:
             lines.extend(["", intro])
         lines.append("")
@@ -632,6 +667,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional JSON file containing GitHub Releases API output (defaults to fetching with gh api)",
     )
     parser.add_argument(
+        "--include-prereleases",
+        action="store_true",
+        help="Include published prereleases in the generated changelog",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail if any release entry is not in the reviewed two-line bold-headline format",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=Path("CHANGELOG.md"),
@@ -658,7 +703,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         releases = fetch_releases_from_github(args.repo)
 
-    rendered = render_changelog(releases, repo=args.repo)
+    rendered = render_changelog(
+        releases,
+        repo=args.repo,
+        include_prereleases=args.include_prereleases,
+        strict=args.strict,
+    )
     write_text_atomic(args.output, rendered)
     return 0
 
