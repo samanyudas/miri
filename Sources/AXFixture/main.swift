@@ -36,7 +36,11 @@ struct Options {
             case "--min-height": minHeight = Self.requirePositiveDouble(rest.popFirst(), option: argument)
             case "--max-width": maxWidth = Self.requirePositiveDouble(rest.popFirst(), option: argument)
             case "--width": width = Self.requirePositiveDouble(rest.popFirst(), option: argument)
-            case "--display": display = rest.popFirst().flatMap { UInt32($0) }
+            case "--display":
+                guard let raw = rest.popFirst(), let value = UInt32(raw) else {
+                    Self.failUsage("invalid --display value")
+                }
+                display = value
             case "--resize-delay-ms":
                 guard let raw = rest.popFirst(), let value = Int(raw), value >= 0 else {
                     Self.failUsage("invalid --resize-delay-ms value")

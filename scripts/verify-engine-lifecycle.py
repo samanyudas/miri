@@ -43,8 +43,6 @@ PROPERTIES = [
     "PendingRecoveryCompletes",
     "RecoveryPollStops",
 ]
-# Rules that the current code breaks. Each one is a reported finding, not a modeling error.
-KNOWN_FINDINGS: set[str] = set()
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
 MUTANTS = {
     "restart_without_waiting": "OneEngine",
@@ -131,60 +129,52 @@ def check_all_rules(
     single_runner=run_tlc,
     shard: tuple[int, int] | None = None,
 ) -> list[tuple[str, str, str, str]]:
-    """Checks all baseline rules (batching invariants into one JVM when no findings are expected) plus mutants."""
-    all_rules = INVARIANTS + PROPERTIES
+    """Checks all baseline rules (batching invariants into one JVM) plus mutants."""
     all_mutant_jobs = [(rule, mutant) for mutant, rule in MUTANTS.items()] if include_mutants else []
     mutant_jobs = tlc_runner.select_shard(all_mutant_jobs, shard)
     run_invariants = shard is None or shard[0] == 1
-    batch_none = not KNOWN_FINDINGS and bool(INVARIANTS)
 
-    if batch_none:
-        # Batch multiple temporal properties only when there is at most one; checking multiple liveness tableaux
-        # in one JVM serializes them. Each baseline property uses multi-worker C2 TLC, so run properties sequentially
-        # to give TLC all available cores without oversubscribing, then fan out fast single-worker invariants/mutants.
-        batched_properties = PROPERTIES if len(PROPERTIES) <= 1 else []
-        parallel_properties = [] if batched_properties else tlc_runner.select_shard(_ordered_properties(), shard)
-        batched_rules = (INVARIANTS + batched_properties) if run_invariants else []
+    # Batch multiple temporal properties only when there is at most one; checking multiple liveness tableaux
+    # in one JVM serializes them. Each baseline property uses multi-worker C2 TLC, so run properties sequentially
+    # to give TLC all available cores without oversubscribing, then fan out fast single-worker invariants/mutants.
+    batched_properties = PROPERTIES if len(PROPERTIES) <= 1 else []
+    parallel_properties = [] if batched_properties else tlc_runner.select_shard(_ordered_properties(), shard)
+    batched_rules = (INVARIANTS + batched_properties) if run_invariants else []
 
-        property_results = [
-            ("none", *single_runner(java, jar, prop, "none"))
-            for prop in parallel_properties
-        ]
-        # Restore original PROPERTIES order when unsharded so output order matches existing expectations.
-        if shard is None and parallel_properties:
-            by_prop = {rule: entry for entry in property_results for _, rule, _, _ in [entry]}
-            property_results = [by_prop[prop] for prop in PROPERTIES]
+    property_results = [
+        ("none", *single_runner(java, jar, prop, "none"))
+        for prop in parallel_properties
+    ]
+    # Restore original PROPERTIES order when unsharded so output order matches existing expectations.
+    if shard is None and parallel_properties:
+        by_prop = {rule: entry for entry in property_results for _, rule, _, _ in [entry]}
+        property_results = [by_prop[prop] for prop in PROPERTIES]
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            combined_future = (
-                pool.submit(runner, java, jar, INVARIANTS, batched_properties, "none")
-                if run_invariants
-                else None
-            )
-            mutant_futures = [
-                (mutant, rule, pool.submit(single_runner, java, jar, rule, mutant))
-                for rule, mutant in mutant_jobs
-            ]
-            none_results: list[tuple[str, str, str, str]] = []
-            if combined_future is not None:
-                verdict, output = combined_future.result()
-                if verdict == "holds":
-                    none_results = [("none", rule, "holds", output) for rule in batched_rules]
-                elif verdict == "error":
-                    none_results = [("none", batched_rules[0], "error", output)]
-                else:
-                    # Combined run found a violation; isolate per-rule verdicts and counterexample traces.
-                    none_results = [
-                        ("none", *res)
-                        for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), batched_rules)
-                    ]
-            mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
-        return none_results + property_results + mutant_results
-
-    selected_rules = tlc_runner.select_shard(all_rules, shard)
-    jobs = [(rule, "none") for rule in selected_rules] + mutant_jobs
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-        return list(pool.map(lambda job: (job[1], *single_runner(java, jar, *job)), jobs))
+        combined_future = (
+            pool.submit(runner, java, jar, INVARIANTS, batched_properties, "none")
+            if run_invariants
+            else None
+        )
+        mutant_futures = [
+            (mutant, rule, pool.submit(single_runner, java, jar, rule, mutant))
+            for rule, mutant in mutant_jobs
+        ]
+        none_results: list[tuple[str, str, str, str]] = []
+        if combined_future is not None:
+            verdict, output = combined_future.result()
+            if verdict == "holds":
+                none_results = [("none", rule, "holds", output) for rule in batched_rules]
+            elif verdict == "error":
+                none_results = [("none", batched_rules[0], "error", output)]
+            else:
+                # Combined run found a violation; isolate per-rule verdicts and counterexample traces.
+                none_results = [
+                    ("none", *res)
+                    for res in pool.map(lambda rule: single_runner(java, jar, rule, "none"), batched_rules)
+                ]
+        mutant_results = [(mutant, *future.result()) for mutant, _, future in mutant_futures]
+    return none_results + property_results + mutant_results
 
 
 FIELDS = [
@@ -239,19 +229,19 @@ def main() -> int:
 
     unexpected = False
     for mutant, rule, verdict, output in results:
-        expected = "breaks" if rule in KNOWN_FINDINGS or mutant != "none" else "holds"
+        expected = "breaks" if mutant != "none" else "holds"
         label = rule if mutant == "none" else f"{rule} with mutant {mutant}"
         if verdict == "error":
             print(f"ERROR     {label}: TLC did not finish.\n{output}")
             return 2
         if verdict == expected:
-            status = "finding" if mutant == "none" and verdict == "breaks" else "ok"
+            status = "ok"
         else:
             status = "UNEXPECTED"
             unexpected = True
         print(f"{status:<11}{label} {verdict}")
         # A mutant that breaks its rule is expected, so its path prints only with --traces.
-        if verdict == "breaks" and (status == "UNEXPECTED" or (status == "finding" and not args.quiet) or args.traces):
+        if verdict == "breaks" and (status == "UNEXPECTED" or args.traces):
             for line in trace(output):
                 print(f"          {line}")
     # A run that breaks a rule stops early, so only a rule that holds explores every state.

@@ -192,78 +192,61 @@ function oneTimePrices(tierIndex: 0 | 1 | 2 | 3) {
   }));
 }
 
-export const miri1Mac = plan({
+function miriPlan(opts: {
+  identifier: string;
+  name: string;
+  description: string;
+  activations: number;
+  tierIndex: 0 | 1 | 2 | 3;
+}) {
+  return plan({
+    identifier: opts.identifier,
+    name: opts.name,
+    description: opts.description,
+    product: 'miri',
+    license: {
+      enabled: true,
+      activationLimitEnabled: true,
+      activationLimit: opts.activations,
+      hasExpiry: false,
+    },
+    entitlements: [
+      { feature: 'scrolling-wm', value: true },
+      { feature: 'lifetime-updates', value: true },
+      { feature: 'mac-activations', value: opts.activations },
+    ],
+    prices: oneTimePrices(opts.tierIndex),
+  });
+}
+
+export const miri1Mac = miriPlan({
   identifier: 'miri-1-mac',
   name: '1 Mac License',
   description: 'Lifetime license for 1 Mac. Free updates forever.',
-  product: 'miri',
-  license: {
-    enabled: true,
-    activationLimitEnabled: true,
-    activationLimit: 1,
-    hasExpiry: false,
-  },
-  entitlements: [
-    { feature: 'scrolling-wm', value: true },
-    { feature: 'lifetime-updates', value: true },
-    { feature: 'mac-activations', value: 1 },
-  ],
-  prices: oneTimePrices(0),
+  activations: 1,
+  tierIndex: 0,
 });
 
-export const miri3Macs = plan({
+export const miri3Macs = miriPlan({
   identifier: 'miri-3-macs',
   name: '3 Macs License',
   description: 'Lifetime license for up to 3 Macs (cheaper than 2). Free updates forever.',
-  product: 'miri',
-  license: {
-    enabled: true,
-    activationLimitEnabled: true,
-    activationLimit: 3,
-    hasExpiry: false,
-  },
-  entitlements: [
-    { feature: 'scrolling-wm', value: true },
-    { feature: 'lifetime-updates', value: true },
-    { feature: 'mac-activations', value: 3 },
-  ],
-  prices: oneTimePrices(1),
+  activations: 3,
+  tierIndex: 1,
 });
 
-export const miri5Macs = plan({
+export const miri5Macs = miriPlan({
   identifier: 'miri-5-macs',
   name: '5 Macs License',
   description: 'Lifetime license for up to 5 Macs. Free updates forever.',
-  product: 'miri',
-  license: {
-    enabled: true,
-    activationLimitEnabled: true,
-    activationLimit: 5,
-    hasExpiry: false,
-  },
-  entitlements: [
-    { feature: 'scrolling-wm', value: true },
-    { feature: 'lifetime-updates', value: true },
-    { feature: 'mac-activations', value: 5 },
-  ],
-  prices: oneTimePrices(2),
+  activations: 5,
+  tierIndex: 2,
 });
 
-export const miri20Macs = plan({
+export const miri20Macs = miriPlan({
   identifier: 'miri-20-macs',
   name: '20 Macs Team License',
   description: 'Lifetime license for up to 20 Macs (price of 10). Free updates forever.',
-  product: 'miri',
-  license: {
-    enabled: true,
-    activationLimitEnabled: true,
-    activationLimit: 20,
-    hasExpiry: false,
-  },
-  entitlements: [
-    { feature: 'scrolling-wm', value: true },
-    { feature: 'lifetime-updates', value: true },
-    { feature: 'mac-activations', value: 20 },
-  ],
-  prices: oneTimePrices(3),
+  activations: 20,
+  tierIndex: 3,
 });
