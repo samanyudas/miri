@@ -163,128 +163,30 @@ private final class LocalMachServer: @unchecked Sendable {
 }
 
 struct MessagePackCodecTests {
-    @Test func roundTripsScalarContainerAndBoundaryValues() throws {
-        let values: [MessagePackValue] = [
-            .nil,
-            .bool(false),
-            .bool(true),
-            .uint(0),
-            .uint(127),
-            .uint(128),
-            .uint(UInt64(UInt8.max)),
-            .uint(UInt64(UInt16.max)),
-            .uint(UInt64(UInt32.max)),
-            .uint(UInt64.max),
-            .int(-1),
-            .int(-32),
-            .int(-33),
-            .int(Int64(Int8.min)),
-            .int(Int64(Int16.min)),
-            .int(Int64(Int32.min)),
-            .int(Int64.min),
-            .double(3.25),
-            .string(""),
-            .string("hello \"quoted\" \\ \n\t\u{0001} 🚀"),
-            .string(String(repeating: "a", count: 300)),
-            .string(String(repeating: "b", count: 70_000)),
-            .binary(Data([0x00, 0xFF, 0x42])),
-            .array([.uint(1), .int(-2), .string("three"), .nil]),
-            .map([.init(.string("a"), .bool(true)), .init(.string("b"), .array([]))]),
-        ]
-        for value in values {
-            let encoded = MessagePack.encode(value)
-            let decoded = try MessagePack.decode(encoded)
-            #expect(decoded == value)
-        }
-    }
-
-    @Test func rejectsMalformedTruncatedTrailingAndDeeplyNestedPayloads() {
-        #expect(throws: MessagePackError.unexpectedEOF) {
-            _ = try MessagePack.decode(Data())
-        }
-        #expect(throws: MessagePackError.trailingBytes(1)) {
-            _ = try MessagePack.decode(Data([0x01, 0x02]))
-        }
-        #expect(throws: MessagePackError.unsupportedFormat(0xC1)) {
-            _ = try MessagePack.decode(Data([0xC1]))
-        }
-        #expect(throws: MessagePackError.invalidUTF8) {
-            _ = try MessagePack.decode(Data([0xA2, 0xFF, 0xFE]))
-        }
-        // 70 nested 1-element arrays must hit the 64-level recursion guard instead of overflowing the stack.
-        let deep = Data(repeating: 0x91, count: 70) + Data([0x00])
-        #expect(throws: MessagePackError.nestingTooDeep) {
-            _ = try MessagePack.decode(deep)
-        }
-    }
-
-    @Test func randomizedMessagePackPayloadsNeverCrashAndRoundTripToJSON() throws {
-        var state: UInt64 = 0x4D50_4143_4B01
-        func nextU64() -> UInt64 {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            return z ^ (z >> 31)
-        }
-        func genValue(depth: Int) -> MessagePackValue {
-            let kind = depth >= 3 ? nextU64() % 5 : nextU64() % 7
-            switch kind {
-            case 0: return .nil
-            case 1: return .bool((nextU64() & 1) == 1)
-            case 2: return .uint(nextU64() % 1_000_000)
-            case 3: return .int(-Int64(nextU64() % 1_000_000) - 1)
-            case 4:
-                let samples = ["", "abc", "x\"y\\z", "\n\t\r\u{0007}", "日本語", "🎉"]
-                return .string(samples[Int(nextU64() % UInt64(samples.count))])
-            case 5:
-                let count = Int(nextU64() % 4)
-                return .array((0..<count).map { _ in genValue(depth: depth + 1) })
-            default:
-                let count = Int(nextU64() % 4)
-                return .map((0..<count).map { i in .init(.string("k\(i)"), genValue(depth: depth + 1)) })
-            }
-        }
-        for _ in 0..<200 {
-            let value = genValue(depth: 0)
-            let encoded = MessagePack.encode(value)
-            let decoded = try MessagePack.decode(encoded)
-            #expect(decoded == value)
-            let json = try MessagePack.jsonData(from: decoded)
-            _ = try JSONSerialization.jsonObject(with: json, options: [.fragmentsAllowed])
-        }
-        // Random raw bytes must never crash decode.
-        for _ in 0..<300 {
-            let len = Int(nextU64() % 48)
-            let raw = Data((0..<len).map { _ in UInt8(truncatingIfNeeded: nextU64()) })
-            _ = try? MessagePack.decode(raw)
-        }
-    }
-
     @Test func paneruWireEncodesRequestsAndDecodesEventsMatchingSerdeFormat() throws {
-        let query = try PaneruWire.encodeRequest(.queryState)
-        #expect(query.expectsReply)
-        #expect(try MessagePack.decode(query.payload) == .map([.init(.string("Query"), .string("state"))]))
+        #expect(
+            PaneruWire.queryStatePayload
+                == MessagePack.encode(.map([.init(.string("Query"), .string("state"))])))
 
         let focus = try PaneruWire.encodeRequest(.focusWindow(id: 42))
-        #expect(!focus.expectsReply)
         #expect(
-            try MessagePack.decode(focus.payload)
-                == .map([
-                    .init(
-                        .string("Command"),
-                        .map([.init(.string("window"), .map([.init(.string("focus_id"), .uint(42))]))]))
-                ]))
+            focus
+                == MessagePack.encode(
+                    .map([
+                        .init(
+                            .string("Command"),
+                            .map([.init(.string("window"), .map([.init(.string("focus_id"), .uint(42))]))]))
+                    ])))
 
         let floatCmd = try PaneruWire.encodeRequest(.floatWindow(id: 99))
-        #expect(!floatCmd.expectsReply)
         #expect(
-            try MessagePack.decode(floatCmd.payload)
-                == .map([
-                    .init(
-                        .string("Command"),
-                        .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
-                ]))
+            floatCmd
+                == MessagePack.encode(
+                    .map([
+                        .init(
+                            .string("Command"),
+                            .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
+                    ])))
 
         for badId: Int32 in [0, -5] {
             #expect(throws: EngineClientError.transportFailed("Invalid window id: \(badId)")) {
@@ -307,8 +209,10 @@ struct MessagePackCodecTests {
                     ])
                 )
             ]))
-        let eventJSON = try PaneruWire.decodeSubscribeEventJSON(eventBytes)
-        #expect(MiriDockEngineEvent.parse(line: eventJSON) == .windowFocused(windowId: 12))
+        #expect(try PaneruWire.decodeSubscribeEvent(eventBytes) == .windowFocused(windowId: 12))
+        #expect(
+            try PaneruWire.decodeCLISubscribeEvent(eventBytes)
+                == .windowFocused(windowId: 12, bundleId: "com.apple.Terminal", title: "zsh"))
 
         for (visible, shift, command) in [
             (true, false, false),
@@ -330,7 +234,7 @@ struct MessagePackCodecTests {
                 ]))
             let expected = MiriDockEngineEvent.cheatSheetHold(visible: visible, shift: shift, command: command)
             #expect(try PaneruWire.decodeSubscribeEvent(holdBytes) == expected)
-            #expect(MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(holdBytes)) == expected)
+            #expect(try PaneruWire.decodeCLISubscribeEvent(holdBytes) == nil)
         }
     }
 
@@ -348,22 +252,18 @@ struct MessagePackCodecTests {
 
         // Exact bytes produced by `paneru_types::types::wire::MessagePack::encode` (`rmp_serde::to_vec_named`)
         // generated at engine revision `1d1aa0c0` (including flattened `WindowPresence`).
-        #expect(try PaneruWire.encodeRequest(.queryState).payload == hexData("81a55175657279a57374617465"))
+        #expect(PaneruWire.queryStatePayload == hexData("81a55175657279a57374617465"))
         // `{"Command": "overview"}`, with no reply to wait for.
-        #expect(try PaneruWire.encodeRequest(.overview).payload == hexData("81a7436f6d6d616e64a86f76657276696577"))
-        #expect(try !PaneruWire.encodeRequest(.overview).expectsReply)
+        #expect(try PaneruWire.encodeRequest(.overview) == hexData("81a7436f6d6d616e64a86f76657276696577"))
         #expect(
-            try PaneruWire.encodeRequest(.focusWindow(id: 42)).payload
+            try PaneruWire.encodeRequest(.focusWindow(id: 42))
                 == hexData("81a7436f6d6d616e6481a677696e646f7781a8666f6375735f69642a"))
         #expect(
-            try PaneruWire.encodeRequest(.floatWindow(id: 99)).payload
+            try PaneruWire.encodeRequest(.floatWindow(id: 99))
                 == hexData("81a7436f6d6d616e6481a677696e646f7781a8666c6f61745f696463"))
         #expect(PaneruWire.subscribePayload == hexData("a9537562736372696265"))
 
         let rustError = hexData("81a54572726f72ae6e6f20737563682077696e646f77")
-        #expect(throws: EngineClientError.transportFailed("no such window")) {
-            _ = try PaneruWire.decodeQueryStateJSON(rustError)
-        }
         #expect(throws: EngineClientError.transportFailed("no such window")) {
             _ = try PaneruWire.decodeQueryState(rustError)
         }
@@ -385,10 +285,7 @@ struct MessagePackCodecTests {
                 + "a56672616d6584a178d088a17919a57769647468cd0320a6686569676874cd0258"
                 + "a6636f6c756d6e00a3726f7700a6746162626564c2ab6175746f5f666c6f617473c2"
         )
-        let stateJSON = try PaneruWire.decodeQueryStateJSON(rustState)
-        let decodedState = try EngineQueryState(json: stateJSON)
         let directState = try PaneruWire.decodeQueryState(rustState)
-        #expect(directState == decodedState)
         #expect(directState.timestamp == 1_700_000_000)
         #expect(directState.active.displayId == 2)
         #expect(directState.active.focusedWindowId == 55)
@@ -410,10 +307,10 @@ struct MessagePackCodecTests {
                 + "a962756e646c655f6964b06f72672e6d6972692e66697874757265"
                 + "a57469746c65a557696e2031b87669727475616c5f776f726b73706163655f6e756d62657201"
         )
-        #expect(
-            MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(rustFocused))
-                == .windowFocused(windowId: 55))
         #expect(try PaneruWire.decodeSubscribeEvent(rustFocused) == .windowFocused(windowId: 55))
+        #expect(
+            try PaneruWire.decodeCLISubscribeEvent(rustFocused)
+                == .windowFocused(windowId: 55, bundleId: "org.miri.fixture", title: "Win 1"))
 
         let rustOnScreen = hexData(
             "81b16f6e5f73637265656e5f6368616e67656482a777696e646f777390"
@@ -422,18 +319,23 @@ struct MessagePackCodecTests {
                 + "b1666f63757365645f62756e646c655f6964c0b0666f63757365645f6170705f6e616d65c0"
                 + "b4666f63757365645f77696e646f775f7469746c65c0"
         )
-        #expect(
-            MiriDockEngineEvent.parse(line: try PaneruWire.decodeSubscribeEventJSON(rustOnScreen))
-                == .onScreenChanged(focusedWindowId: 55))
         #expect(try PaneruWire.decodeSubscribeEvent(rustOnScreen) == .onScreenChanged(focusedWindowId: 55))
+        #expect(
+            try PaneruWire.decodeCLISubscribeEvent(rustOnScreen)
+                == .onScreenChanged(
+                    active: EngineQueryState.Active(
+                        displayId: 2, nativeWorkspaceId: 9, virtualWorkspaceNumber: 1, focusedWindowId: 55),
+                    windows: []))
 
         let rustDisplay = hexData("81af646973706c61795f6368616e67656481aa646973706c61795f6964c0")
-        let displayJSON = try PaneruWire.decodeSubscribeEventJSON(rustDisplay)
-        let displayObject = try #require(try JSONSerialization.jsonObject(with: displayJSON) as? [String: Any])
-        #expect(displayObject["event"] as? String == "display_changed")
-        #expect(displayObject["display_id"] is NSNull)
-        #expect(MiriDockEngineEvent.parse(line: displayJSON) == .layoutChanged)
         #expect(try PaneruWire.decodeSubscribeEvent(rustDisplay) == .layoutChanged)
+        let decodedDisplay = try #require(try PaneruWire.decodeCLISubscribeEvent(rustDisplay))
+        #expect(decodedDisplay == .displayChanged(displayId: nil))
+        let encodedDisplay = try #require(MiriCLI.encodeSubscribeEvent(decodedDisplay))
+        let displayJSON = try #require(
+            try JSONSerialization.jsonObject(with: Data(encodedDisplay.utf8)) as? [String: Any])
+        #expect(displayJSON["event"] as? String == "display_changed")
+        #expect(displayJSON["display_id"] is NSNull)
     }
 
     @Test func paneruWireWindowOperationsMatchRustGoldenMessagePackBytes() throws {
@@ -521,11 +423,8 @@ struct MessagePackCodecTests {
         ]
 
         for (operation, expectedHex) in cases {
-            let encoded = try PaneruWire.encodeRequest(.window(operation))
-            #expect(!encoded.expectsReply)
-            #expect(encoded.payload == (try hexData(expectedHex)), "Mismatch for \(operation)")
-            let decoded = try MessagePack.decode(encoded.payload)
-            #expect(MessagePack.encode(decoded) == encoded.payload)
+            let payload = try PaneruWire.encodeRequest(.window(operation))
+            #expect(payload == (try hexData(expectedHex)), "Mismatch for \(operation)")
         }
     }
 }
@@ -542,8 +441,7 @@ struct MachEngineTransportTests {
                 Issue.record("Expected Mach query request with reply port")
                 return
             }
-            let decoded = try? MessagePack.decode(req.payload)
-            #expect(decoded == .map([.init(.string("Query"), .string("state"))]))
+            #expect(req.payload == PaneruWire.queryStatePayload)
 
             let statePayload = MessagePack.encode(
                 .map([
@@ -618,51 +516,19 @@ struct MachEngineTransportTests {
 
         let first = try #require(server.receive())
         #expect(first.replyPort == nil)
-        #expect(
-            try MessagePack.decode(first.payload)
-                == .map([
-                    .init(
-                        .string("Command"),
-                        .map([.init(.string("window"), .map([.init(.string("focus_id"), .uint(42))]))]))
-                ]))
+        #expect(first.payload == (try PaneruWire.encodeRequest(.focusWindow(id: 42))))
 
         let second = try #require(server.receive())
         #expect(second.replyPort == nil)
-        #expect(
-            try MessagePack.decode(second.payload)
-                == .map([
-                    .init(
-                        .string("Command"),
-                        .map([.init(.string("window"), .map([.init(.string("float_id"), .uint(99))]))]))
-                ]))
+        #expect(second.payload == (try PaneruWire.encodeRequest(.floatWindow(id: 99))))
 
         let third = try #require(server.receive())
         #expect(third.replyPort == nil)
-        #expect(
-            try MessagePack.decode(third.payload)
-                == .map([
-                    .init(
-                        .string("Command"),
-                        .map([
-                            .init(
-                                .string("window"),
-                                .map([.init(.string("focus"), .map([.init(.string("nth"), .uint(2))]))]))
-                        ]))
-                ]))
+        #expect(third.payload == (try PaneruWire.encodeRequest(.window(.focus(.nth(2))))))
 
         let fourth = try #require(server.receive())
         #expect(fourth.replyPort == nil)
-        #expect(
-            try MessagePack.decode(fourth.payload)
-                == .map([
-                    .init(
-                        .string("Command"),
-                        .map([
-                            .init(
-                                .string("window"),
-                                .map([.init(.string("to_display"), .array([.uint(300), .string("stay")]))]))
-                        ]))
-                ]))
+        #expect(fourth.payload == (try PaneruWire.encodeRequest(.window(.toDisplay(300, .stay)))))
     }
 
     @Test(.timeLimit(.minutes(1))) func reportsTimeoutPeerGoneAndCancellationCleanly() async throws {
@@ -720,7 +586,7 @@ struct MachEngineTransportTests {
                 Issue.record("Expected Subscribe request carrying subscriber send right")
                 return
             }
-            #expect((try? MessagePack.decode(req.payload)) == .string("Subscribe"))
+            #expect(req.payload == PaneruWire.subscribePayload)
 
             let ev1 = MessagePack.encode(
                 .map([.init(.string("window_focused"), .map([.init(.string("window_id"), .int(101))]))]))
@@ -827,6 +693,78 @@ struct MachEngineTransportTests {
                 .decodingFailed("Unexpected StateEvent wire shape"),
                 .decodingFailed("Non-string StateEvent tag"),
             ])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func streamsCLISubscribeEventsDirectlyOverMachAndThrowsOnDisconnect() async throws {
+        let server = try LocalMachServer()
+        let reported = Mutex<[EngineClientError]>([])
+        let transport = MachEngineTransport(fixedServicePort: server.sendPort) { error in
+            reported.withLock { $0.append(error) }
+        }
+        let stream = transport.openCLISubscribeStream()
+
+        let producer = Task.detached {
+            guard let req = server.receive(timeoutMs: 2_000), let subscriberPort = req.carriedPort else {
+                Issue.record("Expected Subscribe request carrying subscriber send right")
+                return
+            }
+            #expect(req.payload == PaneruWire.subscribePayload)
+
+            let hold = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("cheat_sheet_hold"),
+                        .map([
+                            .init(.string("visible"), .bool(true)),
+                            .init(.string("shift"), .bool(false)),
+                            .init(.string("command"), .bool(false)),
+                        ]))
+                ]))
+            let bad = Data([0xC1])
+            let focused = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("window_focused"),
+                        .map([
+                            .init(.string("window_id"), .int(101)),
+                            .init(.string("bundle_id"), .string("com.apple.Safari")),
+                            .init(.string("title"), .string("Docs")),
+                        ]))
+                ]))
+            let titleChanged = MessagePack.encode(
+                .map([
+                    .init(
+                        .string("window_title_changed"),
+                        .map([
+                            .init(.string("window_id"), .int(101)),
+                            .init(.string("title"), .string("Updated")),
+                        ]))
+                ]))
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: hold) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: bad) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: focused) == KERN_SUCCESS)
+            #expect(LocalMachServer.sendEvent(to: subscriberPort, payload: titleChanged) == KERN_SUCCESS)
+            mach_port_deallocate(mach_task_self_, subscriberPort)
+        }
+
+        var decoded: [EngineSubscribeEvent] = []
+        var disconnectError: EngineClientError?
+        do {
+            for try await event in stream {
+                decoded.append(event)
+            }
+        } catch let error as EngineClientError {
+            disconnectError = error
+        }
+        await producer.value
+
+        #expect(
+            decoded == [
+                .windowFocused(windowId: 101, bundleId: "com.apple.Safari", title: "Docs"),
+                .windowTitleChanged(windowId: 101, title: "Updated"),
+            ])
+        #expect(disconnectError == .transportFailed("Miri stopped managing windows."))
+        #expect(reported.withLock { $0 } == [.decodingFailed("Invalid MessagePack event: unsupportedFormat(193)")])
     }
 
     @Test func reportsUnavailableBootstrapServiceCleanly() async {

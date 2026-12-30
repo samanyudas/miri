@@ -376,10 +376,9 @@ public struct MiriCLIActiveState: Encodable, Equatable, Sendable {
     public let active: MiriCLIState.Active
 
     public init(from state: EngineQueryState) {
-        let full = MiriCLIState(from: state)
         self.version = MiriCLIState.schemaVersion
-        self.timestamp = full.timestamp
-        self.active = full.active
+        self.timestamp = state.timestamp
+        self.active = MiriCLIState.makeActive(state.active)
     }
 
     public func encodedJSON() throws -> String {
@@ -612,11 +611,11 @@ public enum MiriCLI {
         var collected = ""
         var emitted = 0
         do {
-            for try await rawEvent in client.subscribeEventJSON() {
+            for try await event in client.subscribeCLIEvents() {
                 if Task.isCancelled {
                     return MiriCLIResult(exitCode: exitSuccess, stdout: collected)
                 }
-                guard let normalized = normalizeSubscribeEventJSON(rawEvent) else {
+                guard let normalized = encodeSubscribeEvent(event) else {
                     continue
                 }
                 let line = normalized + "\n"
@@ -784,16 +783,6 @@ public enum MiriCLI {
         }
     }
 
-    private struct RawSubscribeEvent: Decodable {
-        let event: String
-        let active: EngineQueryState.Active?
-        let windows: [EngineQueryState.Window]?
-        let windowId: Int32?
-        let bundleId: String?
-        let title: String?
-        let displayId: UInt32?
-    }
-
     private struct WindowFocusedEvent: Encodable {
         let version: UInt32
         let event: String
@@ -865,66 +854,53 @@ public enum MiriCLI {
         }
     }
 
-    /// Normalizes a flattened engine `StateEvent` JSON object into Miri's allowlisted `version: 1` schema.
-    /// Drops internal `cheat_sheet_hold`, unknown events, and unallowlisted engine-internal fields.
-    public static func normalizeSubscribeEventJSON(_ rawJSON: Data) -> String? {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let raw = try? decoder.decode(RawSubscribeEvent.self, from: rawJSON) else {
-            return nil
-        }
-
+    /// Encodes a typed engine subscription event directly into Miri's allowlisted `version: 1` JSON schema.
+    public static func encodeSubscribeEvent(_ event: EngineSubscribeEvent) -> String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let encoded: Data?
-        switch raw.event {
-        case "window_focused":
-            encoded = try? encoder.encode(
-                WindowFocusedEvent(
-                    version: MiriCLIState.schemaVersion,
-                    event: "window_focused",
-                    windowId: raw.windowId,
-                    bundleId: raw.bundleId,
-                    title: raw.title))
-        case "on_screen_changed":
-            guard let active = raw.active, let windows = raw.windows else { return nil }
-            encoded = try? encoder.encode(
-                OnScreenChangedEvent(
-                    version: MiriCLIState.schemaVersion,
-                    event: "on_screen_changed",
-                    active: MiriCLIState.makeActive(active),
-                    windows: windows.map(MiriCLIState.makeWindow)))
-        case "windows_changed":
-            guard let active = raw.active else { return nil }
-            encoded = try? encoder.encode(
-                ActiveOnlyEvent(
-                    version: MiriCLIState.schemaVersion,
-                    event: "windows_changed",
-                    active: MiriCLIState.makeActive(active)))
-        case "virtual_workspace_changed":
-            guard let active = raw.active else { return nil }
-            encoded = try? encoder.encode(
-                ActiveOnlyEvent(
-                    version: MiriCLIState.schemaVersion,
-                    event: "strip_changed",
-                    active: MiriCLIState.makeActive(active)))
-        case "window_title_changed":
-            guard let windowId = raw.windowId, let title = raw.title else { return nil }
-            encoded = try? encoder.encode(
-                WindowTitleChangedEvent(
-                    version: MiriCLIState.schemaVersion,
-                    event: "window_title_changed",
-                    windowId: windowId,
-                    title: title))
-        case "display_changed":
-            encoded = try? encoder.encode(
-                DisplayChangedEvent(
-                    version: MiriCLIState.schemaVersion,
-                    event: "display_changed",
-                    displayId: raw.displayId))
-        default:
-            return nil
-        }
+        let encoded: Data? =
+            switch event {
+            case .windowFocused(let windowId, let bundleId, let title):
+                try? encoder.encode(
+                    WindowFocusedEvent(
+                        version: MiriCLIState.schemaVersion,
+                        event: "window_focused",
+                        windowId: windowId,
+                        bundleId: bundleId,
+                        title: title))
+            case .onScreenChanged(let active, let windows):
+                try? encoder.encode(
+                    OnScreenChangedEvent(
+                        version: MiriCLIState.schemaVersion,
+                        event: "on_screen_changed",
+                        active: MiriCLIState.makeActive(active),
+                        windows: windows.map(MiriCLIState.makeWindow)))
+            case .windowsChanged(let active):
+                try? encoder.encode(
+                    ActiveOnlyEvent(
+                        version: MiriCLIState.schemaVersion,
+                        event: "windows_changed",
+                        active: MiriCLIState.makeActive(active)))
+            case .stripChanged(let active):
+                try? encoder.encode(
+                    ActiveOnlyEvent(
+                        version: MiriCLIState.schemaVersion,
+                        event: "strip_changed",
+                        active: MiriCLIState.makeActive(active)))
+            case .windowTitleChanged(let windowId, let title):
+                try? encoder.encode(
+                    WindowTitleChangedEvent(
+                        version: MiriCLIState.schemaVersion,
+                        event: "window_title_changed",
+                        windowId: windowId,
+                        title: title))
+            case .displayChanged(let displayId):
+                try? encoder.encode(
+                    DisplayChangedEvent(
+                        version: MiriCLIState.schemaVersion,
+                        event: "display_changed",
+                        displayId: displayId))
+            }
         guard let encoded else { return nil }
         return String(decoding: encoded, as: UTF8.self)
     }

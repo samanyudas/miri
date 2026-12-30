@@ -7,9 +7,10 @@ import Testing
 private final class StubCLITransport: EngineTransport, Sendable {
     private struct Storage {
         var sentRequests: [EngineRequest] = []
+        var queryCount = 0
         var queryResult: Result<EngineQueryState, any Error> = .success(EngineQueryState())
         var sendError: (any Error)?
-        var rawEvents: [Data] = []
+        var cliEvents: [EngineSubscribeEvent] = []
         var subscribeError: (any Error)?
     }
 
@@ -18,13 +19,13 @@ private final class StubCLITransport: EngineTransport, Sendable {
     init(
         queryResult: Result<EngineQueryState, any Error> = .success(EngineQueryState()),
         sendError: (any Error)? = nil,
-        rawEvents: [Data] = [],
+        cliEvents: [EngineSubscribeEvent] = [],
         subscribeError: (any Error)? = nil
     ) {
         storage.withLock {
             $0.queryResult = queryResult
             $0.sendError = sendError
-            $0.rawEvents = rawEvents
+            $0.cliEvents = cliEvents
             $0.subscribeError = subscribeError
         }
     }
@@ -33,9 +34,13 @@ private final class StubCLITransport: EngineTransport, Sendable {
         storage.withLock { $0.sentRequests }
     }
 
+    var queryCount: Int {
+        storage.withLock { $0.queryCount }
+    }
+
     func queryState(timeout: Duration) async throws -> EngineQueryState {
         let result = storage.withLock { state -> Result<EngineQueryState, any Error> in
-            state.sentRequests.append(.queryState)
+            state.queryCount += 1
             return state.queryResult
         }
         return try result.get()
@@ -55,8 +60,8 @@ private final class StubCLITransport: EngineTransport, Sendable {
         AsyncStream { $0.finish() }
     }
 
-    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error> {
-        let (events, error) = storage.withLock { ($0.rawEvents, $0.subscribeError) }
+    func openCLISubscribeStream() -> AsyncThrowingStream<EngineSubscribeEvent, any Error> {
+        let (events, error) = storage.withLock { ($0.cliEvents, $0.subscribeError) }
         return AsyncThrowingStream { continuation in
             for event in events {
                 continuation.yield(event)
@@ -573,6 +578,7 @@ struct MiriCLIRunnerTests {
         let version = await MiriCLI.run(arguments: ["--version"], bundleInfo: sampleBundle, client: client)
         #expect(version == MiriCLIResult(exitCode: 0, stdout: "miri 2.0.0\n", stderr: ""))
         #expect(transport.sentRequests.isEmpty)
+        #expect(transport.queryCount == 0)
     }
 
     @Test func windowCommandSendsOperationOverClientAndExitsZero() async {
@@ -766,8 +772,6 @@ struct MiriCLIRunnerTests {
             ]))
 
         let direct = try PaneruWire.decodeQueryState(payload)
-        let viaJSON = try EngineQueryState(json: PaneruWire.decodeQueryStateJSON(payload))
-        #expect(direct == viaJSON)
         let windows = try #require(direct.virtualWorkspaces.first?.windows)
         #expect(windows.map(\.displayId) == [69_733_248, nil, nil])
     }
@@ -815,6 +819,7 @@ struct MiriCLIRunnerTests {
         #expect(devResult.exitCode == 2)
         #expect(devResult.stderr.contains("--dev"))
         #expect(transport.sentRequests.isEmpty)
+        #expect(transport.queryCount == 0)
     }
 
     @Test func queryActiveAndQueryOnScreenFilterAndSortDeterministically() async throws {
@@ -903,20 +908,94 @@ struct MiriCLIRunnerTests {
     }
 
     @Test func subscribeNormalizesEventsDropsCheatSheetHoldAndHonorsCount() async throws {
-        let events: [Data] = [
-            Data(#"{"event":"cheat_sheet_hold","visible":true,"shift":false,"command":false}"#.utf8),
-            Data(#"{"event":"future_internal_event","secret":123}"#.utf8),
-            Data(
-                #"{"event":"window_focused","window_id":55,"virtual_workspace_number":1,"bundle_id":"com.apple.Safari","title":"Docs","extra_raw":true}"#
-                    .utf8),
-            Data(
-                #"{"event":"virtual_workspace_changed","virtual_workspace_number":1,"active":{"display_id":2,"virtual_workspace_number":1}}"#
-                    .utf8),
-            Data(
-                #"{"event":"on_screen_changed","active":{"display_id":2,"virtual_workspace_number":1},"windows":[{"window_id":55,"bundle_id":"com.apple.Safari","app_name":"Safari","title":"Docs","role":"AXWindow","subrole":"AXStandardWindow","focused":true,"floating":false,"minimized":false,"visible":true,"display_id":2,"column":0,"row":0,"tabbed":false,"column_active":true,"auto_floats":false,"manual_override":true,"width_share":0.33,"frame":{"x":10,"y":38,"width":800,"height":600}}]}"#
-                    .utf8),
+        let wirePayloads: [Data] = [
+            MessagePack.encode(
+                .map([
+                    .init(
+                        .string("cheat_sheet_hold"),
+                        .map([
+                            .init(.string("visible"), .bool(true)),
+                            .init(.string("shift"), .bool(false)),
+                            .init(.string("command"), .bool(false)),
+                        ]))
+                ])),
+            MessagePack.encode(
+                .map([.init(.string("future_internal_event"), .map([.init(.string("secret"), .uint(123))]))])),
+            MessagePack.encode(
+                .map([
+                    .init(
+                        .string("window_focused"),
+                        .map([
+                            .init(.string("window_id"), .int(55)),
+                            .init(.string("virtual_workspace_number"), .uint(1)),
+                            .init(.string("bundle_id"), .string("com.apple.Safari")),
+                            .init(.string("title"), .string("Docs")),
+                            .init(.string("extra_raw"), .bool(true)),
+                        ]))
+                ])),
+            MessagePack.encode(
+                .map([
+                    .init(
+                        .string("virtual_workspace_changed"),
+                        .map([
+                            .init(.string("virtual_workspace_number"), .uint(1)),
+                            .init(
+                                .string("active"),
+                                .map([
+                                    .init(.string("display_id"), .uint(2)),
+                                    .init(.string("virtual_workspace_number"), .uint(1)),
+                                ])),
+                        ]))
+                ])),
+            MessagePack.encode(
+                .map([
+                    .init(
+                        .string("on_screen_changed"),
+                        .map([
+                            .init(
+                                .string("active"),
+                                .map([
+                                    .init(.string("display_id"), .uint(2)),
+                                    .init(.string("virtual_workspace_number"), .uint(1)),
+                                ])),
+                            .init(
+                                .string("windows"),
+                                .array([
+                                    .map([
+                                        .init(.string("window_id"), .int(55)),
+                                        .init(.string("bundle_id"), .string("com.apple.Safari")),
+                                        .init(.string("app_name"), .string("Safari")),
+                                        .init(.string("title"), .string("Docs")),
+                                        .init(.string("role"), .string("AXWindow")),
+                                        .init(.string("subrole"), .string("AXStandardWindow")),
+                                        .init(.string("focused"), .bool(true)),
+                                        .init(.string("floating"), .bool(false)),
+                                        .init(.string("minimized"), .bool(false)),
+                                        .init(.string("visible"), .bool(true)),
+                                        .init(.string("display_id"), .uint(2)),
+                                        .init(.string("column"), .uint(0)),
+                                        .init(.string("row"), .uint(0)),
+                                        .init(.string("tabbed"), .bool(false)),
+                                        .init(.string("column_active"), .bool(true)),
+                                        .init(.string("auto_floats"), .bool(false)),
+                                        .init(.string("manual_override"), .bool(true)),
+                                        .init(.string("width_share"), .double(0.33)),
+                                        .init(
+                                            .string("frame"),
+                                            .map([
+                                                .init(.string("x"), .int(10)),
+                                                .init(.string("y"), .int(38)),
+                                                .init(.string("width"), .int(800)),
+                                                .init(.string("height"), .int(600)),
+                                            ])),
+                                    ])
+                                ])),
+                        ]))
+                ])),
         ]
-        let client = EngineClient(transport: StubCLITransport(rawEvents: events))
+        let events = try wirePayloads.compactMap { try PaneruWire.decodeCLISubscribeEvent($0) }
+        #expect(events.count == 3)
+        let client = EngineClient(transport: StubCLITransport(cliEvents: events))
 
         let result = await MiriCLI.run(
             arguments: ["subscribe", "--count", "3"],

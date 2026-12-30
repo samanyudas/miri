@@ -73,18 +73,14 @@ final class MachEngineTransport: EngineTransport, Sendable {
     }
 
     func send(_ request: EngineRequest, timeout: Duration) async throws {
-        let encoded = try PaneruWire.encodeRequest(request)
-        if encoded.expectsReply {
-            _ = try await queryState(timeout: timeout)
-            return
-        }
+        let payload = try PaneruWire.encodeRequest(request)
         let timeoutMs = machTimeoutMilliseconds(from: timeout)
         try Task.checkCancellation()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             machEngineRequestQueue.async {
                 do {
                     try self.sendWithRetry(
-                        payload: encoded.payload, replyPort: nil, carryPort: nil, timeoutMs: timeoutMs)
+                        payload: payload, replyPort: nil, carryPort: nil, timeoutMs: timeoutMs)
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
@@ -94,8 +90,13 @@ final class MachEngineTransport: EngineTransport, Sendable {
     }
 
     func openEventStream() -> AsyncStream<MiriDockEngineEvent> {
-        return AsyncStream { continuation in
-            let session = MachSubscriptionSession(transport: self, continuation: continuation)
+        AsyncStream { continuation in
+            let session = MachSubscriptionSession<MiriDockEngineEvent>(
+                transport: self,
+                failOnDisconnect: false,
+                decode: { try PaneruWire.decodeSubscribeEvent($0) },
+                yield: { continuation.yield($0) },
+                finish: { _ in continuation.finish() })
             continuation.onTermination = { _ in
                 session.stop()
             }
@@ -103,9 +104,20 @@ final class MachEngineTransport: EngineTransport, Sendable {
         }
     }
 
-    func openEventJSONStream() -> AsyncThrowingStream<Data, any Error> {
-        return AsyncThrowingStream { continuation in
-            let session = MachRawJSONSubscriptionSession(transport: self, continuation: continuation)
+    func openCLISubscribeStream() -> AsyncThrowingStream<EngineSubscribeEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            let session = MachSubscriptionSession<EngineSubscribeEvent>(
+                transport: self,
+                failOnDisconnect: true,
+                decode: PaneruWire.decodeCLISubscribeEvent,
+                yield: { continuation.yield($0) },
+                finish: { error in
+                    if let error {
+                        continuation.finish(throwing: error)
+                    } else {
+                        continuation.finish()
+                    }
+                })
             continuation.onTermination = { _ in
                 session.stop()
             }
@@ -556,144 +568,32 @@ private final class MachRequestRunner: Sendable {
 
 // MARK: - Persistent Mach event subscription session (zero subprocesses)
 
-private final class MachSubscriptionSession: Sendable {
+private final class MachSubscriptionSession<Event: Sendable>: Sendable {
     private struct State {
         var source: (any DispatchSourceMachReceive)?
         var stopped = false
     }
 
     private let transport: MachEngineTransport
-    private let continuation: AsyncStream<MiriDockEngineEvent>.Continuation
+    private let failOnDisconnect: Bool
+    private let decode: @Sendable (UnsafeRawBufferPointer) throws -> Event?
+    private let yield: @Sendable (Event) -> Void
+    private let finish: @Sendable ((any Error)?) -> Void
     private let queue = DispatchQueue(label: "io.github.samanyudas.miri.mach-subscribe", qos: .userInitiated)
     private let state = Mutex(State())
 
-    init(transport: MachEngineTransport, continuation: AsyncStream<MiriDockEngineEvent>.Continuation) {
+    init(
+        transport: MachEngineTransport,
+        failOnDisconnect: Bool,
+        decode: @escaping @Sendable (UnsafeRawBufferPointer) throws -> Event?,
+        yield: @escaping @Sendable (Event) -> Void,
+        finish: @escaping @Sendable ((any Error)?) -> Void
+    ) {
         self.transport = transport
-        self.continuation = continuation
-    }
-
-    func start() {
-        queue.async {
-            self.connectOnQueue()
-        }
-    }
-
-    func stop() {
-        state.withLock { current in
-            guard !current.stopped else { return }
-            current.stopped = true
-            current.source?.cancel()
-            current.source = nil
-        }
-        continuation.finish()
-    }
-
-    private func connectOnQueue() {
-        if state.withLock({ $0.stopped }) {
-            continuation.finish()
-            return
-        }
-
-        let selfTask = mach_task_self_
-        var subPort = mach_port_name_t(MACH_PORT_NULL)
-        let allocRc = mach_port_allocate(selfTask, MACH_PORT_RIGHT_RECEIVE, &subPort)
-        guard allocRc == KERN_SUCCESS else {
-            continuation.finish()
-            return
-        }
-
-        do {
-            try transport.sendWithRetry(
-                payload: PaneruWire.subscribePayload,
-                replyPort: nil,
-                carryPort: subPort,
-                timeoutMs: 1_000)
-        } catch {
-            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
-            continuation.finish()
-            return
-        }
-
-        // Arm NO_SENDERS after the send so the kernel watches the send right we just handed to the engine.
-        var previous = mach_port_t(MACH_PORT_NULL)
-        let notifyRc = mach_port_request_notification(
-            selfTask,
-            subPort,
-            MACH_NOTIFY_NO_SENDERS,
-            1,
-            subPort,
-            mach_msg_type_name_t(MACH_MSG_TYPE_MAKE_SEND_ONCE),
-            &previous)
-        if previous != mach_port_t(MACH_PORT_NULL) {
-            mach_port_deallocate(selfTask, previous)
-        }
-        guard notifyRc == KERN_SUCCESS else {
-            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
-            continuation.finish()
-            return
-        }
-
-        let source = DispatchSource.makeMachReceiveSource(port: subPort, queue: queue)
-        source.setEventHandler { [weak self] in
-            self?.drainEvents(port: subPort)
-        }
-        source.setCancelHandler {
-            mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
-        }
-
-        let stopped = state.withLock { current -> Bool in
-            if current.stopped {
-                source.cancel()
-                source.resume()
-                return true
-            }
-            current.source = source
-            source.resume()
-            return false
-        }
-        if stopped {
-            continuation.finish()
-        }
-    }
-
-    private func drainEvents(port: mach_port_name_t) {
-        while !state.withLock({ $0.stopped }) {
-            switch machTryReceiveOolMessage(from: port, decode: PaneruWire.decodeSubscribeEvent) {
-            case .wouldBlock:
-                return
-            case .peerGone:
-                stop()
-                return
-            case .failed(let error, let payloadByteCount):
-                if !state.withLock({ $0.stopped }) {
-                    // Surface malformed packet errors while keeping the subscription live.
-                    transport.reportEventDecodeFailure(error, payloadByteCount: payloadByteCount)
-                }
-                if case .transportFailed = error {
-                    return
-                }
-                continue
-            case .message(let event):
-                continuation.yield(event)
-            }
-        }
-    }
-}
-
-private final class MachRawJSONSubscriptionSession: Sendable {
-    private struct State {
-        var source: (any DispatchSourceMachReceive)?
-        var stopped = false
-    }
-
-    private let transport: MachEngineTransport
-    private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
-    private let queue = DispatchQueue(label: "io.github.samanyudas.miri.mach-subscribe-json", qos: .userInitiated)
-    private let state = Mutex(State())
-
-    init(transport: MachEngineTransport, continuation: AsyncThrowingStream<Data, any Error>.Continuation) {
-        self.transport = transport
-        self.continuation = continuation
+        self.failOnDisconnect = failOnDisconnect
+        self.decode = decode
+        self.yield = yield
+        self.finish = finish
     }
 
     func start() {
@@ -711,11 +611,7 @@ private final class MachRawJSONSubscriptionSession: Sendable {
             return true
         }
         guard shouldFinish else { return }
-        if let error {
-            continuation.finish(throwing: error)
-        } else {
-            continuation.finish()
-        }
+        finish(error)
     }
 
     private func connectOnQueue() {
@@ -743,6 +639,7 @@ private final class MachRawJSONSubscriptionSession: Sendable {
             return
         }
 
+        // Arm NO_SENDERS after the send so the kernel watches the send right we just handed to the engine.
         var previous = mach_port_t(MACH_PORT_NULL)
         let notifyRc = mach_port_request_notification(
             selfTask,
@@ -769,43 +666,43 @@ private final class MachRawJSONSubscriptionSession: Sendable {
             mach_port_mod_refs(selfTask, subPort, MACH_PORT_RIGHT_RECEIVE, -1)
         }
 
-        let alreadyStopped = state.withLock { current -> Bool in
+        state.withLock { current in
             if current.stopped {
                 source.cancel()
                 source.resume()
-                return true
+            } else {
+                current.source = source
+                source.resume()
             }
-            current.source = source
-            source.resume()
-            return false
-        }
-        if alreadyStopped {
-            return
         }
     }
 
     private func drainEvents(port: mach_port_name_t) {
         while !state.withLock({ $0.stopped }) {
-            let result = machTryReceiveOolMessage(from: port) { buffer in
-                try PaneruWire.decodeSubscribeEventJSON(Data(buffer))
-            }
-            switch result {
+            switch machTryReceiveOolMessage(from: port, decode: decode) {
             case .wouldBlock:
                 return
             case .peerGone:
-                stop(throwing: EngineClientError.transportFailed("Miri stopped managing windows."))
+                stop(
+                    throwing: failOnDisconnect
+                        ? EngineClientError.transportFailed("Miri stopped managing windows.") : nil)
                 return
             case .failed(let error, let payloadByteCount):
                 if !state.withLock({ $0.stopped }) {
+                    // Surface malformed packet errors while keeping the subscription live.
                     transport.reportEventDecodeFailure(error, payloadByteCount: payloadByteCount)
                 }
                 if case .transportFailed = error {
-                    stop(throwing: error)
+                    if failOnDisconnect {
+                        stop(throwing: error)
+                    }
                     return
                 }
                 continue
-            case .message(let payload):
-                continuation.yield(payload)
+            case .message(let maybeEvent):
+                if let event = maybeEvent {
+                    yield(event)
+                }
             }
         }
     }
@@ -816,8 +713,6 @@ enum PaneruWire {
     private static let queryTag = "Query"
     private static let commandTag = "Command"
     private static let subscribeTag = "Subscribe"
-    private static let stateTag = "State"
-    private static let errorTag = "Error"
 
     private enum SubscribeEventTag {
         case windowFocused
@@ -826,31 +721,33 @@ enum PaneruWire {
         case other
     }
 
-    struct EncodedRequest: Equatable, Sendable {
-        let payload: Data
-        let expectsReply: Bool
+    private enum CLISubscribeEventTag {
+        case windowFocused
+        case onScreenChanged
+        case windowsChanged
+        case virtualWorkspaceChanged
+        case windowTitleChanged
+        case displayChanged
+        case ignored
     }
 
     static let queryStatePayload: Data = MessagePack.encode(.map([.init(.string(queryTag), .string("state"))]))
     static let subscribePayload: Data = MessagePack.encode(.string(subscribeTag))
 
-    static func encodeRequest(_ request: EngineRequest) throws -> EncodedRequest {
+    static func encodeRequest(_ request: EngineRequest) throws -> Data {
         switch request {
-        case .queryState:
-            return EncodedRequest(payload: queryStatePayload, expectsReply: true)
         case .focusWindow(let id):
-            return try encodeWindowOperation(.focusId(id))
+            try encodeWindowOperation(.focusId(id))
         case .floatWindow(let id):
-            return try encodeWindowOperation(.floatId(id))
+            try encodeWindowOperation(.floatId(id))
         case .window(let operation):
-            return try encodeWindowOperation(operation)
+            try encodeWindowOperation(operation)
         case .overview:
-            let payload = MessagePack.encode(.map([.init(.string(commandTag), .string("overview"))]))
-            return EncodedRequest(payload: payload, expectsReply: false)
+            MessagePack.encode(.map([.init(.string(commandTag), .string("overview"))]))
         }
     }
 
-    private static func encodeWindowOperation(_ operation: EngineWindowOperation) throws -> EncodedRequest {
+    private static func encodeWindowOperation(_ operation: EngineWindowOperation) throws -> Data {
         let encodedOperation: MessagePackValue =
             switch operation {
             case .focus(let direction):
@@ -920,9 +817,8 @@ enum PaneruWire {
             case .copyRule:
                 .string("copy_rule")
             }
-        let payload = MessagePack.encode(
+        return MessagePack.encode(
             .map([.init(.string(commandTag), .map([.init(.string("window"), encodedOperation)]))]))
-        return EncodedRequest(payload: payload, expectsReply: false)
     }
 
     private static func encodeWindowIdOperation(key: String, id: Int32) throws -> MessagePackValue {
@@ -1033,28 +929,20 @@ enum PaneruWire {
         }
     }
 
-    static func decodeSubscribeEvent(_ payload: Data) throws -> MiriDockEngineEvent {
-        try payload.withUnsafeBytes { try decodeSubscribeEvent($0) }
-    }
-
-    static func decodeSubscribeEvent(_ buffer: UnsafeRawBufferPointer) throws -> MiriDockEngineEvent {
+    private static func decodeStateEventEnvelope<Tag, Event>(
+        _ buffer: UnsafeRawBufferPointer,
+        classifyTag: (UnsafeRawBufferPointer) throws -> Tag,
+        bareEvent: (Tag) -> Event,
+        decodeMapFields: (Tag, inout MessagePackReader, Int) throws -> Event
+    ) throws -> Event {
         do {
             var reader = MessagePackReader(buffer)
             let marker = try reader.peekByte()
-            let event: MiriDockEngineEvent
+            let event: Event
 
             if MessagePackReader.isStringMarker(marker) {
                 let tag = try reader.readStringSlice()
-                if tag.count == 14, MessagePackReader.equalsASCII(tag, "window_focused") {
-                    event = .windowFocused(windowId: nil)
-                } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
-                    event = .onScreenChanged(focusedWindowId: nil)
-                } else if tag.count == 16, MessagePackReader.equalsASCII(tag, "cheat_sheet_hold") {
-                    event = .cheatSheetHold(visible: false, shift: false, command: false)
-                } else {
-                    guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
-                    event = .layoutChanged
-                }
+                event = bareEvent(try classifyTag(tag))
             } else if MessagePackReader.isMapMarker(marker) {
                 let count = try reader.readMapCount(depth: 0)
                 guard count == 1 else {
@@ -1078,31 +966,13 @@ enum PaneruWire {
                     throw EngineClientError.decodingFailed("Non-string StateEvent tag")
                 }
 
-                let tag = try reader.readStringSlice()
-                let tagKind: SubscribeEventTag
-                if tag.count == 14, MessagePackReader.equalsASCII(tag, "window_focused") {
-                    tagKind = .windowFocused
-                } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
-                    tagKind = .onScreenChanged
-                } else if tag.count == 16, MessagePackReader.equalsASCII(tag, "cheat_sheet_hold") {
-                    tagKind = .cheatSheetHold
-                } else {
-                    guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
-                    tagKind = .other
-                }
-
+                let tagKind = try classifyTag(try reader.readStringSlice())
                 let valueMarker = try reader.peekByte()
                 if MessagePackReader.isMapMarker(valueMarker) {
-                    event = try decodeSubscribeEventFields(tag: tagKind, reader: &reader, depth: 1)
+                    event = try decodeMapFields(tagKind, &reader, 1)
                 } else {
                     try reader.skipValue(depth: 1, requireJSONCompatible: true)
-                    event =
-                        switch tagKind {
-                        case .windowFocused: .windowFocused(windowId: nil)
-                        case .onScreenChanged: .onScreenChanged(focusedWindowId: nil)
-                        case .cheatSheetHold: .cheatSheetHold(visible: false, shift: false, command: false)
-                        case .other: .layoutChanged
-                        }
+                    event = bareEvent(tagKind)
                 }
             } else {
                 try reader.skipValue(depth: 0, requireJSONCompatible: false)
@@ -1123,6 +993,38 @@ enum PaneruWire {
         } catch {
             throw EngineClientError.decodingFailed("Failed to decode StateEvent payload: \(error)")
         }
+    }
+
+    static func decodeSubscribeEvent(_ payload: Data) throws -> MiriDockEngineEvent {
+        try payload.withUnsafeBytes { try decodeSubscribeEvent($0) }
+    }
+
+    static func decodeSubscribeEvent(_ buffer: UnsafeRawBufferPointer) throws -> MiriDockEngineEvent {
+        try decodeStateEventEnvelope(
+            buffer,
+            classifyTag: { tag in
+                if tag.count == 14, MessagePackReader.equalsASCII(tag, "window_focused") {
+                    return SubscribeEventTag.windowFocused
+                } else if tag.count == 17, MessagePackReader.equalsASCII(tag, "on_screen_changed") {
+                    return .onScreenChanged
+                } else if tag.count == 16, MessagePackReader.equalsASCII(tag, "cheat_sheet_hold") {
+                    return .cheatSheetHold
+                } else {
+                    guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
+                    return .other
+                }
+            },
+            bareEvent: { tagKind in
+                switch tagKind {
+                case .windowFocused: .windowFocused(windowId: nil)
+                case .onScreenChanged: .onScreenChanged(focusedWindowId: nil)
+                case .cheatSheetHold: .cheatSheetHold(visible: false, shift: false, command: false)
+                case .other: .layoutChanged
+                }
+            },
+            decodeMapFields: { tagKind, reader, depth in
+                try decodeSubscribeEventFields(tag: tagKind, reader: &reader, depth: depth)
+            })
     }
 
     private static func decodeSubscribeEventFields(
@@ -1207,55 +1109,170 @@ enum PaneruWire {
         return focusedWindowId
     }
 
-    static func decodeQueryStateJSON(_ payload: Data) throws -> Data {
-        let root: MessagePackValue
-        do {
-            root = try MessagePack.decode(payload)
-        } catch {
-            throw EngineClientError.decodingFailed("Invalid MessagePack response: \(error)")
-        }
-        if case .string(let message) = root[errorTag] {
-            throw EngineClientError.transportFailed(message)
-        }
-        guard let query = root[queryTag], let state = query[stateTag] else {
-            throw EngineClientError.decodingFailed("Unexpected Mach response payload")
-        }
-        do {
-            return try MessagePack.jsonData(from: state)
-        } catch {
-            throw EngineClientError.decodingFailed("Failed to convert state payload: \(error)")
+    static func decodeCLISubscribeEvent(_ payload: Data) throws -> EngineSubscribeEvent? {
+        try payload.withUnsafeBytes { try decodeCLISubscribeEvent($0) }
+    }
+
+    static func decodeCLISubscribeEvent(_ buffer: UnsafeRawBufferPointer) throws -> EngineSubscribeEvent? {
+        try decodeStateEventEnvelope(
+            buffer,
+            classifyTag: classifyCLISubscribeTag,
+            bareEvent: { tagKind in
+                switch tagKind {
+                case .windowFocused: .windowFocused(windowId: nil, bundleId: nil, title: nil)
+                case .displayChanged: .displayChanged(displayId: nil)
+                case .onScreenChanged, .windowsChanged, .virtualWorkspaceChanged, .windowTitleChanged, .ignored:
+                    nil
+                }
+            },
+            decodeMapFields: { tagKind, reader, depth in
+                try decodeCLISubscribeEventFields(tag: tagKind, reader: &reader, depth: depth)
+            })
+    }
+
+    private static func classifyCLISubscribeTag(_ tag: UnsafeRawBufferPointer) throws -> CLISubscribeEventTag {
+        switch tag.count {
+        case 14 where MessagePackReader.equalsASCII(tag, "window_focused"):
+            return .windowFocused
+        case 15 where MessagePackReader.equalsASCII(tag, "windows_changed"):
+            return .windowsChanged
+        case 15 where MessagePackReader.equalsASCII(tag, "display_changed"):
+            return .displayChanged
+        case 16 where MessagePackReader.equalsASCII(tag, "cheat_sheet_hold"):
+            return .ignored
+        case 17 where MessagePackReader.equalsASCII(tag, "on_screen_changed"):
+            return .onScreenChanged
+        case 20 where MessagePackReader.equalsASCII(tag, "window_title_changed"):
+            return .windowTitleChanged
+        case 25 where MessagePackReader.equalsASCII(tag, "virtual_workspace_changed"):
+            return .virtualWorkspaceChanged
+        default:
+            guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
+            return .ignored
         }
     }
 
-    /// Flattens Paneru's externally tagged `StateEvent` (`{"window_focused": {...}}`) into
-    /// `{"event": "window_focused", ...}`, matching `paneru_types::json::flatten_tag`.
-    static func decodeSubscribeEventJSON(_ payload: Data) throws -> Data {
-        let root: MessagePackValue
-        do {
-            root = try MessagePack.decode(payload)
-        } catch {
-            throw EngineClientError.decodingFailed("Invalid MessagePack event: \(error)")
-        }
-        let flattened: MessagePackValue
-        switch root {
-        case .string(let tag):
-            flattened = .map([.init(.string("event"), .string(tag))])
-        case .map(let entries) where entries.count == 1:
-            guard case .string(let tag) = entries[0].key else {
-                throw EngineClientError.decodingFailed("Non-string StateEvent tag")
+    private static func decodeCLISubscribeEventFields(
+        tag: CLISubscribeEventTag,
+        reader: inout MessagePackReader,
+        depth: Int
+    ) throws -> EngineSubscribeEvent? {
+        let count = try reader.readMapCount(depth: depth)
+        let fieldDepth = depth + 1
+        switch tag {
+        case .windowFocused:
+            var windowId: Int32?
+            var bundleId: String?
+            var title: String?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                switch key.count {
+                case 5 where MessagePackReader.equalsASCII(key, "title"):
+                    title = try reader.consumeNilIfPresent() ? nil : reader.readString()
+                case 9 where MessagePackReader.equalsASCII(key, "window_id"):
+                    windowId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(Int32.self)
+                case 9 where MessagePackReader.equalsASCII(key, "bundle_id"):
+                    bundleId = try reader.consumeNilIfPresent() ? nil : reader.readString()
+                default:
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
             }
-            if case .map(let fields) = entries[0].value {
-                flattened = .map([.init(.string("event"), .string(tag))] + fields)
-            } else {
-                flattened = .map([.init(.string("event"), .string(tag)), .init(.string("value"), entries[0].value)])
+            return .windowFocused(windowId: windowId, bundleId: bundleId, title: title)
+        case .onScreenChanged:
+            var active: EngineQueryState.Active?
+            var windows: [EngineQueryState.Window]?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                switch key.count {
+                case 6 where MessagePackReader.equalsASCII(key, "active"):
+                    active =
+                        try reader.consumeNilIfPresent()
+                        ? nil : EngineQueryState.Active.decode(from: &reader, depth: fieldDepth)
+                case 7 where MessagePackReader.equalsASCII(key, "windows"):
+                    if try reader.consumeNilIfPresent() {
+                        windows = nil
+                    } else {
+                        let windowCount = try reader.readArrayCount(depth: fieldDepth)
+                        var decodedWindows: [EngineQueryState.Window] = []
+                        decodedWindows.reserveCapacity(min(windowCount, 256))
+                        for _ in 0..<windowCount {
+                            decodedWindows.append(
+                                try EngineQueryState.Window.decode(from: &reader, depth: fieldDepth + 1))
+                        }
+                        windows = decodedWindows
+                    }
+                default:
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
             }
-        default:
-            throw EngineClientError.decodingFailed("Unexpected StateEvent wire shape")
-        }
-        do {
-            return try MessagePack.jsonData(from: flattened)
-        } catch {
-            throw EngineClientError.decodingFailed("Failed to convert StateEvent payload: \(error)")
+            guard let active, let windows else { return nil }
+            return .onScreenChanged(active: active, windows: windows)
+        case .windowsChanged:
+            var active: EngineQueryState.Active?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                if key.count == 6, MessagePackReader.equalsASCII(key, "active") {
+                    active =
+                        try reader.consumeNilIfPresent()
+                        ? nil : EngineQueryState.Active.decode(from: &reader, depth: fieldDepth)
+                } else {
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            return active.map(EngineSubscribeEvent.windowsChanged)
+        case .virtualWorkspaceChanged:
+            var active: EngineQueryState.Active?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                if key.count == 6, MessagePackReader.equalsASCII(key, "active") {
+                    active =
+                        try reader.consumeNilIfPresent()
+                        ? nil : EngineQueryState.Active.decode(from: &reader, depth: fieldDepth)
+                } else {
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            return active.map(EngineSubscribeEvent.stripChanged)
+        case .windowTitleChanged:
+            var windowId: Int32?
+            var title: String?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                switch key.count {
+                case 5 where MessagePackReader.equalsASCII(key, "title"):
+                    title = try reader.consumeNilIfPresent() ? nil : reader.readString()
+                case 9 where MessagePackReader.equalsASCII(key, "window_id"):
+                    windowId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(Int32.self)
+                default:
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            guard let windowId, let title else { return nil }
+            return .windowTitleChanged(windowId: windowId, title: title)
+        case .displayChanged:
+            var displayId: UInt32?
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                if key.count == 10, MessagePackReader.equalsASCII(key, "display_id") {
+                    displayId = try reader.consumeNilIfPresent() ? nil : reader.readInteger(UInt32.self)
+                } else {
+                    guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                    try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+                }
+            }
+            return .displayChanged(displayId: displayId)
+        case .ignored:
+            for _ in 0..<count {
+                let key = try reader.readMapKeySlice(depth: fieldDepth)
+                guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
+                try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
+            }
+            return nil
         }
     }
 }

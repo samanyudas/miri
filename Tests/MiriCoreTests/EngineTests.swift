@@ -765,84 +765,6 @@ final class OrphanedEnginesTests {
 }
 
 struct EngineQueryStateTests {
-    @Test func decodesFullPaneruQueryStatePayload() throws {
-        let json = Data(
-            """
-            {
-              "version": 1,
-              "timestamp": 1760000000,
-              "active": {
-                "display_id": 2,
-                "native_workspace_id": 42,
-                "virtual_workspace_number": 1,
-                "focused_window_id": 301
-              },
-              "virtual_workspaces": [
-                {
-                  "number": 1,
-                  "native_workspace_id": 42,
-                  "active": true,
-                  "shown": true,
-                  "windows": [
-                    {
-                      "window_id": 301,
-                      "bundle_id": "com.apple.Safari",
-                      "app_name": "Safari",
-                      "title": "Docs",
-                      "role": "AXWindow",
-                      "subrole": "AXStandardWindow",
-                      "focused": true,
-                      "floating": false,
-                      "minimized": false,
-                      "visible": true,
-                      "column": 0,
-                      "row": 0,
-                      "frame": { "x": 10, "y": 30, "width": 800, "height": 900 },
-                      "auto_floats": false,
-                      "manual_override": true
-                    }
-                  ]
-                }
-              ]
-            }
-            """.utf8)
-        let state = try EngineQueryState(json: json)
-        #expect(state.active.displayId == 2)
-        #expect(state.active.nativeWorkspaceId == 42)
-        #expect(state.active.virtualWorkspaceNumber == 1)
-        #expect(state.active.focusedWindowId == 301)
-        #expect(state.virtualWorkspaces.count == 1)
-        let workspace = try #require(state.virtualWorkspaces.first)
-        #expect(workspace.number == 1)
-        #expect(workspace.nativeWorkspaceId == 42)
-        #expect(workspace.active)
-        #expect(workspace.shown)
-        let window = try #require(workspace.windows.first)
-        #expect(window.windowId == 301)
-        #expect(window.bundleId == "com.apple.Safari")
-        #expect(window.appName == "Safari")
-        #expect(window.title == "Docs")
-        #expect(window.role == "AXWindow")
-        #expect(window.subrole == "AXStandardWindow")
-        #expect(window.focused)
-        #expect(!window.floating)
-        #expect(!window.minimized)
-        #expect(window.visible)
-        #expect(window.column == 0)
-        #expect(window.row == 0)
-        #expect(window.frame == EngineQueryState.Frame(x: 10, y: 30, width: 800, height: 900))
-        #expect(window.autoFloats == false)
-        #expect(window.manualOverride == true)
-    }
-
-    @Test func rejectsMalformedOrMissingRequiredFields() {
-        #expect(throws: Error.self) { _ = try EngineQueryState(json: Data("not json".utf8)) }
-        #expect(throws: Error.self) { _ = try EngineQueryState(json: Data("{}".utf8)) }
-        #expect(throws: Error.self) {
-            _ = try EngineQueryState(json: Data(#"{"virtual_workspaces":[{"windows":[{}]}]}"#.utf8))
-        }
-    }
-
     @Test func normalizesTitlesAcrossWhitespaceAndNewlines() {
         #expect(EngineQueryState.normalizedTitle("  PR #592\n  Review\t\tcomments  ") == "PR #592 Review comments")
         #expect(EngineQueryState.normalizedTitle(" \n \t ") == "")
@@ -852,32 +774,28 @@ struct EngineQueryStateTests {
 private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [EngineRequest] = []
+    private var _queryCount = 0
     var requests: [EngineRequest] { lock.withLock { _requests } }
-    var requestHandler: @Sendable (EngineRequest, Duration) async throws -> Data = { _, _ in
-        Data(#"{"virtual_workspaces":[]}"#.utf8)
-    }
-    var streamScripts: [(lines: [Data], keepOpen: Bool, onOpen: (@Sendable () -> Void)?)] = []
+    var queryCount: Int { lock.withLock { _queryCount } }
+    var queryHandler: @Sendable (Duration) async throws -> EngineQueryState = { _ in EngineQueryState() }
+    var sendHandler: @Sendable (EngineRequest, Duration) async throws -> Void = { _, _ in }
+    var streamScripts: [(events: [MiriDockEngineEvent], keepOpen: Bool, onOpen: (@Sendable () -> Void)?)] = []
     private var _terminatedStreams = 0
     var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
     let terminations = AsyncStream<Int>.makeStream()
 
     func queryState(timeout: Duration) async throws -> EngineQueryState {
-        lock.withLock { _requests.append(.queryState) }
-        let data = try await requestHandler(.queryState, timeout)
-        do {
-            return try EngineQueryState(json: data)
-        } catch {
-            throw EngineClientError.decodingFailed(String(describing: error))
-        }
+        lock.withLock { _queryCount += 1 }
+        return try await queryHandler(timeout)
     }
 
     func send(_ request: EngineRequest, timeout: Duration) async throws {
         lock.withLock { _requests.append(request) }
-        _ = try await requestHandler(request, timeout)
+        try await sendHandler(request, timeout)
     }
 
     func openEventStream() -> AsyncStream<MiriDockEngineEvent> {
-        let script: (lines: [Data], keepOpen: Bool, onOpen: (@Sendable () -> Void)?) = lock.withLock {
+        let script: (events: [MiriDockEngineEvent], keepOpen: Bool, onOpen: (@Sendable () -> Void)?) = lock.withLock {
             streamScripts.isEmpty ? ([], false, nil) : streamScripts.removeFirst()
         }
         return AsyncStream { continuation in
@@ -890,10 +808,8 @@ private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
                 self.terminations.continuation.yield(count)
             }
             script.onOpen?()
-            for line in script.lines {
-                if let event = MiriDockEngineEvent.parse(line: line) {
-                    continuation.yield(event)
-                }
+            for event in script.events {
+                continuation.yield(event)
             }
             if !script.keepOpen {
                 continuation.finish()
@@ -914,28 +830,22 @@ private final class SleepRecorder: @unchecked Sendable {
 }
 
 struct EngineClientTests {
-    @Test func queriesStateAndDistinguishesIPCFailureFromDecodeFailure() async throws {
+    @Test func queriesStateAndPropagatesDecodeAndTransportFailures() async throws {
         let transport = FakeEngineTransport()
-        transport.requestHandler = { _, _ in
-            Data(#"{"active":{"focused_window_id":77},"virtual_workspaces":[]}"#.utf8)
+        transport.queryHandler = { _ in
+            EngineQueryState(active: EngineQueryState.Active(focusedWindowId: 77))
         }
         let client = EngineClient(transport: transport)
         let state = try await client.queryState()
         #expect(state.active.focusedWindowId == 77)
-        #expect(transport.requests == [.queryState])
+        #expect(transport.queryCount == 1)
 
-        transport.requestHandler = { _, _ in Data("not-json".utf8) }
-        do {
+        transport.queryHandler = { _ in throw EngineClientError.decodingFailed("corrupt payload") }
+        await #expect(throws: EngineClientError.decodingFailed("corrupt payload")) {
             _ = try await client.queryState()
-            Issue.record("Expected decodingFailed error")
-        } catch let error as EngineClientError {
-            guard case .decodingFailed = error else {
-                Issue.record("Expected decodingFailed, got \(error)")
-                return
-            }
         }
 
-        transport.requestHandler = { _, _ in throw EngineClientError.transportFailed("peer gone") }
+        transport.queryHandler = { _ in throw EngineClientError.transportFailed("peer gone") }
         await #expect(throws: EngineClientError.transportFailed("peer gone")) {
             _ = try await client.queryState()
         }
@@ -948,7 +858,7 @@ struct EngineClientTests {
         try await client.floatWindow(id: 99)
         #expect(transport.requests == [.focusWindow(id: 42), .floatWindow(id: 99)])
 
-        transport.requestHandler = { _, _ in throw EngineClientError.timedOut }
+        transport.sendHandler = { _, _ in throw EngineClientError.timedOut }
         await #expect(throws: EngineClientError.timedOut) {
             try await client.focusWindow(id: 42)
         }
@@ -967,21 +877,10 @@ struct EngineClientTests {
             ([], false, nil),
             ([], false, nil),
             ([], false, nil),
-            // Stay open past healthy duration without emitting any lines -> resets backoff.
+            // Stay open past healthy duration without emitting any events -> resets backoff.
             ([], false, { clock.advance(by: .milliseconds(250)) }),
-            (
-                [
-                    Data("not-json".utf8),
-                    Data(#"{"event":"window_focused","window_id":12}"#.utf8),
-                ],
-                false, nil
-            ),
-            (
-                [
-                    Data(#"{"event":"windows_changed"}"#.utf8)
-                ],
-                true, nil
-            ),
+            ([.windowFocused(windowId: 12)], false, nil),
+            ([.layoutChanged], true, nil),
         ]
         let sleeps = SleepRecorder()
         let client = EngineClient(

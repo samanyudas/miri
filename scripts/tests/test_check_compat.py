@@ -211,15 +211,19 @@ class CheckCompatTest(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "Sources/MiriCore/MachEngineTransport.swift").write_text(
-                transport_swift.replace('equalsASCII(tag, "window_focused")', 'equalsASCII(tag, "window-focused")')
-                .replace('equalsASCII(key, "window_id")', 'equalsASCII(key, "windowId")')
+                transport_swift.replace('equalsASCII(tag, "window_focused")', 'equalsASCII(tag, "window-focused")', 1)
+                .replace('equalsASCII(tag, "window_title_changed")', 'equalsASCII(tag, "window-title-changed")')
+                .replace('equalsASCII(key, "window_id")', 'equalsASCII(key, "windowId")', 1)
+                .replace('equalsASCII(key, "bundle_id")', 'equalsASCII(key, "bundleId")')
                 .replace('equalsASCII(key, "focused_window_id")', 'equalsASCII(key, "focusedWindowId")'),
                 encoding="utf-8",
             )
             typo_problems = "\n".join(compat.query_state_schema_problems(engine_root=engine, repo_root=root))
             self.assertIn('decodes "manualOverride"', typo_problems)
             self.assertIn('matches event "window-focused"', typo_problems)
+            self.assertIn('matches event "window-title-changed"', typo_problems)
             self.assertIn('decodes "windowId"', typo_problems)
+            self.assertIn('decodes "bundleId"', typo_problems)
             self.assertIn('decodes "focusedWindowId"', typo_problems)
 
     def test_window_rules_parity_catches_specificity_and_wildcard_drift(self):

@@ -143,55 +143,66 @@ struct GestureStateTests {
 }
 
 struct StripMovementTests {
-    /// A `miri-engine query state --json` document with one window per entry on the active row of workspace 7.
+    /// An engine query snapshot with one window per entry on the active row of workspace 7.
     private func snapshot(
         _ windows: [(id: Int, x: Int, width: Int)], activeRow: Int = 1, focusedWindowId: Int32? = nil
-    ) throws -> EngineQueryState {
+    ) -> EngineQueryState {
         let rows = windows.map { window in
-            """
-            {"window_id":\(window.id),"bundle_id":"com.apple.TextEdit","app_name":"TextEdit","title":"Notes",\
-            "focused":false,"floating":false,"display_id":1,\
-            "frame":{"x":\(window.x),"y":33,"width":\(window.width),"height":800},"visible":true}
-            """
-        }.joined(separator: ",")
-        let focused = focusedWindowId.map(String.init) ?? "null"
-        let json = """
-            {"version":1,"timestamp":1760000000,\
-            "active":{"display_id":1,"native_workspace_id":7,"virtual_workspace_number":\(activeRow),\
-            "focused_window_id":\(focused),"focused_bundle_id":null,"focused_app_name":null,"focused_window_title":null},\
-            "virtual_workspaces":[\
-            {"number":1,"native_workspace_id":7,"active":\(activeRow == 1),"windows":[\(rows)]},\
-            {"number":2,"native_workspace_id":7,"active":\(activeRow == 2),"windows":[]}]}
-            """
-        return try EngineQueryState(json: Data(json.utf8))
+            EngineQueryState.Window(
+                windowId: Int32(window.id),
+                bundleId: "com.apple.TextEdit",
+                appName: "TextEdit",
+                title: "Notes",
+                focused: false,
+                floating: false,
+                visible: true,
+                frame: EngineQueryState.Frame(x: window.x, y: 33, width: window.width, height: 800),
+                displayId: 1)
+        }
+        return EngineQueryState(
+            active: EngineQueryState.Active(
+                displayId: 1,
+                nativeWorkspaceId: 7,
+                virtualWorkspaceNumber: UInt32(activeRow),
+                focusedWindowId: focusedWindowId),
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    number: 1, nativeWorkspaceId: 7, active: activeRow == 1, windows: rows),
+                EngineQueryState.Workspace(
+                    number: 2, nativeWorkspaceId: 7, active: activeRow == 2, windows: []),
+            ],
+            timestamp: 1_760_000_000)
     }
 
-    @Test func seesTheStripMoveLeftAndRightEvenWhenFocusChanges() throws {
-        let start = try snapshot([(1, 8, 600), (2, 616, 600)], focusedWindowId: 1)
-        let left = try snapshot([(1, -120, 600), (2, 488, 600)], focusedWindowId: 2)
+    @Test func seesTheStripMoveLeftAndRightEvenWhenFocusChanges() {
+        let start = snapshot([(1, 8, 600), (2, 616, 600)], focusedWindowId: 1)
+        let left = snapshot([(1, -120, 600), (2, 488, 600)], focusedWindowId: 2)
         #expect(StripMovement.between(start, left) == .left)
         #expect(StripMovement.between(left, start) == .right)
     }
 
-    @Test func ignoresAStillStripAResizeThatPushesNeighborsAndAnotherWorkspace() throws {
-        let start = try snapshot([(1, 8, 600), (2, 616, 600)])
+    @Test func ignoresAStillStripAResizeThatPushesNeighborsAndAnotherWorkspace() {
+        let start = snapshot([(1, 8, 600), (2, 616, 600)])
         #expect(StripMovement.between(start, start) == nil)
-        let resized = try snapshot([(1, 8, 700), (2, 716, 600)])
+        let resized = snapshot([(1, 8, 700), (2, 716, 600)])
         #expect(StripMovement.between(start, resized) == nil)
-        let grownOnly = try snapshot([(1, 8, 700), (2, 616, 600)])
+        let grownOnly = snapshot([(1, 8, 700), (2, 616, 600)])
         #expect(StripMovement.between(start, grownOnly) == nil)
-        let otherRow = try snapshot([(1, -120, 600), (2, 488, 600)], activeRow: 2)
+        let otherRow = snapshot([(1, -120, 600), (2, 488, 600)], activeRow: 2)
         #expect(StripMovement.between(start, otherRow) == nil)
     }
 
-    @Test func ignoresWindowsThatAppearOrHaveNoFrame() throws {
-        let start = try snapshot([(1, 8, 600)])
-        let added = try snapshot([(1, 8, 600), (2, 616, 600)])
+    @Test func ignoresWindowsThatAppearOrHaveNoFrame() {
+        let start = snapshot([(1, 8, 600)])
+        let added = snapshot([(1, 8, 600), (2, 616, 600)])
         #expect(StripMovement.between(start, added) == nil)
-        let noFrame = try EngineQueryState(
-            json: Data(
-                #"{"active":{"native_workspace_id":7,"virtual_workspace_number":1},"virtual_workspaces":[{"number":1,"native_workspace_id":7,"active":true,"windows":[{"window_id":1,"frame":null}]}]}"#
-                    .utf8))
+        let noFrame = EngineQueryState(
+            active: EngineQueryState.Active(nativeWorkspaceId: 7, virtualWorkspaceNumber: 1),
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    number: 1, nativeWorkspaceId: 7, active: true,
+                    windows: [EngineQueryState.Window(windowId: 1, frame: nil)])
+            ])
         #expect(StripMovement.between(start, noFrame) == nil)
     }
 }

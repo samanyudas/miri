@@ -640,14 +640,19 @@ struct MiriCorePropertyTests {
                 conflict: .unableToVerify("u")) == .needsTest(fingers: .three, reason: .gestureSettingsChanged))
 
         // StripMovement antisymmetry and resize immunity.
-        func snapshot(windows: [(Int, Int, Int)]) throws -> EngineQueryState {
-            let rows = windows.map {
-                "{\"window_id\":\($0.0),\"frame\":{\"x\":\($0.1),\"width\":\($0.2)}}"
-            }.joined(separator: ",")
-            let json =
-                "{\"active\":{\"native_workspace_id\":1,\"virtual_workspace_number\":1},"
-                + "\"virtual_workspaces\":[{\"number\":1,\"native_workspace_id\":1,\"windows\":[\(rows)]}]}"
-            return try EngineQueryState(json: Data(json.utf8))
+        func snapshot(windows: [(Int, Int, Int)]) -> EngineQueryState {
+            EngineQueryState(
+                active: EngineQueryState.Active(nativeWorkspaceId: 1, virtualWorkspaceNumber: 1),
+                virtualWorkspaces: [
+                    EngineQueryState.Workspace(
+                        number: 1,
+                        nativeWorkspaceId: 1,
+                        windows: windows.map {
+                            EngineQueryState.Window(
+                                windowId: Int32($0.0),
+                                frame: EngineQueryState.Frame(x: $0.1, width: $0.2))
+                        })
+                ])
         }
 
         for _ in 0..<100 {
@@ -663,9 +668,9 @@ struct MiriCorePropertyTests {
                 afterWindows.append((id, x + dx, w))
                 resizedWindows.append((id, x + dx, w + (id == 0 ? 10 : 0)))
             }
-            let a = try snapshot(windows: beforeWindows)
-            let b = try snapshot(windows: afterWindows)
-            let r = try snapshot(windows: resizedWindows)
+            let a = snapshot(windows: beforeWindows)
+            let b = snapshot(windows: afterWindows)
+            let r = snapshot(windows: resizedWindows)
 
             #expect(StripMovement.between(a, b) == (dx < 0 ? .left : .right))
             #expect(StripMovement.between(b, a) == (dx < 0 ? .right : .left))

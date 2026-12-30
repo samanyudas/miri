@@ -80,42 +80,67 @@ def swift_msgpack_keys(source: str, extension_header: str) -> set[str]:
 
 
 def swift_msgpack_event_tags(source: str) -> set[str]:
-    """Extract live `StateEvent` tag strings matched in `PaneruWire.decodeSubscribeEvent`."""
-    match = re.search(
+    """Extract live `StateEvent` tag strings matched in `PaneruWire.decodeSubscribeEvent` and `classifyCLISubscribeTag`."""
+    dock_match = re.search(
         r"static func decodeSubscribeEvent\(_ buffer:.*?\n    private static func decodeSubscribeEventFields\(",
         source,
         re.S,
     )
-    if not match:
+    cli_match = re.search(
+        r"private static func classifyCLISubscribeTag\(.*?\n    private static func decodeCLISubscribeEventFields\(",
+        source,
+        re.S,
+    )
+    if not dock_match or not cli_match:
         return set()
-    return set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', match.group(0)))
+    dock_tags = set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', dock_match.group(0)))
+    cli_tags = set(re.findall(r'MessagePackReader\.equalsASCII\(\s*tag,\s*"([^"]+)"\s*\)', cli_match.group(0)))
+    if not dock_tags or not cli_tags:
+        return set()
+    return dock_tags | cli_tags
+
+
+def _extract_switch_case_keys(body: str, ignore_cases: set[str]) -> dict[str, set[str]]:
+    by_case: dict[str, set[str]] = {}
+    case_matches = list(re.finditer(r"^\s*case \.(\w+):", body, re.M))
+    for idx, case_match in enumerate(case_matches):
+        case_name = case_match.group(1)
+        if case_name in ignore_cases:
+            continue
+        start = case_match.end()
+        end = case_matches[idx + 1].start() if idx + 1 < len(case_matches) else len(body)
+        by_case.setdefault(camel_to_snake(case_name), set()).update(
+            re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', body[start:end])
+        )
+    return by_case
 
 
 def swift_msgpack_event_payload_keys(source: str) -> tuple[dict[str, set[str]], set[str]]:
-    """Extract per-event payload keys in `decodeSubscribeEventFields` and nested keys in `decodeActiveFocusedWindowId`."""
-    fields_fn = re.search(
+    """Extract per-event payload keys in dock & CLI `StateEvent` decoders and nested keys in `decodeActiveFocusedWindowId`."""
+    dock_fields_fn = re.search(
         r"private static func decodeSubscribeEventFields\(.*?\n    private static func decodeActiveFocusedWindowId\(",
         source,
         re.S,
     )
     active_fn = re.search(
-        r"private static func decodeActiveFocusedWindowId\(.*?\n    static func decodeQueryStateJSON\(",
+        r"private static func decodeActiveFocusedWindowId\(.*?\n    static func decodeCLISubscribeEvent\(",
+        source,
+        re.S,
+    )
+    cli_fields_fn = re.search(
+        r"private static func decodeCLISubscribeEventFields\(.*?\n\}",
         source,
         re.S,
     )
     by_case: dict[str, set[str]] = {}
-    if fields_fn:
-        body = fields_fn.group(0)
-        case_matches = list(re.finditer(r"^\s*case \.(\w+):", body, re.M))
-        for idx, case_match in enumerate(case_matches):
-            case_name = case_match.group(1)
-            if case_name == "other":
-                continue
-            start = case_match.end()
-            end = case_matches[idx + 1].start() if idx + 1 < len(case_matches) else len(body)
-            by_case[camel_to_snake(case_name)] = set(
-                re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', body[start:end])
-            )
+    if dock_fields_fn and cli_fields_fn:
+        dock_cases = _extract_switch_case_keys(dock_fields_fn.group(0), {"other"})
+        cli_cases = _extract_switch_case_keys(cli_fields_fn.group(0), {"ignored"})
+        if dock_cases and cli_cases:
+            for case_name, keys in dock_cases.items():
+                by_case.setdefault(case_name, set()).update(keys)
+            for case_name, keys in cli_cases.items():
+                by_case.setdefault(case_name, set()).update(keys)
     active_keys = (
         set(re.findall(r'MessagePackReader\.equalsASCII\(\s*key,\s*"([^"]+)"\s*\)', active_fn.group(0)))
         if active_fn

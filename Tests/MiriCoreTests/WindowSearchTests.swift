@@ -4,17 +4,26 @@ import Testing
 @testable import MiriCore
 
 struct WindowSearchTests {
-    @Test func findsParkedWindowsByTitleAndAppWithoutRepeatingAWindow() throws {
-        let json = """
-            {"virtual_workspaces":[{"windows":[
-              {"window_id":1,"bundle_id":"org.example.edit","app_name":"Editor","title":"Release Notes","focused":false,"floating":false,"column":2},
-              {"window_id":2,"bundle_id":"org.example.term","app_name":"Terminal","title":"Release build","focused":true,"floating":false,"column":0},
-              {"window_id":3,"bundle_id":"org.example.miri","app_name":"Miri","title":"Settings","focused":false,"floating":true},
-              {"window_id":1,"bundle_id":"org.example.edit","app_name":"Editor","title":"Release Notes","focused":false,"floating":false,"column":2}
-            ]}]}
-            """
-        let search = try WindowSearch(
-            state: EngineQueryState(json: Data(json.utf8)), excludingBundle: "org.example.miri")
+    @Test func findsParkedWindowsByTitleAndAppWithoutRepeatingAWindow() {
+        let state = EngineQueryState(
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 1, bundleId: "org.example.edit", appName: "Editor", title: "Release Notes",
+                            focused: false, floating: false, column: 2),
+                        EngineQueryState.Window(
+                            windowId: 2, bundleId: "org.example.term", appName: "Terminal", title: "Release build",
+                            focused: true, floating: false, column: 0),
+                        EngineQueryState.Window(
+                            windowId: 3, bundleId: "org.example.miri", appName: "Miri", title: "Settings",
+                            focused: false, floating: true),
+                        EngineQueryState.Window(
+                            windowId: 1, bundleId: "org.example.edit", appName: "Editor", title: "Release Notes",
+                            focused: false, floating: false, column: 2),
+                    ])
+            ])
+        let search = WindowSearch(state: state, excludingBundle: "org.example.miri")
         #expect(search.matching("").map(\.id) == [2, 1])
         #expect(search.matching("rln").first?.id == 1)
         #expect(search.matching("edit notes").map(\.id) == [1])
@@ -23,14 +32,22 @@ struct WindowSearchTests {
         #expect(search.matching("zzzz").isEmpty)
     }
 
-    @Test func partialTitleWithANumberKeepsTheMatchingWindowIdentity() throws {
-        let json = """
-            {"virtual_workspaces":[{"windows":[
-              {"window_id":1,"bundle_id":"org.example.fixture1","app_name":"AXFixture fixture-1","title":"Miri harmless Accessibility fixture - fixture-1","focused":false,"floating":false,"column":0},
-              {"window_id":2,"bundle_id":"org.example.fixture2","app_name":"AXFixture fixture-2","title":"Miri harmless Accessibility fixture - fixture-2","focused":true,"floating":false,"column":1}
-            ]}]}
-            """
-        let search = try WindowSearch(state: EngineQueryState(json: Data(json.utf8)), excludingBundle: nil)
+    @Test func partialTitleWithANumberKeepsTheMatchingWindowIdentity() {
+        let state = EngineQueryState(
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 1, bundleId: "org.example.fixture1", appName: "AXFixture fixture-1",
+                            title: "Miri harmless Accessibility fixture - fixture-1",
+                            focused: false, floating: false, column: 0),
+                        EngineQueryState.Window(
+                            windowId: 2, bundleId: "org.example.fixture2", appName: "AXFixture fixture-2",
+                            title: "Miri harmless Accessibility fixture - fixture-2",
+                            focused: true, floating: false, column: 1),
+                    ])
+            ])
+        let search = WindowSearch(state: state, excludingBundle: nil)
         #expect(search.matching("").map(\.id) == [2, 1])
         #expect(search.matching("fxtur1").map(\.id) == [1])
     }
@@ -169,14 +186,23 @@ struct WindowSearchTests {
     }
 
     @Test func includesMinimizedWindowsAfterActiveWindowsAndMatchesBySearch() throws {
-        let json = """
-            {"virtual_workspaces":[{"active":true,"shown":true,"windows":[
-              {"window_id":1,"bundle_id":"org.example.notes","app_name":"Notes","title":"Scratchpad","focused":false,"floating":false,"minimized":true,"visible":false},
-              {"window_id":2,"bundle_id":"org.example.term","app_name":"Terminal","title":"Shell","focused":true,"floating":false,"minimized":false,"visible":true,"column":0},
-              {"window_id":3,"bundle_id":"org.example.web","app_name":"Browser","title":"Docs","focused":false,"floating":false,"minimized":false,"visible":true,"column":1}
-            ]}]}
-            """
-        let state = try EngineQueryState(json: Data(json.utf8))
+        let state = EngineQueryState(
+            virtualWorkspaces: [
+                EngineQueryState.Workspace(
+                    active: true,
+                    shown: true,
+                    windows: [
+                        EngineQueryState.Window(
+                            windowId: 1, bundleId: "org.example.notes", appName: "Notes", title: "Scratchpad",
+                            focused: false, floating: false, minimized: true, visible: false),
+                        EngineQueryState.Window(
+                            windowId: 2, bundleId: "org.example.term", appName: "Terminal", title: "Shell",
+                            focused: true, floating: false, minimized: false, visible: true, column: 0),
+                        EngineQueryState.Window(
+                            windowId: 3, bundleId: "org.example.web", appName: "Browser", title: "Docs",
+                            focused: false, floating: false, minimized: false, visible: true, column: 1),
+                    ])
+            ])
         let search = WindowSearch(state: state, excludingBundle: nil)
 
         let all = search.matching("")
