@@ -573,7 +573,7 @@ public enum MiriCLIConfigPlan: Sendable {
     case setUpdater(key: MiriCLISettingKey, enabled: Bool)
     case saveSetting(key: MiriCLISettingKey, candidate: MiriSettings, changed: Bool)
     case resetAllSettings
-    case saveRule(rule: WindowRule, existingID: String?, beforeIDs: Set<String>)
+    case saveRule(rule: WindowRule, existingID: String?)
     case removeRule(id: String)
     case moveRule(id: String, offset: Int)
     case addShortcut(action: ShortcutAction, chord: Chord, allowSystemConflict: Bool)
@@ -1051,6 +1051,9 @@ public enum MiriCLIConfig {
                 return .respond(.failure(exitCode: MiriCLI.exitUsageError, stderr: unknownSettingMessage(rawKey)))
             }
             if key.isUpdaterSetting {
+                if !snapshot.appliedLive {
+                    return .setUpdater(key: key, enabled: false)
+                }
                 do {
                     let enabled = try MiriCLISettingKey.parseBool(rawValue, key: key.rawValue)
                     return .setUpdater(key: key, enabled: enabled)
@@ -1058,20 +1061,25 @@ public enum MiriCLIConfig {
                     return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
                 }
             }
+            if !snapshot.appliedLive, key.requiresScreenRecording {
+                do {
+                    if try MiriCLISettingKey.parseBool(rawValue, key: key.rawValue) {
+                        return .respond(
+                            errorResponse(
+                                "Enabling '\(key.rawValue)' requires Miri to be running with Screen Recording permission."
+                            ))
+                    }
+                } catch {
+                    return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
+                }
+            }
+            guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
             var candidate = snapshot.settings
             do {
                 try key.apply(rawValue, to: &candidate)
             } catch {
                 return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
             }
-            if !snapshot.appliedLive, key.requiresScreenRecording,
-                key.readJSONValue(from: candidate) == .bool(true)
-            {
-                return .respond(
-                    errorResponse(
-                        "Enabling '\(key.rawValue)' requires Miri to be running with Screen Recording permission."))
-            }
-            guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
             return .saveSetting(key: key, candidate: candidate, changed: candidate != snapshot.settings)
 
         case .settingsReset(let rawKey):
@@ -1095,14 +1103,14 @@ public enum MiriCLIConfig {
             return .respond(encodeJSON(rulesListJSON(rules)))
 
         case .rulesAdd(let mutation):
-            guard let existingRules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
+            guard snapshot.windowRules != nil else { return .respond(errorResponse(unreadableMessage)) }
             let rule: WindowRule
             do {
                 rule = try buildNewRule(from: mutation)
             } catch {
                 return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
             }
-            return .saveRule(rule: rule, existingID: nil, beforeIDs: Set(existingRules.rules.map(\.id)))
+            return .saveRule(rule: rule, existingID: nil)
 
         case .rulesUpdate(let id, let mutation):
             guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
@@ -1118,7 +1126,7 @@ public enum MiriCLIConfig {
             if updated == existing {
                 return .respond(ruleSavedResponse(existing, appliedLive: snapshot.appliedLive))
             }
-            return .saveRule(rule: updated, existingID: id, beforeIDs: [])
+            return .saveRule(rule: updated, existingID: id)
 
         case .rulesRemove(let id):
             guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
@@ -1363,8 +1371,9 @@ public enum MiriCLIConfig {
                 return settingsResetAllResponse(changed: true, appliedLive: false)
             }
 
-        case .saveRule(let rule, let existingID, let beforeIDs):
+        case .saveRule(let rule, let existingID):
             return commitStore { writeStore in
+                let beforeIDs = Set(writeStore.windowRules?.rules.map(\.id) ?? [])
                 try writeStore.apply(.save(rule))
                 let saved: WindowRule =
                     if let existingID {
@@ -1441,7 +1450,6 @@ public enum MiriCLIConfig {
     private static func readExistingGestureState(at url: URL) -> PreservedGestureState? {
         guard let data = try? Data(contentsOf: url),
             let text = String(validating: data, as: UTF8.self),
-            text.contains("fingers_count"),
             let doc = try? TOMLDocument(text),
             let settings = try? MiriSettings(document: doc),
             case .integer(let count) = doc.value(at: ["swipe", "gesture", "fingers_count"]),

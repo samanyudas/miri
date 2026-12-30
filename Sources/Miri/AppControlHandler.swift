@@ -17,7 +17,12 @@ final class AppControlHandler {
         model: AppModel,
         presenter: WindowPresenter,
         requestQuit: @escaping @Sendable () -> Void = {
-            Task { @MainActor in NSApp.terminate(nil) }
+            // Wake the main run loop from the background socket thread, then schedule termination on the run loop
+            // instead of calling NSApp.terminate directly inside a main-queue callout (which deadlocks
+            // EngineProcess's main-queue exit callback during .terminateLater; see App.swift).
+            DispatchQueue.main.async {
+                RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            }
         }
     ) {
         self.model = model
@@ -375,7 +380,8 @@ final class AppControlHandler {
             }
             return MiriCLIConfig.settingsResetAllResponse(changed: changed, appliedLive: true)
 
-        case .saveRule(let rule, let existingID, let beforeIDs):
+        case .saveRule(let rule, let existingID):
+            let beforeIDs = Set(model.windowRules?.rules.map(\.id) ?? [])
             guard model.saveWindowRule(rule) else {
                 return MiriCLIConfig.errorResponse(
                     model.configurationIssue?.description ?? "Could not save window rule.")
