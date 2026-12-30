@@ -406,8 +406,8 @@ public struct MiriSettings: Equatable, Sendable {
         }
         // Not interface text: engine values.
         try set(.string(reverseSwipe ? "Reversed" : "Natural"), gesture, "direction")
-        // V1 strip swipes are horizontal. The engine otherwise takes vertical swipes with the same finger count,
-        // which macOS uses for Mission Control and App Exposé.
+        // V1 strip swipes are horizontal. Keep vertical explicitly disabled so standalone Lua builds and older
+        // engine binaries do not take vertical swipes that macOS uses for Mission Control and App Exposé.
         try set(.boolean(false), gesture, "vertical")
         try set(.boolean(stripScrolling == .window), gesture, "window_landing")
         try set(.boolean(stripScrolling == .window), ["swipe", "scroll"], "window_step")
