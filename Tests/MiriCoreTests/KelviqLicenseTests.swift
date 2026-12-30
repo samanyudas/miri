@@ -150,6 +150,13 @@ func thanksPathMapsPrimaryPreferredLanguage(languages: [String], expectedPath: S
     try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-gone")
 
     transport.setHandler { request in
+        httpResponse(for: request, status: 200, json: "not-json")
+    }
+    await #expect(throws: KelviqLicenseError.self) {
+        try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
+    }
+
+    transport.setHandler { request in
         httpResponse(for: request, status: 500, json: #"{"error":"Server unavailable"}"#)
     }
     await #expect(throws: KelviqLicenseError.rejected(statusCode: 500, message: "Server unavailable")) {

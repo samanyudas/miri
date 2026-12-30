@@ -290,13 +290,18 @@ struct KelviqLicenseDetails: Codable, Equatable, Sendable {
     }
 
     struct CustomerInfo: Codable, Equatable, Sendable {
+        let customerId: String?
+        let name: String?
         let email: String?
     }
 
+    let id: String
     let licenseKey: String
+    let activatedOn: String?
     let expiresOn: String?
     let activationUsage: Int?
     let activationLimit: Int?
+    let enabled: Bool
     let customer: CustomerInfo?
     let plan: PlanInfo?
 }
@@ -313,6 +318,11 @@ struct KelviqValidationResponse: Codable, Equatable, Sendable {
     let code: String
     let detail: String?
     let license: KelviqLicenseDetails?
+}
+
+struct KelviqDeactivationResponse: Codable, Equatable, Sendable {
+    let message: String?
+    let deactivatedAt: String?
 }
 
 /// Activated license record persisted locally and bound to this Mac's hardware UUID.
@@ -538,10 +548,10 @@ struct KelviqLicenseClient: Sendable {
             body: Body(licenseKey: trimmed, instanceId: instanceId)
         )
         // Kelviq returns 404 when the instance is already deactivated or removed on the server.
-        guard (200..<300).contains(status) || status == 404 else {
-            throw KelviqLicenseError.rejected(
-                statusCode: status, message: Self.parseErrorMessage(from: data, status: status))
+        if status == 404 {
+            return
         }
+        let _: KelviqDeactivationResponse = try decodeSuccessResponse(data: data, status: status)
     }
 
     private func requireNormalizedKey(_ licenseKey: String) throws -> String {

@@ -47,12 +47,11 @@ struct SettingsGuideTests {
         let threeFinger = checks[.threeFingerGesture]!
         #expect(threeFinger.settingsURL?.absoluteString.contains("Accessibility-Settings") == true)
 
-        guard case .setupCheck(let title, let detail) = SettingsGuideTarget(check: threeFinger) else {
-            Issue.record("Expected setupCheck target for three-finger drag conflict")
-            return
-        }
-        #expect(title == threeFinger.title)
-        #expect(!detail.isEmpty)
+        let target = SettingsGuideTarget(check: threeFinger)
+        #expect(target != nil)
+        let content = SettingsGuideContent.make(for: target!, macOSMajorVersion: 27, macOSMinorVersion: 3)
+        #expect(content.instruction.contains("Three Finger Drag"))
+        #expect(content.instruction.contains("Pointer Control"))
     }
 
     @Test func `origin prefers above Settings, then below, then top of visible screen`() {

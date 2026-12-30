@@ -306,6 +306,14 @@ import Testing
         #expect(file.chordsToRegister(for: .stop) == [Chord([.control, .command], "s")])
     }
 
+    @Test func findWindowYieldsToStopAndEngineBindings() throws {
+        let file = try shortcuts(
+            "[miri]\nstop_shortcut = \"ctrl+alt-q\"\nfind_window_shortcut = [\"ctrl+alt-q\", \"ctrl+alt-k\"]\n"
+                + "[bindings]\nwindow_focus_west = \"ctrl+alt-k\"\n")
+        #expect(file.chordsToRegister(for: .stop) == [Chord([.control, .option], "q")])
+        #expect(file.chordsToRegister(for: .findWindow).isEmpty)
+    }
+
     @Test func unknownCommandsAreIgnoredByOthersAndStopOwnership() throws {
         let file = try shortcuts("[bindings]\nwindow_missing = \"ctrl+alt-q\"\n")
         #expect(file.others.isEmpty)

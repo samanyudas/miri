@@ -290,10 +290,15 @@ struct SetupCheckerTests {
         #expect(pages.contains("Swipe between pages"))
         observation.threeFingerSwipe = 0
         observation.threeFingerDrag = true
-        guard case .problem(let drag) = status(.threeFingerGesture, observation) else {
-            Issue.record("Expected a Three Finger Drag conflict")
+        guard case .problem(let fourFinger) = status(.fourFingerGesture, observation),
+            case .problem(let drag) = status(.threeFingerGesture, observation)
+        else {
+            Issue.record("Expected four-finger and Three Finger Drag conflicts")
             return
         }
+        #expect(fourFinger.contains("disables swiping between desktops"))
+        #expect(fourFinger.contains("three fingers"))
+        #expect(fourFinger.contains("turning it off"))
         #expect(drag.contains("Three Finger Drag"))
         #expect(SetupChecker.evaluate(observation).filter(\.isBlocking).isEmpty)
     }

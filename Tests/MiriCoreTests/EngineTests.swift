@@ -665,34 +665,6 @@ struct RotatingLogTests {
     }
 }
 
-/// Compiles the sleeper once per test process, because macOS 15 kills copies of `/bin/sleep` at launch.
-private final class CompiledSleeper: @unchecked Sendable {
-    static let shared = CompiledSleeper()
-
-    let directory: URL
-    let binary: URL
-
-    private init() {
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "miri-sleeper-\(ProcessInfo.processInfo.processIdentifier)")
-        try? FileManager.default.removeItem(at: dir)
-        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let source = dir.appending(path: "sleeper.c")
-        try! Data("#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(atoi(v[1])); }\n".utf8)
-            .write(to: source)
-        let output = dir.appending(path: "sleeper")
-        let compile = try! Process.run(
-            URL(filePath: "/usr/bin/xcrun"), arguments: ["clang", "-o", output.path, source.path])
-        compile.waitUntilExit()
-        precondition(compile.terminationStatus == 0, "clang sleeper compile failed")
-        self.directory = dir
-        self.binary = output
-        atexit {
-            try? FileManager.default.removeItem(at: CompiledSleeper.shared.directory)
-        }
-    }
-}
-
 /// Runs a sleeping process under a test name, the way an engine runs either as Miri's child or after Miri dies.
 struct OrphanedEnginesTests {
     private let temp: TempDirectory
@@ -705,9 +677,17 @@ struct OrphanedEnginesTests {
         temp = try TempDirectory(prefix: "miri-orphan")
     }
 
+    /// Compiles a minimal sleeper under the test name, because macOS 15 kills copies of `/bin/sleep` at launch
+    /// even after it is signed again.
     private func executable() throws -> URL {
+        let source = temp.child("sleeper.c")
+        try Data("#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(atoi(v[1])); }\n".utf8)
+            .write(to: source)
         let executable = temp.child(name)
-        try FileManager.default.copyItem(at: CompiledSleeper.shared.binary, to: executable)
+        let compile = try Process.run(
+            URL(filePath: "/usr/bin/xcrun"), arguments: ["clang", "-o", executable.path, source.path])
+        compile.waitUntilExit()
+        try #require(compile.terminationStatus == 0)
         return executable
     }
 
@@ -775,6 +755,7 @@ private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [EngineRequest] = []
     var requests: [EngineRequest] { lock.withLock { _requests } }
+    var sendHandler: @Sendable (EngineRequest, Duration) async throws -> Void = { _, _ in }
     var streamScripts: [(events: [MiriDockEngineEvent], keepOpen: Bool, onOpen: (@Sendable () -> Void)?)] = []
     private var _terminatedStreams = 0
     var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
@@ -784,6 +765,7 @@ private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
 
     func send(_ request: EngineRequest, timeout: Duration) async throws {
         lock.withLock { _requests.append(request) }
+        try await sendHandler(request, timeout)
     }
 
     func openEventStream() -> AsyncStream<MiriDockEngineEvent> {
@@ -832,6 +814,18 @@ struct EngineClientTests {
             try await client.floatWindow(id: UInt32.max)
         }
         #expect(transport.requests.isEmpty)
+    }
+
+    @Test func focusWindowPropagatesSendTimeouts() async throws {
+        let transport = FakeEngineTransport()
+        let client = EngineClient(transport: transport)
+        try await client.focusWindow(id: 42)
+        #expect(transport.requests == [.focusWindow(id: 42)])
+
+        transport.sendHandler = { _, _ in throw EngineClientError.timedOut }
+        await #expect(throws: EngineClientError.timedOut) {
+            try await client.focusWindow(id: 42)
+        }
     }
 
     @Test(.timeLimit(.minutes(1))) func subscribeReconnectsWithBoundedBackoffAndResetsAfterEvents() async {

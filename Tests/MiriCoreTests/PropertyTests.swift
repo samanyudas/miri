@@ -345,24 +345,32 @@ struct MiriCorePropertyTests {
                 width: rng.double(in: 0...4000).rounded(),
                 height: rng.double(in: 0...3000).rounded())
 
-            // WindowPlacement.fitted: containment, dimension clamping, idempotence, and fixed point.
+            // WindowPlacement.fitted: exact edge clamping, dimension clamping, idempotence, and fixed point.
             let fitted = WindowPlacement.fitted(frame, in: visible)
-            #expect(fitted.minX >= visible.minX - eps && fitted.maxX <= visible.maxX + eps)
-            #expect(fitted.minY >= visible.minY - eps && fitted.maxY <= visible.maxY + eps)
-            #expect(abs(fitted.width - min(frame.width, visible.width)) <= eps)
-            #expect(abs(fitted.height - min(frame.height, visible.height)) <= eps)
+            let expectedWidth = min(frame.width, visible.width)
+            let expectedHeight = min(frame.height, visible.height)
+            let expectedX = min(max(frame.minX, visible.minX), visible.maxX - expectedWidth)
+            let expectedY = min(max(frame.minY, visible.minY), visible.maxY - expectedHeight)
+            #expect(abs(fitted.minX - expectedX) <= eps)
+            #expect(abs(fitted.minY - expectedY) <= eps)
+            #expect(abs(fitted.width - expectedWidth) <= eps)
+            #expect(abs(fitted.height - expectedHeight) <= eps)
             #expect(WindowPlacement.fitted(fitted, in: visible) == fitted)
             if visible.contains(frame) {
                 #expect(fitted == frame)
             }
 
-            // WindowPlacement.enforcingMinimum: size floor, top-left pin (minX, maxY), idempotence.
+            // WindowPlacement.enforcingMinimum: exact size floor, top-left pin (minX, maxY), idempotence.
             let minSize = CGSize(
                 width: rng.double(in: 50...1200).rounded(),
                 height: rng.double(in: 50...900).rounded())
             let enforced = WindowPlacement.enforcingMinimum(frame, minimum: minSize)
-            #expect(enforced.width >= minSize.width - eps && enforced.height >= minSize.height - eps)
+            let expectedMinWidth = max(frame.width, minSize.width)
+            let expectedMinHeight = max(frame.height, minSize.height)
+            #expect(abs(enforced.width - expectedMinWidth) <= eps)
+            #expect(abs(enforced.height - expectedMinHeight) <= eps)
             #expect(abs(enforced.minX - frame.minX) <= eps)
+            #expect(abs(enforced.minY - (frame.maxY - expectedMinHeight)) <= eps)
             #expect(abs(enforced.maxY - frame.maxY) <= eps)
             #expect(WindowPlacement.enforcingMinimum(enforced, minimum: minSize) == enforced)
         }
@@ -1114,6 +1122,25 @@ struct MiriCorePropertyTests {
                 }
             }
             manager.stopMonitoring()
+        }
+    }
+
+    // MARK: - SetupChecker competing-manager agreement
+
+    @Test func competingManagerLiveCheckAgreesWithFullSetupEvaluation() {
+        let bundlePool = [
+            "com.github.karinushka.paneru", "bobko.aerospace", "com.amethyst.Amethyst", "com.apple.Safari",
+        ]
+        let processPool = ["paneru", "AeroSpace", "yabai", "zsh"]
+        var rng = SplitMix64(seed: 0x5345_5455_0001 ^ Self.propSeed)
+        for _ in 0..<(100 * Self.propMultiplier) {
+            let bundles = Set(bundlePool.filter { _ in rng.bool() })
+            let procs = Set(processPool.filter { _ in rng.bool() })
+            let obs = SetupObservation.ready(runningBundleIdentifiers: bundles, runningProcessNames: procs)
+            let checkBlocking = SetupChecker.evaluate(obs).first { $0.id == .competingManagers }?.isBlocking == true
+            let liveCheck = SetupChecker.hasCompetingManager(
+                runningBundleIdentifiers: bundles, runningProcessNames: procs)
+            #expect(checkBlocking == liveCheck)
         }
     }
 
