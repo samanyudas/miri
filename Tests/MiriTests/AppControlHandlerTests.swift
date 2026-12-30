@@ -262,4 +262,62 @@ import Testing
             #expect(res.stderr.contains("requires an active license"))
         }
     }
+
+    @Test func everySettingKeyAppliesResetsAndRoundTripsThroughSettingSpec() throws {
+        let nonDefaultValues: [MiriCLISettingKey: String] = [
+            .launchAtLogin: "false",
+            .showInDock: "false",
+            .focusFollowsMouse: "true",
+            .mouseFollowsFocus: "true",
+            .autoCheckUpdates: "false",
+            .autoInstallUpdates: "true",
+            .innerGap: "18",
+            .outerGap: "20",
+            .widthPresets: "[0.3, 0.7]",
+            .newWindowWidth: "app",
+            .stackLimit: "fit",
+            .stackLayout: "full-height",
+            .maximizedWindowSide: "left",
+            .focusOnClose: "right",
+            .autoCenter: "wide",
+            .focusBorder: "true",
+            .focusBorderColor: "#112233",
+            .focusBorderWidth: "3.5",
+            .animations: "false",
+            .sharedEdgeSlices: "true",
+            .slideWindowPictures: "true",
+            .overviewPreviews: "true",
+            .dimInactiveWindows: "true",
+            .dimInactivePercent: "45",
+            .dimFloatingWindows: "true",
+            .miriDock: "false",
+            .miriDockPlacement: "top-left",
+            .miriDockVisibility: "always",
+            .miriDockHideDelayMs: "1500",
+            .miriDockDimInactive: "true",
+            .displayLayoutPolicy: "keep",
+            .portableDisplayTransfer: "true",
+            .cheatSheetHold: "false",
+            .stripGesture: "four",
+            .reverseSwipe: "true",
+            .stripScrolling: "window",
+            .swipeTarget: "focused",
+            .overviewGesture: "three",
+        ]
+        #expect(Set(nonDefaultValues.keys) == Set(MiriCLISettingKey.allCases))
+
+        let defaults = MiriSettings()
+        for key in MiriCLISettingKey.allCases {
+            var candidate = defaults
+            let raw = try #require(nonDefaultValues[key])
+            try key.apply(raw, to: &candidate)
+            if !key.isUpdaterSetting {
+                #expect(candidate != defaults, "Expected \(key.rawValue) apply(\(raw)) to change MiriSettings")
+                #expect(key.readJSONValue(from: candidate) != key.defaultJSONValue())
+                key.reset(in: &candidate)
+                #expect(candidate == defaults, "Expected \(key.rawValue) reset to restore defaults")
+                #expect(key.readJSONValue(from: candidate) == key.defaultJSONValue())
+            }
+        }
+    }
 }
