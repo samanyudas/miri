@@ -352,12 +352,7 @@ private struct PopoverActionRow: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-            .background(
-                hovered && isEnabled ? Color.primary.opacity(0.09) : .clear,
-                in: .rect(cornerRadius: 8)
-            )
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
-            .contentShape(.rect(cornerRadius: 8))
+            .modifier(PopoverHoverPill(cornerRadius: 8, hovered: hovered && isEnabled, reduceMotion: reduceMotion))
         }
         .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
         .modifier(PopoverFocusRing(cornerRadius: 8))
@@ -384,9 +379,7 @@ private struct PopoverFooterMoreLabel: View {
         .padding(.leading, 6)
         .padding(.trailing, 8)
         .padding(.vertical, 4)
-        .background(hovered ? Color.primary.opacity(0.09) : .clear, in: .rect(cornerRadius: 7))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
-        .contentShape(.rect(cornerRadius: 7))
+        .modifier(PopoverHoverPill(cornerRadius: 7, hovered: hovered, reduceMotion: reduceMotion))
         .onHover { hovered = $0 }
         .onDisappear { hovered = false }
     }
@@ -420,15 +413,26 @@ private struct PopoverFooterButton: View {
             .padding(.leading, 8)
             .padding(.trailing, 6)
             .padding(.vertical, 4)
-            .background(hovered ? Color.primary.opacity(0.09) : .clear, in: .rect(cornerRadius: 7))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
-            .contentShape(.rect(cornerRadius: 7))
+            .modifier(PopoverHoverPill(cornerRadius: 7, hovered: hovered, reduceMotion: reduceMotion))
         }
         .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
         .modifier(PopoverFocusRing(cornerRadius: 7))
         .onHover { hovered = $0 }
         .onDisappear { hovered = false }
         .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+private struct PopoverHoverPill: ViewModifier {
+    let cornerRadius: CGFloat
+    let hovered: Bool
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background(hovered ? Color.primary.opacity(0.09) : .clear, in: .rect(cornerRadius: cornerRadius))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            .contentShape(.rect(cornerRadius: cornerRadius))
     }
 }
 

@@ -181,8 +181,6 @@ private struct StripPicture: View {
 
 private struct UpdatesSettingsSection: View {
     let updater: AppUpdater
-    @State private var copiedCommand = false
-    @State private var resetCopyTask: Task<Void, Never>?
 
     var body: some View {
         SettingsSection(String(localized: "Updates")) {
@@ -226,15 +224,11 @@ private struct UpdatesSettingsSection: View {
                     detail: command,
                     monospacedDetail: true
                 ) {
-                    Button(copiedCommand ? String(localized: "Copied") : String(localized: "Copy Command")) {
+                    TransientActionButton(
+                        title: String(localized: "Copy Command"),
+                        confirmedTitle: String(localized: "Copied")
+                    ) {
                         updater.copyHomebrewUpgradeCommand()
-                        copiedCommand = true
-                        resetCopyTask?.cancel()
-                        resetCopyTask = Task {
-                            // Timer: reset the transient "Copied" button confirmation label.
-                            try? await Task.sleep(for: .seconds(2))
-                            if !Task.isCancelled { copiedCommand = false }
-                        }
                     }
                     .fixedSize()
                 }
@@ -246,11 +240,6 @@ private struct UpdatesSettingsSection: View {
                     EmptyView()
                 }
             }
-        }
-        .onDisappear {
-            resetCopyTask?.cancel()
-            resetCopyTask = nil
-            copiedCommand = false
         }
     }
 }

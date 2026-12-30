@@ -12,6 +12,7 @@ class FloatingHUDPanel: NSPanel {
         level: NSWindow.Level,
         isFloatingPanel: Bool = false,
         allowsKeyWindow: Bool = false,
+        becomesKeyOnlyIfNeeded: Bool? = nil,
         hasShadow: Bool = false,
         ignoresMouseEvents: Bool = false,
         isMovableByWindowBackground: Bool = false,
@@ -32,7 +33,7 @@ class FloatingHUDPanel: NSPanel {
         self.ignoresMouseEvents = ignoresMouseEvents
         self.level = level
         self.isMovableByWindowBackground = isMovableByWindowBackground
-        becomesKeyOnlyIfNeeded = allowsKeyWindow
+        self.becomesKeyOnlyIfNeeded = becomesKeyOnlyIfNeeded ?? allowsKeyWindow
         self.collectionBehavior = collectionBehavior
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
@@ -42,18 +43,18 @@ class FloatingHUDPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     /// Invalidates any in-flight fade-out completion without modifying `alphaValue`.
-    func cancelPendingDismiss() {
+    final func cancelPendingDismiss() {
         fadeGeneration &+= 1
     }
 
-    func prepareToShow() {
+    final func prepareToShow() {
         cancelPendingDismiss()
         alphaValue = 1.0
     }
 
     /// Fades out with generation guarding so an in-flight exit never hides a newer presentation,
     /// or orders out immediately when `animated` is false or the panel is already hidden.
-    func dismiss(
+    final func dismiss(
         animated: Bool,
         duration: TimeInterval,
         timingFunction: CAMediaTimingFunction,
@@ -174,5 +175,74 @@ final class InteractiveHUDPanel: FloatingHUDPanel {
             }
         }
         super.sendEvent(event)
+    }
+}
+
+extension FloatingHUDPanel {
+    /// Wraps a SwiftUI hosting view in a behind-window HUD `NSVisualEffectView` masked to a continuous rounded corner.
+    static func makeVisualEffectHost(
+        frame: NSRect,
+        cornerRadius: CGFloat,
+        hostingView: NSView
+    ) -> NSVisualEffectView {
+        let visualEffect = NSVisualEffectView(frame: frame)
+        visualEffect.material = .hudWindow
+        visualEffect.blendingMode = .behindWindow
+        visualEffect.state = .active
+        visualEffect.maskImage = roundedMaskImage(cornerRadius: cornerRadius)
+        visualEffect.autoresizingMask = [.width, .height]
+        visualEffect.wantsLayer = true
+        visualEffect.layer?.cornerRadius = cornerRadius
+        visualEffect.layer?.cornerCurve = .continuous
+        visualEffect.layer?.masksToBounds = true
+
+        hostingView.frame = frame
+        hostingView.autoresizingMask = [.width, .height]
+        visualEffect.addSubview(hostingView)
+        return visualEffect
+    }
+
+    private static func roundedMaskImage(cornerRadius: CGFloat) -> NSImage {
+        let edge = cornerRadius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(
+            top: cornerRadius, left: cornerRadius, bottom: cornerRadius, right: cornerRadius)
+        image.resizingMode = .stretch
+        return image
+    }
+}
+
+extension NSScreen {
+    static var preferredMain: NSScreen? { main ?? screens.first }
+}
+
+private struct HUDSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if reduceTransparency {
+            content
+                .background(Palette.content, in: shape)
+                .overlay(shape.strokeBorder(Palette.fieldRing, lineWidth: 1.5))
+        } else if #available(macOS 26.0, *) {
+            content
+                .glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Palette.groupRing, lineWidth: 1))
+        }
+    }
+}
+
+extension View {
+    func hudSurface(cornerRadius: CGFloat) -> some View {
+        modifier(HUDSurfaceModifier(cornerRadius: cornerRadius))
     }
 }

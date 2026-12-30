@@ -3,12 +3,16 @@ import SwiftUI
 
 struct SetupSettings: View {
     let model: AppModel
-    @State private var checked = false
-    @State private var resetChecked: Task<Void, Never>?
 
     var body: some View {
         SettingsPage(title: String(localized: "Setup")) {
-            Button(checked ? "Checked" : "Check Again", systemImage: checked ? "checkmark" : "arrow.clockwise") {
+            // The button says Checked for a moment, so a check that changed nothing still shows it ran.
+            TransientActionButton(
+                title: String(localized: "Check Again"),
+                confirmedTitle: String(localized: "Checked"),
+                systemImage: "arrow.clockwise",
+                confirmedSystemImage: "checkmark"
+            ) {
                 model.refreshSetup()
                 let count = model.setupReviewCount
                 AccessibilityNotification.Announcement(
@@ -17,15 +21,6 @@ struct SetupSettings: View {
                         // The catalog holds the singular and plural forms.
                         : String(localized: "Checked. \(count) setup issues.")
                 ).post()
-                // The button says Checked for a moment, so a check that changed nothing still shows it ran.
-                checked = true
-                // A second press restarts the two seconds instead of ending them early.
-                resetChecked?.cancel()
-                resetChecked = Task {
-                    // Timer: restore "Check Again" label after transient "Checked" confirmation.
-                    try? await Task.sleep(for: .seconds(2))
-                    if !Task.isCancelled { checked = false }
-                }
             }
         } content: {
             if !model.startBlockers.isEmpty {
@@ -54,11 +49,6 @@ struct SetupSettings: View {
             }
         }
         .onAppear { model.refreshSetup() }
-        .onDisappear {
-            resetChecked?.cancel()
-            resetChecked = nil
-            checked = false
-        }
     }
 }
 

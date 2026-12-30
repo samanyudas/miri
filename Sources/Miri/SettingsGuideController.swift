@@ -8,11 +8,11 @@ import SwiftUI
 /// and closing automatically once the setting is resolved or System Settings closes.
 final class SettingsGuideController {
     private static let settingsBundleID = "com.apple.systempreferences"
-    private static let pollInterval: TimeInterval = 0.25
+    private static let pollInterval: Duration = .milliseconds(250)
     private static let coldLaunchTimeout: TimeInterval = 10
 
     private var panel: FloatingHUDPanel?
-    private var pollTimer: Timer?
+    private var pollTask: Task<Void, Never>?
     private var moveObserver: NSObjectProtocol?
     private var startedAt = Date.distantPast
     private var sawSettingsWindow = false
@@ -52,16 +52,15 @@ final class SettingsGuideController {
             }
         }
 
-        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] timer in
-            guard let self else {
-                timer.invalidate()
-                return
-            }
-            MainActor.assumeIsolated { self.poll() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        pollTimer = timer
         poll()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                // Poll: track System Settings window position and permission resolution while the guide is shown.
+                try? await Task.sleep(for: Self.pollInterval)
+                guard !Task.isCancelled, let self, self.panel != nil else { return }
+                self.poll()
+            }
+        }
     }
 
     static func makePanel(
@@ -85,8 +84,8 @@ final class SettingsGuideController {
     }
 
     func close() {
-        pollTimer?.invalidate()
-        pollTimer = nil
+        pollTask?.cancel()
+        pollTask = nil
         if let moveObserver {
             NotificationCenter.default.removeObserver(moveObserver)
             self.moveObserver = nil
@@ -125,8 +124,7 @@ final class SettingsGuideController {
         if !userMoved {
             let screen =
                 NSScreen.screens.first { $0.frame.intersects(settingsFrame) }
-                ?? NSScreen.main
-                ?? NSScreen.screens.first
+                ?? NSScreen.preferredMain
             if let visible = screen?.visibleFrame {
                 let origin = SettingsGuidePlacement.origin(
                     settings: settingsFrame, visible: visible, panel: panel.frame.size, preferBottom: preferBottom)
@@ -221,27 +219,7 @@ private struct SettingsGuideView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(width: bundleURL != nil ? 496 : 440, alignment: .leading)
-        .modifier(GuideSurfaceModifier())
-    }
-}
-
-private struct GuideSurfaceModifier: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        if reduceTransparency {
-            content
-                .background(Palette.content, in: shape)
-                .overlay(shape.strokeBorder(Palette.fieldRing, lineWidth: 1.5))
-        } else if #available(macOS 26.0, *) {
-            content
-                .glassEffect(.regular, in: shape)
-        } else {
-            content
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Palette.groupRing, lineWidth: 1))
-        }
+        .hudSurface(cornerRadius: 16)
     }
 }
 

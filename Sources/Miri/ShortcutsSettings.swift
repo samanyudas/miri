@@ -625,8 +625,8 @@ private struct ShortcutExceptionsPopover: View {
         }
         .padding(14)
         .frame(width: 290)
-        .onAppear {
-            if installedApps.isEmpty { installedApps = InstalledApp.allInstalled() }
+        .task {
+            if installedApps.isEmpty { installedApps = await InstalledApp.loadAllInstalled() }
         }
     }
 

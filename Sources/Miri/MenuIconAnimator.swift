@@ -55,7 +55,7 @@ import QuartzCore
     }
 
     private func startDriver() {
-        if let screen = NSScreen.main ?? NSScreen.screens.first {
+        if let screen = NSScreen.preferredMain {
             let link = screen.displayLink(target: displayLinkTarget, selector: #selector(DisplayLinkTarget.tick(_:)))
             link.add(to: .main, forMode: .common)
             displayLink = link

@@ -2,7 +2,6 @@ import AppKit
 import MiriCore
 
 /// Dispatches local `miri` CLI control requests onto `AppModel` and `WindowPresenter` on the main actor.
-@MainActor
 final class AppControlHandler {
     private static let lifecycleBudget: Duration = .seconds(4)
     private static let lifecyclePollStep: Duration = .milliseconds(50)

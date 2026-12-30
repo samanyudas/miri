@@ -3,7 +3,7 @@ import MiriCore
 import ServiceManagement
 
 extension AppModel {
-    private func presentSettingsGuide(target: SettingsGuideTarget, isResolved: @escaping @MainActor () -> Bool) {
+    private func presentSettingsGuide(target: SettingsGuideTarget, isResolved: @escaping () -> Bool) {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         settingsGuide.show(
             target: target,

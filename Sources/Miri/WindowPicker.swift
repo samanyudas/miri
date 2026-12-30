@@ -38,22 +38,10 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         }
         guard case .running(let pid) = model.engineState else { return }
 
-        let panel = PickerPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
+        let bounds = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight)
+        let panel = PickerPanel(contentRect: bounds)
         panel.title = String(localized: "Find a Window")
         panel.setAccessibilityIdentifier("miri.picker.panel")
-        panel.level = .floating
-        panel.isFloatingPanel = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.delegate = self
 
         let session = PickerSession(
@@ -86,25 +74,11 @@ final class WindowPicker: NSObject, NSWindowDelegate {
                 self.focusSearchFieldIfReady(in: panel)
             }
         )
-        let bounds = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight)
-        let visualEffect = NSVisualEffectView(frame: bounds)
-        visualEffect.material = .hudWindow
-        visualEffect.blendingMode = .behindWindow
-        visualEffect.state = .active
-        visualEffect.maskImage = Self.roundedMaskImage(cornerRadius: Self.cornerRadius)
-        visualEffect.autoresizingMask = [.width, .height]
-        visualEffect.wantsLayer = true
-        visualEffect.layer?.cornerRadius = Self.cornerRadius
-        visualEffect.layer?.cornerCurve = .continuous
-        visualEffect.layer?.masksToBounds = true
-
         let hostingView = FirstMouseHostingView(rootView: rootView)
-        hostingView.frame = bounds
-        hostingView.autoresizingMask = [.width, .height]
-        visualEffect.addSubview(hostingView)
-        panel.contentView = visualEffect
+        panel.contentView = FloatingHUDPanel.makeVisualEffectHost(
+            frame: bounds, cornerRadius: Self.cornerRadius, hostingView: hostingView)
 
-        if let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+        if let area = NSScreen.preferredMain?.visibleFrame {
             panel.setFrameOrigin(
                 NSPoint(
                     x: round(area.midX - panel.frame.width / 2),
@@ -155,19 +129,6 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         panel?.orderOut(nil)
     }
 
-    private static func roundedMaskImage(cornerRadius: CGFloat) -> NSImage {
-        let edge = cornerRadius * 2 + 1
-        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(
-            top: cornerRadius, left: cornerRadius, bottom: cornerRadius, right: cornerRadius)
-        image.resizingMode = .stretch
-        return image
-    }
-
     private func focus(_ window: WindowSearch.Window, enginePid: Int32) {
         close()
         guard model.engineState == .running(pid: enginePid) else { return }
@@ -205,7 +166,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         }
     }
 
-    private final class PickerPanel: NSPanel {
+    private final class PickerPanel: FloatingHUDPanel {
         var cancel: () -> Void = {}
         var moveSelection: (Int) -> Void = { _ in }
         var toggleGrouping: () -> Void = {}
@@ -213,8 +174,16 @@ final class WindowPicker: NSObject, NSWindowDelegate {
         var floatSelected: () -> Void = {}
         var quickJump: (Int) -> Void = { _ in }
 
-        override var canBecomeKey: Bool { true }
-        override var canBecomeMain: Bool { false }
+        init(contentRect: NSRect) {
+            super.init(
+                contentRect: contentRect,
+                level: .floating,
+                isFloatingPanel: true,
+                allowsKeyWindow: true,
+                becomesKeyOnlyIfNeeded: false,
+                hasShadow: true,
+                collectionBehavior: [.moveToActiveSpace, .fullScreenAuxiliary, .transient])
+        }
 
         override func cancelOperation(_ sender: Any?) { cancel() }
 
@@ -322,6 +291,7 @@ private enum PickerListMode: Equatable {
     private(set) var previewWindowId: Int32?
 
     private var search: WindowSearch?
+    private var peerColumnsByDisplay: [String?: [[WindowSearch.Window]]] = [:]
     private var displayBounds: [(name: String, frame: CGRect, isMain: Bool)] = []
     private var thumbnailCache: [Int32: NSImage] = [:]
     private var thumbnailTask: Task<Void, Never>?
@@ -353,6 +323,7 @@ private enum PickerListMode: Equatable {
             let state = try await client.queryState()
             guard !Task.isCancelled else { return }
             search = WindowSearch(state: state, excludingBundle: Bundle.main.bundleIdentifier)
+            peerColumnsByDisplay = buildPeerColumns(for: search?.matching("") ?? [])
             totalWindowCount = search?.totalCount ?? 0
             failed = false
         } catch {
@@ -361,6 +332,7 @@ private enum PickerListMode: Equatable {
             let line = "Miri: picker queryState failed: \(detail)\n"  // Not interface text
             log.append(Data(line.utf8))
             search = nil
+            peerColumnsByDisplay = [:]
             totalWindowCount = 0
             failed = true
         }
@@ -434,12 +406,18 @@ private enum PickerListMode: Equatable {
     }
 
     func peerColumns(for window: WindowSearch.Window) -> [[WindowSearch.Window]] {
-        let all = search?.matching("") ?? []
-        let targetDisplay = displayName(for: window)
-        let tiledPeers = all.filter { !$0.floating && !$0.minimized && displayName(for: $0) == targetDisplay }
-        let grouped = Dictionary(grouping: tiledPeers) { $0.column ?? 0 }
-        return grouped.keys.sorted().compactMap { col in
-            grouped[col]?.sorted { ($0.stackRow ?? 0) < ($1.stackRow ?? 0) }
+        peerColumnsByDisplay[displayName(for: window)] ?? []
+    }
+
+    private func buildPeerColumns(for windows: [WindowSearch.Window]) -> [String?: [[WindowSearch.Window]]] {
+        let tiledByDisplay = Dictionary(grouping: windows.filter { !$0.floating && !$0.minimized }) {
+            displayName(for: $0)
+        }
+        return tiledByDisplay.mapValues { peers in
+            let byColumn = Dictionary(grouping: peers) { $0.column ?? 0 }
+            return byColumn.keys.sorted().compactMap { col in
+                byColumn[col]?.sorted { ($0.stackRow ?? 0) < ($1.stackRow ?? 0) }
+            }
         }
     }
 
@@ -809,45 +787,36 @@ private struct WindowPickerView: View {
 
     @ViewBuilder private func locationPill(for window: WindowSearch.Window) -> some View {
         if window.minimized {
-            Text("Minimized")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Palette.secondaryText)
-                .padding(.horizontal, 6)
-                .frame(height: 19)
-                .background(Palette.chip, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(Palette.groupRing, lineWidth: 0.5)
-                )
+            pickerPill(
+                String(localized: "Minimized"), foreground: Palette.secondaryText, background: Palette.chip,
+                border: Palette.groupRing)
         } else if window.floating {
-            Text("Floating")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Palette.orange)
-                .padding(.horizontal, 6)
-                .frame(height: 19)
-                .background(Palette.warningTint, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(Palette.warningBorder, lineWidth: 0.5)
-                )
+            pickerPill(
+                String(localized: "Floating"), foreground: Palette.orange, background: Palette.warningTint,
+                border: Palette.warningBorder)
         } else if let col = window.column {
             let isSecondary = session.isSecondaryDisplay(for: window)
             let label = columnBadgeLabel(window: window, column: col, includeDisplay: isSecondary)
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(isSecondary ? Palette.accentText : Palette.secondaryText)
-                .padding(.horizontal, 6)
-                .frame(height: 19)
-                .background(
-                    isSecondary ? Palette.accentTint : Palette.chip,
-                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(isSecondary ? .clear : Palette.groupRing, lineWidth: 0.5)
-                )
+            pickerPill(
+                label,
+                foreground: isSecondary ? Palette.accentText : Palette.secondaryText,
+                background: isSecondary ? Palette.accentTint : Palette.chip,
+                border: isSecondary ? .clear : Palette.groupRing,
+                monospacedDigits: true)
         }
+    }
+
+    private func pickerPill(
+        _ text: String, foreground: Color, background: Color, border: Color, monospacedDigits: Bool = false
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        let label = Text(text).font(.system(size: 10.5, weight: .medium))
+        return (monospacedDigits ? label.monospacedDigit() : label)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 6)
+            .frame(height: 19)
+            .background(background, in: shape)
+            .overlay(shape.strokeBorder(border, lineWidth: 0.5))
     }
 
     private func previewPane(for window: WindowSearch.Window) -> some View {

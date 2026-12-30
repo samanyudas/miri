@@ -45,35 +45,20 @@ struct InstalledApp: Identifiable, Hashable {
         return InstalledApp(bundleID: bundleID, name: bundleID, path: nil)
     }
 
-    static func allInstalled() -> [InstalledApp] {
+    static func loadAllInstalled() async -> [InstalledApp] {
         let ownBundleID = Bundle.main.bundleIdentifier
         var byID: [String: InstalledApp] = [:]
 
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             guard let bundleID = app.bundleIdentifier, bundleID != ownBundleID else { continue }
             let path = app.bundleURL?.path
-            let name = app.localizedName ?? app.bundleURL.flatMap(displayName(for:)) ?? bundleID
+            let name = app.localizedName ?? app.bundleURL.flatMap(Self.displayName(for:)) ?? bundleID
             byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: path)
         }
 
-        let roots = [
-            URL(fileURLWithPath: "/Applications"),  // Not interface text
-            URL(fileURLWithPath: "/System/Applications"),  // Not interface text
-            URL(fileURLWithPath: "/System/Applications/Utilities"),  // Not interface text
-            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"),  // Not interface text
-        ]
-        for root in roots {
-            guard
-                let items = try? FileManager.default.contentsOfDirectory(
-                    at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-            else { continue }
-            for url in items where url.pathExtension == "app" {
-                guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier,
-                    bundleID != ownBundleID, byID[bundleID] == nil
-                else { continue }
-                let name = displayName(for: url) ?? bundleID
-                byID[bundleID] = InstalledApp(bundleID: bundleID, name: name, path: url.path)
-            }
+        let scanned = await scanApplicationBundles(ownBundleID: ownBundleID, existingIDs: Set(byID.keys))
+        for entry in scanned where byID[entry.bundleID] == nil {
+            byID[entry.bundleID] = InstalledApp(bundleID: entry.bundleID, name: entry.name, path: entry.path)
         }
         for (bundleID, app) in byID {
             resolvedCache[bundleID] = app
@@ -81,7 +66,36 @@ struct InstalledApp: Identifiable, Hashable {
         return byID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    private static func displayName(for url: URL) -> String? {
+    @concurrent
+    private static func scanApplicationBundles(
+        ownBundleID: String?, existingIDs: Set<String>
+    ) async -> [(bundleID: String, name: String, path: String)] {
+        let roots = [
+            URL(fileURLWithPath: "/Applications"),  // Not interface text
+            URL(fileURLWithPath: "/System/Applications"),  // Not interface text
+            URL(fileURLWithPath: "/System/Applications/Utilities"),  // Not interface text
+            FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications"),  // Not interface text
+        ]
+        var seen = existingIDs
+        var results: [(bundleID: String, name: String, path: String)] = []
+        for root in roots {
+            guard !Task.isCancelled else { return results }
+            guard
+                let items = try? FileManager.default.contentsOfDirectory(
+                    at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+            else { continue }
+            for url in items where url.pathExtension == "app" {
+                guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier,
+                    bundleID != ownBundleID, seen.insert(bundleID).inserted
+                else { continue }
+                let name = displayName(for: url) ?? bundleID
+                results.append((bundleID: bundleID, name: name, path: url.path))
+            }
+        }
+        return results
+    }
+
+    nonisolated private static func displayName(for url: URL) -> String? {
         if let bundle = Bundle(url: url) {
             for dictionary in [bundle.localizedInfoDictionary, bundle.infoDictionary] {
                 if let display = dictionary?["CFBundleDisplayName"] as? String, !display.isEmpty {

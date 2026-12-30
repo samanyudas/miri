@@ -1,6 +1,58 @@
 import MiriCore
 import SwiftUI
 
+struct LicenseStatusBanners: View {
+    let license: LicenseManager
+    let deepLink: LicenseDeepLinkHandler
+    var showCleanupFallback = false
+    @Environment(\.presenter) private var presenter
+
+    private var displayedNotice: LicenseNotice? { deepLink.notice ?? license.notice }
+
+    var body: some View {
+        Group {
+            if let replacement = deepLink.pendingReplacement {
+                LicenseReplacementBanner(
+                    replacement: replacement,
+                    isBusy: license.isBusy,
+                    onConfirm: {
+                        deepLink.confirmReplacement(
+                            license: license,
+                            onActivationSucceeded: { presenter?.presentAfterDeepLinkActivation() }
+                        )
+                    },
+                    onCancel: { deepLink.cancelReplacement() }
+                )
+            }
+            if let notice = displayedNotice {
+                Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {
+                    if license.cleanupPending && deepLink.notice == nil {
+                        Button("Try Again") {
+                            license.retryCleanup()
+                        }
+                    }
+                }
+            } else if showCleanupFallback && license.cleanupPending {
+                Banner(
+                    kind: .warning,
+                    title: String(localized: "Could not clear saved license"),
+                    detail: String(
+                        localized:
+                            "Miri could not remove the old license file from this Mac. Try again to enter a new key."
+                    )
+                ) {
+                    Button("Try Again") {
+                        license.retryCleanup()
+                    }
+                }
+            }
+        }
+        .onChange(of: license.notice) { _, newValue in
+            if newValue != nil { deepLink.clearNotice() }
+        }
+    }
+}
+
 struct ConfigurationIssueNotice: View {
     let model: AppModel
 

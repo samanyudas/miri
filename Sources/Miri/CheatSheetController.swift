@@ -131,21 +131,8 @@ final class CheatSheetController {
 
         let size = measuredSize(for: state, hostingView: hostingView, visibleFrame: visibleFrame)
         let bounds = NSRect(origin: .zero, size: size)
-
-        let visualEffect = NSVisualEffectView(frame: bounds)
-        visualEffect.material = .hudWindow
-        visualEffect.blendingMode = .behindWindow
-        visualEffect.state = .active
-        visualEffect.maskImage = roundedMaskImage(cornerRadius: CheatSheetChrome.cornerRadius)
-        visualEffect.autoresizingMask = [.width, .height]
-        visualEffect.wantsLayer = true
-        visualEffect.layer?.cornerRadius = CheatSheetChrome.cornerRadius
-        visualEffect.layer?.cornerCurve = .continuous
-        visualEffect.layer?.masksToBounds = true
-
-        hostingView.frame = bounds
-        hostingView.autoresizingMask = [.width, .height]
-        visualEffect.addSubview(hostingView)
+        let visualEffect = FloatingHUDPanel.makeVisualEffectHost(
+            frame: bounds, cornerRadius: CheatSheetChrome.cornerRadius, hostingView: hostingView)
 
         let panel = FloatingHUDPanel(
             contentRect: bounds,
@@ -168,7 +155,7 @@ final class CheatSheetController {
         viewState.mode = nextMode
         viewState.shouldAnimate = shouldAnimate
 
-        let screen = Self.targetScreen()
+        let screen = NSScreen.preferredMain
         let components = ensurePanel(visibleFrame: screen?.visibleFrame)
         let panel = components.panel
         panel.ignoresMouseEvents = stateMachine.ignoresMouseEvents
@@ -247,7 +234,7 @@ final class CheatSheetController {
         hostingView: FirstMouseHostingView<CheatSheetView>,
         screen: NSScreen? = nil
     ) {
-        let activeScreen = screen ?? panel.screen ?? Self.targetScreen()
+        let activeScreen = screen ?? panel.screen ?? NSScreen.preferredMain
         let visibleFrame = activeScreen?.visibleFrame
         let size = Self.measuredSize(for: viewState, hostingView: hostingView, visibleFrame: visibleFrame)
         let bounds = NSRect(origin: .zero, size: size)
@@ -339,22 +326,5 @@ final class CheatSheetController {
         if !panel.frame.contains(NSEvent.mouseLocation) {
             dismiss()
         }
-    }
-
-    private static func targetScreen() -> NSScreen? {
-        NSScreen.main ?? NSScreen.screens.first
-    }
-
-    private static func roundedMaskImage(cornerRadius: CGFloat) -> NSImage {
-        let edge = cornerRadius * 2 + 1
-        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(
-            top: cornerRadius, left: cornerRadius, bottom: cornerRadius, right: cornerRadius)
-        image.resizingMode = .stretch
-        return image
     }
 }
