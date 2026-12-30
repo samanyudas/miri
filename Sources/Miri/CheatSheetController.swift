@@ -3,25 +3,13 @@ import MiriCore
 import QuartzCore
 import SwiftUI
 
-struct CheatSheetHost {
-    let isEngineRunning: () -> Bool
-    let settings: () -> MiriSettings
-    let shortcuts: () -> Shortcuts?
-    let keyLayout: () -> KeyLayout
-    let frontmostBundleID: () -> String?
-    let reduceMotion: () -> Bool
-    let isVoiceOverEnabled: () -> Bool
-    let isRecordingShortcut: () -> Bool
-    let setTransientEscape: ((() -> Void)?) -> Void
-}
-
 /// Manages the non-activating floating shortcut cheat sheet HUD for both hold-`⌃⌥` and toggle (`⌃⌥/`) triggers.
 final class CheatSheetController {
     /// Stable window title matched by `verify-miri capture --cheat-sheet` across all languages.
     // Not interface text
     static let windowTitle = "Miri Shortcut Cheat Sheet"
 
-    private let host: CheatSheetHost
+    private weak var model: AppModel?
     private let viewState = CheatSheetViewState()
     private var stateMachine = CheatSheetStateMachine()
     private var panel: FloatingHUDPanel?
@@ -31,10 +19,12 @@ final class CheatSheetController {
     private var localMouseMonitor: Any?
 
     var isVisible: Bool { stateMachine.isVisible }
-    private var shouldAnimate: Bool { host.settings().animations && !host.reduceMotion() }
+    private var settings: MiriSettings { model?.settings ?? MiriSettings() }
+    private var isEngineRunning: Bool { model?.engineState.isRunning ?? false }
+    private var shouldAnimate: Bool { settings.animations && !(model?.reduceMotion ?? false) }
 
-    init(host: CheatSheetHost) {
-        self.host = host
+    init(model: AppModel) {
+        self.model = model
     }
 
     isolated deinit {
@@ -44,7 +34,7 @@ final class CheatSheetController {
     // MARK: - Triggers
 
     func toggle() {
-        let running = host.isEngineRunning()
+        let running = isEngineRunning
         let wasVisible = stateMachine.isVisible
         stateMachine.toggle(isEngineRunning: running)
         applyStateMachineTransition(wasVisible: wasVisible, animated: running)
@@ -56,10 +46,10 @@ final class CheatSheetController {
             visible: visible,
             shift: shift,
             command: command,
-            isEngineRunning: host.isEngineRunning(),
-            holdEnabled: host.settings().cheatSheetHold,
-            isVoiceOverEnabled: host.isVoiceOverEnabled(),
-            isRecordingShortcut: host.isRecordingShortcut())
+            isEngineRunning: isEngineRunning,
+            holdEnabled: settings.cheatSheetHold,
+            isVoiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled,
+            isRecordingShortcut: model?.isRecordingShortcut ?? false)
         guard changed else { return }
         applyStateMachineTransition(wasVisible: wasVisible, animated: true)
     }
@@ -71,10 +61,10 @@ final class CheatSheetController {
     func sync() {
         let wasVisible = stateMachine.isVisible
         let changed = stateMachine.sync(
-            isEngineRunning: host.isEngineRunning(),
-            holdEnabled: host.settings().cheatSheetHold,
-            isVoiceOverEnabled: host.isVoiceOverEnabled(),
-            isRecordingShortcut: host.isRecordingShortcut())
+            isEngineRunning: isEngineRunning,
+            holdEnabled: settings.cheatSheetHold,
+            isVoiceOverEnabled: NSWorkspace.shared.isVoiceOverEnabled,
+            isRecordingShortcut: model?.isRecordingShortcut ?? false)
         if changed {
             applyStateMachineTransition(wasVisible: wasVisible, animated: false)
             return
@@ -84,7 +74,7 @@ final class CheatSheetController {
 
     func refreshIfVisible() {
         guard let currentMode = stateMachine.mode else { return }
-        guard host.isEngineRunning() else {
+        guard isEngineRunning else {
             dismiss(animated: false)
             return
         }
@@ -244,11 +234,11 @@ final class CheatSheetController {
     }
 
     private func currentLayout() -> CheatSheetLayout {
-        guard let shortcuts = host.shortcuts() else { return .empty }
+        guard let shortcuts = model?.shortcuts else { return .empty }
         return CheatSheetLayout.build(
             shortcuts: shortcuts,
-            layout: host.keyLayout(),
-            frontmostBundleID: host.frontmostBundleID())
+            layout: model?.keyLayout ?? KeyLayout.current,
+            frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     }
 
     private func resizeAndCenter(
@@ -308,7 +298,7 @@ final class CheatSheetController {
     }
 
     private func installToggleDismissHandlers() {
-        host.setTransientEscape { [weak self] in
+        model?.applicationShortcuts.setTransientEscape { [weak self] in
             self?.dismiss()
         }
         if globalMouseMonitor == nil {
@@ -333,7 +323,7 @@ final class CheatSheetController {
     }
 
     private func removeToggleDismissHandlers() {
-        host.setTransientEscape(nil)
+        model?.applicationShortcuts.setTransientEscape(nil)
         if let globalMouseMonitor {
             NSEvent.removeMonitor(globalMouseMonitor)
             self.globalMouseMonitor = nil

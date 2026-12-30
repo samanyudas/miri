@@ -13,6 +13,13 @@ public enum MiriLicenseKey {
     public static func hasValidPrefix(_ raw: String) -> Bool {
         normalized(raw).uppercased().hasPrefix(requiredPrefix)
     }
+
+    /// Formats a license key as `MIR-...1234` for UI display.
+    public static func masked(_ raw: String) -> String {
+        let trimmed = normalized(raw)
+        guard trimmed.count > 8 else { return trimmed }
+        return "\(trimmed.prefix(4))...\(trimmed.suffix(4))"
+    }
 }
 
 /// Target Kelviq API environment. Defaults to `.sandbox` unless `KELVIQ_ENV=production`.
@@ -64,12 +71,12 @@ public enum MiriLicensePlan: String, CaseIterable, Codable, Equatable, Sendable 
 }
 
 enum KelviqCheckoutLinks {
-    public static let sandboxProductID = "f7100fa2-a623-4e3e-a38d-4ba29e9ba11a"
-    public static let productionProductID = "6c422dee-3d58-4055-bed4-bd5f48bc4f12"
-    public static let thanksBaseURL = AppIdentity.staticURL("https://miriwm.app")
+    static let sandboxProductID = "f7100fa2-a623-4e3e-a38d-4ba29e9ba11a"
+    static let productionProductID = "6c422dee-3d58-4055-bed4-bd5f48bc4f12"
+    static let thanksBaseURL = AppIdentity.staticURL("https://miriwm.app")
 
     /// Generates a 128-bit random order token matching the license portal's `ord-[0-9a-f]{32}` contract.
-    public static func makeOrderID() -> String {
+    static func makeOrderID() -> String {
         let hex = Array("0123456789abcdef".utf8)
         var rng = SystemRandomNumberGenerator()
         var bytes = Array("ord-".utf8)
@@ -83,7 +90,7 @@ enum KelviqCheckoutLinks {
     }
 
     /// Maps the primary preferred language to a localized miriwm.app `/thanks/` path when supported.
-    public static func thanksPath(forPreferredLanguages preferredLanguages: [String]) -> String {
+    static func thanksPath(forPreferredLanguages preferredLanguages: [String]) -> String {
         guard let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines),
             !first.isEmpty
         else {
@@ -111,7 +118,7 @@ enum KelviqCheckoutLinks {
         }
     }
 
-    public static func thanksURL(
+    static func thanksURL(
         orderID: String,
         preferredLanguages: [String] = Locale.preferredLanguages,
         baseURL: URL = thanksBaseURL
@@ -123,7 +130,7 @@ enum KelviqCheckoutLinks {
         return components.url
     }
 
-    public static func checkoutURL(
+    static func checkoutURL(
         for plan: MiriLicensePlan,
         environment: KelviqEnvironment,
         productID: String? = nil,
@@ -240,11 +247,11 @@ protocol KelviqHTTPTransport: Sendable {
 struct URLSessionKelviqTransport: KelviqHTTPTransport {
     private let session: URLSession
 
-    public init(session: URLSession = .shared) {
+    init(session: URLSession = .shared) {
         self.session = session
     }
 
-    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw KelviqLicenseError.invalidResponse
@@ -260,7 +267,7 @@ enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
     case rejected(statusCode: Int, message: String)
     case network(String)
 
-    public var errorDescription: String? {
+    var errorDescription: String? {
         switch self {
         case .missingAPIKey:
             String(localized: "This build is missing license configuration.")
@@ -277,59 +284,26 @@ enum KelviqLicenseError: Error, LocalizedError, Equatable, Sendable {
 }
 
 struct KelviqLicenseDetails: Codable, Equatable, Sendable {
-    public struct PlanInfo: Codable, Equatable, Sendable {
-        public let identifier: String
-        public let name: String
-
-        public init(identifier: String, name: String) {
-            self.identifier = identifier
-            self.name = name
-        }
+    struct PlanInfo: Codable, Equatable, Sendable {
+        let identifier: String
+        let name: String
     }
 
-    public struct CustomerInfo: Codable, Equatable, Sendable {
-        public let customerId: String?
-        public let name: String?
-        public let email: String?
-
-        public init(customerId: String? = nil, name: String? = nil, email: String? = nil) {
-            self.customerId = customerId
-            self.name = name
-            self.email = email
-        }
+    struct CustomerInfo: Codable, Equatable, Sendable {
+        let customerId: String?
+        let name: String?
+        let email: String?
     }
 
-    public let id: String
-    public let licenseKey: String
-    public let activatedOn: String?
-    public let expiresOn: String?
-    public let activationUsage: Int?
-    public let activationLimit: Int?
-    public let enabled: Bool
-    public let customer: CustomerInfo?
-    public let plan: PlanInfo?
-
-    public init(
-        id: String,
-        licenseKey: String,
-        activatedOn: String? = nil,
-        expiresOn: String? = nil,
-        activationUsage: Int? = nil,
-        activationLimit: Int? = nil,
-        enabled: Bool = true,
-        customer: CustomerInfo? = nil,
-        plan: PlanInfo? = nil
-    ) {
-        self.id = id
-        self.licenseKey = licenseKey
-        self.activatedOn = activatedOn
-        self.expiresOn = expiresOn
-        self.activationUsage = activationUsage
-        self.activationLimit = activationLimit
-        self.enabled = enabled
-        self.customer = customer
-        self.plan = plan
-    }
+    let id: String
+    let licenseKey: String
+    let activatedOn: String?
+    let expiresOn: String?
+    let activationUsage: Int?
+    let activationLimit: Int?
+    let enabled: Bool
+    let customer: CustomerInfo?
+    let plan: PlanInfo?
 }
 
 struct KelviqActivationResponse: Codable, Equatable, Sendable {
@@ -471,9 +445,7 @@ public struct StoredLicense: Codable, Equatable, Sendable {
     }
 
     public var maskedKey: String {
-        let trimmed = MiriLicenseKey.normalized(licenseKey)
-        guard trimmed.count > 8 else { return trimmed }
-        return "\(trimmed.prefix(4))...\(trimmed.suffix(4))"
+        MiriLicenseKey.masked(licenseKey)
     }
 }
 
@@ -514,11 +486,11 @@ public enum LicenseAccessState: Equatable, Sendable {
 /// Client for Kelviq's license activation, validation, and deactivation endpoints.
 /// Uses a Client API Key, which Kelviq documents as safe for distributed desktop apps.
 struct KelviqLicenseClient: Sendable {
-    public let environment: KelviqEnvironment
-    public let clientAPIKey: String
+    let environment: KelviqEnvironment
+    let clientAPIKey: String
     private let transport: any KelviqHTTPTransport
 
-    public init(
+    init(
         environment: KelviqEnvironment,
         clientAPIKey: String,
         transport: any KelviqHTTPTransport = URLSessionKelviqTransport()
@@ -528,7 +500,7 @@ struct KelviqLicenseClient: Sendable {
         self.transport = transport
     }
 
-    public func activate(
+    func activate(
         licenseKey: String,
         instanceName: String,
         metadata: [String: String] = [:]
@@ -546,7 +518,7 @@ struct KelviqLicenseClient: Sendable {
         return try decodeSuccessResponse(data: data, status: status)
     }
 
-    public func validate(licenseKey: String, instanceId: String) async throws -> KelviqValidationResponse {
+    func validate(licenseKey: String, instanceId: String) async throws -> KelviqValidationResponse {
         let trimmed = try requireNormalizedKey(licenseKey)
         struct Body: Encodable {
             let licenseKey: String
@@ -565,7 +537,7 @@ struct KelviqLicenseClient: Sendable {
         return try decodeSuccessResponse(data: data, status: status)
     }
 
-    public func deactivate(licenseKey: String, instanceId: String) async throws -> KelviqDeactivationResponse {
+    func deactivate(licenseKey: String, instanceId: String) async throws -> KelviqDeactivationResponse {
         let trimmed = try requireNormalizedKey(licenseKey)
         struct Body: Encodable {
             let licenseKey: String

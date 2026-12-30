@@ -79,19 +79,19 @@ struct DefaultBinding: Sendable {
             DefaultBinding(
                 LocalizedStringResource("Focus display left"), "window_focusdisplay_west",
                 ctrlAlt("leftarrow", .command),
-                ctrlAlt("h", .command), ctrlAlt("a", .command), version: 5),
+                ctrlAlt("h", .command), ctrlAlt("a", .command)),
             DefaultBinding(
                 LocalizedStringResource("Focus display right"), "window_focusdisplay_east",
                 ctrlAlt("rightarrow", .command),
-                ctrlAlt("l", .command), ctrlAlt("d", .command), version: 5),
+                ctrlAlt("l", .command), ctrlAlt("d", .command)),
             DefaultBinding(
                 LocalizedStringResource("Focus display above"), "window_focusdisplay_north",
                 ctrlAlt("uparrow", .command),
-                ctrlAlt("k", .command), ctrlAlt("w", .command), version: 2),
+                ctrlAlt("k", .command), ctrlAlt("w", .command)),
             DefaultBinding(
                 LocalizedStringResource("Focus display below"), "window_focusdisplay_south",
                 ctrlAlt("downarrow", .command),
-                ctrlAlt("j", .command), ctrlAlt("s", .command), version: 2),
+                ctrlAlt("j", .command), ctrlAlt("s", .command)),
         ]
         + (1...9).map {
             DefaultBinding(LocalizedStringResource("Jump to column \($0)"), "window_focus_\($0)", ctrlAlt("\($0)"))
@@ -117,19 +117,19 @@ struct DefaultBinding: Sendable {
             DefaultBinding(
                 LocalizedStringResource("Move column to first position"), "window_swap_first",
                 ctrlAlt("leftarrow", .command, .shift),
-                ctrlAlt("h", .command, .shift), ctrlAlt("a", .command, .shift), version: 6),
+                ctrlAlt("h", .command, .shift), ctrlAlt("a", .command, .shift)),
             DefaultBinding(
                 LocalizedStringResource("Move column to last position"), "window_swap_last",
                 ctrlAlt("rightarrow", .command, .shift),
-                ctrlAlt("l", .command, .shift), ctrlAlt("d", .command, .shift), version: 6),
+                ctrlAlt("l", .command, .shift), ctrlAlt("d", .command, .shift)),
             DefaultBinding(
                 LocalizedStringResource("Move column to display above"), "window_movedisplay_north",
                 ctrlAlt("uparrow", .command, .shift),
-                ctrlAlt("k", .command, .shift), ctrlAlt("w", .command, .shift), version: 2),
+                ctrlAlt("k", .command, .shift), ctrlAlt("w", .command, .shift)),
             DefaultBinding(
                 LocalizedStringResource("Move column to display below"), "window_movedisplay_south",
                 ctrlAlt("downarrow", .command, .shift),
-                ctrlAlt("j", .command, .shift), ctrlAlt("s", .command, .shift), version: 2),
+                ctrlAlt("j", .command, .shift), ctrlAlt("s", .command, .shift)),
             DefaultBinding(
                 LocalizedStringResource("Send column to next display"), "window_nextdisplay", ctrlAlt("n")),
             DefaultBinding(LocalizedStringResource("Cycle preset widths forward"), "window_resize", ctrlAlt("r")),
@@ -138,15 +138,14 @@ struct DefaultBinding: Sendable {
             DefaultBinding(LocalizedStringResource("Maximize or restore window"), "window_maximize", ctrlAlt("f")),
             DefaultBinding(LocalizedStringResource("Center column"), "window_center", ctrlAlt("c")),
             DefaultBinding(
-                LocalizedStringResource("Make column wider"), "window_step_grow", ctrlAlt("equal"), version: 2),
+                LocalizedStringResource("Make column wider"), "window_step_grow", ctrlAlt("equal")),
             DefaultBinding(
-                LocalizedStringResource("Make column narrower"), "window_step_shrink", ctrlAlt("minus"), version: 2),
+                LocalizedStringResource("Make column narrower"), "window_step_shrink", ctrlAlt("minus")),
             DefaultBinding(
-                LocalizedStringResource("Make window taller"), "window_vertical_step_grow", ctrlAlt("equal", .shift),
-                version: 2),
+                LocalizedStringResource("Make window taller"), "window_vertical_step_grow", ctrlAlt("equal", .shift)),
             DefaultBinding(
-                LocalizedStringResource("Make window shorter"), "window_vertical_step_shrink", ctrlAlt("minus", .shift),
-                version: 2),
+                LocalizedStringResource("Make window shorter"), "window_vertical_step_shrink",
+                ctrlAlt("minus", .shift)),
             DefaultBinding(
                 LocalizedStringResource("Equalize window heights within column"), "window_equalize", ctrlAlt("0")),
             DefaultBinding(LocalizedStringResource("Equalize column widths"), "window_balance"),
@@ -176,73 +175,16 @@ struct DefaultBinding: Sendable {
             DefaultBinding(LocalizedStringResource("Focus back"), "window_focus_back"),
             DefaultBinding(LocalizedStringResource("Focus forward"), "window_focus_forward"),
             DefaultBinding(
-                LocalizedStringResource("Move column to display left"), "window_movedisplay_west", version: 2),
+                LocalizedStringResource("Move column to display left"), "window_movedisplay_west"),
             DefaultBinding(
-                LocalizedStringResource("Move column to display right"), "window_movedisplay_east", version: 2),
+                LocalizedStringResource("Move column to display right"), "window_movedisplay_east"),
         ]
 
-    static let currentVersion = (table.map(\.version) + changed.map(\.version)).max() ?? 0
-
-    /// Defaults that `version` removed, with the command whose current default replaces each one. `offered` is the
-    /// version that first wrote the retired default, so Miri can tell a binding the user deleted from one it never
-    /// wrote.
-    static let retired: [(command: String, replacement: String, chords: [Chord], offered: Int, version: Int)] = [
-        ("window_grow", "window_step_grow", [ctrlAlt("equal")], 1, 2),
-        ("window_shrink", "window_step_shrink", [ctrlAlt("minus")], 1, 2),
-        ("window_vertical_grow", "window_vertical_step_grow", [ctrlAlt("equal", .shift)], 1, 2),
-        ("window_vertical_shrink", "window_vertical_step_shrink", [ctrlAlt("minus", .shift)], 1, 2),
-        ("window_focus_first", "window_focusdisplay_west", [ctrlAlt("leftarrow", .command)], 1, 4),
-        ("window_focusdisplay_west", "window_focusdisplay_west", [ctrlAlt("a", .command)], 2, 4),
-        ("window_focus_last", "window_focusdisplay_east", [ctrlAlt("rightarrow", .command)], 1, 4),
-        ("window_focusdisplay_east", "window_focusdisplay_east", [ctrlAlt("d", .command)], 2, 4),
-        ("window_swap_first", "window_swap_first", [ctrlAlt("leftarrow", .command, .shift)], 1, 4),
-        ("window_movedisplay_west", "window_swap_first", [ctrlAlt("a", .command, .shift)], 2, 4),
-        ("window_swap_last", "window_swap_last", [ctrlAlt("rightarrow", .command, .shift)], 1, 4),
-        ("window_movedisplay_east", "window_swap_last", [ctrlAlt("d", .command, .shift)], 2, 4),
-        (
-            "window_focusedge_west", "window_focusdisplay_west",
-            [ctrlAlt("leftarrow", .command), ctrlAlt("h", .command), ctrlAlt("a", .command)], 4, 5
-        ),
-        (
-            "window_focusedge_east", "window_focusdisplay_east",
-            [ctrlAlt("rightarrow", .command), ctrlAlt("l", .command), ctrlAlt("d", .command)], 4, 5
-        ),
-        (
-            "window_moveedge_west", "window_swap_first",
-            [ctrlAlt("leftarrow", .command, .shift), ctrlAlt("h", .command, .shift), ctrlAlt("a", .command, .shift)],
-            4, 6
-        ),
-        (
-            "window_moveedge_east", "window_swap_last",
-            [ctrlAlt("rightarrow", .command, .shift), ctrlAlt("l", .command, .shift), ctrlAlt("d", .command, .shift)],
-            4, 6
-        ),
-        // Version 5 left each edge-focus action listed with an empty value. Version 6 stops listing the action.
-        ("window_focusedge_west", "window_focusdisplay_west", [], 5, 6),
-        ("window_focusedge_east", "window_focusdisplay_east", [], 5, 6),
-    ]
-
-    /// Defaults whose chords changed in `version`. Version 3 makes `[` mean left and `]` mean right (miri#92).
-    /// Version 4 gives every directional action the same chords on the arrow keys, HJKL, and WASD (miri#79).
-    static let changed: [(command: String, from: [Chord], to: [Chord], version: Int)] =
-        [
-            ("window_stack_west", [ctrlAlt("rightbracket")], [ctrlAlt("leftbracket")], 3),
-            ("window_stack_east", [ctrlAlt("leftbracket")], [ctrlAlt("rightbracket")], 3),
-        ]
-        + [
-            ("window_focus_west", ["a"]), ("window_focus_east", ["d"]), ("window_focus_north", ["w"]),
-            ("window_focus_south", ["s"]), ("window_swap_west", ["a"]), ("window_swap_east", ["d"]),
-            ("window_swap_north", ["w"]), ("window_swap_south", ["s"]),
-            ("window_focusdisplay_north", ["uparrow", "k"]), ("window_focusdisplay_south", ["downarrow", "j"]),
-            ("window_movedisplay_north", ["uparrow", "k"]), ("window_movedisplay_south", ["downarrow", "j"]),
-        ].compactMap { command, added in
-            guard let to = table.first(where: { $0.command == command })?.chords else { return nil }
-            return (command, to.filter { !added.contains($0.key) }, to, 4)
-        }
+    static let currentVersion = table.map(\.version).max() ?? 0
 
     /// Settings reports each chord of an action first offered in this version or later that another binding holds.
-    /// Earlier versions added an action's free chords without a report, and their files keep that behavior.
-    static let reportsHeldChordsSince = 4
+    /// `v0.1.0` shipped at version 7; earlier defaults are already present on every released install.
+    static let reportsHeldChordsSince = 7
 
     /// The default Stop window manager shortcut, used when `[miri].stop_shortcut` is absent. Miri owns Stop instead of
     /// the engine, because the engine's `quit` makes Miri restart the engine (miri#25).
@@ -257,9 +199,7 @@ struct DefaultBinding: Sendable {
 
     /// Adds each default newer than the recorded version whose engine command has no binding, with its free chords.
     ///
-    /// A user binding is never changed. Miri changes only a retired or changed default that still has the exact value
-    /// Miri wrote, and keeps a retired default whose replacement the file already binds. A default is offered once, so
-    /// a binding the user deletes stays deleted.
+    /// A user binding is never changed. A default is offered once, so a binding the user deletes stays deleted.
     /// When the file defines `[bindings]` or `[miri]` in a form Miri does not rewrite, such as an inline table, Miri
     /// leaves the file as it is and records no version, so it offers the defaults again if the user converts the table.
     static func adding(to document: TOMLDocument, layout: KeyLayout = .positional) throws -> TOMLDocument {
@@ -282,6 +222,19 @@ struct DefaultBinding: Sendable {
         rowsByCanonicalCommand[command]
     }
 
+    /// Legacy Paneru commands that cover the same job as a current default. An unversioned file that already binds
+    /// one skips adding the replacement default so old and new actions do not duplicate the same job.
+    private static let unversionedPredecessors: [String: [String]] = [
+        "window_step_grow": ["window_grow"],
+        "window_step_shrink": ["window_shrink"],
+        "window_vertical_step_grow": ["window_vertical_grow"],
+        "window_vertical_step_shrink": ["window_vertical_shrink"],
+        "window_focusdisplay_west": ["window_focus_first", "window_focusedge_west"],
+        "window_focusdisplay_east": ["window_focus_last", "window_focusedge_east"],
+        "window_swap_first": ["window_movedisplay_west", "window_moveedge_west"],
+        "window_swap_last": ["window_movedisplay_east", "window_moveedge_east"],
+    ]
+
     private static func addingEditable(to document: TOMLDocument, layout: KeyLayout) throws -> TOMLDocument {
         let offered: Int
         switch document.value(at: versionPath) {
@@ -295,91 +248,24 @@ struct DefaultBinding: Sendable {
         guard offered < currentVersion else { return document }
 
         var result = document
-        let unwanted = replacementsToSkip(in: document, offered: offered)
-        let retiring = retired.filter { old in
-            offered >= old.offered && old.version > offered
-                && document.value(at: bindingsTable + [old.command]) == encoded(old.chords)
-        }
-        // A replacement that the file still binds gets no default, so the retired default keeps its chords working.
-        let staying = Set(
-            boundCommands(in: document.value(at: bindingsTable), excluding: Set(retiring.map(\.command))))
-        for old in retiring
-        where old.chords.isEmpty || !staying.contains(EngineCommand.canonical(old.replacement) ?? old.replacement) {
-            result = try result.removing(table: bindingsTable, key: old.command)
-        }
-        result = try changing(in: result, offered: offered, layout: layout)
         let existing = result.value(at: bindingsTable)
         var taken = takenChords(in: result, layout: layout)
         // Only the file's own bindings count, so two default rows for one engine command both get written.
         let bound = Set(boundCommands(in: existing))
         for row in table
         where row.version > offered && !bound.contains(EngineCommand.canonical(row.command) ?? row.command) {
-            guard !unwanted.contains(row.command) else { continue }
+            if offered == 0,
+                let predecessors = unversionedPredecessors[row.command],
+                predecessors.contains(where: { bound.contains(EngineCommand.canonical($0) ?? $0) })
+            {
+                continue
+            }
             let free = row.chords.filter { chord in !taken.contains { layout.conflicts($0, chord) } }
             guard !free.isEmpty else { continue }
             taken += free
             result = try result.setting(encoded(free), table: bindingsTable, key: row.command)
         }
         return try result.setting(.integer(Int64(currentVersion)), table: ["miri"], key: versionKey)
-    }
-
-    /// The replacements for retired defaults that Miri must not add.
-    ///
-    /// In a recorded version, a replacement is skipped when the user deleted or emptied every retired default it
-    /// replaces that Miri had written. A file with no recorded version keeps its bindings, so a replacement is skipped while any
-    /// binding it replaces remains, because the two would split the same chords between old and new actions.
-    private static func replacementsToSkip(in document: TOMLDocument, offered: Int) -> Set<String> {
-        let bound = Set(boundCommands(in: document.value(at: ["bindings"])))
-        let pending = Dictionary(grouping: retired.filter { $0.version > offered }, by: \.replacement)
-        return Set(
-            pending.filter { _, olds in
-                if offered == 0 {
-                    return olds.contains { bound.contains(EngineCommand.canonical($0.command) ?? $0.command) }
-                }
-                let written = olds.filter { $0.offered <= offered }
-                return !written.isEmpty
-                    && written.allSatisfy { [nil, .array([])].contains(document.value(at: ["bindings", $0.command])) }
-            }.keys)
-    }
-
-    /// Gives each `changed` default newer than `offered` its new chords, but only while the binding still has the
-    /// exact value Miri wrote and every chord the change adds is free. Otherwise the binding keeps its value, and
-    /// `keptChanges` finds it.
-    private static func changing(in document: TOMLDocument, offered: Int, layout: KeyLayout) throws -> TOMLDocument {
-        var changes = changed.filter { change in
-            offered >= 1 && change.version > offered
-                && document.value(at: ["bindings", change.command]) == encoded(change.from)
-        }
-        // A change whose new chord another binding holds keeps its old chords, which can block another change in turn.
-        while true {
-            var others = document
-            for change in changes { others = try others.removing(table: ["bindings"], key: change.command) }
-            let taken = takenChords(in: others, layout: layout)
-            let blocked = Set(
-                changes.filter { change in
-                    added(by: change).contains { chord in taken.contains { layout.conflicts($0, chord) } }
-                }.map(\.command))
-            guard !blocked.isEmpty else { break }
-            changes.removeAll { blocked.contains($0.command) }
-        }
-        var result = document
-        for change in changes {
-            result = try result.setting(encoded(change.to), table: ["bindings"], key: change.command)
-        }
-        return result
-    }
-
-    /// The `changed` defaults that `document` records as offered but that still have the exact value Miri wrote
-    /// before the change, with the chords the change would have added.
-    static func keptChanges(in document: TOMLDocument) -> [(command: String, kept: [Chord], wanted: [Chord])] {
-        guard case .integer(let offered) = document.value(at: ["miri", "default_bindings_version"]) else { return [] }
-        return changed.filter { change in
-            change.version <= offered && document.value(at: ["bindings", change.command]) == encoded(change.from)
-        }.map { ($0.command, $0.from, added(by: $0)) }
-    }
-
-    private static func added(by change: (command: String, from: [Chord], to: [Chord], version: Int)) -> [Chord] {
-        change.to.filter { !change.from.contains($0) }
     }
 
     static func encoded(_ chords: [Chord]) -> TOMLValue {
@@ -429,9 +315,9 @@ struct DefaultBinding: Sendable {
 
     /// Each bound command in the engine's own spelling, so that an alias such as `window_resize` counts as
     /// `window_grow`. A key the engine rejects keeps its own spelling.
-    private static func boundCommands(in bindings: TOMLValue?, excluding keys: Set<String> = []) -> [String] {
+    private static func boundCommands(in bindings: TOMLValue?) -> [String] {
         guard case .table(let entries) = bindings else { return [] }
-        return entries.keys.filter { !keys.contains($0) }.map { EngineCommand.canonical($0) ?? $0 }
+        return entries.keys.map { EngineCommand.canonical($0) ?? $0 }
     }
 
     static func inspect(in document: TOMLDocument, layout: KeyLayout = .positional) -> BindingInspection {

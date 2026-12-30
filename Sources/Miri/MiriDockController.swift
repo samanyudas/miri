@@ -2,16 +2,6 @@ import AppKit
 import CoreGraphics
 import MiriCore
 
-struct MiriDockHost {
-    let engineClient: EngineClient
-    let log: RotatingLog
-    let supportDirectory: URL
-    let isEngineRunning: () -> Bool
-    let settings: () -> MiriSettings
-    let reduceMotion: () -> Bool
-    let updatePlacement: (MiriDockPlacement) -> Void
-}
-
 /// Manages the native Miri dock panel, live engine state subscription, contextual peek, stack picker, and edge drag.
 final class MiriDockController {
     private static let tooltipWarmupDelay: Duration = .milliseconds(350)
@@ -24,7 +14,7 @@ final class MiriDockController {
     static let dockAuxiliaryWindowLevel = NSWindow.Level(
         rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 2)
 
-    private let host: MiriDockHost
+    private weak var model: AppModel?
     let state = MiriDockState()
     var isVisible = false
 
@@ -74,17 +64,18 @@ final class MiriDockController {
     /// Screen frame, placement, and target frame last applied to `dockPanel` so repeated visible updates skip synchronous layout passes while still correcting displaced panels.
     var lastPanelLayout: (visibleFrame: CGRect, placement: MiriDockPlacement, targetFrame: CGRect)?
 
-    var placement: MiriDockPlacement { host.settings().miriDockPlacement }
-    var visibilityMode: MiriDockVisibility { host.settings().miriDockVisibility }
-    private var peekAutoHideDelay: Duration { .milliseconds(host.settings().miriDockHideDelayMs) }
+    private var settings: MiriSettings { model?.settings ?? MiriSettings() }
+    var placement: MiriDockPlacement { settings.miriDockPlacement }
+    var visibilityMode: MiriDockVisibility { settings.miriDockVisibility }
+    private var peekAutoHideDelay: Duration { .milliseconds(settings.miriDockHideDelayMs) }
     var isDockActive: Bool { state.isDockActive }
-    var shouldAnimate: Bool { host.settings().animations && !host.reduceMotion() }
+    var shouldAnimate: Bool { settings.animations && !(model?.reduceMotion ?? false) }
     private var isEnabledAndRunning: Bool {
-        host.settings().miriDock && host.isEngineRunning()
+        settings.miriDock && (model?.engineState.isRunning ?? false)
     }
 
-    init(host: MiriDockHost) {
-        self.host = host
+    init(model: AppModel) {
+        self.model = model
         if Bundle.main.bundleIdentifier == AppIdentity.developerBundleID {
             captureGuardObserver = DistributedNotificationCenter.default().addObserver(
                 forName: Notification.Name(MiriDockCaptureGuard.syncNotificationName),
@@ -106,15 +97,17 @@ final class MiriDockController {
     }
 
     func activeCaptureGuard() -> MiriDockCaptureGuard? {
-        MiriDockCaptureGuard.load(
-            supportDirectory: host.supportDirectory,
+        guard let supportDirectory = model?.paths.support else { return nil }
+        return MiriDockCaptureGuard.load(
+            supportDirectory: supportDirectory,
             bundleIdentifier: Bundle.main.bundleIdentifier)
     }
 
     func recordCaptureTaint(_ reason: String) {
+        guard let supportDirectory = model?.paths.support else { return }
         MiriDockCaptureGuard.recordTaint(
             reason,
-            supportDirectory: host.supportDirectory,
+            supportDirectory: supportDirectory,
             bundleIdentifier: Bundle.main.bundleIdentifier)
     }
 
@@ -153,10 +146,12 @@ final class MiriDockController {
             // Not interface text
             recordCaptureTaint("non-fixture tooltip was visible during --dock capture")
         }
-        MiriDockCaptureGuard.writeAck(
-            token: guardConfig.token,
-            supportDirectory: host.supportDirectory,
-            bundleIdentifier: bundleId)
+        if let supportDirectory = model?.paths.support {
+            MiriDockCaptureGuard.writeAck(
+                token: guardConfig.token,
+                supportDirectory: supportDirectory,
+                bundleIdentifier: bundleId)
+        }
         if isEnabledAndRunning {
             scheduleRefresh()
         }
@@ -194,7 +189,7 @@ final class MiriDockController {
         if state.placement != nextPlacement { state.placement = nextPlacement }
         let nextAnimate = shouldAnimate
         if state.shouldAnimate != nextAnimate { state.shouldAnimate = nextAnimate }
-        let nextDimInactive = host.settings().miriDockDimInactive
+        let nextDimInactive = settings.miriDockDimInactive
         if state.dimInactive != nextDimInactive { state.dimInactive = nextDimInactive }
         let nextSpan = computeMaxStripSpan()
         if state.maxStripSpan != nextSpan { state.maxStripSpan = nextSpan }
@@ -392,9 +387,9 @@ final class MiriDockController {
     func focusWindow(id: Int32) {
         closePicker()
         applySnapshot(latestSnapshot.updatingFocus(windowId: id))
-        guard host.isEngineRunning() else { return }
-        let client = host.engineClient
-        let log = host.log
+        guard let model, model.engineState.isRunning else { return }
+        let client = model.engineClient
+        let log = model.log
         Task {
             do {
                 try await client.focusWindow(id: id)
@@ -617,7 +612,7 @@ final class MiriDockController {
             // Keep isDraggingDock true while writing the placement so the synchronous Settings didSet sync
             // does not jump the panel before the snap animation starts.
             if let target, target != placement {
-                host.updatePlacement(target)
+                model?.update { $0.miriDockPlacement = target }
             }
             let orientationNeedsCommit = finalPlacement.isVertical != morphedVertical
             state.isDraggingDock = false
@@ -700,7 +695,7 @@ final class MiriDockController {
                 return
             }
         }
-        let client = host.engineClient
+        guard let client = model?.engineClient else { return }
         pendingRefreshThrottle = nil
         let bundleId = Bundle.main.bundleIdentifier
         let remaining =

@@ -97,7 +97,7 @@ struct DiagnosticsReportTests {
             {"app_name":"miri-engine","timestamp":"2026-12-16 04:00:00 +0400","bug_type":"309"}
             {"exception":{"type":"EXC_BAD_ACCESS","signal":"SIGSEGV"},"termination":{"indicator":"Namespace SIGNAL"},"faultingThread":0,"usedImages":[{"name":"miri-engine"}],"threads":[{"frames":[{"imageIndex":0,"symbol":"paneru::ecs::focus::step /Users/sam/secret"}]}]}
             """
-        let summary = try #require(CrashReportSummary.parse(ipsData: Data(ips.utf8), fileName: "miri-engine-1.ips"))
+        let summary = try #require(CrashReportSummary.parse(ipsData: Data(ips.utf8)))
         #expect(summary.appName == "miri-engine")
         #expect(summary.exception.contains("SIGSEGV"))
         #expect(summary.topFrames.count == 1)

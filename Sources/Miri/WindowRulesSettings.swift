@@ -17,6 +17,8 @@ struct WindowRulesSettings: View {
 
     let model: AppModel
     @State private var activeSheet: ActiveSheet?
+    @State private var sheetCaptureTask: Task<Void, Never>?
+    @State private var sheetCaptureGeneration: UInt64 = 0
     @State private var ruleToDelete: WindowRule?
     @State private var connectedDisplays = AccessibilityWindows.connectedDisplays()
 
@@ -96,6 +98,11 @@ struct WindowRulesSettings: View {
             _ in
             connectedDisplays = AccessibilityWindows.connectedDisplays()
         }
+        .onDisappear {
+            sheetCaptureGeneration &+= 1
+            sheetCaptureTask?.cancel()
+            sheetCaptureTask = nil
+        }
         .alert(
             removeRuleAlertTitle,
             isPresented: Binding(get: { ruleToDelete != nil }, set: { if !$0 { ruleToDelete = nil } }),
@@ -124,21 +131,27 @@ struct WindowRulesSettings: View {
         }
     }
 
+    private func openSheetAfterCapture(_ makeSheet: @escaping ([OpenWindowSnapshot]) -> ActiveSheet) {
+        sheetCaptureTask?.cancel()
+        sheetCaptureGeneration &+= 1
+        let generation = sheetCaptureGeneration
+        sheetCaptureTask = Task {
+            let windows = await OpenWindowInspector.capture(client: model.engineClient)
+            guard !Task.isCancelled, generation == sheetCaptureGeneration, activeSheet == nil else { return }
+            sheetCaptureTask = nil
+            activeSheet = makeSheet(windows)
+        }
+    }
+
     private var ruleCreationButtons: some View {
         HStack(spacing: 8) {
             Button("Pick Window…") {
-                Task {
-                    let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                    activeSheet = .pickWindow(windows)
-                }
+                openSheetAfterCapture(ActiveSheet.pickWindow)
             }
             .controlSize(.large)
             .buttonBorderShape(.roundedRectangle)
             Button("Add Rule…") {
-                Task {
-                    let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                    activeSheet = .edit(nil, windows)
-                }
+                openSheetAfterCapture { .edit(nil, $0) }
             }
             .controlSize(.large)
             .prominentButton()
@@ -157,10 +170,7 @@ struct WindowRulesSettings: View {
         let effects = ruleEffectsSummary(rule)
         return HStack(spacing: 8) {
             Button {
-                Task {
-                    let windows = await OpenWindowInspector.capture(client: model.engineClient)
-                    activeSheet = .edit(rule, windows)
-                }
+                openSheetAfterCapture { .edit(rule, $0) }
             } label: {
                 HStack(spacing: 12) {
                     if let icon = app?.icon {

@@ -25,7 +25,6 @@ public enum SettingsGuideTarget: Equatable, Sendable {
 }
 
 public struct SettingsGuideContent: Equatable, Sendable {
-    public let target: SettingsGuideTarget
     public let title: String
     public let instruction: String
     /// macOS 27.3's System & App Protection Override rejects dragged app tiles.
@@ -46,13 +45,11 @@ public struct SettingsGuideContent: Equatable, Sendable {
                         "Click the Privacy & Security notification, or add Miri in System & App Protection Override."
                 )
             return SettingsGuideContent(
-                target: target,
                 title: pane.name,
                 instruction: instruction,
                 dragTileSupported: pane.dragTileSupported)
         case .screenRecording:
             return SettingsGuideContent(
-                target: target,
                 title: String(localized: "Screen & System Audio Recording"),
                 instruction: String(
                     localized:
@@ -61,7 +58,6 @@ public struct SettingsGuideContent: Equatable, Sendable {
                 dragTileSupported: false)
         case .loginItems(let enable):
             return SettingsGuideContent(
-                target: target,
                 title: String(localized: "Login Items & Extensions"),
                 instruction: enable
                     ? String(localized: "Allow Miri under Open at Login or Allow in the Background.")
@@ -69,7 +65,6 @@ public struct SettingsGuideContent: Equatable, Sendable {
                 dragTileSupported: false)
         case .setupCheck(let title, let detail):
             return SettingsGuideContent(
-                target: target,
                 title: title,
                 instruction: detail,
                 dragTileSupported: false)
