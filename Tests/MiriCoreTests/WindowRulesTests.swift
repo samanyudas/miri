@@ -59,7 +59,7 @@ struct WindowRulesTests {
         let preview = OpenWindowSnapshot(
             id: 1, pid: 100, bundleID: "com.example.editor", appName: "Editor",
             title: "Preview", identifier: "editor-preview")
-        #expect(WindowRules.effectivePlacement(for: preview, rules: rules.rules) == .keepTiled)
+        #expect(WindowRules.certainEffectiveFloating(for: preview, rules: rules.rules) == false)
 
         // Equal specificity tie-break uses Settings order.
         let tiedDoc = try TOMLDocument(
@@ -79,12 +79,12 @@ struct WindowRulesTests {
         let dialogPreview = OpenWindowSnapshot(
             id: 2, pid: 100, bundleID: "com.example.editor", appName: "Editor",
             title: "Preview", subrole: "AXDialog")
-        #expect(WindowRules.effectivePlacement(for: dialogPreview, rules: tiedRules.rules) == .float)
+        #expect(WindowRules.certainEffectiveFloating(for: dialogPreview, rules: tiedRules.rules) == true)
 
         let reordered = try tiedRules.moving(id: "miri-rule-2", offset: -1)
         let afterMove = WindowRules(document: reordered)
         #expect(afterMove.rules.map(\.id) == ["miri-rule-2", "miri-rule-1"])
-        #expect(WindowRules.effectivePlacement(for: dialogPreview, rules: afterMove.rules) == .keepTiled)
+        #expect(WindowRules.certainEffectiveFloating(for: dialogPreview, rules: afterMove.rules) == false)
     }
 
     @Test func saveEditRemovePreservesOtherWindowTables() throws {
@@ -408,36 +408,75 @@ struct WindowRulesTests {
         }
     }
 
-    @Test func previewReflectsAutoFloatHelperAndPreservedManagedRole() throws {
-        // S1: Global Float rule + saving app-wide Keep tiled rule keeps auto-floating helper floating while tiling normal window.
+    private func makeNotionWindow(
+        id: UInt32,
+        bundleID: String = "notion.id",
+        appName: String = "Notion",
+        title: String = "Workspace",
+        role: String? = "AXWindow",
+        subrole: String? = "AXStandardWindow",
+        identifier: String? = nil,
+        isFloating: Bool = false,
+        autoFloats: Bool = false,
+        manualOverride: Bool? = nil,
+        hasLivePlacement: Bool = true
+    ) -> OpenWindowSnapshot {
+        OpenWindowSnapshot(
+            id: id, pid: 100, bundleID: bundleID, appName: appName, title: title,
+            role: role, subrole: subrole, identifier: identifier,
+            isFloating: isFloating, autoFloats: autoFloats,
+            manualOverride: manualOverride, hasLivePlacement: hasLivePlacement)
+    }
+
+    @Test func previewReflectsAutoFloatOverridesAndStoppedFallback() {
         let globalFloat = WindowRule(id: "global-float", bundleID: "", matcher: .allWindows, placement: .float)
         let candidateKeepTiled = WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled)
-        let normalWindow = OpenWindowSnapshot(
-            id: 10, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: true, autoFloats: false, manualOverride: false)
-        let helperWindow = OpenWindowSnapshot(
-            id: 11, pid: 100, bundleID: "notion.id", appName: "Notion", title: "",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: true, autoFloats: true, manualOverride: false)
+        let normalWindow = makeNotionWindow(id: 10, isFloating: true, manualOverride: false)
+        let helperWindow = makeNotionWindow(
+            id: 11, title: "", isFloating: true, autoFloats: true, manualOverride: false)
 
         let preview = WindowRules.preview(
-            saving: candidateKeepTiled,
-            in: [globalFloat],
-            openWindows: [normalWindow, helperWindow])
+            saving: candidateKeepTiled, in: [globalFloat], openWindows: [normalWindow, helperWindow])
         #expect(preview.count == 2)
         #expect(preview.first { $0.id == 10 }?.willFloat == false)
         #expect(preview.first { $0.id == 11 }?.willFloat == true)
 
-        // Manual tile override stays tiled when rule evaluates auto-float/float.
-        let manuallyTiled = OpenWindowSnapshot(
-            id: 12, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Quick",
-            isFloating: false, autoFloats: true, manualOverride: true)
-        let manualPreview = WindowRules.preview(
-            saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
-            in: [],
-            openWindows: [manuallyTiled])
-        #expect(manualPreview.first?.willFloat == false)
+        // Manual tile/float overrides stay intact across rule previews.
+        let manuallyTiled = makeNotionWindow(
+            id: 12, title: "Quick", role: nil, subrole: nil, autoFloats: true, manualOverride: true)
+        #expect(
+            WindowRules.preview(
+                saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
+                in: [], openWindows: [manuallyTiled]
+            ).first?.willFloat == false)
 
-        // S2: Managed miri-rule-* with preserved role = "AXWindow" keeps targetsWindowKind == true and force-tiles helpers.
+        let manuallyFloated = makeNotionWindow(id: 14, isFloating: true, manualOverride: true)
+        let floatOverride = WindowRules.preview(saving: candidateKeepTiled, in: [], openWindows: [manuallyFloated])
+        #expect(floatOverride.first?.currentlyFloating == true)
+        #expect(floatOverride.first?.willFloat == true)
+
+        // Stopped-engine AX fallback (`hasLivePlacement == false`) reports unknown placement rather than guessing.
+        let axFallback = makeNotionWindow(
+            id: 21, title: "Quick Find", subrole: "AXDialog", autoFloats: true, hasLivePlacement: false)
+        for candidate in [
+            WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
+            candidateKeepTiled,
+            WindowRule(bundleID: "notion.id", matcher: .subrole("AXDialog"), placement: .keepTiled),
+        ] {
+            let item = WindowRules.preview(saving: candidate, in: [], openWindows: [axFallback]).first
+            #expect(item?.currentlyFloating == nil)
+            #expect(item?.willFloat == nil)
+            #expect(item?.willChange == false)
+        }
+    }
+
+    @Test func previewPreservesManagedRoleEmptyAttributesAndExactLiteralMatching() throws {
+        // Managed miri-rule-* with preserved role = "AXWindow" keeps targetsWindowKind == true and force-tiles helpers.
+        let helperWindow = makeNotionWindow(
+            id: 11, title: "", isFloating: true, autoFloats: true, manualOverride: false)
+        let nonWindowHelper = makeNotionWindow(
+            id: 13, title: "Popover", role: "AXPopover", subrole: nil, isFloating: true, autoFloats: true,
+            manualOverride: false)
         let doc = try TOMLDocument(
             """
             [windows.miri-rule-1]
@@ -451,36 +490,19 @@ struct WindowRulesTests {
         #expect(rule.matcher == .allWindows)
         #expect(rule.targetsWindowKind == true)
         #expect(rule.specificity == 2)
-        #expect(rule.matches(helperWindow))
-        let nonWindowHelper = OpenWindowSnapshot(
-            id: 13, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Popover",
-            role: "AXPopover", isFloating: true, autoFloats: true, manualOverride: false)
-        #expect(!rule.matches(nonWindowHelper))
+        #expect(rule.certainMatch(helperWindow) == true)
+        #expect(rule.certainMatch(nonWindowHelper) == false)
 
         let roleCandidate = WindowRule(
             id: "miri-rule-1", bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled)
         let rolePreview = WindowRules.preview(
-            saving: roleCandidate,
-            replacing: "miri-rule-1",
-            in: parsed.allConfiguredRules,
-            openWindows: [helperWindow, nonWindowHelper])
-        #expect(rolePreview.count == 1)
-        #expect(rolePreview.first?.id == 11)
+            saving: roleCandidate, replacing: "miri-rule-1",
+            in: parsed.allConfiguredRules, openWindows: [helperWindow, nonWindowHelper])
+        #expect(rolePreview.map(\.id) == [11])
         #expect(rolePreview.first?.willFloat == false)
 
-        // Manually floated ordinary window stays floating under app-wide Keep tiled rule.
-        let manuallyFloated = OpenWindowSnapshot(
-            id: 14, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: true, autoFloats: false, manualOverride: true)
-        let floatOverridePreview = WindowRules.preview(
-            saving: candidateKeepTiled,
-            in: [],
-            openWindows: [manuallyFloated])
-        #expect(floatOverridePreview.first?.currentlyFloating == true)
-        #expect(floatOverridePreview.first?.willFloat == true)
-
-        // S2: Managed rule with empty identifier never matches; role/subrole use exact optional equality; ^.*$ rejects newlines.
-        let emptyIdentDoc = try TOMLDocument(
+        // Empty identifier never matches; empty role/subrole use exact optional equality; ^.*$ rejects newlines.
+        let attrDoc = try TOMLDocument(
             """
             [windows.miri-rule-2]
             bundle_id = "notion.id"
@@ -500,129 +522,68 @@ struct WindowRulesTests {
             title = ".*"
             floating = true
             """)
-        let emptyIdentRules = Dictionary(
-            uniqueKeysWithValues: WindowRules(document: emptyIdentDoc).allConfiguredRules.map { ($0.id, $0) })
-        let emptyIdentRule = try #require(emptyIdentRules["miri-rule-2"])
-        let noIdentWin = OpenWindowSnapshot(
-            id: 15, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: nil,
-            isFloating: false)
-        let emptyIdentWin = OpenWindowSnapshot(
-            id: 16, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main", identifier: "", isFloating: false
-        )
-        #expect(!emptyIdentRule.matches(noIdentWin))
-        #expect(!emptyIdentRule.matches(emptyIdentWin))
+        let attrRules = Dictionary(
+            uniqueKeysWithValues: WindowRules(document: attrDoc).allConfiguredRules.map { ($0.id, $0) })
+        let noIdentWin = makeNotionWindow(id: 15, title: "Main", role: nil, subrole: nil)
+        #expect(attrRules["miri-rule-2"]?.certainMatch(noIdentWin) == false)
+        #expect(
+            attrRules["miri-rule-2"]?.certainMatch(
+                makeNotionWindow(id: 16, title: "Main", role: nil, subrole: nil, identifier: "")) == false)
 
-        let emptyRoleRule = try #require(emptyIdentRules["miri-rule-4"])
-        let reportedEmptyRoleWin = OpenWindowSnapshot(
-            id: 18, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main",
-            role: "", subrole: "", isFloating: false)
-        let normalRoleWin = OpenWindowSnapshot(
-            id: 19, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Main",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        #expect(!emptyRoleRule.matches(noIdentWin))
-        #expect(emptyRoleRule.matches(reportedEmptyRoleWin))
-        #expect(!emptyRoleRule.matches(normalRoleWin))
+        let emptyRoleRule = try #require(attrRules["miri-rule-4"])
+        #expect(emptyRoleRule.certainMatch(noIdentWin) == false)
+        #expect(emptyRoleRule.certainMatch(makeNotionWindow(id: 18, title: "Main", role: "", subrole: "")) == true)
+        #expect(emptyRoleRule.certainMatch(makeNotionWindow(id: 19, title: "Main")) == false)
 
-        let anchoredRule = try #require(emptyIdentRules["miri-rule-3"])
+        let anchoredRule = try #require(attrRules["miri-rule-3"])
         #expect(anchoredRule.targetsWindowKind == false)
-        let multilineWin = OpenWindowSnapshot(
-            id: 17, pid: 100, bundleID: "notion.id", appName: "Notion", title: "line1\nline2", isFloating: false)
-        let trailingNewlineWin = OpenWindowSnapshot(
-            id: 20, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace\n", isFloating: false)
-        #expect(anchoredRule.matches(noIdentWin))
-        #expect(!anchoredRule.matches(multilineWin))
-        #expect(!anchoredRule.matches(trailingNewlineWin))
+        #expect(anchoredRule.certainMatch(noIdentWin) == true)
+        #expect(
+            anchoredRule.certainMatch(makeNotionWindow(id: 17, title: "line1\nline2", role: nil, subrole: nil)) == false
+        )
+        #expect(
+            anchoredRule.certainMatch(makeNotionWindow(id: 20, title: "Workspace\n", role: nil, subrole: nil)) == false)
+        #expect(anchoredRule.certainMatch(makeNotionWindow(id: 44, title: "a\r\nb", role: nil, subrole: nil)) == false)
+        #expect(anchoredRule.certainMatch(makeNotionWindow(id: 45, title: "a\rb", role: nil, subrole: nil)) == true)
 
-        // S5: Stopped-engine AX fallback (`hasLivePlacement == false`) reports unknown placement rather than guessing.
-        let axFixedFallback = OpenWindowSnapshot(
-            id: 21, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Quick Find",
-            role: "AXWindow", subrole: "AXDialog", isFloating: false, autoFloats: true,
-            manualOverride: nil, hasLivePlacement: false)
-        let stoppedFloatPreview = WindowRules.preview(
-            saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
-            in: [],
-            openWindows: [axFixedFallback])
-        #expect(stoppedFloatPreview.first?.currentlyFloating == nil)
-        #expect(stoppedFloatPreview.first?.willFloat == nil)
-        #expect(stoppedFloatPreview.first?.willChange == false)
-
-        let stoppedKeepTiledPreview = WindowRules.preview(
-            saving: candidateKeepTiled,
-            in: [],
-            openWindows: [axFixedFallback])
-        #expect(stoppedKeepTiledPreview.first?.currentlyFloating == nil)
-        #expect(stoppedKeepTiledPreview.first?.willFloat == nil)
-        #expect(stoppedKeepTiledPreview.first?.willChange == false)
-
-        let stoppedTargetedKeepTiledPreview = WindowRules.preview(
-            saving: WindowRule(bundleID: "notion.id", matcher: .subrole("AXDialog"), placement: .keepTiled),
-            in: [],
-            openWindows: [axFixedFallback])
-        #expect(stoppedTargetedKeepTiledPreview.first?.currentlyFloating == nil)
-        #expect(stoppedTargetedKeepTiledPreview.first?.willFloat == nil)
-        #expect(stoppedTargetedKeepTiledPreview.first?.willChange == false)
-
-        // S6: Editing a managed rule that preserves `role` must still use literal `.exactTitle` matching (`Workspace` != `Workspace\n`).
-        let managedRoleDoc = try TOMLDocument(
-            """
-            [windows.miri-rule-5]
-            bundle_id = "notion.id"
-            role = "AXWindow"
-            title = ".*"
-            floating = true
-            """)
-        let managedRoleStore = WindowRules(document: managedRoleDoc)
-        let managedRoleRules = managedRoleStore.allConfiguredRules
-        let exactWin = OpenWindowSnapshot(
-            id: 22, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let newlineHelper = OpenWindowSnapshot(
-            id: 23, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace\n",
-            role: "AXWindow", subrole: "AXUnknown", isFloating: true, autoFloats: true)
+        // Editing a managed rule that preserves `role` keeps literal `.exactTitle` matching (`Workspace` != `Workspace\n`).
+        let managedRoleStore = WindowRules(
+            document: try TOMLDocument(
+                """
+                [windows.miri-rule-5]
+                bundle_id = "notion.id"
+                role = "AXWindow"
+                title = ".*"
+                floating = true
+                """))
+        let exactWin = makeNotionWindow(id: 22)
+        let newlineHelper = makeNotionWindow(
+            id: 23, title: "Workspace\n", subrole: "AXUnknown", isFloating: true, autoFloats: true)
+        let exactHelper = makeNotionWindow(id: 24, subrole: "AXUnknown", autoFloats: true)
+        let wrongRoleWin = makeNotionWindow(id: 25, role: "AXSheet")
         let editedRoleCandidate = WindowRule(
             id: "miri-rule-5", bundleID: "notion.id", matcher: .exactTitle("Workspace"), placement: .keepTiled)
         let editedRolePreview = WindowRules.preview(
-            saving: editedRoleCandidate,
-            replacing: "miri-rule-5",
-            in: managedRoleRules,
-            openWindows: [exactWin, newlineHelper])
+            saving: editedRoleCandidate, replacing: "miri-rule-5",
+            in: managedRoleStore.allConfiguredRules, openWindows: [exactWin, newlineHelper])
         #expect(editedRolePreview.first { $0.id == 22 }?.willFloat == false)
         #expect(editedRolePreview.first { $0.id == 23 }?.willFloat == true)
 
-        let savedRoleDoc = try managedRoleStore.saving(editedRoleCandidate)
-        let reparsedRoleStore = WindowRules(document: savedRoleDoc)
-        let reparsedRule5 = try #require(
-            reparsedRoleStore.rules.first { $0.id == editedRoleCandidate.id })
-
-        let exactHelper = OpenWindowSnapshot(
-            id: 24, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
-            role: "AXWindow", subrole: "AXUnknown", isFloating: false, autoFloats: true)
-        let wrongRoleWin = OpenWindowSnapshot(
-            id: 25, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace",
-            role: "AXSheet", subrole: "AXStandardWindow", isFloating: false)
+        let reparsedRoleStore = WindowRules(document: try managedRoleStore.saving(editedRoleCandidate))
+        let reparsedRule5 = try #require(reparsedRoleStore.rules.first { $0.id == editedRoleCandidate.id })
         let secondRoleCandidate = WindowRule(
-            id: reparsedRule5.id,
-            bundleID: reparsedRule5.bundleID,
-            matcher: .exactTitle("Workspace"),
-            placement: .keepTiled,
-            openInBackground: true)
-        let secondRolePreview = WindowRules.preview(
-            saving: secondRoleCandidate,
-            replacing: reparsedRule5.id,
+            id: reparsedRule5.id, bundleID: reparsedRule5.bundleID,
+            matcher: .exactTitle("Workspace"), placement: .keepTiled, openInBackground: true)
+        let secondPreview = WindowRules.preview(
+            saving: secondRoleCandidate, replacing: reparsedRule5.id,
             in: reparsedRoleStore.allConfiguredRules,
             openWindows: [exactWin, newlineHelper, exactHelper, wrongRoleWin])
-        #expect(secondRolePreview.first { $0.id == 22 }?.willFloat == false)
-        #expect(secondRolePreview.first { $0.id == 23 } == nil)
-        #expect(secondRolePreview.first { $0.id == 24 }?.willFloat == false)
-        #expect(secondRolePreview.first { $0.id == 25 } == nil)
+        #expect(secondPreview.map(\.id) == [22, 24])
+        #expect(secondPreview.allSatisfy { $0.willFloat == false })
 
-        let postSaveFloatCandidate = WindowRule(
-            bundleID: "notion.id",
-            matcher: .allWindows,
-            placement: .float)
+        let postSaveFloat = WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float)
         let postSavePreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
+            saving: postSaveFloat, replacing: nil,
             in: reparsedRoleStore.allConfiguredRules,
             openWindows: [exactWin, newlineHelper, exactHelper, wrongRoleWin])
         #expect(postSavePreview.first { $0.id == 22 }?.willFloat == false)
@@ -630,8 +591,8 @@ struct WindowRulesTests {
         #expect(postSavePreview.first { $0.id == 24 }?.willFloat == false)
         #expect(postSavePreview.first { $0.id == 25 }?.willFloat == true)
 
-        // S7: UTF-8 exact matching distinguishes NFC (`Caf\u{00E9}`) from NFD (`Cafe\u{0301}`) after save & reparse.
-        let accentedRuleDoc = try TOMLDocument(
+        // UTF-8 exact & substring matching distinguishes NFC from NFD; redundant punctuation escapes stay literal.
+        let accentedDoc = try TOMLDocument(
             """
             [windows.miri-rule-6]
             bundle_id = "notion.id"
@@ -639,257 +600,172 @@ struct WindowRulesTests {
             title = "^Caf\\u00E9$"
             floating = false
             """)
-        let nfcWin = OpenWindowSnapshot(
-            id: 26, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Caf\u{00E9}",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let nfdWin = OpenWindowSnapshot(
-            id: 27, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Cafe\u{0301}",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let accentedCandidate = WindowRule(
-            id: "miri-rule-6",
-            bundleID: "notion.id",
-            matcher: .exactTitle("Caf\u{00E9}"),
-            placement: .keepTiled)
-        let savedAccentedDoc = try WindowRules(document: accentedRuleDoc).saving(accentedCandidate)
-        let reparsedAccentedStore = WindowRules(document: savedAccentedDoc)
-        let accentedFloatPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: reparsedAccentedStore.allConfiguredRules,
-            openWindows: [nfcWin, nfdWin])
-        #expect(accentedFloatPreview.first { $0.id == 26 }?.willFloat == false)
-        #expect(accentedFloatPreview.first { $0.id == 27 }?.willFloat == true)
+        let nfcWin = makeNotionWindow(id: 26, title: "Caf\u{00E9}")
+        let nfdWin = makeNotionWindow(id: 27, title: "Cafe\u{0301}")
+        let savedAccented = try WindowRules(document: accentedDoc).saving(
+            WindowRule(
+                id: "miri-rule-6", bundleID: "notion.id", matcher: .exactTitle("Caf\u{00E9}"), placement: .keepTiled))
+        let accentedPreview = WindowRules.preview(
+            saving: postSaveFloat, replacing: nil,
+            in: WindowRules(document: savedAccented).allConfiguredRules, openWindows: [nfcWin, nfdWin])
+        #expect(accentedPreview.first { $0.id == 26 }?.willFloat == false)
+        #expect(accentedPreview.first { $0.id == 27 }?.willFloat == true)
 
         let containsAccented = WindowRule(
-            bundleID: "notion.id",
-            matcher: .titleContains("Caf\u{00E9}"),
-            placement: .keepTiled)
-        let containsNfdWin = OpenWindowSnapshot(
-            id: 28, pid: 100, bundleID: "notion.id", appName: "Notion", title: "My Cafe\u{0301}",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        #expect(containsAccented.matches(nfcWin))
-        #expect(!containsAccented.matches(containsNfdWin))
+            bundleID: "notion.id", matcher: .titleContains("Caf\u{00E9}"), placement: .keepTiled)
+        #expect(containsAccented.certainMatch(nfcWin) == true)
+        #expect(containsAccented.certainMatch(makeNotionWindow(id: 28, title: "My Cafe\u{0301}")) == false)
 
-        // S8: Managed rules with redundant punctuation escapes (`^Workspace\!$`) stay literal,
-        // and hand-written `$` anchors do not match trailing `\n`.
-        let escapedPunctuationDoc = try TOMLDocument(
-            """
-            [windows.miri-rule-7]
-            bundle_id = "notion.id"
-            role = "AXWindow"
-            title = "^Workspace\\\\!$"
-            floating = false
-            """)
-        let escapedRules = WindowRules(document: escapedPunctuationDoc)
-        let rule7 = try #require(escapedRules.rules.first { $0.id == "miri-rule-7" })
-        #expect(rule7.matcher == .exactTitle("Workspace!"))
-
-        let bangWin = OpenWindowSnapshot(
-            id: 29, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace!",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let bangNewlineWin = OpenWindowSnapshot(
-            id: 30, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace!\n",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let bangFloatPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
+        let escapedRules = WindowRules(
+            document: try TOMLDocument(
+                """
+                [windows.miri-rule-7]
+                bundle_id = "notion.id"
+                role = "AXWindow"
+                title = "^Workspace\\\\!$"
+                floating = false
+                """))
+        #expect(escapedRules.rules.first { $0.id == "miri-rule-7" }?.matcher == .exactTitle("Workspace!"))
+        let bangPreview = WindowRules.preview(
+            saving: postSaveFloat, replacing: nil,
             in: escapedRules.allConfiguredRules,
-            openWindows: [bangWin, bangNewlineWin])
-        #expect(bangFloatPreview.first { $0.id == 29 }?.willFloat == false)
-        #expect(bangFloatPreview.first { $0.id == 30 }?.willFloat == true)
-
-        let customRegexDoc = try TOMLDocument(
-            """
-            [windows.custom-numbered]
-            bundle_id = "notion.id"
-            title = "^Workspace [0-9]+$"
-            floating = false
-            """)
-        let customRegexRules = WindowRules(document: customRegexDoc).allConfiguredRules
-        let numberedWin = OpenWindowSnapshot(
-            id: 31, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace 2",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let numberedNewlineWin = OpenWindowSnapshot(
-            id: 32, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace 2\n",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let regexAnchorPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: customRegexRules,
-            openWindows: [numberedWin, numberedNewlineWin])
-        #expect(regexAnchorPreview.first { $0.id == 31 }?.willFloat == false)
-        #expect(regexAnchorPreview.first { $0.id == 32 }?.willFloat == true)
-
-        let dollarEscaped = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "price \\$5")
-        let dollarClass = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "[a$b]")
-        #expect(
-            dollarEscaped.matches(
-                OpenWindowSnapshot(
-                    id: 33, pid: 100, bundleID: "notion.id", appName: "Notion", title: "price $5", isFloating: false)))
-        #expect(
-            dollarClass.matches(
-                OpenWindowSnapshot(
-                    id: 34, pid: 100, bundleID: "notion.id", appName: "Notion", title: "$", isFloating: false)))
-
-        // S8/S9/S10/S11/S12/S13/S14: Exotic Rust regex syntax returns unknown placement (`willFloat == nil`)
-        // instead of guessing wrong against Foundation, while simple ASCII regexes keep exact predictions.
-        let scopedMultilineDoc = try TOMLDocument(
-            """
-            [windows.custom-scoped-m]
-            bundle_id = "notion.id"
-            title = "(?m:^Notes$)|^Workspace [0-9]+$"
-            floating = false
-            """)
-        let notesMoreWin = OpenWindowSnapshot(
-            id: 35, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Notes\nmore",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let notesCrWin = OpenWindowSnapshot(
-            id: 41, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Notes\rmore",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let scopedPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: WindowRules(document: scopedMultilineDoc).allConfiguredRules,
-            openWindows: [notesMoreWin, notesCrWin, numberedWin, numberedNewlineWin])
-        #expect(scopedPreview.first { $0.id == 35 }?.willFloat == nil)
-        #expect(scopedPreview.first { $0.id == 41 }?.willFloat == nil)
-        #expect(scopedPreview.first { $0.id == 31 }?.willFloat == nil)
-        #expect(scopedPreview.first { $0.id == 32 }?.willFloat == nil)
-
-        let posixDollarDoc = try TOMLDocument(
-            """
-            [windows.custom-posix-dollar]
-            bundle_id = "notion.id"
-            title = "^[[:digit:]$]$"
-            floating = false
-            """)
-        let dollarWin = OpenWindowSnapshot(
-            id: 36, pid: 100, bundleID: "notion.id", appName: "Notion", title: "$",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let arabicDigitWin = OpenWindowSnapshot(
-            id: 42, pid: 100, bundleID: "notion.id", appName: "Notion", title: "٢",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let posixPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: WindowRules(document: posixDollarDoc).allConfiguredRules,
-            openWindows: [dollarWin, arabicDigitWin])
-        #expect(posixPreview.first { $0.id == 36 }?.willFloat == nil)
-        #expect(posixPreview.first { $0.id == 42 }?.willFloat == nil)
-
-        let combiningDotDoc = try TOMLDocument(
-            """
-            [windows.miri-rule-8]
-            bundle_id = "notion.id"
-            role = "AXWindow"
-            title = "^Workspace .\\u0301$"
-            floating = false
-            """)
-        let combiningDotRules = WindowRules(document: combiningDotDoc)
-        let combiningRule = try #require(combiningDotRules.rules.first { $0.id == "miri-rule-8" })
-        #expect(
-            combiningRule.certainMatch(
-                OpenWindowSnapshot(
-                    id: 39, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace a\u{0301}",
-                    role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)) == nil)
-        let combinedAWin = OpenWindowSnapshot(
-            id: 39, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Workspace a\u{0301}",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        let combiningPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: combiningDotRules.allConfiguredRules,
-            openWindows: [combinedAWin])
-        #expect(combiningPreview.first { $0.id == 39 }?.willFloat == nil)
-
-        // S11: Extended-mode comments inside or before character classes return uncertain (`nil`).
-        let extendedCommentRule = WindowRule.RawMatch(
-            role: nil, subrole: nil, identifier: nil, titlePattern: "(?x)^[a # [\n]$")
-        let extendedDoc = try TOMLDocument(
-            """
-            [windows.custom-extended-comment]
-            bundle_id = "notion.id"
-            title = "(?x)^[a # [\\n]$"
-            floating = false
-            """)
-        let extendedNewlineWin = OpenWindowSnapshot(
-            id: 43, pid: 100, bundleID: "notion.id", appName: "Notion", title: "a\n",
-            role: "AXWindow", subrole: "AXStandardWindow", isFloating: false)
-        #expect(extendedCommentRule.certainMatch(extendedNewlineWin) == nil)
-        let extendedPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: WindowRules(document: extendedDoc).allConfiguredRules,
-            openWindows: [extendedNewlineWin])
-        #expect(extendedPreview.first { $0.id == 43 }?.willFloat == nil)
-
-        // S12: Inline multiline flag against carriage return returns uncertain (`nil`).
-        let inlineMultilineRule = WindowRule.RawMatch(
-            role: nil, subrole: nil, identifier: nil, titlePattern: "(?m:^Notes$)")
-        #expect(inlineMultilineRule.certainMatch(notesCrWin) == nil)
-
-        // S14: `\<` and `\>` are Rust word-boundary assertions, not literal `<` / `>`, so managed rules
-        // using them keep raw evaluation and preview as uncertain rather than exact `<...>` titles.
-        let wordBoundaryDoc = try TOMLDocument(
-            """
-            [windows.miri-rule-9]
-            bundle_id = "notion.id"
-            role = "AXWindow"
-            title = "^\\\\<Workspace\\\\>$"
-            floating = false
-            """)
-        let wordBoundaryRules = WindowRules(document: wordBoundaryDoc)
-        let rule9 = try #require(wordBoundaryRules.rules.first { $0.id == "miri-rule-9" })
-        #expect(rule9.certainMatch(exactWin) == nil)
-        let wordBoundaryPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
-            in: wordBoundaryRules.allConfiguredRules,
-            openWindows: [exactWin])
-        #expect(wordBoundaryPreview.first { $0.id == 22 }?.willFloat == nil)
-
-        // Additional edge cases: `^.*$` rejects `\r\n` via Unicode scalars, accepts `\r`,
-        // possessive quantifiers return `nil`, and unrelated/agreeing uncertain rules keep certain previews.
-        #expect(
-            anchoredRule.certainMatch(
-                OpenWindowSnapshot(
-                    id: 44, pid: 100, bundleID: "notion.id", appName: "Notion", title: "a\r\nb", isFloating: false))
-                == false)
-        #expect(
-            anchoredRule.certainMatch(
-                OpenWindowSnapshot(
-                    id: 45, pid: 100, bundleID: "notion.id", appName: "Notion", title: "a\rb", isFloating: false))
-                == true)
-        #expect(
-            WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "^a++$")
-                .certainMatch(exactWin) == nil)
-        #expect(
-            WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: "a-z")
-                .certainMatch(
-                    OpenWindowSnapshot(
-                        id: 46, pid: 100, bundleID: "notion.id", appName: "Notion", title: "a-z", isFloating: false))
-                == true)
-        let agreedOutcomePreview = WindowRules.preview(
-            saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled),
-            replacing: nil,
-            in: WindowRules(document: scopedMultilineDoc).allConfiguredRules,
-            openWindows: [notesCrWin])
-        #expect(agreedOutcomePreview.first { $0.id == 41 }?.willFloat == false)
-        let wrongAppOrRolePreview = WindowRules.preview(
-            saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float),
-            replacing: nil,
-            in: wordBoundaryRules.allConfiguredRules,
             openWindows: [
-                OpenWindowSnapshot(
-                    id: 47, pid: 100, bundleID: "com.other.app", appName: "Other", title: "Workspace",
-                    role: "AXWindow", isFloating: false),
-                wrongRoleWin,
+                makeNotionWindow(id: 29, title: "Workspace!"), makeNotionWindow(id: 30, title: "Workspace!\n"),
             ])
-        #expect(wrongAppOrRolePreview.count == 1)
-        #expect(wrongAppOrRolePreview.first { $0.id == 25 }?.willFloat == true)
+        #expect(bangPreview.first { $0.id == 29 }?.willFloat == false)
+        #expect(bangPreview.first { $0.id == 30 }?.willFloat == true)
+    }
 
-        // S15: Single-bracket `[:digit:]` and ASCII-escaped `\:` / `.` / `=` inside character classes
-        // match literal characters rather than POSIX/ICU equivalence classes.
+    @Test func previewHandlesRustRegexParityUncertainSyntaxAndEmptyBundleID() throws {
+        let postSaveFloat = WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .float)
+        let exactWin = makeNotionWindow(id: 22)
+        let numberedWin = makeNotionWindow(id: 31, title: "Workspace 2")
+        let numberedNewlineWin = makeNotionWindow(id: 32, title: "Workspace 2\n")
+
+        // Simple ASCII regexes keep exact predictions (including `$` not matching trailing `\n`).
+        let customRegexRules = WindowRules(
+            document: try TOMLDocument(
+                """
+                [windows.custom-numbered]
+                bundle_id = "notion.id"
+                title = "^Workspace [0-9]+$"
+                floating = false
+                """)
+        ).allConfiguredRules
+        let anchorPreview = WindowRules.preview(
+            saving: postSaveFloat, replacing: nil,
+            in: customRegexRules, openWindows: [numberedWin, numberedNewlineWin])
+        #expect(anchorPreview.first { $0.id == 31 }?.willFloat == false)
+        #expect(anchorPreview.first { $0.id == 32 }?.willFloat == true)
+
+        // Exact literal/character-class/single-bracket parity checks.
+        let literalCases: [(pattern: String, title: String, expected: Bool?)] = [
+            ("price \\$5", "price $5", true),
+            ("[a$b]", "$", true),
+            ("a-z", "a-z", true),
+            ("^a++$", "Workspace", nil),
+            ("(?x)^[a # [\n]$", "a\n", nil),
+            ("(?m:^Notes$)", "Notes\rmore", nil),
+            ("^[:digit:]$", "5", false),
+            ("^[:digit:]$", "d", true),
+            ("^[:digit:]$", ":", true),
+            (#"^[\:digit\:]$"#, "5", false),
+            (#"^[\:digit\:]$"#, "d", true),
+            (#"^[\:digit\:]$"#, ":", true),
+            ("^[.ch.]$", ".", true),
+            ("^[.ch.]$", "ch", false),
+            ("^[=a=]$", "a", true),
+            ("^[=a=]$", "\u{00E1}", false),
+        ]
+        for (idx, entry) in literalCases.enumerated() {
+            let raw = WindowRule.RawMatch(role: nil, subrole: nil, identifier: nil, titlePattern: entry.pattern)
+            let win = makeNotionWindow(id: UInt32(100 + idx), title: entry.title, role: nil, subrole: nil)
+            #expect(raw.certainMatch(win) == entry.expected, "pattern=\(entry.pattern) title=\(entry.title)")
+        }
+
+        // Exotic Rust regex syntax returns unknown placement (`willFloat == nil`) when it could change the outcome.
+        let exoticTOMLs: [(String, [OpenWindowSnapshot])] = [
+            (
+                """
+                [windows.custom-scoped-m]
+                bundle_id = "notion.id"
+                title = "(?m:^Notes$)|^Workspace [0-9]+$"
+                floating = false
+                """,
+                [
+                    makeNotionWindow(id: 35, title: "Notes\nmore"),
+                    makeNotionWindow(id: 41, title: "Notes\rmore"),
+                    numberedWin,
+                    numberedNewlineWin,
+                ]
+            ),
+            (
+                """
+                [windows.custom-posix-dollar]
+                bundle_id = "notion.id"
+                title = "^[[:digit:]$]$"
+                floating = false
+                """,
+                [makeNotionWindow(id: 36, title: "$"), makeNotionWindow(id: 42, title: "٢")]
+            ),
+            (
+                """
+                [windows.miri-rule-8]
+                bundle_id = "notion.id"
+                role = "AXWindow"
+                title = "^Workspace .\\u0301$"
+                floating = false
+                """,
+                [makeNotionWindow(id: 39, title: "Workspace a\u{0301}")]
+            ),
+            (
+                """
+                [windows.custom-extended-comment]
+                bundle_id = "notion.id"
+                title = "(?x)^[a # [\\n]$"
+                floating = false
+                """,
+                [makeNotionWindow(id: 43, title: "a\n")]
+            ),
+            (
+                """
+                [windows.miri-rule-9]
+                bundle_id = "notion.id"
+                role = "AXWindow"
+                title = "^\\\\<Workspace\\\\>$"
+                floating = false
+                """,
+                [exactWin]
+            ),
+        ]
+        for (toml, windows) in exoticTOMLs {
+            let preview = WindowRules.preview(
+                saving: postSaveFloat, replacing: nil,
+                in: WindowRules(document: try TOMLDocument(toml)).allConfiguredRules, openWindows: windows)
+            #expect(preview.count == windows.count)
+            #expect(preview.allSatisfy { $0.willFloat == nil })
+        }
+
+        // Agreeing or non-matching uncertain rules keep certain previews.
+        let scopedMultilineRules = WindowRules(document: try TOMLDocument(exoticTOMLs[0].0)).allConfiguredRules
+        #expect(
+            WindowRules.preview(
+                saving: WindowRule(bundleID: "notion.id", matcher: .allWindows, placement: .keepTiled),
+                replacing: nil, in: scopedMultilineRules,
+                openWindows: [makeNotionWindow(id: 41, title: "Notes\rmore")]
+            ).first?.willFloat == false)
+
+        let wordBoundaryRules = WindowRules(document: try TOMLDocument(exoticTOMLs[4].0)).allConfiguredRules
+        let wrongAppOrRolePreview = WindowRules.preview(
+            saving: postSaveFloat, replacing: nil, in: wordBoundaryRules,
+            openWindows: [
+                makeNotionWindow(id: 47, bundleID: "com.other.app", appName: "Other", subrole: nil),
+                makeNotionWindow(id: 25, role: "AXSheet"),
+            ])
+        #expect(wrongAppOrRolePreview.map(\.id) == [25])
+        #expect(wrongAppOrRolePreview.first?.willFloat == true)
+
+        // Single-bracket `[:digit:]` preview stays exact (`5` floats, `d` keeps tiled).
         let singleBracketDoc = try TOMLDocument(
             """
             [windows.custom-single-bracket]
@@ -897,49 +773,17 @@ struct WindowRulesTests {
             title = "^[:digit:]$"
             floating = false
             """)
-        let rawSingleBracket = WindowRule.RawMatch(
-            role: nil, subrole: nil, identifier: nil, titlePattern: "^[:digit:]$")
-        let escapedColonBracket = WindowRule.RawMatch(
-            role: nil, subrole: nil, identifier: nil, titlePattern: #"^[\:digit\:]$"#)
-        let dotBracket = WindowRule.RawMatch(
-            role: nil, subrole: nil, identifier: nil, titlePattern: "^[.ch.]$")
-        let eqBracket = WindowRule.RawMatch(
-            role: nil, subrole: nil, identifier: nil, titlePattern: "^[=a=]$")
-        let fiveWin = OpenWindowSnapshot(
-            id: 48, pid: 100, bundleID: "notion.id", appName: "Notion", title: "5", isFloating: false)
-        let dWin = OpenWindowSnapshot(
-            id: 49, pid: 100, bundleID: "notion.id", appName: "Notion", title: "d", isFloating: false)
-        let colonWin = OpenWindowSnapshot(
-            id: 50, pid: 100, bundleID: "notion.id", appName: "Notion", title: ":", isFloating: false)
-        let dotCharWin = OpenWindowSnapshot(
-            id: 51, pid: 100, bundleID: "notion.id", appName: "Notion", title: ".", isFloating: false)
-        let chWin = OpenWindowSnapshot(
-            id: 52, pid: 100, bundleID: "notion.id", appName: "Notion", title: "ch", isFloating: false)
-        let aWin = OpenWindowSnapshot(
-            id: 53, pid: 100, bundleID: "notion.id", appName: "Notion", title: "a", isFloating: false)
-        let aAcuteWin = OpenWindowSnapshot(
-            id: 54, pid: 100, bundleID: "notion.id", appName: "Notion", title: "\u{00E1}", isFloating: false)
-
-        #expect(rawSingleBracket.certainMatch(fiveWin) == false)
-        #expect(rawSingleBracket.certainMatch(dWin) == true)
-        #expect(rawSingleBracket.certainMatch(colonWin) == true)
-        #expect(escapedColonBracket.certainMatch(fiveWin) == false)
-        #expect(escapedColonBracket.certainMatch(dWin) == true)
-        #expect(escapedColonBracket.certainMatch(colonWin) == true)
-        #expect(dotBracket.certainMatch(dotCharWin) == true)
-        #expect(dotBracket.certainMatch(chWin) == false)
-        #expect(eqBracket.certainMatch(aWin) == true)
-        #expect(eqBracket.certainMatch(aAcuteWin) == false)
-
         let singleBracketPreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
+            saving: postSaveFloat, replacing: nil,
             in: WindowRules(document: singleBracketDoc).allConfiguredRules,
-            openWindows: [fiveWin, dWin])
+            openWindows: [
+                makeNotionWindow(id: 48, title: "5", role: nil, subrole: nil),
+                makeNotionWindow(id: 49, title: "d", role: nil, subrole: nil),
+            ])
         #expect(singleBracketPreview.first { $0.id == 48 }?.willFloat == true)
         #expect(singleBracketPreview.first { $0.id == 49 }?.willFloat == false)
 
-        // S16: Explicit `bundle_id = ""` matches only empty bundle IDs and counts toward specificity.
+        // Explicit `bundle_id = ""` matches only empty bundle IDs and counts toward specificity.
         let emptyBundleDoc = try TOMLDocument(
             """
             [windows.custom-empty-bundle]
@@ -950,19 +794,17 @@ struct WindowRulesTests {
         let emptyBundleRule = try #require(
             WindowRules(document: emptyBundleDoc).allConfiguredRules.first { $0.id == "custom-empty-bundle" })
         #expect(emptyBundleRule.specificity == 2)
-        let notionReportWin = OpenWindowSnapshot(
-            id: 55, pid: 100, bundleID: "notion.id", appName: "Notion", title: "Report", isFloating: false)
-        let blankBundleReportWin = OpenWindowSnapshot(
-            id: 56, pid: 100, bundleID: "", appName: "Unknown", title: "Report", isFloating: false)
+        let notionReportWin = makeNotionWindow(id: 55, title: "Report", role: nil, subrole: nil)
+        let blankBundleReportWin = makeNotionWindow(
+            id: 56, bundleID: "", appName: "Unknown", title: "Report", role: nil, subrole: nil)
         #expect(emptyBundleRule.certainMatch(notionReportWin) == false)
         #expect(emptyBundleRule.certainMatch(blankBundleReportWin) == true)
         let emptyBundlePreview = WindowRules.preview(
-            saving: postSaveFloatCandidate,
-            replacing: nil,
+            saving: postSaveFloat, replacing: nil,
             in: WindowRules(document: emptyBundleDoc).allConfiguredRules,
             openWindows: [notionReportWin, blankBundleReportWin])
-        #expect(emptyBundlePreview.count == 1)
-        #expect(emptyBundlePreview.first { $0.id == 55 }?.willFloat == true)
+        #expect(emptyBundlePreview.map(\.id) == [55])
+        #expect(emptyBundlePreview.first?.willFloat == true)
     }
 
     @Test func initialWidthRoundTripsRatiosIntegersAndComplementFocused() throws {

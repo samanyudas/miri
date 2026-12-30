@@ -3,19 +3,19 @@ import Testing
 
 @testable import MiriCore
 
-final class DefaultBindingsTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(path: "miri-bindings-\(UUID().uuidString)")
-    private var url: URL { directory.appending(path: "config.toml") }
+struct DefaultBindingsTests {
+    private let temp: TempDirectory
+    private var url: URL { temp.child("config.toml") }
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
+    init() throws {
+        temp = try TempDirectory(prefix: "miri-bindings", create: false)
     }
 
     private func load(
         _ original: String? = nil, layout: KeyLayout = KeyLayout(keys: [.init(code: 0x18, character: "=")])
     ) throws -> (ConfigurationStore, TOMLDocument) {
         if let original {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: temp.url, withIntermediateDirectories: true)
             try original.write(to: url, atomically: true, encoding: .utf8)
         }
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri", layout: layout)
@@ -260,7 +260,7 @@ final class DefaultBindingsTests {
 
     @Test func leavesTheOriginalFileUntouchedWhenItsBackupCannotBeCreated() throws {
         let original = "[miri]\ndefault_bindings_version = 7\n"
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: temp.url, withIntermediateDirectories: true)
         let backupDirectory = url.appendingPathExtension("backups")
         try "occupied".write(to: backupDirectory, atomically: true, encoding: .utf8)
         let (store, _) = try load(original)

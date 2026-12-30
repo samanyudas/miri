@@ -123,7 +123,6 @@ struct WindowSearchTests {
         #expect(byID[1]?.stackRow == nil)
         #expect(byID[1]?.stackCount == 1)
         #expect(byID[1]?.repeatsAppName == true)
-        #expect(byID[1]?.isOnActiveSpace == true)
 
         #expect(byID[2]?.column == 3)
         #expect(byID[2]?.stackRow == 1)
@@ -140,7 +139,6 @@ struct WindowSearchTests {
         #expect(byID[4]?.stackCount == 0)
 
         #expect(byID[5]?.column == 1)
-        #expect(byID[5]?.isOnActiveSpace == false)
     }
 
     @Test func groupsByAppInFirstAppearanceOrder() {

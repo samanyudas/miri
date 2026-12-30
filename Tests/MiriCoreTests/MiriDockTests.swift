@@ -148,21 +148,16 @@ struct MiriDockTests {
         let windows = [
             MiriDockWindow(
                 id: 1, bundleId: "com.apple.Safari", appName: "Safari",
-                title: "Miri Workspace Documentation / Sources / MiriCore / fileA.swift", row: 0, isFocused: true,
-                isVisible: true),
+                title: "Miri Workspace Documentation / Sources / MiriCore / fileA.swift", row: 0, isFocused: true),
             MiriDockWindow(
                 id: 2, bundleId: "com.apple.Safari", appName: "Safari",
-                title: "Miri Workspace Documentation / Sources / MiriCore / fileB.swift", row: 1, isFocused: false,
-                isVisible: true),
+                title: "Miri Workspace Documentation / Sources / MiriCore / fileB.swift", row: 1, isFocused: false),
             MiriDockWindow(
-                id: 3, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 2, isFocused: false,
-                isVisible: true),
+                id: 3, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 2, isFocused: false),
             MiriDockWindow(
-                id: 4, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 3, isFocused: false,
-                isVisible: true),
+                id: 4, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 3, isFocused: false),
             MiriDockWindow(
-                id: 5, bundleId: "com.apple.Safari", appName: "Safari", title: "   ", row: 4, isFocused: false,
-                isVisible: true),
+                id: 5, bundleId: "com.apple.Safari", appName: "Safari", title: "   ", row: 4, isFocused: false),
         ]
 
         let items = MiriDockPickerItem.items(for: windows, maxTitleLength: 32)
@@ -187,12 +182,10 @@ struct MiriDockTests {
         let colliding = [
             MiriDockWindow(
                 id: 10, bundleId: "com.apple.Safari", appName: "Safari",
-                title: "Miri Workspace Alpha / middle-section-one / Document.swift", row: 0, isFocused: false,
-                isVisible: true),
+                title: "Miri Workspace Alpha / middle-section-one / Document.swift", row: 0, isFocused: false),
             MiriDockWindow(
                 id: 11, bundleId: "com.apple.Safari", appName: "Safari",
-                title: "Miri Workspace Alpha / middle-section-two / Document.swift", row: 1, isFocused: false,
-                isVisible: true),
+                title: "Miri Workspace Alpha / middle-section-two / Document.swift", row: 1, isFocused: false),
         ]
         let collidingItems = MiriDockPickerItem.items(for: colliding, maxTitleLength: 32)
         #expect(collidingItems[0].displayTitle == collidingItems[1].displayTitle)
@@ -203,11 +196,10 @@ struct MiriDockTests {
         // A literal "Untitled window" colliding with an empty title also gets a stack-position label.
         let untitledCollision = [
             MiriDockWindow(
-                id: 20, bundleId: "com.apple.Safari", appName: "Safari", title: "", row: 0, isFocused: false,
-                isVisible: true),
+                id: 20, bundleId: "com.apple.Safari", appName: "Safari", title: "", row: 0, isFocused: false),
             MiriDockWindow(
                 id: 21, bundleId: "com.apple.Safari", appName: "Safari",
-                title: String(localized: "Untitled window"), row: 1, isFocused: false, isVisible: true),
+                title: String(localized: "Untitled window"), row: 1, isFocused: false),
         ]
         let untitledItems = MiriDockPickerItem.items(for: untitledCollision)
         #expect(untitledItems[0].secondaryLabel != nil)
@@ -217,11 +209,9 @@ struct MiriDockTests {
         // Tabbed columns share row == 0 in Paneru; disambiguators still stay unique by item position.
         let sameRowTabs = [
             MiriDockWindow(
-                id: 30, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0, isFocused: true,
-                isVisible: true),
+                id: 30, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0, isFocused: true),
             MiriDockWindow(
-                id: 31, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0, isFocused: false,
-                isVisible: true),
+                id: 31, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0, isFocused: false),
         ]
         let sameRowItems = MiriDockPickerItem.items(for: sameRowTabs)
         #expect(sameRowItems[0].secondaryLabel == String(localized: "Window 1 in stack"))
@@ -245,7 +235,7 @@ struct MiriDockTests {
                     windows: [
                         MiriDockWindow(
                             id: entry.0, bundleId: entry.1, appName: entry.2, title: entry.3,
-                            row: row, isFocused: row == 3, isVisible: true)
+                            row: row, isFocused: row == 3)
                     ],
                     isFocused: row == 3)
             },
@@ -266,13 +256,13 @@ struct MiriDockTests {
                     windows: [
                         MiriDockWindow(
                             id: 10, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 0,
-                            isFocused: false, isVisible: true),
+                            isFocused: false),
                         MiriDockWindow(
                             id: 12, bundleId: "com.apple.Safari", appName: "Safari", title: "Docs", row: 2,
-                            isFocused: true, isVisible: true),
+                            isFocused: true),
                         MiriDockWindow(
                             id: 13, bundleId: "com.apple.Safari", appName: "Safari", title: "   ", row: 3,
-                            isFocused: false, isVisible: true),
+                            isFocused: false),
                     ],
                     isFocused: true),
                 MiriDockAppGroup(
@@ -280,7 +270,7 @@ struct MiriDockTests {
                     windows: [
                         MiriDockWindow(
                             id: 11, bundleId: "com.apple.Notes", appName: "Notes", title: "Docs", row: 1,
-                            isFocused: false, isVisible: true)
+                            isFocused: false)
                     ],
                     isFocused: false),
             ],
@@ -361,7 +351,7 @@ struct MiriDockTests {
                     id: "0:a", bundleId: "a", appName: "A",
                     windows: [
                         MiriDockWindow(
-                            id: 1, bundleId: "a", appName: "A", title: "1", row: 0, isFocused: false, isVisible: true)
+                            id: 1, bundleId: "a", appName: "A", title: "1", row: 0, isFocused: false)
                     ],
                     isFocused: false)
             ],
@@ -374,7 +364,7 @@ struct MiriDockTests {
                     windows: (0..<3).map { row in
                         MiriDockWindow(
                             id: Int32(10 + row), bundleId: "a", appName: "A", title: "\(row)", row: row,
-                            isFocused: false, isVisible: true)
+                            isFocused: false)
                     },
                     isFocused: false)
             ],
@@ -387,7 +377,7 @@ struct MiriDockTests {
                     windows: [
                         MiriDockWindow(
                             id: Int32(20 + idx), bundleId: "app\(idx)", appName: "App\(idx)", title: "w", row: idx,
-                            isFocused: false, isVisible: true)
+                            isFocused: false)
                     ],
                     isFocused: false)
             },
@@ -608,10 +598,10 @@ struct MiriDockTests {
                             windows: [
                                 MiriDockWindow(
                                     id: 10, bundleId: "com.apple.Safari", appName: "Safari", title: "Top", row: 0,
-                                    isFocused: true, isVisible: true),
+                                    isFocused: true),
                                 MiriDockWindow(
                                     id: 12, bundleId: "com.apple.Safari", appName: "Safari", title: "Bottom", row: 2,
-                                    isFocused: false, isVisible: true),
+                                    isFocused: false),
                             ],
                             isFocused: true),
                         MiriDockAppGroup(
@@ -619,7 +609,7 @@ struct MiriDockTests {
                             windows: [
                                 MiriDockWindow(
                                     id: 11, bundleId: "com.apple.Terminal", appName: "Terminal", title: "Mid", row: 1,
-                                    isFocused: false, isVisible: true)
+                                    isFocused: false)
                             ],
                             isFocused: false),
                     ],
@@ -808,9 +798,8 @@ struct MiriDockTests {
 
     @Test("Capture guard filters non-allowlisted windows and is disabled on release builds")
     func captureGuardFiltersForeignWindowsAndGatesOnDeveloperBuild() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "miri-dock-guard-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let temp = try TempDirectory(prefix: "miri-dock-guard")
+        let dir = temp.url
 
         #expect(
             MiriDockCaptureGuard.load(supportDirectory: dir, bundleIdentifier: AppIdentity.developerBundleID) == nil)

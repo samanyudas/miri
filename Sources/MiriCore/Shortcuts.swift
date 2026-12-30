@@ -19,26 +19,24 @@ public enum ShortcutAction: Hashable, Sendable {
     public static let cyclePresetWidths = ShortcutAction.engine(
         command: EngineCommand.canonical("window_resize") ?? "window_resize_grow")
 
-    static let applicationActions: [ShortcutAction] = ApplicationShortcut.allCases.map {
-        switch $0 {
-        case .stop: .stop
-        case .findWindow: .findWindow
-        case .cheatSheet: .cheatSheet
-        }
-    }
+    static let applicationActions: [ShortcutAction] = [.stop, .findWindow, .cheatSheet]
 
-    private var applicationShortcut: ApplicationShortcut? {
+    var applicationKey: String? {
         switch self {
         case .engine: nil
-        case .stop: .stop
-        case .findWindow: .findWindow
-        case .cheatSheet: .cheatSheet
+        case .stop: "stop_shortcut"
+        case .findWindow: "find_window_shortcut"
+        case .cheatSheet: "cheat_sheet_shortcut"
         }
     }
 
-    var applicationKey: String? { applicationShortcut?.configKey }
-
-    var defaultApplicationChords: [Chord] { applicationShortcut?.defaultChords ?? [] }
+    var defaultApplicationChords: [Chord] {
+        switch self {
+        case .engine, .findWindow: []
+        case .stop: [DefaultBinding.stopChord]
+        case .cheatSheet: [DefaultBinding.cheatSheetChord]
+        }
+    }
 
     private static let findWindowTitle = LocalizedStringResource("Find a window")
     private static let cheatSheetTitle = LocalizedStringResource("Shortcut cheat sheet")

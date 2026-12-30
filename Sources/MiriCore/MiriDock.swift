@@ -69,8 +69,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
                     let isColumnActive = containsTarget ? isFocused : window.isColumnActive
                     return MiriDockWindow(
                         id: window.id, bundleId: window.bundleId, appName: window.appName, title: window.title,
-                        row: window.row, isFocused: isFocused, isVisible: window.isVisible,
-                        isColumnActive: isColumnActive)
+                        row: window.row, isFocused: isFocused, isColumnActive: isColumnActive)
                 }
                 return MiriDockAppGroup(
                     id: group.id, bundleId: group.bundleId, appName: group.appName, windows: windows,
@@ -245,7 +244,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
                 let entry = MiriDockWindow(
                     id: rawWindow.windowId, bundleId: rawWindow.bundleId, appName: rawWindow.appName,
                     title: rawWindow.title, row: Int(rawWindow.row ?? 0), isFocused: isFocused,
-                    isVisible: rawWindow.visible, isColumnActive: isColumnActive)
+                    isColumnActive: isColumnActive)
                 groupWindows[key, default: []].append(entry)
             }
 
@@ -361,15 +360,6 @@ public struct MiriDockColumn: Equatable, Identifiable, Sendable {
         let windows = orderedWindows
         return windows.first(where: \.isFocused) ?? windows.first(where: \.isColumnActive) ?? windows.first
     }
-
-    public init(
-        columnIndex: UInt32, appGroups: [MiriDockAppGroup], isFocused: Bool, visibility: MiriDockColumnVisibility
-    ) {
-        self.columnIndex = columnIndex
-        self.appGroups = appGroups
-        self.isFocused = isFocused
-        self.visibility = visibility
-    }
 }
 
 public struct MiriDockAppGroup: Equatable, Identifiable, Sendable {
@@ -380,14 +370,6 @@ public struct MiriDockAppGroup: Equatable, Identifiable, Sendable {
     public let isFocused: Bool
 
     public var count: Int { windows.count }
-
-    public init(id: String, bundleId: String, appName: String, windows: [MiriDockWindow], isFocused: Bool) {
-        self.id = id
-        self.bundleId = bundleId
-        self.appName = appName
-        self.windows = windows
-        self.isFocused = isFocused
-    }
 }
 
 public struct MiriDockWindow: Equatable, Identifiable, Sendable {
@@ -397,11 +379,10 @@ public struct MiriDockWindow: Equatable, Identifiable, Sendable {
     public let title: String
     public let row: Int
     public let isFocused: Bool
-    public let isVisible: Bool
     public let isColumnActive: Bool
 
     public init(
-        id: Int32, bundleId: String, appName: String, title: String, row: Int, isFocused: Bool, isVisible: Bool,
+        id: Int32, bundleId: String, appName: String, title: String, row: Int, isFocused: Bool,
         isColumnActive: Bool = false
     ) {
         self.id = id
@@ -410,7 +391,6 @@ public struct MiriDockWindow: Equatable, Identifiable, Sendable {
         self.title = title
         self.row = row
         self.isFocused = isFocused
-        self.isVisible = isVisible
         self.isColumnActive = isColumnActive
     }
 }
@@ -771,11 +751,6 @@ public struct MiriDockScrollStep: Equatable, Sendable {
     public let axis: Axis
     /// `+1` advances forward (natural scroll delta < 0); `-1` moves backward.
     public let step: Int
-
-    public init(axis: Axis, step: Int) {
-        self.axis = axis
-        self.step = step
-    }
 }
 
 /// Accumulates trackpad and mouse-wheel scroll deltas over the dock into debounced focus steps.
@@ -837,11 +812,6 @@ public struct MiriDockCaptureGuard: Equatable, Sendable {
 
     public let token: String
     public let allowedWindowIds: Set<Int32>
-
-    public init(token: String, allowedWindowIds: Set<Int32>) {
-        self.token = token
-        self.allowedWindowIds = allowedWindowIds
-    }
 
     public static func load(supportDirectory: URL, bundleIdentifier: String?) -> MiriDockCaptureGuard? {
         guard bundleIdentifier == AppIdentity.developerBundleID else { return nil }

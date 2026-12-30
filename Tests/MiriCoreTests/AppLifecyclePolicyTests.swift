@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import MiriCore
@@ -243,5 +244,97 @@ struct AppLifecyclePolicyTests {
             isLicenseBlockingStart: false, hasPendingRecovery: true,
             lastRelaunchAt: nil, now: 112)
         #expect(allowedRecoveryRelaunch)
+    }
+
+    @Test func accessibilityTrustTrackerEnforcesGuardsCooldownAndBackoff() {
+        func canProbe(
+            _ tracker: AccessibilityTrustTracker = AccessibilityTrustTracker(cooldown: 10),
+            trigger: AccessibilityTrustTracker.ProbeTrigger = .notification,
+            probeInFlight: Bool = false,
+            inProcessTrusted: Bool = false,
+            isRunning: Bool = false,
+            isWaitingForSetup: Bool = true,
+            isQuitting: Bool = false,
+            stoppedByUser: Bool = false,
+            isLicenseBlockingStart: Bool = false,
+            hasPendingRecovery: Bool = false,
+            lastRelaunchAt: TimeInterval? = nil,
+            now: TimeInterval = 200
+        ) -> Bool {
+            var copy = tracker
+            return copy.beginProbeIfAllowed(
+                trigger: trigger, probeInFlight: probeInFlight, inProcessTrusted: inProcessTrusted,
+                isRunning: isRunning, isWaitingForSetup: isWaitingForSetup, isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser, isLicenseBlockingStart: isLicenseBlockingStart,
+                hasPendingRecovery: hasPendingRecovery, lastRelaunchAt: lastRelaunchAt, now: now)
+        }
+
+        func canRelaunch(
+            inProcessTrusted: Bool = false,
+            outOfProcessTrusted: Bool = true,
+            isRunning: Bool = false,
+            isWaitingForSetup: Bool = true,
+            isQuitting: Bool = false,
+            stoppedByUser: Bool = false,
+            isLicenseBlockingStart: Bool = false,
+            hasPendingRecovery: Bool = false,
+            lastRelaunchAt: TimeInterval? = nil,
+            now: TimeInterval = 100
+        ) -> Bool {
+            var tracker = AccessibilityTrustTracker(cooldown: 10)
+            return tracker.beginRelaunchIfAllowed(
+                inProcessTrusted: inProcessTrusted, outOfProcessTrusted: outOfProcessTrusted,
+                isRunning: isRunning, isWaitingForSetup: isWaitingForSetup, isQuitting: isQuitting,
+                stoppedByUser: stoppedByUser, isLicenseBlockingStart: isLicenseBlockingStart,
+                hasPendingRecovery: hasPendingRecovery, lastRelaunchAt: lastRelaunchAt, now: now)
+        }
+
+        // Single-flag guard matrix for probing and relaunching.
+        #expect(canProbe())
+        #expect(!canProbe(probeInFlight: true))
+        #expect(!canProbe(inProcessTrusted: true))
+        #expect(!canProbe(isRunning: true))
+        #expect(!canProbe(isWaitingForSetup: false))
+        #expect(!canProbe(isQuitting: true))
+        #expect(!canProbe(stoppedByUser: true))
+        #expect(!canProbe(isLicenseBlockingStart: true))
+        #expect(!canProbe(lastRelaunchAt: 195, now: 200))
+
+        #expect(canRelaunch())
+        #expect(!canRelaunch(inProcessTrusted: true))
+        #expect(!canRelaunch(outOfProcessTrusted: false))
+        #expect(!canRelaunch(isRunning: true))
+        #expect(!canRelaunch(isWaitingForSetup: false))
+        #expect(!canRelaunch(isQuitting: true))
+        #expect(!canRelaunch(stoppedByUser: true))
+        #expect(!canRelaunch(isLicenseBlockingStart: true))
+
+        // Cooldown boundary and backward clock jump.
+        #expect(!canRelaunch(lastRelaunchAt: 100, now: 109.9))
+        #expect(canRelaunch(lastRelaunchAt: 100, now: 110))
+        #expect(canRelaunch(lastRelaunchAt: 200, now: 100))
+
+        // Pending recovery overrides stoppedByUser / license gate, but never quitting, running, trusted, or cooldown.
+        #expect(canRelaunch(isWaitingForSetup: false, isLicenseBlockingStart: true, hasPendingRecovery: true))
+        #expect(!canProbe(isWaitingForSetup: false, isQuitting: true, stoppedByUser: true, hasPendingRecovery: true))
+        #expect(!canRelaunch(isRunning: true, isWaitingForSetup: false, stoppedByUser: true, hasPendingRecovery: true))
+        #expect(
+            !canRelaunch(
+                inProcessTrusted: true, isWaitingForSetup: false, stoppedByUser: true, hasPendingRecovery: true))
+        #expect(
+            !canRelaunch(
+                isWaitingForSetup: false, stoppedByUser: true, hasPendingRecovery: true, lastRelaunchAt: 195, now: 200))
+        #expect(
+            !canRelaunch(
+                outOfProcessTrusted: false, isWaitingForSetup: false, stoppedByUser: true, hasPendingRecovery: true))
+
+        // Exponential poll backoff caps at maximumPollBackoff, while notifications bypass poll backoff.
+        var tracker = AccessibilityTrustTracker(cooldown: 10, initialPollBackoff: 5, maximumPollBackoff: 30)
+        #expect([0, 1, 2, 3, 8].map { tracker.pollInterval(afterNegativeProbes: $0) } == [5, 10, 20, 30, 30])
+        #expect(canProbe(tracker, trigger: .poll, now: 100))
+        tracker.recordNegativeProbe(at: 100)
+        #expect(!canProbe(tracker, trigger: .poll, now: 109.9))
+        #expect(canProbe(tracker, trigger: .poll, now: 110))
+        #expect(canProbe(tracker, trigger: .notification, now: 101))
     }
 }

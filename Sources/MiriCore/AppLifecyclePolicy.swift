@@ -194,9 +194,8 @@ public enum EngineLifecycleDecision {
     }
 }
 
-/// Decides whether Miri may probe Accessibility trust out of process and relaunch itself after macOS caches a revoked
-/// Accessibility grant on the live process while a fresh Launch Services instance already sees trust restored.
-public struct AccessibilityRelaunchPolicy: Sendable {
+/// Pure coordinator for mid-session Accessibility trust tracking and macOS 27 out-of-process re-grant probing.
+public struct AccessibilityTrustTracker: Sendable {
     public enum ProbeTrigger: Sendable {
         case notification
         case poll
@@ -206,6 +205,10 @@ public struct AccessibilityRelaunchPolicy: Sendable {
     public static let defaultInitialPollBackoff: TimeInterval = 5
     public static let defaultMaximumPollBackoff: TimeInterval = 30
 
+    public private(set) var hadAccessibilityTrust = false
+    private var isRelaunchingForTrust = false
+    private var lastOutOfProcessProbeAt: TimeInterval?
+    private var consecutiveNegativeTrustProbes = 0
     public let cooldown: TimeInterval
     public let initialPollBackoff: TimeInterval
     public let maximumPollBackoff: TimeInterval
@@ -232,66 +235,6 @@ public struct AccessibilityRelaunchPolicy: Sendable {
         return min(initialPollBackoff * Double(1 << shift), maximumPollBackoff)
     }
 
-    public func shouldProbe(
-        trigger: ProbeTrigger,
-        inProcessTrusted: Bool,
-        isRunning: Bool,
-        isWaitingForSetup: Bool,
-        isQuitting: Bool,
-        stoppedByUser: Bool,
-        isLicenseBlockingStart: Bool,
-        hasPendingRecovery: Bool = false,
-        lastRelaunchAt: TimeInterval?,
-        lastProbeAt: TimeInterval?,
-        consecutiveNegativeProbes: Int,
-        now: TimeInterval
-    ) -> Bool {
-        let wantsAutomaticStart = isWaitingForSetup && !stoppedByUser && !isLicenseBlockingStart
-        guard !inProcessTrusted, !isRunning, wantsAutomaticStart || hasPendingRecovery,
-            !isQuitting, !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
-        else { return false }
-        switch trigger {
-        case .notification:
-            return true
-        case .poll:
-            guard let lastProbeAt, now >= lastProbeAt else { return true }
-            return now - lastProbeAt >= pollInterval(afterNegativeProbes: consecutiveNegativeProbes)
-        }
-    }
-
-    public func shouldRelaunch(
-        inProcessTrusted: Bool,
-        outOfProcessTrusted: Bool,
-        isRunning: Bool,
-        isWaitingForSetup: Bool,
-        isQuitting: Bool,
-        stoppedByUser: Bool,
-        isLicenseBlockingStart: Bool,
-        hasPendingRecovery: Bool = false,
-        lastRelaunchAt: TimeInterval?,
-        now: TimeInterval
-    ) -> Bool {
-        let wantsAutomaticStart = isWaitingForSetup && !stoppedByUser && !isLicenseBlockingStart
-        guard !inProcessTrusted, outOfProcessTrusted,
-            !isRunning, wantsAutomaticStart || hasPendingRecovery,
-            !isQuitting
-        else { return false }
-        return !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
-    }
-}
-
-/// Pure coordinator for mid-session Accessibility trust tracking and macOS 27 out-of-process re-grant probing.
-public struct AccessibilityTrustTracker: Sendable {
-    public private(set) var hadAccessibilityTrust = false
-    private var isRelaunchingForTrust = false
-    private var lastOutOfProcessProbeAt: TimeInterval?
-    private var consecutiveNegativeTrustProbes = 0
-    public let policy: AccessibilityRelaunchPolicy
-
-    public init(policy: AccessibilityRelaunchPolicy = AccessibilityRelaunchPolicy()) {
-        self.policy = policy
-    }
-
     public mutating func recordInProcessTrusted() {
         hadAccessibilityTrust = true
         lastOutOfProcessProbeAt = nil
@@ -303,8 +246,24 @@ public struct AccessibilityTrustTracker: Sendable {
         consecutiveNegativeTrustProbes = 0
     }
 
+    private func allowsTrustRecovery(
+        inProcessTrusted: Bool,
+        isRunning: Bool,
+        isWaitingForSetup: Bool,
+        isQuitting: Bool,
+        stoppedByUser: Bool,
+        isLicenseBlockingStart: Bool,
+        hasPendingRecovery: Bool,
+        lastRelaunchAt: TimeInterval?,
+        now: TimeInterval
+    ) -> Bool {
+        let wantsAutomaticStart = isWaitingForSetup && !stoppedByUser && !isLicenseBlockingStart
+        return !inProcessTrusted && !isRunning && (wantsAutomaticStart || hasPendingRecovery)
+            && !isQuitting && !isInCooldown(lastRelaunchAt: lastRelaunchAt, now: now)
+    }
+
     public mutating func beginProbeIfAllowed(
-        trigger: AccessibilityRelaunchPolicy.ProbeTrigger,
+        trigger: ProbeTrigger,
         probeInFlight: Bool,
         inProcessTrusted: Bool,
         isRunning: Bool,
@@ -316,10 +275,8 @@ public struct AccessibilityTrustTracker: Sendable {
         lastRelaunchAt: TimeInterval?,
         now: TimeInterval
     ) -> Bool {
-        guard !isRelaunchingForTrust, !probeInFlight else { return false }
-        guard
-            policy.shouldProbe(
-                trigger: trigger,
+        guard !isRelaunchingForTrust, !probeInFlight,
+            allowsTrustRecovery(
                 inProcessTrusted: inProcessTrusted,
                 isRunning: isRunning,
                 isWaitingForSetup: isWaitingForSetup,
@@ -328,10 +285,13 @@ public struct AccessibilityTrustTracker: Sendable {
                 isLicenseBlockingStart: isLicenseBlockingStart,
                 hasPendingRecovery: hasPendingRecovery,
                 lastRelaunchAt: lastRelaunchAt,
-                lastProbeAt: lastOutOfProcessProbeAt,
-                consecutiveNegativeProbes: consecutiveNegativeTrustProbes,
                 now: now)
         else { return false }
+        if trigger == .poll, let lastProbeAt = lastOutOfProcessProbeAt, now >= lastProbeAt,
+            now - lastProbeAt < pollInterval(afterNegativeProbes: consecutiveNegativeTrustProbes)
+        {
+            return false
+        }
         lastOutOfProcessProbeAt = now
         return true
     }
@@ -353,11 +313,9 @@ public struct AccessibilityTrustTracker: Sendable {
         lastRelaunchAt: TimeInterval?,
         now: TimeInterval
     ) -> Bool {
-        guard !isRelaunchingForTrust else { return false }
-        guard
-            policy.shouldRelaunch(
+        guard !isRelaunchingForTrust, outOfProcessTrusted,
+            allowsTrustRecovery(
                 inProcessTrusted: inProcessTrusted,
-                outOfProcessTrusted: outOfProcessTrusted,
                 isRunning: isRunning,
                 isWaitingForSetup: isWaitingForSetup,
                 isQuitting: isQuitting,

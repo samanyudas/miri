@@ -141,22 +141,19 @@ func thanksPathMapsPrimaryPreferredLanguage(languages: [String], expectedPath: S
     }
     let client = KelviqLicenseClient(environment: .sandbox, clientAPIKey: "client-test", transport: transport)
 
-    let ok = try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
-    #expect(ok.message == "Deactivated")
-    #expect(ok.deactivatedAt == "2026-12-10T00:00:00Z")
+    try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
 
     // Already removed on Kelviq: 404 resolves cleanly without throwing.
     transport.setHandler { request in
         httpResponse(for: request, status: 404, json: #"{"detail":"Instance not found."}"#)
     }
-    let alreadyGone = try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-gone")
-    #expect(alreadyGone == KelviqDeactivationResponse(message: nil, deactivatedAt: nil))
+    try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-gone")
 
     transport.setHandler { request in
         httpResponse(for: request, status: 500, json: #"{"error":"Server unavailable"}"#)
     }
     await #expect(throws: KelviqLicenseError.rejected(statusCode: 500, message: "Server unavailable")) {
-        _ = try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
+        try await client.deactivate(licenseKey: "MIR-TEST-KEY", instanceId: "inst-1")
     }
 }
 

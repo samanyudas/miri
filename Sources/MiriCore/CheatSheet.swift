@@ -2,13 +2,8 @@ import Foundation
 
 /// Active modifier keys held alongside Control-Option while the cheat sheet is shown in hold mode.
 public struct CheatSheetActiveModifiers: Equatable, Hashable, Sendable {
-    public var shift: Bool
-    public var command: Bool
-
-    public init(shift: Bool = false, command: Bool = false) {
-        self.shift = shift
-        self.command = command
-    }
+    public var shift = false
+    public var command = false
 
     /// True when the user is holding Shift and/or Command on top of Control-Option to highlight that modifier layer.
     public var hasExtraModifiers: Bool { shift || command }
@@ -34,12 +29,6 @@ public struct CheatSheetChordGroup: Equatable, Hashable, Sendable {
     public let modifierLabel: String
     /// Layout-aware key labels in binding order, e.g. `["←", "H", "A"]` or `["1-9"]`.
     public let keyLabels: [String]
-
-    public init(modifiers: Set<ChordModifier>, modifierLabel: String, keyLabels: [String]) {
-        self.modifiers = modifiers
-        self.modifierLabel = modifierLabel
-        self.keyLabels = keyLabels
-    }
 }
 
 /// One row in the shortcut cheat sheet.
@@ -47,12 +36,6 @@ public struct CheatSheetEntry: Equatable, Hashable, Identifiable, Sendable {
     public let id: String
     public let title: String
     public let chordGroups: [CheatSheetChordGroup]
-
-    public init(id: String, title: String, chordGroups: [CheatSheetChordGroup]) {
-        self.id = id
-        self.title = title
-        self.chordGroups = chordGroups
-    }
 
     /// True when at least one active chord group on this row uses the exact modifier layer held by the user.
     public func matches(activeHoldModifiers: CheatSheetActiveModifiers) -> Bool {
@@ -66,23 +49,12 @@ public struct CheatSheetSection: Equatable, Hashable, Identifiable, Sendable {
     public let id: String
     public let title: String
     public let entries: [CheatSheetEntry]
-
-    public init(id: String, title: String, entries: [CheatSheetEntry]) {
-        self.id = id
-        self.title = title
-        self.entries = entries
-    }
 }
 
 /// One vertical column of sections in the cheat sheet HUD.
 public struct CheatSheetColumn: Equatable, Hashable, Identifiable, Sendable {
     public let id: String
     public let sections: [CheatSheetSection]
-
-    public init(id: String, sections: [CheatSheetSection]) {
-        self.id = id
-        self.sections = sections
-    }
 }
 
 /// Pure, UI-free presentation model for the on-demand shortcut cheat sheet HUD.
@@ -96,10 +68,6 @@ public struct CheatSheetLayout: Equatable, Sendable {
     public static let empty = CheatSheetLayout(columns: [])
 
     public var isEmpty: Bool { columns.isEmpty }
-
-    public init(columns: [CheatSheetColumn]) {
-        self.columns = columns
-    }
 
     /// Builds a cheat sheet snapshot from `shortcuts`, formatted for `layout` and filtered for `frontmostBundleID`.
     public static func build(

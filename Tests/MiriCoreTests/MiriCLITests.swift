@@ -120,10 +120,8 @@ struct MiriCLIBundleResolutionTests {
     }
 
     @Test func resolvesReleaseAndDeveloperBundlesIncludingSymlinks() throws {
-        let temp = FileManager.default.temporaryDirectory
-            .appending(path: "miri-cli-bundle-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let dir = try TempDirectory(prefix: "miri-cli-bundle-test")
+        let temp = dir.url
 
         let releaseBin = try makeBundle(
             in: temp,
@@ -159,10 +157,8 @@ struct MiriCLIBundleResolutionTests {
     }
 
     @Test func fallsBackToDeveloperEngineOutsideBundleOrWithInvalidPlist() throws {
-        let temp = FileManager.default.temporaryDirectory
-            .appending(path: "miri-cli-unbundled-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let dir = try TempDirectory(prefix: "miri-cli-unbundled-test")
+        let temp = dir.url
 
         let unbundled = temp.appending(path: "debug/miri")
         try FileManager.default.createDirectory(
@@ -1140,10 +1136,8 @@ struct MiriCLIRunnerTests {
     }
 
     @Test func settingsSchemaAndOfflineSettingsMutationsPreserveGestureFingers() async throws {
-        let temp = FileManager.default.temporaryDirectory
-            .appending(path: "miri-cli-settings-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let dir = try TempDirectory(prefix: "miri-cli-settings-test")
+        let temp = dir.url
 
         let bundle = MiriCLIBundleInfo(
             bundleID: AppIdentity.developerBundleID,
@@ -1253,10 +1247,8 @@ struct MiriCLIRunnerTests {
     }
 
     @Test func offlineRulesAndShortcutsLifecycle() async throws {
-        let temp = FileManager.default.temporaryDirectory
-            .appending(path: "miri-cli-rules-shortcuts-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let dir = try TempDirectory(prefix: "miri-cli-rules-shortcuts-test")
+        let temp = dir.url
 
         let bundle = MiriCLIBundleInfo(
             bundleID: AppIdentity.developerBundleID,
@@ -1398,10 +1390,8 @@ struct MiriCLIRunnerTests {
     }
 
     @Test func offlineReadOnlyAndFailedCommandsNeverTouchDiskAndHonorReduceMotion() async throws {
-        let temp = FileManager.default.temporaryDirectory
-            .appending(path: "miri-cli-readonly-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let dir = try TempDirectory(prefix: "miri-cli-readonly-test")
+        let temp = dir.url
 
         let bundle = MiriCLIBundleInfo(
             bundleID: AppIdentity.developerBundleID,

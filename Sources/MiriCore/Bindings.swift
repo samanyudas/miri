@@ -12,28 +12,6 @@ enum BindingInspection {
     }
 }
 
-enum ApplicationShortcut: CaseIterable, Sendable {
-    case stop
-    case findWindow
-    case cheatSheet
-
-    var configKey: String {
-        switch self {
-        case .stop: "stop_shortcut"
-        case .findWindow: "find_window_shortcut"
-        case .cheatSheet: "cheat_sheet_shortcut"
-        }
-    }
-
-    var defaultChords: [Chord] {
-        switch self {
-        case .stop: [DefaultBinding.stopChord]
-        case .findWindow: []
-        case .cheatSheet: [DefaultBinding.cheatSheetChord]
-        }
-    }
-}
-
 /// One action in Miri's default shortcut set and the engine command that performs it.
 struct DefaultBinding: Sendable {
     /// The action's name in the keybinding reference, in the current locale.
@@ -306,8 +284,10 @@ struct DefaultBinding: Sendable {
             } else {
                 []
             }
-        let appChords = ApplicationShortcut.allCases.flatMap { shortcut -> [Chord] in
-            guard let value = document.value(at: ["miri", shortcut.configKey]) else { return shortcut.defaultChords }
+        let appChords = ShortcutAction.applicationActions.flatMap { action -> [Chord] in
+            guard let key = action.applicationKey, let value = document.value(at: ["miri", key]) else {
+                return action.defaultApplicationChords
+            }
             return parsedChords(in: value, layout: layout)
         }
         return bindings + appChords

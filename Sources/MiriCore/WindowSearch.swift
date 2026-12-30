@@ -16,7 +16,6 @@ public struct WindowSearch: Sendable {
         public let stackRow: Int?
         /// Number of windows in this column when tiled, or `0` when floating.
         public let stackCount: Int
-        public let isOnActiveSpace: Bool
         public let frame: EngineQueryState.Frame?
 
         public var id: Int32 { windowId }
@@ -67,9 +66,6 @@ public struct WindowSearch: Sendable {
             }
         }
 
-        let activeSpaceId = state.active.nativeWorkspaceId
-        let activeVirtualNumber = state.active.virtualWorkspaceNumber
-
         windows =
             entries
             .sorted { lhs, rhs in
@@ -105,13 +101,6 @@ public struct WindowSearch: Sendable {
                     } else {
                         nil
                     }
-                let isActiveSpace: Bool =
-                    if let activeSpaceId {
-                        workspace.nativeWorkspaceId == activeSpaceId
-                            && (activeVirtualNumber == nil || workspace.number == activeVirtualNumber)
-                    } else {
-                        workspace.active || workspace.shown
-                    }
                 return Window(
                     windowId: window.windowId,
                     bundleId: window.bundleId,
@@ -124,7 +113,6 @@ public struct WindowSearch: Sendable {
                     column: colZero.map { Int($0) + 1 },
                     stackRow: stackRow,
                     stackCount: count,
-                    isOnActiveSpace: isActiveSpace,
                     frame: window.frame)
             }
     }

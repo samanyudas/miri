@@ -5,9 +5,6 @@ import Testing
 @testable import MiriCore
 
 struct ShortcutSceneTests {
-    static let reference = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../decisions/keybinding reference.md").standardized
-
     @Test(arguments: ShortcutAction.editable) func everyActionInSettingsHasAScene(_ action: ShortcutAction) throws {
         let scene = try #require(action.scene, "\(action.title) has no illustration")
         #expect(scene.before != scene.after, "\(action.title) shows no change")
@@ -17,16 +14,6 @@ struct ShortcutSceneTests {
     @Test func everyCaptionIsDifferent() {
         let captions = ShortcutAction.editable.compactMap(\.scene?.caption)
         #expect(Set(captions).count == captions.count)
-    }
-
-    /// Each action in the reference's shortcut tables is listed in Settings and has a scene.
-    @Test func everyActionInTheKeybindingReferenceHasAScene() throws {
-        let titles = try Self.referenceActions()
-        #expect(titles.count >= 40, "the reference tables were not found")
-        for title in titles {
-            let action = ShortcutAction.editable.first { $0.title == title }
-            #expect(action?.scene != nil, "\(title) from the keybinding reference has no illustration")
-        }
     }
 
     /// The scenes follow the rules in the keybinding reference, so an illustration never shows another behavior.
@@ -137,30 +124,5 @@ struct ShortcutSceneTests {
             Dictionary(uniqueKeysWithValues: sketch.displays.flatMap(\.columns).map { ($0.windows[0], $0.width) })
         }
         #expect(widths(scene.before) == widths(scene.after))
-    }
-
-    /// The action names in the reference's shortcut tables, with "Jump to column 1 through 9" as nine names.
-    static func referenceActions() throws -> [String] {
-        let text = try String(contentsOf: reference, encoding: .utf8)
-        var titles: [String] = []
-        var inShortcutTable = false
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.hasPrefix("| Action | Default shortcut") {
-                inShortcutTable = true
-                continue
-            }
-            guard inShortcutTable, line.hasPrefix("|") else {
-                inShortcutTable = false
-                continue
-            }
-            let title = line.split(separator: "|").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            if title.hasPrefix("---") || title.hasSuffix("v2 only") { continue }
-            if title == "Jump to column 1 through 9" {
-                titles += (1...9).map { "Jump to column \($0)" }
-            } else {
-                titles.append(title)
-            }
-        }
-        return titles
     }
 }

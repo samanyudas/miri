@@ -199,13 +199,6 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
         public let y: Int
         public let width: Int
         public let height: Int
-
-        public init(x: Int, y: Int, width: Int, height: Int) {
-            self.x = x
-            self.y = y
-            self.width = width
-            self.height = height
-        }
     }
 
     public struct Window: Encodable, Equatable, Sendable {
@@ -222,36 +215,6 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
         public let row: UInt32?
         public let columnActive: Bool?
         public let frame: Frame?
-
-        public init(
-            windowId: Int32,
-            bundleId: String,
-            appName: String,
-            title: String,
-            focused: Bool,
-            floating: Bool,
-            minimized: Bool,
-            visible: Bool,
-            displayId: UInt32?,
-            column: UInt32?,
-            row: UInt32?,
-            columnActive: Bool?,
-            frame: Frame?
-        ) {
-            self.windowId = windowId
-            self.bundleId = bundleId
-            self.appName = appName
-            self.title = title
-            self.focused = focused
-            self.floating = floating
-            self.minimized = minimized
-            self.visible = visible
-            self.displayId = displayId
-            self.column = column
-            self.row = row
-            self.columnActive = columnActive
-            self.frame = frame
-        }
 
         private enum CodingKeys: String, CodingKey {
             case windowId = "window_id"
@@ -292,13 +255,6 @@ public struct MiriCLIState: Encodable, Equatable, Sendable {
         public let active: Bool
         public let shown: Bool
         public let windows: [Window]
-
-        public init(nativeWorkspaceId: UInt64, active: Bool, shown: Bool, windows: [Window]) {
-            self.nativeWorkspaceId = nativeWorkspaceId
-            self.active = active
-            self.shown = shown
-            self.windows = windows
-        }
 
         private enum CodingKeys: String, CodingKey {
             case nativeWorkspaceId = "native_workspace_id"

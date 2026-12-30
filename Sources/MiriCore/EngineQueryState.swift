@@ -3,142 +3,55 @@ import Foundation
 /// Decoded snapshot from `miri-engine` `Query::State`.
 public struct EngineQueryState: Equatable, Sendable {
     public struct Active: Equatable, Sendable {
-        public var displayId: UInt32?
-        public var nativeWorkspaceId: UInt64?
-        public var virtualWorkspaceNumber: UInt32?
-        public var focusedWindowId: Int32?
-        public var focusedBundleId: String?
-        public var focusedAppName: String?
-        public var focusedWindowTitle: String?
-
-        public init(
-            displayId: UInt32? = nil,
-            nativeWorkspaceId: UInt64? = nil,
-            virtualWorkspaceNumber: UInt32? = nil,
-            focusedWindowId: Int32? = nil,
-            focusedBundleId: String? = nil,
-            focusedAppName: String? = nil,
-            focusedWindowTitle: String? = nil
-        ) {
-            self.displayId = displayId
-            self.nativeWorkspaceId = nativeWorkspaceId
-            self.virtualWorkspaceNumber = virtualWorkspaceNumber
-            self.focusedWindowId = focusedWindowId
-            self.focusedBundleId = focusedBundleId
-            self.focusedAppName = focusedAppName
-            self.focusedWindowTitle = focusedWindowTitle
-        }
+        public var displayId: UInt32? = nil
+        public var nativeWorkspaceId: UInt64? = nil
+        public var virtualWorkspaceNumber: UInt32? = nil
+        public var focusedWindowId: Int32? = nil
+        public var focusedBundleId: String? = nil
+        public var focusedAppName: String? = nil
+        public var focusedWindowTitle: String? = nil
     }
 
     public struct Frame: Equatable, Sendable {
         public var x: Int
-        public var y: Int
+        public var y: Int = 0
         public var width: Int
-        public var height: Int
-
-        public init(x: Int, y: Int = 0, width: Int, height: Int = 0) {
-            self.x = x
-            self.y = y
-            self.width = width
-            self.height = height
-        }
+        public var height: Int = 0
     }
 
     public struct Window: Equatable, Identifiable, Sendable {
         public var windowId: Int32
-        public var bundleId: String
-        public var appName: String
-        public var title: String
-        public var role: String?
-        public var subrole: String?
-        public var focused: Bool
-        public var floating: Bool
-        public var minimized: Bool
-        public var visible: Bool
-        public var displayId: UInt32?
-        public var column: UInt32?
-        public var row: UInt32?
-        public var columnActive: Bool?
-        public var frame: Frame?
-        public var autoFloats: Bool?
-        public var manualOverride: Bool?
+        public var bundleId: String = ""
+        public var appName: String = ""
+        public var title: String = ""
+        public var role: String? = nil
+        public var subrole: String? = nil
+        public var focused: Bool = false
+        public var floating: Bool = false
+        public var minimized: Bool = false
+        public var visible: Bool = false
+        public var column: UInt32? = nil
+        public var row: UInt32? = nil
+        public var columnActive: Bool? = nil
+        public var frame: Frame? = nil
+        public var autoFloats: Bool? = nil
+        public var manualOverride: Bool? = nil
+        public var displayId: UInt32? = nil
 
         public var id: Int32 { windowId }
-
-        public init(
-            windowId: Int32,
-            bundleId: String = "",
-            appName: String = "",
-            title: String = "",
-            role: String? = nil,
-            subrole: String? = nil,
-            focused: Bool = false,
-            floating: Bool = false,
-            minimized: Bool = false,
-            visible: Bool = false,
-            column: UInt32? = nil,
-            row: UInt32? = nil,
-            columnActive: Bool? = nil,
-            frame: Frame? = nil,
-            autoFloats: Bool? = nil,
-            manualOverride: Bool? = nil,
-            displayId: UInt32? = nil
-        ) {
-            self.windowId = windowId
-            self.bundleId = bundleId
-            self.appName = appName
-            self.title = title
-            self.role = role
-            self.subrole = subrole
-            self.focused = focused
-            self.floating = floating
-            self.minimized = minimized
-            self.visible = visible
-            self.displayId = displayId
-            self.column = column
-            self.row = row
-            self.columnActive = columnActive
-            self.frame = frame
-            self.autoFloats = autoFloats
-            self.manualOverride = manualOverride
-        }
     }
 
     public struct Workspace: Equatable, Sendable {
-        public var number: UInt32
-        public var nativeWorkspaceId: UInt64
-        public var active: Bool
-        public var shown: Bool
-        public var windows: [Window]
-
-        public init(
-            number: UInt32 = 0,
-            nativeWorkspaceId: UInt64 = 0,
-            active: Bool = false,
-            shown: Bool = false,
-            windows: [Window] = []
-        ) {
-            self.number = number
-            self.nativeWorkspaceId = nativeWorkspaceId
-            self.active = active
-            self.shown = shown
-            self.windows = windows
-        }
+        public var number: UInt32 = 0
+        public var nativeWorkspaceId: UInt64 = 0
+        public var active: Bool = false
+        public var shown: Bool = false
+        public var windows: [Window] = []
     }
 
-    public var timestamp: UInt64
-    public var active: Active
-    public var virtualWorkspaces: [Workspace]
-
-    public init(
-        active: Active = Active(),
-        virtualWorkspaces: [Workspace] = [],
-        timestamp: UInt64 = 0
-    ) {
-        self.timestamp = timestamp
-        self.active = active
-        self.virtualWorkspaces = virtualWorkspaces
-    }
+    public var active: Active = Active()
+    public var virtualWorkspaces: [Workspace] = []
+    public var timestamp: UInt64 = 0
 
     /// Windows of the virtual workspace the engine's swipe moves: the active one on the focused display.
     var activeWorkspaceWindows: [Window] {

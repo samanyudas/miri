@@ -17,12 +17,6 @@ public struct LicenseNotice: Equatable, Sendable {
     public let severity: Severity
     public let title: String
     public let detail: String
-
-    public init(severity: Severity, title: String, detail: String) {
-        self.severity = severity
-        self.title = title
-        self.detail = detail
-    }
 }
 
 public struct LicenseConfiguration: Equatable, Sendable {
@@ -30,18 +24,6 @@ public struct LicenseConfiguration: Equatable, Sendable {
     public let clientAPIKey: String?
     public let productID: String?
     public let enforcementActive: Bool
-
-    public init(
-        environment: KelviqEnvironment,
-        clientAPIKey: String?,
-        productID: String?,
-        enforcementActive: Bool
-    ) {
-        self.environment = environment
-        self.clientAPIKey = clientAPIKey
-        self.productID = productID
-        self.enforcementActive = enforcementActive
-    }
 
     public static func resolve(
         bundleIdentifier: String?,
@@ -484,7 +466,7 @@ public struct LicenseConfiguration: Equatable, Sendable {
         defer { isBusy = false }
         do {
             let client = try makeClient()
-            _ = try await client.deactivate(licenseKey: current.licenseKey, instanceId: current.instanceId)
+            try await client.deactivate(licenseKey: current.licenseKey, instanceId: current.instanceId)
             if let cleanupError = markRevokedAndClearLocal(instanceId: current.instanceId) {
                 throw cleanupError
             }

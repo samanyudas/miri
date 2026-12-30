@@ -155,10 +155,12 @@ struct TestStorageError: LocalizedError {
 final class TempDirectory {
     let url: URL
 
-    init(prefix: String = "miri-test") throws {
+    init(prefix: String = "miri-test", create: Bool = true) throws {
         url = FileManager.default.temporaryDirectory
             .appending(path: "\(prefix)-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        if create {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
     }
 
     func child(_ path: String) -> URL {
@@ -168,6 +170,63 @@ final class TempDirectory {
     deinit {
         try? FileManager.default.removeItem(at: url)
     }
+}
+
+/// Deterministic PRNG so every property and wire test failure is reproducible by seed.
+struct SplitMix64 {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        self.state = seed
+    }
+
+    init(state: UInt64) {
+        self.state = state
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    mutating func bool() -> Bool { next() & 1 == 1 }
+    mutating func nextBool() -> Bool { bool() }
+    mutating func nextInt(_ upperBound: Int) -> Int { Int(next() % UInt64(upperBound)) }
+
+    mutating func int(in range: ClosedRange<Int>) -> Int {
+        let span = UInt64(range.upperBound - range.lowerBound) &+ 1
+        return range.lowerBound + Int(next() % span)
+    }
+
+    mutating func double(in range: ClosedRange<Double>) -> Double {
+        let unit = Double(next() >> 11) / Double(1 << 53)
+        return range.lowerBound + unit * (range.upperBound - range.lowerBound)
+    }
+
+    mutating func pick<T>(_ items: [T]) -> T {
+        items[Int(next() % UInt64(items.count))]
+    }
+
+    mutating func string(alphabet: [Character], length: ClosedRange<Int>) -> String {
+        let count = int(in: length)
+        var result = ""
+        result.reserveCapacity(count)
+        for _ in 0..<count {
+            result.append(pick(alphabet))
+        }
+        return result
+    }
+}
+
+final class FakeMonotonicClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = ContinuousClock.now
+
+    func now() -> ContinuousClock.Instant { lock.withLock { current } }
+    func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
 }
 
 final class RequestGate: @unchecked Sendable {
