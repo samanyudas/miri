@@ -14,9 +14,9 @@
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", or "skip_rolled_back_frame"
+CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", "skip_rolled_back_frame", "skip_after_stale_read", "clear_unanswered_on_matching_read", or "clear_on_matching_fifo_read"
 
-Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", "skip_rolled_back_frame"}
+Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", "skip_rolled_back_frame", "skip_after_stale_read", "clear_unanswered_on_matching_read", "clear_on_matching_fifo_read"}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -28,8 +28,16 @@ Init ==
   s = [
     \* Actual frame applied on the OS window, or "partial"
     osFrame |-> "F0",
+    \* Up to two FIFO frames (or "partial" from an unanswered combined write's
+    \* delayed move) accepted by an async app via AX not yet landed on the OS window
+    osQueued1 |-> "none",
+    osQueued2 |-> "none",
     \* FrameWrites optimistic state on main thread (window_writer.rs:829-837)
     fwFrame |-> "F0",
+    \* Last written frame not yet confirmed by an OS readback (unseen_origin / unseen_size)
+    fwUnseen |-> "none",
+    \* Whether an unanswered write left the app's queued state ambiguous (Unseen::Ambiguous)
+    fwAmbiguous |-> FALSE,
     fwSizeLimited |-> FALSE,
     fwSizeLimitedStale |-> FALSE,
     \* Recorded unanswered retry fallback on Shared (window_writer.rs: `unanswered`)
@@ -65,25 +73,53 @@ Init ==
 
 EffectiveFrame(t) == IF t.hasUnanswered THEN t.unansweredFrom ELSE t.fwFrame
 
+\* The frame the OS has applied, or will reach once all queued async writes land.
+\* A queued "partial" entry represents an unanswered combined write's delayed move
+\* (new position, old size) landing in FIFO order.
+EffectiveOsFrame(t) ==
+  IF t.osQueued2 # "none" THEN t.osQueued2
+  ELSE IF t.osQueued1 # "none" THEN t.osQueued1
+  ELSE t.osFrame
+
 \* Whether FrameWrites skips a request for `toFrame` as already in place.
-\* No request is, while an unanswered write stands: the app may have applied any part of it.
-\* Mutant "skip_rolled_back_frame" trusts the frame before that write instead.
+\* No request is, while an unanswered write stands or an unseen write for another
+\* frame may still be queued inside an asynchronous app.
+\* Mutant "skip_rolled_back_frame" trusts the frame before an unanswered write.
+\* Mutant "skip_after_stale_read" ignores `fwUnseen` after a stale readback.
 AlreadyInPlace(toFrame) ==
+  LET unseenMatches == ~s.fwAmbiguous /\ (s.fwUnseen = "none" \/ s.fwUnseen = toFrame) IN
   IF Mutant = "skip_rolled_back_frame"
-  THEN toFrame = EffectiveFrame(s)
-  ELSE toFrame = s.fwFrame /\ ~s.hasUnanswered
+  THEN IF s.hasUnanswered
+       THEN toFrame = EffectiveFrame(s)
+       ELSE toFrame = s.fwFrame /\ unseenMatches
+  ELSE IF Mutant = "skip_after_stale_read"
+  THEN toFrame = s.fwFrame /\ ~s.hasUnanswered
+  ELSE toFrame = s.fwFrame /\ unseenMatches /\ ~s.hasUnanswered
 
 \* Main thread skips a request (FrameWrites::place/reposition/resize).
 SkipWrite(toFrame) ==
   /\ AlreadyInPlace(toFrame)
   /\ ~s.pendingWrite
   /\ ~s.inFlight
-  /\ s' = [s EXCEPT !.skippedUnapplied = @ \/ (s.osFrame # toFrame)]
+  /\ s' = [s EXCEPT !.skippedUnapplied = @ \/ (EffectiveOsFrame(s) # toFrame)]
 
 \* Main thread pushes a frame write (FrameWrites::place/reposition/resize).
 \* Takes on any unanswered write's `from` and parts under the mailbox lock.
+\* Uses `fwUnseen` (when a known frame) as `pendingFrom` so a stale readback before
+\* an async app lands queued writes does not poison retry rollback.
+\* Marks `fwAmbiguous` whenever an earlier unanswered or different unseen write
+\* may still be ahead in the app's FIFO queue (Mutant "clear_on_matching_fifo_read"
+\* resets `fwAmbiguous` to FALSE on push, letting a stale matching read clear A -> B -> A).
 PushWrite(toFrame, withSize) ==
-  LET baseFrame == EffectiveFrame(s)
+  LET baseFrame ==
+        IF s.hasUnanswered THEN s.unansweredFrom
+        ELSE IF s.fwUnseen \in Frames THEN s.fwUnseen
+        ELSE s.fwFrame
+      unseenMatches == ~s.fwAmbiguous /\ (s.fwUnseen = "none" \/ s.fwUnseen = toFrame)
+      nextAmbiguous ==
+        IF Mutant = "clear_on_matching_fifo_read"
+        THEN FALSE
+        ELSE s.hasUnanswered \/ ~unseenMatches
       mergedSize == withSize \/ (s.hasUnanswered /\ s.unansweredSize)
       staleUse == (~mergedSize /\ s.fwSizeLimited /\ s.fwSizeLimitedStale)
   IN
@@ -96,6 +132,8 @@ PushWrite(toFrame, withSize) ==
        !.pendingTo = toFrame,
        !.pendingSize = mergedSize,
        !.fwFrame = toFrame,
+       !.fwUnseen = toFrame,
+       !.fwAmbiguous = nextAmbiguous,
        !.hasUnanswered = FALSE,
        !.fwSizeLimitedStale = IF mergedSize THEN FALSE ELSE @,
        !.staleSizeLimitedUse = @ \/ staleUse]
@@ -105,15 +143,49 @@ PushQuestion ==
   /\ s.pendingQuestions < 1
   /\ s' = [s EXCEPT !.writerAlive = TRUE, !.pendingQuestions = @ + 1]
 
-\* Main thread reads an external frame change (update_frame / poll_frame / track, window_writer.rs).
+\* Main thread reads an external frame change and adopts it (update_frame / poll_frame + adopt).
 \* Clears `fwSizeLimited` (Mutant "keep_size_limited" leaves it populated).
 ExternalFrameRead(newFrame) ==
   /\ newFrame # EffectiveFrame(s)
   /\ ~s.pendingWrite
   /\ ~s.inFlight
+  /\ s.osQueued1 = "none"
+  /\ s.osQueued2 = "none"
   /\ s' = [s EXCEPT
        !.osFrame = newFrame,
        !.fwFrame = newFrame,
+       !.fwUnseen = "none",
+       !.fwAmbiguous = FALSE,
+       !.hasUnanswered = FALSE,
+       !.fwSizeLimited = IF Mutant = "keep_size_limited" THEN @ ELSE FALSE,
+       !.fwSizeLimitedStale = IF Mutant = "keep_size_limited" THEN s.fwSizeLimited ELSE FALSE]
+
+\* Main thread reads the pre-write OS frame before an asynchronous app lands `osQueued`
+\* or `osPartialQueued` (e.g., `window_resize_verifier` calling `update_frame`).
+\* Whenever an unanswered write is cleared by a readback, mark `fwAmbiguous = TRUE`
+\* because the unanswered write may still have a partial or staging move queued.
+\* Mutant "clear_unanswered_on_matching_read" clears ambiguity when rollback and unseen match `osFrame`.
+StaleFrameRead ==
+  /\ ~s.pendingWrite
+  /\ ~s.inFlight
+  /\ s.osQueued1 # "none"
+  /\ s.osFrame \in Frames
+  /\ LET unseenMatches == ~s.fwAmbiguous /\ (s.fwUnseen = "none" \/ s.fwUnseen = s.osFrame)
+         nextAmbiguous ==
+           IF s.hasUnanswered
+           THEN IF Mutant = "clear_unanswered_on_matching_read"
+                THEN s.unansweredFrom # s.osFrame \/ ~unseenMatches
+                ELSE TRUE
+           ELSE s.fwAmbiguous
+         nextUnseen ==
+           IF s.hasUnanswered
+           THEN IF nextAmbiguous THEN s.unansweredFrom ELSE "none"
+           ELSE IF ~s.fwAmbiguous /\ s.fwUnseen = s.osFrame THEN "none" ELSE s.fwUnseen
+     IN
+     s' = [s EXCEPT
+       !.fwFrame = s.osFrame,
+       !.fwUnseen = nextUnseen,
+       !.fwAmbiguous = nextAmbiguous,
        !.hasUnanswered = FALSE,
        !.fwSizeLimited = IF Mutant = "keep_size_limited" THEN @ ELSE FALSE,
        !.fwSizeLimitedStale = IF Mutant = "keep_size_limited" THEN s.fwSizeLimited ELSE FALSE]
@@ -137,19 +209,43 @@ WorkerTakeBatch ==
        !.needsFinish = IF Mutant = "finish_without_write" THEN TRUE ELSE (@ \/ s.pendingWrite),
        !.wroteSinceFinish = @ \/ s.pendingWrite]
 
-\* Writer completes write: succeeds (optionally size-limited) (window_writer.rs:593-608).
-WorkerWriteSucceed(limited) ==
+\* Writer completes write: succeeds immediately or appends to an async app's
+\* 2-slot FIFO queue (`delayed`), preserving any earlier queued full or "partial"
+\* entry in FIFO order (S8, S11).
+WorkerWriteSucceed(limited, delayed) ==
   /\ s.workerState = "writing"
+  /\ (delayed =>
+        /\ s.osQueued2 = "none"
+        /\ (s.osQueued1 = "none" => (s.osFrame \in Frames /\ s.inFlightTo # s.osFrame))
+        /\ (s.osQueued1 # "none" => s.inFlightTo # s.osQueued1))
   /\ s' = [s EXCEPT
-       !.osFrame = s.inFlightTo,
+       !.osFrame = IF delayed THEN s.osFrame ELSE s.inFlightTo,
+       !.osQueued1 =
+         IF ~delayed THEN "none"
+         ELSE IF s.osQueued1 = "none" THEN s.inFlightTo
+         ELSE s.osQueued1,
+       !.osQueued2 =
+         IF ~delayed THEN "none"
+         ELSE IF s.osQueued1 # "none" THEN s.inFlightTo
+         ELSE "none",
        !.fwSizeLimited = IF s.inFlightSize THEN limited ELSE @,
        !.fwSizeLimitedStale = IF s.inFlightSize THEN FALSE ELSE @,
        \* mailbox.land() clears in_flight BEFORE questions run; questionsInFlight stays TRUE until questions finish.
        !.inFlight = FALSE,
        !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
 
+\* Asynchronous app applies its next queued AX write (full frame or "partial")
+\* in FIFO order, leaving any later entry queued (S5, S8, S11).
+AppLandDelayedWrite ==
+  /\ s.osQueued1 # "none"
+  /\ s' = [s EXCEPT
+       !.osFrame = s.osQueued1,
+       !.osQueued1 = s.osQueued2,
+       !.osQueued2 = "none"]
+
 \* Wholly unapplied unanswered write (app did NOT apply inFlightTo; OS is still at inFlightFrom).
-\* Merges into pending write if one arrived meanwhile, preserving `inFlightFrom` (Mutant "stale_retry_from" keeps unapplied `pendingFrom`).
+\* Merges into pending write if one arrived meanwhile, preserving `inFlightFrom` (Mutant "stale_retry_from" keeps unapplied `pendingFrom`)
+\* and marking `pendingAmbiguous = TRUE` (S6).
 WorkerWriteUnanswered ==
   /\ s.workerState = "writing"
   /\ IF s.pendingWrite
@@ -157,30 +253,53 @@ WorkerWriteUnanswered ==
           s' = [s EXCEPT
             !.pendingSize = @ \/ s.inFlightSize,
             !.pendingFrom = mergedFrom,
-            !.staleRetryFrom = @ \/ (s.osFrame # "partial" /\ mergedFrom # s.osFrame),
+            !.staleRetryFrom = @ \/ (EffectiveOsFrame(s) # "partial" /\ mergedFrom # s.osFrame /\ mergedFrom # EffectiveOsFrame(s)),
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
      ELSE \* No newer write queued: retries once and succeeds.
           s' = [s EXCEPT
             !.osFrame = s.inFlightTo,
+            !.osQueued1 = "none",
+            !.osQueued2 = "none",
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
 
-\* Unanswered write where the retry ALSO goes unanswered with no newer write queued. The app applied none
-\* of it, or (`partly`) its move but not its size.
-\* Fixed code records `unanswered` under the mailbox lock so the next push takes on its `from` and parts;
-\* `drop_retry_unanswered` leaves `fwFrame` stuck at `inFlightTo`.
-WorkerWriteRetryUnanswered(partly) ==
+\* Unanswered write where the retry ALSO goes unanswered with no newer write queued.
+\* `mode = "none"`: app applied nothing.
+\* `mode = "partly"`: app applied move immediately and left size unanswered (`osFrame = "partial"`).
+\* `mode = "delayed_part"`: app accepted move asynchronously (`"partial"` FIFO entry) and left size unanswered (S5/S6/S11).
+WorkerWriteRetryUnanswered(mode) ==
   /\ s.workerState = "writing"
   /\ ~s.pendingWrite
-  /\ partly => s.inFlightSize
+  /\ (mode # "none" => s.inFlightSize)
+  /\ (mode = "delayed_part" =>
+        /\ s.osFrame \in Frames
+        /\ s.osQueued2 = "none"
+        /\ s.osQueued1 # "partial"
+        /\ s.inFlightTo # s.osFrame)
   /\ IF Mutant = "drop_retry_unanswered"
      THEN s' = [s EXCEPT
-            !.osFrame = IF partly THEN "partial" ELSE @,
+            !.osFrame = IF mode = "partly" THEN "partial" ELSE @,
+            !.osQueued1 =
+              IF mode = "partly" THEN "none"
+              ELSE IF mode = "delayed_part" /\ s.osQueued1 = "none" THEN "partial"
+              ELSE @,
+            !.osQueued2 =
+              IF mode = "partly" THEN "none"
+              ELSE IF mode = "delayed_part" /\ s.osQueued1 # "none" THEN "partial"
+              ELSE @,
             !.inFlight = FALSE,
             !.workerState = IF s.workerQuestions > 0 THEN "questions" ELSE "idle"]
      ELSE s' = [s EXCEPT
-            !.osFrame = IF partly THEN "partial" ELSE @,
+            !.osFrame = IF mode = "partly" THEN "partial" ELSE @,
+            !.osQueued1 =
+              IF mode = "partly" THEN "none"
+              ELSE IF mode = "delayed_part" /\ s.osQueued1 = "none" THEN "partial"
+              ELSE @,
+            !.osQueued2 =
+              IF mode = "partly" THEN "none"
+              ELSE IF mode = "delayed_part" /\ s.osQueued1 # "none" THEN "partial"
+              ELSE @,
             !.hasUnanswered = TRUE,
             !.unansweredFrom = s.inFlightFrom,
             !.unansweredSize = s.inFlightSize,
@@ -228,10 +347,12 @@ Next ==
   \/ (\E f \in Frames : SkipWrite(f))
   \/ PushQuestion
   \/ (\E f \in Frames : ExternalFrameRead(f))
+  \/ StaleFrameRead
   \/ WorkerTakeBatch
-  \/ (\E lim \in BOOLEAN : WorkerWriteSucceed(lim))
+  \/ (\E lim \in BOOLEAN, delayed \in BOOLEAN : WorkerWriteSucceed(lim, delayed))
+  \/ AppLandDelayedWrite
   \/ WorkerWriteUnanswered
-  \/ (\E partly \in BOOLEAN : WorkerWriteRetryUnanswered(partly))
+  \/ (\E mode \in {"none", "partly", "delayed_part"} : WorkerWriteRetryUnanswered(mode))
   \/ WorkerRunQuestions
   \/ WorkerFinish
   \/ WorkerRetire
@@ -260,13 +381,17 @@ RetryPreservesAppliedFrom == ~s.staleRetryFrom
 \* An external frame read clears stale `size_limited` before a later position-only reposition.
 ExternalReadClearsSizeLimited == ~s.staleSizeLimitedUse
 
-\* When no write is queued or in flight, FrameWrites::frame() matches the actual OS frame
-\* (even after a double-unanswered retry), unless the app applied only part of an unanswered write.
+\* When no write is queued, in flight, or pending async landing in the app,
+\* FrameWrites::frame() (or an unseen write whose landing has not yet been read back)
+\* matches the actual OS frame (even after a double-unanswered retry), unless the app
+\* applied only part of an unanswered write.
 QuiescentFrameMatchesOS ==
-  (~s.pendingWrite /\ ~s.inFlight) =>
+  (~s.pendingWrite /\ ~s.inFlight /\ s.osQueued1 = "none" /\ s.osQueued2 = "none") =>
     \/ EffectiveFrame(s) = s.osFrame
-    \/ (s.osFrame = "partial" /\ s.hasUnanswered)
+    \/ (~s.hasUnanswered /\ (s.fwUnseen = s.osFrame \/ s.fwAmbiguous))
+    \/ (s.hasUnanswered /\ s.osFrame = "partial")
 
-\* A request skipped as already in place, with no write queued or in flight, is for the frame the window has.
+\* A request skipped as already in place, with no write queued or in flight, is for the
+\* frame the window has (and will keep once any delayed app write lands).
 SkippedRequestIsInPlace == ~s.skippedUnapplied
 =============================================================================

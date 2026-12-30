@@ -62,6 +62,9 @@ MODELS = {
             ("keep_size_limited", "breaks:ExternalReadClearsSizeLimited"),
             ("drop_retry_unanswered", "breaks:QuiescentFrameMatchesOS"),
             ("skip_rolled_back_frame", "breaks:SkippedRequestIsInPlace"),
+            ("skip_after_stale_read", "breaks:SkippedRequestIsInPlace"),
+            ("clear_unanswered_on_matching_read", "breaks:SkippedRequestIsInPlace"),
+            ("clear_on_matching_fifo_read", "breaks:SkippedRequestIsInPlace"),
         ],
     },
     "capture-access": {
