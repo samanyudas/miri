@@ -517,12 +517,12 @@ private struct ShortcutExceptionsPopover: View {
     let add: (String) -> Void
     let remove: (String) -> Void
     @State private var filter = ""
-    @State private var installedApps: [InstalledApp] = []
+    @State private var installedApps: [InstalledApp]?
 
     var body: some View {
         let excludedSet = Set(excludedBundleIDs)
         let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-        let available = installedApps.filter { app in
+        let available = (installedApps ?? []).filter { app in
             !excludedSet.contains(app.bundleID)
                 && (query.isEmpty
                     || app.name.localizedCaseInsensitiveContains(query)
@@ -574,7 +574,12 @@ private struct ShortcutExceptionsPopover: View {
                 }
             }
             SearchField(text: $filter, prompt: String(localized: "Search apps"))
-            if available.isEmpty {
+            if installedApps == nil {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 200)
+            } else if available.isEmpty {
                 Text(
                     query.isEmpty
                         ? String(localized: "No other apps found. Use Choose App… to pick one.")
@@ -625,8 +630,10 @@ private struct ShortcutExceptionsPopover: View {
         }
         .padding(14)
         .frame(width: 290)
-        .onAppear {
-            if installedApps.isEmpty { installedApps = InstalledApp.allInstalled() }
+        .task {
+            if installedApps == nil, let loaded = await InstalledApp.loadAllInstalled() {
+                installedApps = loaded
+            }
         }
     }
 

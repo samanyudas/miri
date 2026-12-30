@@ -11,7 +11,7 @@ enum ConflictBannerNotice: Equatable {
 
 /// Shows a brief, non-activating floating banner near the top-right corner of the active screen when Miri
 /// auto-stops mid-session because of a competing window manager or an external window-movement clash.
-@MainActor final class ConflictBannerController {
+final class ConflictBannerController {
     private static let autoDismissDelay: Duration = .seconds(5)
     private static let margin: CGFloat = 8
     private static let dismissDuration: TimeInterval = 0.22
@@ -22,7 +22,7 @@ enum ConflictBannerNotice: Equatable {
     func show(
         _ notice: ConflictBannerNotice,
         reduceMotion: Bool,
-        onAction: @escaping @MainActor () -> Void
+        onAction: @escaping () -> Void
     ) {
         close(animated: false)
         let panel = Self.makePanel(
@@ -34,7 +34,7 @@ enum ConflictBannerNotice: Equatable {
             onDismiss: { [weak self] in
                 self?.close(animated: !reduceMotion)
             })
-        if let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+        if let visible = NSScreen.preferredMain?.visibleFrame {
             let origin = NSPoint(
                 x: visible.maxX - panel.frame.width - Self.margin,
                 y: visible.maxY - panel.frame.height - Self.margin)
@@ -137,7 +137,7 @@ private struct ConflictBannerView: View {
         }
         .padding(12)
         .frame(width: 426, alignment: .leading)
-        .modifier(ConflictBannerSurfaceModifier())
+        .hudSurface(cornerRadius: 20)
         .overlay(alignment: .topLeading) {
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
@@ -156,25 +156,5 @@ private struct ConflictBannerView: View {
         // Room for the close button, which hangs over the corner.
         .padding(7)
         .onHover { hovered = $0 }
-    }
-}
-
-private struct ConflictBannerSurfaceModifier: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        if reduceTransparency {
-            content
-                .background(Palette.content, in: shape)
-                .overlay(shape.strokeBorder(Palette.fieldRing, lineWidth: 1.5))
-        } else if #available(macOS 26.0, *) {
-            content
-                .glassEffect(.regular, in: shape)
-        } else {
-            content
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Palette.groupRing, lineWidth: 1))
-        }
     }
 }

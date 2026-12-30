@@ -5,39 +5,13 @@ import SwiftUI
 struct LicenseSettings: View {
     let license: LicenseManager
     let deepLink: LicenseDeepLinkHandler
-    @State private var copiedKey = false
-    @State private var resetCopiedKey: Task<Void, Never>?
     @State private var confirmDeactivate = false
-    @Environment(\.presenter) private var presenter
-
-    private var displayedNotice: LicenseNotice? { deepLink.notice ?? license.notice }
 
     private var macName: String { Host.current().localizedName ?? String(localized: "This Mac") }
 
     var body: some View {
         SettingsPage(title: String(localized: "License")) {
-            if let replacement = deepLink.pendingReplacement {
-                LicenseReplacementBanner(
-                    replacement: replacement,
-                    isBusy: license.isBusy,
-                    onConfirm: {
-                        deepLink.confirmReplacement(
-                            license: license,
-                            onActivationSucceeded: { presenter?.presentAfterDeepLinkActivation() }
-                        )
-                    },
-                    onCancel: { deepLink.cancelReplacement() }
-                )
-            }
-            if let notice = displayedNotice {
-                Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {
-                    if license.cleanupPending && deepLink.notice == nil {
-                        Button("Try Again") {
-                            license.retryCleanup()
-                        }
-                    }
-                }
-            }
+            LicenseStatusBanners(license: license, deepLink: deepLink)
             if let stored = license.storedLicense {
                 hero(for: stored)
                 SettingsSection(String(localized: "Details")) {
@@ -46,8 +20,15 @@ struct LicenseSettings: View {
                         detail: stored.maskedKey,
                         monospacedDetail: true
                     ) {
-                        Button(copiedKey ? "Copied" : "Copy") { copyLicenseKey(stored.licenseKey) }
-                            .fixedSize()
+                        TransientActionButton(
+                            title: String(localized: "Copy"),
+                            confirmedTitle: String(localized: "Copied"),
+                            duration: .seconds(1.6)
+                        ) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(stored.licenseKey, forType: .string)
+                        }
+                        .fixedSize()
                     }
                     SettingsRow(
                         title: String(localized: "Last verified"),
@@ -101,14 +82,6 @@ struct LicenseSettings: View {
                 )
             )
         }
-        .onDisappear {
-            resetCopiedKey?.cancel()
-            resetCopiedKey = nil
-            copiedKey = false
-        }
-        .onChange(of: license.notice) { _, newValue in
-            if newValue != nil { deepLink.clearNotice() }
-        }
     }
 
     private func hero(for stored: StoredLicense) -> some View {
@@ -135,20 +108,6 @@ struct LicenseSettings: View {
     private func seatUsage(for stored: StoredLicense) -> String? {
         guard let usage = stored.activationUsage, let limit = stored.activationLimit else { return nil }
         return String(AttributedString(localized: "\(usage) of ^[\(limit) Mac](inflect: true)").characters)
-    }
-
-    private func copyLicenseKey(_ key: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(key, forType: .string)
-        copiedKey = true
-        resetCopiedKey?.cancel()
-        resetCopiedKey = Task {
-            // Timer: reset the transient "Copied" license key confirmation label.
-            try? await Task.sleep(for: .seconds(1.6))
-            guard !Task.isCancelled else { return }
-            copiedKey = false
-            resetCopiedKey = nil
-        }
     }
 }
 

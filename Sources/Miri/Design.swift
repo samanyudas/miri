@@ -721,7 +721,13 @@ struct SegmentedChoice<Value: Hashable>: View {
                         }
                         .contentShape(.rect)
                 }
-                .buttonStyle(SegmentedOptionButtonStyle(reduceMotion: reduceMotion))
+                .buttonStyle(
+                    PressScaleButtonStyle(
+                        reduceMotion: reduceMotion,
+                        scale: 0.98,
+                        animation: .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+                    )
+                )
                 .focusable(false)
             }
         }
@@ -774,19 +780,6 @@ struct SegmentedChoice<Value: Hashable>: View {
         case .right where index < options.count - 1: select(options[index + 1].value)
         default: break
         }
-    }
-}
-
-private struct SegmentedOptionButtonStyle: ButtonStyle {
-    let reduceMotion: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1.0)
-            .animation(
-                reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
-                value: configuration.isPressed
-            )
     }
 }
 
@@ -971,11 +964,55 @@ struct HoverLinkButton: View {
 
 struct PressScaleButtonStyle: ButtonStyle {
     let reduceMotion: Bool
+    var scale: CGFloat = 0.97
+    var animation: Animation = .easeOut(duration: 0.16)
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1.0)
+            .animation(reduceMotion ? nil : animation, value: configuration.isPressed)
+    }
+}
+
+/// Button that swaps to a temporary confirmation label (and optional symbol) for `duration` after firing.
+struct TransientActionButton: View {
+    let title: String
+    let confirmedTitle: String
+    var systemImage: String?
+    var confirmedSystemImage: String?
+    var duration: Duration = .seconds(2)
+    let action: () -> Void
+
+    @State private var confirmed = false
+    @State private var resetTask: Task<Void, Never>?
+
+    var body: some View {
+        let label = confirmed ? confirmedTitle : title
+        Group {
+            if let symbol = confirmed ? confirmedSystemImage : systemImage {
+                Button(label, systemImage: symbol, action: trigger)
+            } else {
+                Button(label, action: trigger)
+            }
+        }
+        .onDisappear {
+            resetTask?.cancel()
+            resetTask = nil
+            confirmed = false
+        }
+    }
+
+    private func trigger() {
+        action()
+        confirmed = true
+        resetTask?.cancel()
+        resetTask = Task {
+            // Timer: restore the button label after its transient confirmation finishes.
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            confirmed = false
+            resetTask = nil
+        }
     }
 }
 

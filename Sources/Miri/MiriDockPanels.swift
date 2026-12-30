@@ -356,7 +356,7 @@ extension MiriDockController {
         } else {
             cachedActiveScreen = nil
         }
-        return NSScreen.main ?? NSScreen.screens.first
+        return NSScreen.preferredMain
     }
 
     func cgDisplayBounds(for displayId: UInt32?) -> CGRect? {

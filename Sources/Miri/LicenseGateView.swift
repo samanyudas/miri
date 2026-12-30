@@ -11,9 +11,6 @@ struct LicenseGateView: View {
     @State private var keyFieldFocused = false
     @State private var confirmLeaseDeactivate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.presenter) private var presenter
-
-    private var displayedNotice: LicenseNotice? { deepLink.notice ?? license.notice }
 
     private var trimmedKey: String { MiriLicenseKey.normalized(keyInput) }
     private var hasInvalidTypedPrefix: Bool {
@@ -60,42 +57,7 @@ struct LicenseGateView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                if let replacement = deepLink.pendingReplacement {
-                    LicenseReplacementBanner(
-                        replacement: replacement,
-                        isBusy: license.isBusy,
-                        onConfirm: {
-                            deepLink.confirmReplacement(
-                                license: license,
-                                onActivationSucceeded: { presenter?.presentAfterDeepLinkActivation() }
-                            )
-                        },
-                        onCancel: { deepLink.cancelReplacement() }
-                    )
-                }
-
-                if let notice = displayedNotice {
-                    Banner(kind: notice.severity.noticeKind, title: notice.title, detail: notice.detail) {
-                        if license.cleanupPending && deepLink.notice == nil {
-                            Button("Try Again") {
-                                license.retryCleanup()
-                            }
-                        }
-                    }
-                } else if license.cleanupPending {
-                    Banner(
-                        kind: .warning,
-                        title: String(localized: "Could not clear saved license"),
-                        detail: String(
-                            localized:
-                                "Miri could not remove the old license file from this Mac. Try again to enter a new key."
-                        )
-                    ) {
-                        Button("Try Again") {
-                            license.retryCleanup()
-                        }
-                    }
-                }
+                LicenseStatusBanners(license: license, deepLink: deepLink, showCleanupFallback: true)
 
                 if case .leaseExpired(let expiredLicense) = license.accessState {
                     leaseExpiredSection(for: expiredLicense)
@@ -171,9 +133,6 @@ struct LicenseGateView: View {
         }
         .onChange(of: license.storedLicense) { _, stored in
             if stored != nil { keyInput = "" }
-        }
-        .onChange(of: license.notice) { _, newValue in
-            if newValue != nil { deepLink.clearNotice() }
         }
         .onChange(of: license.accessState) { _, newState in
             if case .leaseExpired = newState { return }

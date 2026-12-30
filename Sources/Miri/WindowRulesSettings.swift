@@ -574,12 +574,37 @@ private struct MoreOptionsCard: View {
     }
 }
 
+private struct RuleActionDraft {
+    var placement: PlacementChoice = .float
+    var openInBackground = false
+    var display: WindowRule.DisplayTarget?
+    var initialWidth: WindowRule.InitialWidth?
+    var showMoreOptions = false
+
+    init() {}
+
+    init(rule: WindowRule?) {
+        placement = PlacementChoice(placement: rule?.placement, defaultForNew: rule == nil)
+        openInBackground = rule?.openInBackground ?? false
+        display = rule?.display
+        initialWidth = rule?.initialWidth
+        showMoreOptions = openInBackground || display != nil || (placement != .float && initialWidth != nil)
+    }
+
+    func makeRule(id: String = "", bundleID: String, matcher: WindowRule.Matcher) -> WindowRule {
+        WindowRule(
+            id: id,
+            bundleID: bundleID,
+            matcher: matcher,
+            placement: placement.placement,
+            openInBackground: openInBackground,
+            display: display,
+            initialWidth: placement == .float ? nil : initialWidth)
+    }
+}
+
 private struct RuleActionSection: View {
-    @Binding var placement: PlacementChoice
-    @Binding var openInBackground: Bool
-    @Binding var display: WindowRule.DisplayTarget?
-    @Binding var initialWidth: WindowRule.InitialWidth?
-    @Binding var showMoreOptions: Bool
+    @Binding var draft: RuleActionDraft
     var preservedInitialWidth: WindowRule.InitialWidth?
     let displays: [ConnectedDisplay]
     let widthPresets: [Double]
@@ -591,13 +616,13 @@ private struct RuleActionSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PlacementCardsSection(selection: $placement)
+            PlacementCardsSection(selection: $draft.placement)
             MoreOptionsCard(
-                isExpanded: $showMoreOptions,
-                openInBackground: $openInBackground,
-                display: $display,
-                initialWidth: $initialWidth,
-                placement: placement,
+                isExpanded: $draft.showMoreOptions,
+                openInBackground: $draft.openInBackground,
+                display: $draft.display,
+                initialWidth: $draft.initialWidth,
+                placement: draft.placement,
                 preservedInitialWidth: preservedInitialWidth,
                 displays: displays,
                 widthPresets: widthPresets)
@@ -636,6 +661,23 @@ private struct RuleStatusPill: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(emphasized ? Palette.accentTint : Palette.chip, in: .rect(cornerRadius: 5))
+    }
+}
+
+private struct RuleMatchTextField: View {
+    let prompt: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(prompt, text: $text, prompt: Text(prompt))
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(.rowTitle)
+            .fieldBox(focused: focused)
+            .focused($focused)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
     }
 }
 
@@ -736,12 +778,7 @@ struct PickOpenWindowSheet: View {
     @State private var picked: OpenWindowSnapshot?
     @State private var fallbackChoice: FallbackChoice? = .allWindows
     @State private var titleContainsText = ""
-    @State private var placementSelection: PlacementChoice = .float
-    @State private var openInBackground = false
-    @State private var display: WindowRule.DisplayTarget?
-    @State private var initialWidth: WindowRule.InitialWidth?
-    @State private var showMoreOptions = false
-    @FocusState private var titleFieldFocused: Bool
+    @State private var draft = RuleActionDraft()
 
     var body: some View {
         Group {
@@ -874,28 +911,16 @@ struct PickOpenWindowSheet: View {
                                 .accessibilityIdentifier("miri.rules.scope")
                             }
                             if effectiveFallback == .titleContains {
-                                TextField(
-                                    "Part of the window title", text: $titleContainsText,
-                                    prompt: Text("Part of the window title")
-                                )
-                                .labelsHidden()
-                                .textFieldStyle(.plain)
-                                .font(.rowTitle)
-                                .fieldBox(focused: titleFieldFocused)
-                                .focused($titleFieldFocused)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
+                                RuleMatchTextField(
+                                    prompt: String(localized: "Part of the window title"),
+                                    text: $titleContainsText)
                             }
                         }
                     }
 
                     if suggestion != .unreliable || (effectiveFallback != .floatOnce && effectiveFallback != nil) {
                         RuleActionSection(
-                            placement: $placementSelection,
-                            openInBackground: $openInBackground,
-                            display: $display,
-                            initialWidth: $initialWidth,
-                            showMoreOptions: $showMoreOptions,
+                            draft: $draft,
                             displays: displays,
                             widthPresets: widthPresets,
                             candidate: candidate,
@@ -949,11 +974,7 @@ struct PickOpenWindowSheet: View {
         picked = window
         fallbackChoice = .allWindows
         titleContainsText = window.title
-        placementSelection = .float
-        openInBackground = false
-        display = nil
-        initialWidth = nil
-        showMoreOptions = false
+        draft = RuleActionDraft()
     }
 
     private func candidateRule(
@@ -971,13 +992,7 @@ struct PickOpenWindowSheet: View {
             case .floatOnce, nil: return nil
             }
         }
-        return WindowRule(
-            bundleID: window.bundleID,
-            matcher: matcher,
-            placement: placementSelection.placement,
-            openInBackground: openInBackground,
-            display: display,
-            initialWidth: placementSelection == .float ? nil : initialWidth)
+        return draft.makeRule(bundleID: window.bundleID, matcher: matcher)
     }
 }
 
@@ -998,16 +1013,11 @@ private struct WindowRuleEditorSheet: View {
     let onSave: (WindowRule) -> Void
     let onCancel: () -> Void
 
-    @State private var installedApps: [InstalledApp] = []
+    @State private var installedApps: [InstalledApp]?
     @State private var bundleID: String
     @State private var matcherKind: MatcherKind
     @State private var matcherValue: String
-    @State private var placementSelection: PlacementChoice
-    @State private var openInBackground: Bool
-    @State private var display: WindowRule.DisplayTarget?
-    @State private var initialWidth: WindowRule.InitialWidth?
-    @State private var showMoreOptions: Bool
-    @FocusState private var matchFieldFocused: Bool
+    @State private var draft: RuleActionDraft
 
     init(
         initialRule: WindowRule?,
@@ -1044,16 +1054,7 @@ private struct WindowRuleEditorSheet: View {
             _matcherKind = State(initialValue: .titleContains)
             _matcherValue = State(initialValue: needle)
         }
-        let placement = PlacementChoice(placement: initialRule?.placement, defaultForNew: initialRule == nil)
-        let bg = initialRule?.openInBackground ?? false
-        let savedDisplay = initialRule?.display
-        let savedWidth = initialRule?.initialWidth
-        _placementSelection = State(initialValue: placement)
-        _openInBackground = State(initialValue: bg)
-        _display = State(initialValue: savedDisplay)
-        _initialWidth = State(initialValue: savedWidth)
-        _showMoreOptions = State(
-            initialValue: bg || savedDisplay != nil || (placement != .float && savedWidth != nil))
+        _draft = State(initialValue: RuleActionDraft(rule: initialRule))
     }
 
     var body: some View {
@@ -1072,18 +1073,20 @@ private struct WindowRuleEditorSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     SettingsGroup {
                         SettingsRow(title: String(localized: "Application")) {
+                            let apps = installedApps ?? []
                             Picker("Application", selection: $bundleID) {
                                 Text("Choose an app…").tag("")
-                                ForEach(installedApps) { app in
+                                ForEach(apps) { app in
                                     Text(app.name).tag(app.bundleID)
                                 }
-                                if !bundleID.isEmpty && !installedApps.contains(where: { $0.bundleID == bundleID }) {
+                                if !bundleID.isEmpty && !apps.contains(where: { $0.bundleID == bundleID }) {
                                     Text(bundleID)
                                         .truncationMode(.middle)
                                         .tag(bundleID)
                                 }
                             }
                             .labelsHidden()
+                            .disabled(installedApps == nil)
                             .frame(maxWidth: 260, alignment: .trailing)
                             .accessibilityIdentifier("miri.rules.application")
                         }
@@ -1100,23 +1103,12 @@ private struct WindowRuleEditorSheet: View {
                             .accessibilityIdentifier("miri.rules.match")
                         }
                         if matcherKind != .allWindows {
-                            TextField(matcherValuePrompt, text: $matcherValue, prompt: Text(matcherValuePrompt))
-                                .labelsHidden()
-                                .textFieldStyle(.plain)
-                                .font(.rowTitle)
-                                .fieldBox(focused: matchFieldFocused)
-                                .focused($matchFieldFocused)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
+                            RuleMatchTextField(prompt: matcherValuePrompt, text: $matcherValue)
                         }
                     }
 
                     RuleActionSection(
-                        placement: $placementSelection,
-                        openInBackground: $openInBackground,
-                        display: $display,
-                        initialWidth: $initialWidth,
-                        showMoreOptions: $showMoreOptions,
+                        draft: $draft,
                         preservedInitialWidth: initialRule?.initialWidth,
                         displays: displays,
                         widthPresets: widthPresets,
@@ -1143,8 +1135,10 @@ private struct WindowRuleEditorSheet: View {
         }
         .frame(width: 504, height: 560)
         .background(Palette.content)
-        .onAppear {
-            if installedApps.isEmpty { installedApps = InstalledApp.allInstalled() }
+        .task {
+            if installedApps == nil, let loaded = await InstalledApp.loadAllInstalled() {
+                installedApps = loaded
+            }
         }
     }
 
@@ -1168,14 +1162,7 @@ private struct WindowRuleEditorSheet: View {
             case .exactTitle: .exactTitle(trimmed)
             case .titleContains: .titleContains(trimmed)
             }
-        return WindowRule(
-            id: initialRule?.id ?? "",
-            bundleID: bundleID,
-            matcher: matcher,
-            placement: placementSelection.placement,
-            openInBackground: openInBackground,
-            display: display,
-            initialWidth: placementSelection == .float ? nil : initialWidth)
+        return draft.makeRule(id: initialRule?.id ?? "", bundleID: bundleID, matcher: matcher)
     }
 }
 
