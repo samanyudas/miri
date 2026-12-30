@@ -182,29 +182,8 @@ jobs:
           persist-credentials: false
           submodules: true
           fetch-depth: 0
-      # Match each tracked Swift file's mtime to its last commit so SwiftPM's incremental build cache stays warm across checkouts.
-      - name: Restore Swift source timestamps
-        run: |
-          python3 - <<'PY'
-          import os, subprocess
-          for path in subprocess.check_output(["git", "ls-files", "Package.swift", "Sources", "Tests"], text=True).splitlines():
-              ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
-              os.utime(path, (ts, ts))
-          PY
-      # Pin Sparkle's mtime to scripts/fetch-sparkle.sh's commit so a fresh unpack does not bust SwiftPM's cache.
-      - name: Prepare Sparkle framework
-        run: |
-          scripts/fetch-sparkle.sh
-          python3 - <<'PY'
-          import os, subprocess
-          ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", "scripts/fetch-sparkle.sh"], text=True).strip())
-          for root, dirs, files in os.walk("vendor/Sparkle.xcframework", topdown=False):
-              for name in files + dirs:
-                  path = os.path.join(root, name)
-                  if not os.path.islink(path):
-                      os.utime(path, (ts, ts))
-          os.utime("vendor/Sparkle.xcframework", (ts, ts))
-          PY
+      - name: Prepare Swift build inputs
+        uses: ./.github/actions/prepare-swift-inputs
       # Only main saves, and pull requests restore main's cache, matching Swatinem/rust-cache below.
       # v1 emits .stringsdata directly during `swift test`, eliminating the duplicate `.build/strings` tree (~277 MB).
       - name: Restore Swift build cache
@@ -291,17 +270,7 @@ jobs:
           echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
       - name: Pin Paneru timestamps and revision
         id: paneru
-        run: |
-          rev=$(git -C vendor/paneru rev-parse HEAD)
-          echo "rev=$rev" >> "$GITHUB_OUTPUT"
-          python3 - <<'PY'
-          import os, subprocess
-          ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
-          for rel in subprocess.check_output(["git", "-C", "vendor/paneru", "ls-files"], text=True).splitlines():
-              path = os.path.join("vendor/paneru", rel)
-              if os.path.exists(path) and not os.path.islink(path):
-                  os.utime(path, (ts, ts))
-          PY
+        uses: ./.github/actions/pin-paneru
       # Only main saves, and pull requests restore main's cache. Only one shard saves the shared Swatinem/rust-cache
       # so the two shards do not race writing the same external-crate cache key.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -313,15 +282,12 @@ jobs:
           key: line-tables
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 'lint-and-lifecycle' }}
       # Swatinem/rust-cache strips workspace crate artifacts; overlay Paneru itself on exact submodule pin matches.
-      # Fall back to the pre-shard exact-pin key so the transition stays warm on first run.
       - name: Restore Paneru crate cache
         id: paneru-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PANERU_CRATE_CACHE_PATHS }}
           key: v2-paneru-crate-engine-${{ matrix.shard }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
-          restore-keys: |
-            v2-paneru-crate-engine-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.rev }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Set up sccache (Cloudflare R2)
         id: sccache
         uses: ./vendor/paneru/.github/actions/setup-sccache-r2
@@ -375,29 +341,10 @@ jobs:
           persist-credentials: false
           submodules: true
           fetch-depth: 0
-      # Match each tracked Swift file's mtime to its last commit so SwiftPM's incremental build cache stays warm across checkouts.
-      - name: Restore Swift source timestamps
-        run: |
-          python3 - <<'PY'
-          import os, subprocess
-          for path in subprocess.check_output(["git", "ls-files", "Package.swift", "Sources"], text=True).splitlines():
-              ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
-              os.utime(path, (ts, ts))
-          PY
-      # Pin Sparkle's mtime to scripts/fetch-sparkle.sh's commit so a fresh unpack does not bust SwiftPM's cache.
-      - name: Prepare Sparkle framework
-        run: |
-          scripts/fetch-sparkle.sh
-          python3 - <<'PY'
-          import os, subprocess
-          ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", "scripts/fetch-sparkle.sh"], text=True).strip())
-          for root, dirs, files in os.walk("vendor/Sparkle.xcframework", topdown=False):
-              for name in files + dirs:
-                  path = os.path.join(root, name)
-                  if not os.path.islink(path):
-                      os.utime(path, (ts, ts))
-          os.utime("vendor/Sparkle.xcframework", (ts, ts))
-          PY
+      - name: Prepare Swift build inputs
+        uses: ./.github/actions/prepare-swift-inputs
+        with:
+          include-tests: "false"
       - name: Restore Swift build cache
         id: swift-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -409,28 +356,11 @@ jobs:
           key: v1-swift-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'assets/AppIcon-Developer.icon/**') }}
           restore-keys: |
             v1-swift-app-${{ runner.os }}-${{ runner.arch }}-
-            v0-swift-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Pin Paneru timestamps and revision
         id: paneru
-        run: |
-          rev=$(git -C vendor/paneru rev-parse HEAD)
-          echo "rev=$rev" >> "$GITHUB_OUTPUT"
-          sdk_ver=$(xcrun --sdk macosx --show-sdk-version)
-          xcode_plist="$(xcode-select -p)/../version.plist"
-          if [[ -f "$xcode_plist" ]]; then
-            xcode_build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$xcode_plist")
-          else
-            xcode_build="$sdk_ver"
-          fi
-          echo "xcode=${xcode_build}-sdk${sdk_ver}" >> "$GITHUB_OUTPUT"
-          python3 - <<'PY'
-          import os, subprocess
-          ts = int(subprocess.check_output(["git", "-C", "vendor/paneru", "show", "-s", "--format=%ct", "HEAD"], text=True).strip())
-          for rel in subprocess.check_output(["git", "-C", "vendor/paneru", "ls-files"], text=True).splitlines():
-              path = os.path.join("vendor/paneru", rel)
-              if os.path.exists(path) and not os.path.islink(path):
-                  os.utime(path, (ts, ts))
-          PY
+        uses: ./.github/actions/pin-paneru
+        with:
+          include-xcode: "true"
       # On an exact Paneru pin + Xcode/SDK + build-config match, restore the compiled developer engine binary directly
       # (~15 MB) and skip rustup, Swatinem/rust-cache (234 MB), sccache, and Cargo's dependency check.
       # `scripts/build-app.sh` and `make e2e` still verify architecture, linked SDK, embedded bundle ID, signatures, and launch.

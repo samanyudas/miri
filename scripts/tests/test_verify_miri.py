@@ -580,6 +580,43 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertIn("| `focus-tiling` | **Pass** | 2 fixtures agreed |", md)
         self.assertIn("| `soak` | **Pass** | RSS 65.0->66.1 MB |", md)
 
+    def test_rc_sweep_passes_unreadable_setup_to_relaunch(self):
+        import argparse
+        from unittest import mock
+
+        vm = self.vm
+        relaunch_args = []
+
+        def fake_relaunch(ns):
+            self.assertFalse(ns.unreadable_setup)
+            relaunch_args.append((ns.language, ns.unreadable_setup))
+            return 0
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = {"id": "20261230-000000", "dir": tmp, "test_app": "/tmp/Miri Developer.app", "test_pid": 123}
+            args = argparse.Namespace(
+                languages="default,de",
+                fuzz_steps=0,
+                fuzz_seed=1,
+                config_faults=False,
+                soak_seconds=0,
+                soak_interval=5.0,
+                max_rss_growth_mb=50.0,
+                max_fd_growth=20,
+            )
+            with mock.patch.object(vm, "load_run", return_value=run), \
+                    mock.patch.object(vm, "spawn_soak_fixture", side_effect=[{"name": "rc-1", "wids": [1]}, {"name": "rc-2", "wids": [2]}]), \
+                    mock.patch.object(vm, "stop_soak_fixture"), \
+                    mock.patch.object(vm, "wait", return_value=True), \
+                    mock.patch.object(vm, "tool", return_value=""), \
+                    mock.patch.object(vm.time, "sleep"), \
+                    mock.patch.object(vm, "cmd_relaunch", side_effect=fake_relaunch), \
+                    mock.patch.object(vm, "cmd_cutoff", return_value=0), \
+                    mock.patch.object(vm, "log"):
+                rc = vm.cmd_rc_sweep(args)
+        self.assertEqual(rc, 0)
+        self.assertEqual(relaunch_args, [("de", False), (None, False)])
+
     def test_has_ax_frame_accepts_negative_display_coordinates(self):
         vm = self.vm
         self.assertTrue(vm.has_ax_frame("-1008 -313 880 640\n"))

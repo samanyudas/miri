@@ -39,11 +39,8 @@ TOOLS = HOME / "tools"
 RUNS = HOME / "runs"
 CURRENT = HOME / "current.json"
 SUPPORT = Path.home() / "Library/Application Support/Miri Developer"
-SESSION = SUPPORT / "Engine/state/paneru/state.json"
-CONFIG = SUPPORT / "config.toml"
 LOGS = SUPPORT / "Logs"
 BUNDLE_ID = "io.github.samanyudas.miri.dev"
-MACH_SERVICE = "io.github.samanyudas.miri.dev.engine"
 FIXTURE_TITLE = "Miri harmless Accessibility fixture"
 APP_PATTERN = re.compile(r"^(/.+?\.app)/Contents/MacOS/Miri(?:\s|$)")
 ENGINE_PATTERN = re.compile(r"^(/.+?\.app)/Contents/Helpers/miri-engine launch(?:\s|$)")
@@ -248,6 +245,13 @@ def read_management_stopped(bundle_id: str) -> str:
     return subprocess.run(["defaults", "read", bundle_id, "managementStopped"], capture_output=True, text=True).stdout.strip()
 
 
+def _run_engine(engine: dict, *args: str) -> subprocess.CompletedProcess[str]:
+    binary = f"{engine['bundle']}/Contents/Helpers/miri-engine"
+    service = bundle_info(engine["bundle"])["mach_service"]
+    env = {**os.environ, "PANERU_MACH_SERVICE": service}
+    return subprocess.run([binary, *args], capture_output=True, text=True, env=env, timeout=10)
+
+
 def query(kind: str = "state", app_pid: int | None = None) -> dict:
     apps = [p for p in running_apps() if app_pid is None or p["pid"] == app_pid]
     if len(apps) != 1:
@@ -255,10 +259,7 @@ def query(kind: str = "state", app_pid: int | None = None) -> dict:
     engine = engine_of(apps[0]["pid"])
     if engine is None:
         raise Failure("Miri runs without an engine. Management may be stopped.")
-    binary = f"{engine['bundle']}/Contents/Helpers/miri-engine"
-    service = bundle_info(engine["bundle"])["mach_service"]
-    env = {**os.environ, "PANERU_MACH_SERVICE": service}
-    result = subprocess.run([binary, "query", kind], capture_output=True, text=True, env=env, timeout=10)
+    result = _run_engine(engine, "query", kind)
     if result.returncode:
         raise Failure(f"query {kind} failed: {result.stderr.strip() or result.stdout.strip()}")
     return json.loads(result.stdout)
@@ -2989,14 +2990,18 @@ def cmd_rc_sweep(args) -> int:
     languages = [lang.strip() for lang in args.languages.split(",") if lang.strip()]
     for lang in languages:
         if lang != "default":
-            rc_rel = cmd_relaunch(argparse.Namespace(language=lang, double_length=False, initial_setup=False))
+            rc_rel = cmd_relaunch(
+                argparse.Namespace(language=lang, double_length=False, initial_setup=False, unreadable_setup=False)
+            )
             if rc_rel != 0:
                 record_stage(f"cutoff-{lang}", False, f"relaunch --language {lang} failed")
                 continue
         rc_cut = cmd_cutoff(argparse.Namespace())
         record_stage(f"cutoff-{lang}", rc_cut == 0, f"0 cut off across {len(SETTINGS_PAGES)} pages" if rc_cut == 0 else "cut-off text detected")
     if languages and languages != ["default"]:
-        cmd_relaunch(argparse.Namespace(language=None, double_length=False, initial_setup=False))
+        cmd_relaunch(
+            argparse.Namespace(language=None, double_length=False, initial_setup=False, unreadable_setup=False)
+        )
 
     # Stage 3: Bounded randomized desktop + Settings fuzz.
     if args.fuzz_steps > 0:
@@ -3075,10 +3080,7 @@ def send_engine_cmd(run: dict, *cmd_args: str, use_restored: bool = False) -> su
     engine = engine_of(pid)
     if engine is None:
         raise Failure("Miri runs without an engine. Management may be stopped.")
-    binary = f"{engine['bundle']}/Contents/Helpers/miri-engine"
-    service = bundle_info(engine["bundle"])["mach_service"]
-    env = {**os.environ, "PANERU_MACH_SERVICE": service}
-    return subprocess.run([binary, "send-cmd", *cmd_args], capture_output=True, text=True, env=env, timeout=10)
+    return _run_engine(engine, "send-cmd", *cmd_args)
 
 
 def cmd_send(args) -> int:
