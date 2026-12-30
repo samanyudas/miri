@@ -3,15 +3,36 @@ import Testing
 
 @testable import MiriCore
 
-final class ConfigurationStoreTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(path: "miri-config-\(UUID().uuidString)")
-    private var url: URL { directory.appending(path: "config.toml") }
+private struct ConfigFixture {
+    let temp: TempDirectory
+    var directory: URL { temp.url }
+    var url: URL { temp.child("config.toml") }
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
+    init(prefix: String) throws {
+        temp = try TempDirectory(prefix: prefix, create: false)
     }
 
-    private func contents() throws -> String { try String(contentsOf: url, encoding: .utf8) }
+    func contents() throws -> String { try String(contentsOf: url, encoding: .utf8) }
+
+    func store(_ text: String? = nil, load: Bool = false) throws -> ConfigurationStore {
+        if let text {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        if load { store.load(reduceMotion: false) }
+        return store
+    }
+}
+
+struct ConfigurationStoreTests {
+    private let fixture: ConfigFixture
+    private var directory: URL { fixture.directory }
+    private var url: URL { fixture.url }
+
+    init() throws { fixture = try ConfigFixture(prefix: "miri-config") }
+
+    private func contents() throws -> String { try fixture.contents() }
 
     @Test func createsTheFileWithAcceptedDefaultsAndDerivedEngineKeys() throws {
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
@@ -586,21 +607,13 @@ final class ConfigurationStoreTests {
     }
 }
 
-final class ConfigurationIssueMenuSummaryTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(
-        path: "miri-menu-summary-\(UUID().uuidString)")
-    private var url: URL { directory.appending(path: "config.toml") }
+struct ConfigurationIssueMenuSummaryTests {
+    private let fixture: ConfigFixture
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
-    }
+    init() throws { fixture = try ConfigFixture(prefix: "miri-menu-summary") }
 
     private func issue(_ text: String) throws -> ConfigurationIssue? {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
-        store.load(reduceMotion: false)
-        return store.issue
+        try fixture.store(text, load: true).issue
     }
 
     @Test func showsTheLineAndMessageOfASyntaxError() throws {
@@ -630,23 +643,15 @@ final class ConfigurationIssueMenuSummaryTests {
     }
 }
 
-final class StackLimitConfigurationTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(
-        path: "miri-stack-limit-\(UUID().uuidString)")
-    private var url: URL { directory.appending(path: "config.toml") }
+struct StackLimitConfigurationTests {
+    private let fixture: ConfigFixture
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
-    }
+    init() throws { fixture = try ConfigFixture(prefix: "miri-stack-limit") }
 
-    private func contents() throws -> String { try String(contentsOf: url, encoding: .utf8) }
+    private func contents() throws -> String { try fixture.contents() }
 
     private func store(_ text: String) throws -> ConfigurationStore {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try text.write(to: url, atomically: true, encoding: .utf8)
-        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
-        store.load(reduceMotion: false)
-        return store
+        try fixture.store(text, load: true)
     }
 
     @Test func readsANumberOrFit() throws {
@@ -739,22 +744,17 @@ final class StackLimitConfigurationTests {
     }
 }
 
-final class GestureConfigurationTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(path: "miri-gesture-\(UUID().uuidString)")
-    private var url: URL { directory.appending(path: "config.toml") }
+struct GestureConfigurationTests {
+    private let fixture: ConfigFixture
+    private var directory: URL { fixture.directory }
+    private var url: URL { fixture.url }
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
-    }
+    init() throws { fixture = try ConfigFixture(prefix: "miri-gesture") }
 
-    private func contents() throws -> String { try String(contentsOf: url, encoding: .utf8) }
+    private func contents() throws -> String { try fixture.contents() }
 
     private func store(_ text: String? = nil) throws -> ConfigurationStore {
-        if let text {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try text.write(to: url, atomically: true, encoding: .utf8)
-        }
-        return ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        try fixture.store(text)
     }
 
     @Test func aNewFileHasTheSwipeOffAndFollowingTheFingers() throws {

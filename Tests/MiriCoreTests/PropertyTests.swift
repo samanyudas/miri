@@ -5,49 +5,6 @@ import Testing
 
 @testable import MiriCore
 
-/// Deterministic PRNG so every property test failure is reproducible by seed.
-private struct SplitMix64 {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        self.state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    mutating func bool() -> Bool { next() & 1 == 1 }
-
-    mutating func int(in range: ClosedRange<Int>) -> Int {
-        let span = UInt64(range.upperBound - range.lowerBound) &+ 1
-        return range.lowerBound + Int(next() % span)
-    }
-
-    mutating func double(in range: ClosedRange<Double>) -> Double {
-        let unit = Double(next() >> 11) / Double(1 << 53)
-        return range.lowerBound + unit * (range.upperBound - range.lowerBound)
-    }
-
-    mutating func pick<T>(_ items: [T]) -> T {
-        items[Int(next() % UInt64(items.count))]
-    }
-
-    mutating func string(alphabet: [Character], length: ClosedRange<Int>) -> String {
-        let count = int(in: length)
-        var result = ""
-        result.reserveCapacity(count)
-        for _ in 0..<count {
-            result.append(pick(alphabet))
-        }
-        return result
-    }
-}
-
 /// Property tests turning past MiriCore bug fixes into universal invariants.
 @Suite("MiriCore Property Tests")
 struct MiriCorePropertyTests {
@@ -65,7 +22,7 @@ struct MiriCorePropertyTests {
         return value
     }
 
-    // MARK: - 1. TOML round-trip, byte-preservation, non-editable rejection, and parser totality
+    // MARK: - TOML round-trip, byte-preservation, non-editable rejection, and parser totality
 
     @Test func tomlValueRoundTripAndFramePreservation() throws {
         var rng = SplitMix64(seed: 0x544F_4D4C_0001 ^ Self.propSeed)
@@ -132,7 +89,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 2. Engine command, chord parsing, Unicode scalar parity, and KeyLayout laws
+    // MARK: - Engine command, chord parsing, Unicode scalar parity, and KeyLayout laws
 
     @Test func engineCommandCanonicalizationIdempotenceAndZeroPadding() throws {
         var rng = SplitMix64(seed: 0x434D_4400_0001 ^ Self.propSeed)
@@ -214,7 +171,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 3. DefaultBinding upgrade idempotence, user preservation, and Shortcuts invariants
+    // MARK: - DefaultBinding upgrade idempotence, user preservation, and Shortcuts invariants
 
     @Test @MainActor func defaultBindingUpgradeIdempotenceAndNoCollisions() throws {
         let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
@@ -295,24 +252,6 @@ struct MiriCorePropertyTests {
                 }
             }
         }
-
-        // A user-held default chord must stay with the user's command rather than being copied onto the newer default.
-        let heldDoc = try TOMLDocument(
-            "[miri]\ndefault_bindings_version = 6\n[bindings]\nwindow_manage = \"ctrl+alt+shift-f\"\n")
-        let upgradedHeld = try DefaultBinding.adding(to: heldDoc, layout: layout)
-        #expect(
-            upgradedHeld.value(at: ["miri", "default_bindings_version"])
-                == .integer(Int64(DefaultBinding.currentVersion)))
-        #expect(upgradedHeld.value(at: ["bindings", "window_manage"]) == .string("ctrl+alt+shift-f"))
-        #expect(upgradedHeld.value(at: ["bindings", "window_raise_floating"]) == nil)
-
-        // Verify ownership precedence directly when an engine binding collides with Stop and Find Window.
-        let conflictDoc = try TOMLDocument(
-            "[miri]\nstop_shortcut = \"ctrl+alt-q\"\nfind_window_shortcut = [\"ctrl+alt-q\", \"ctrl+alt-k\"]\n"
-                + "[bindings]\nwindow_focus_west = \"ctrl+alt-k\"\n")
-        let conflictShortcuts = Shortcuts(document: conflictDoc, layout: layout)
-        #expect(conflictShortcuts.chordsToRegister(for: .stop) == [Chord([.control, .option], "q")])
-        #expect(conflictShortcuts.chordsToRegister(for: .findWindow).isEmpty)
     }
 
     @Test @MainActor func shortcutEditsAndExclusionsStateMachine() throws {
@@ -388,7 +327,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 4. WindowPlacement & WindowRecovery geometry laws
+    // MARK: - WindowPlacement & WindowRecovery geometry laws
 
     @Test func windowPlacementAndRecoveryInvariants() {
         var rng = SplitMix64(seed: 0x4745_4F4D_0001 ^ Self.propSeed)
@@ -406,24 +345,32 @@ struct MiriCorePropertyTests {
                 width: rng.double(in: 0...4000).rounded(),
                 height: rng.double(in: 0...3000).rounded())
 
-            // WindowPlacement.fitted: containment, dimension clamping, idempotence, and fixed point.
+            // WindowPlacement.fitted: exact edge clamping, dimension clamping, idempotence, and fixed point.
             let fitted = WindowPlacement.fitted(frame, in: visible)
-            #expect(fitted.minX >= visible.minX - eps && fitted.maxX <= visible.maxX + eps)
-            #expect(fitted.minY >= visible.minY - eps && fitted.maxY <= visible.maxY + eps)
-            #expect(abs(fitted.width - min(frame.width, visible.width)) <= eps)
-            #expect(abs(fitted.height - min(frame.height, visible.height)) <= eps)
+            let expectedWidth = min(frame.width, visible.width)
+            let expectedHeight = min(frame.height, visible.height)
+            let expectedX = min(max(frame.minX, visible.minX), visible.maxX - expectedWidth)
+            let expectedY = min(max(frame.minY, visible.minY), visible.maxY - expectedHeight)
+            #expect(abs(fitted.minX - expectedX) <= eps)
+            #expect(abs(fitted.minY - expectedY) <= eps)
+            #expect(abs(fitted.width - expectedWidth) <= eps)
+            #expect(abs(fitted.height - expectedHeight) <= eps)
             #expect(WindowPlacement.fitted(fitted, in: visible) == fitted)
             if visible.contains(frame) {
                 #expect(fitted == frame)
             }
 
-            // WindowPlacement.enforcingMinimum: size floor, top-left pin (minX, maxY), idempotence.
+            // WindowPlacement.enforcingMinimum: exact size floor, top-left pin (minX, maxY), idempotence.
             let minSize = CGSize(
                 width: rng.double(in: 50...1200).rounded(),
                 height: rng.double(in: 50...900).rounded())
             let enforced = WindowPlacement.enforcingMinimum(frame, minimum: minSize)
-            #expect(enforced.width >= minSize.width - eps && enforced.height >= minSize.height - eps)
+            let expectedMinWidth = max(frame.width, minSize.width)
+            let expectedMinHeight = max(frame.height, minSize.height)
+            #expect(abs(enforced.width - expectedMinWidth) <= eps)
+            #expect(abs(enforced.height - expectedMinHeight) <= eps)
             #expect(abs(enforced.minX - frame.minX) <= eps)
+            #expect(abs(enforced.minY - (frame.maxY - expectedMinHeight)) <= eps)
             #expect(abs(enforced.maxY - frame.maxY) <= eps)
             #expect(WindowPlacement.enforcingMinimum(enforced, minimum: minSize) == enforced)
         }
@@ -498,7 +445,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 5. WindowRules regex round-trip, specificity monotonicity, and EOF move reversibility
+    // MARK: - WindowRules regex round-trip, specificity monotonicity, and EOF move reversibility
 
     @Test func windowRulesRegexRoundTripSpecificityAndMoveReversibility() throws {
         var rng = SplitMix64(seed: 0x5255_4C45_0001 ^ Self.propSeed)
@@ -519,48 +466,59 @@ struct MiriCorePropertyTests {
             let otherWin = OpenWindowSnapshot(
                 id: 2, pid: 1, bundleID: "com.example.App", appName: "App", title: literal + "X")
             #expect(reloadedExact.matcher == .exactTitle(literal))
-            #expect(exact.matches(matchWin))
-            #expect(!exact.matches(otherWin))
-            #expect(reloadedExact.matches(matchWin))
-            #expect(!reloadedExact.matches(otherWin))
+            #expect(exact.certainMatch(matchWin) == true)
+            #expect(exact.certainMatch(otherWin) == false)
+            #expect(reloadedExact.certainMatch(matchWin) == true)
+            #expect(reloadedExact.certainMatch(otherWin) == false)
 
             if !literal.isEmpty && literal != ".*" && literal != "^.*$" {
                 let contains = WindowRule(bundleID: "com.example.App", matcher: .titleContains(literal))
                 let savedContains = try WindowRules(document: TOMLDocument("")).saving(contains)
                 let reloadedContains = try #require(WindowRules(document: savedContains).rules.first)
                 #expect(reloadedContains.matcher == .titleContains(literal))
-                #expect(contains.matches(matchWin))
-                #expect(contains.matches(otherWin))
-                #expect(reloadedContains.matches(matchWin))
-                #expect(reloadedContains.matches(otherWin))
+                #expect(contains.certainMatch(matchWin) == true)
+                #expect(contains.certainMatch(otherWin) == true)
+                #expect(reloadedContains.certainMatch(matchWin) == true)
+                #expect(reloadedContains.certainMatch(otherWin) == true)
             }
         }
 
-        // Specificity monotonicity + file-order tie-breaking.
+        // Specificity monotonicity + file-order tie-breaking across all 2 x 4 combinations.
         let sampleWindow = OpenWindowSnapshot(
             id: 1, pid: 10, bundleID: "com.example.App", appName: "App", title: "Inspector",
             subrole: "AXFloatingWindow", identifier: "inspector-panel")
-        for _ in 0..<100 {
-            let broadPlacement: WindowRule.Placement = rng.bool() ? .float : .keepTiled
+        let narrowMatchers: [WindowRule.Matcher] = [
+            .identifier("inspector-panel"), .subrole("AXFloatingWindow"),
+            .exactTitle("Inspector"), .titleContains("spec"),
+        ]
+        for broadPlacement in [WindowRule.Placement.float, .keepTiled] {
             let narrowPlacement: WindowRule.Placement = broadPlacement == .float ? .keepTiled : .float
             let broad = WindowRule(
                 id: "miri-rule-1", bundleID: "com.example.App", matcher: .allWindows, placement: broadPlacement)
-            let narrowMatcher: WindowRule.Matcher = rng.pick([
-                .identifier("inspector-panel"), .subrole("AXFloatingWindow"),
-                .exactTitle("Inspector"), .titleContains("spec"),
-            ])
-            let narrow = WindowRule(
-                id: "miri-rule-2", bundleID: "com.example.App", matcher: narrowMatcher, placement: narrowPlacement)
-
-            // Narrower rule wins regardless of file order.
-            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [broad, narrow]) == narrowPlacement)
-            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [narrow, broad]) == narrowPlacement)
-
-            // Equal specificity: earlier rule in file order wins.
             let peer = WindowRule(
                 id: "miri-rule-3", bundleID: "com.example.App", matcher: .allWindows, placement: narrowPlacement)
-            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [broad, peer]) == broadPlacement)
-            #expect(WindowRules.effectivePlacement(for: sampleWindow, rules: [peer, broad]) == narrowPlacement)
+
+            // Equal specificity: earlier rule in file order wins.
+            #expect(
+                WindowRules.certainEffectiveFloating(for: sampleWindow, rules: [broad, peer])
+                    == (broadPlacement == .float))
+            #expect(
+                WindowRules.certainEffectiveFloating(for: sampleWindow, rules: [peer, broad])
+                    == (narrowPlacement == .float))
+
+            for narrowMatcher in narrowMatchers {
+                let narrow = WindowRule(
+                    id: "miri-rule-2", bundleID: "com.example.App", matcher: narrowMatcher,
+                    placement: narrowPlacement)
+
+                // Narrower rule wins regardless of file order.
+                #expect(
+                    WindowRules.certainEffectiveFloating(for: sampleWindow, rules: [broad, narrow])
+                        == (narrowPlacement == .float))
+                #expect(
+                    WindowRules.certainEffectiveFloating(for: sampleWindow, rules: [narrow, broad])
+                        == (narrowPlacement == .float))
+            }
         }
 
         // Save/parse round-trip and moving reversibility even without trailing EOF newline (bug 9edd2161).
@@ -598,7 +556,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 6. GestureState precedence lattice, GestureSettingsSnapshot, and StripMovement
+    // MARK: - GestureState precedence lattice, GestureSettingsSnapshot, and StripMovement
 
     @Test func gestureStateLatticeAndStripMovementLaws() throws {
         var rng = SplitMix64(seed: 0x4745_5354_0001 ^ Self.propSeed)
@@ -624,20 +582,6 @@ struct MiriCorePropertyTests {
                 #expect(!masked.differs(from: s2))
             }
         }
-
-        // Direct check (without delegating to `retestReason`) that changing one readable setting invalidates verification.
-        let baseSettings = GestureSettingsSnapshot(threeFingerSwipe: 0, fourFingerSwipe: 2, threeFingerDrag: false)
-        let changedSettings = GestureSettingsSnapshot(threeFingerSwipe: 1, fourFingerSwipe: 2, threeFingerDrag: false)
-        #expect(baseSettings.differs(from: changedSettings))
-        let baseVerification = GestureVerification(
-            fingers: .three, reversed: false,
-            environment: GestureEnvironment(macOSVersion: "15.1", gestureSettings: baseSettings),
-            date: Date(timeIntervalSince1970: 1000))
-        #expect(
-            GestureState.evaluate(
-                preference: .three, reversed: false, verification: baseVerification,
-                environment: GestureEnvironment(macOSVersion: "15.1", gestureSettings: changedSettings),
-                conflict: .unableToVerify("u")) == .needsTest(fingers: .three, reason: .gestureSettingsChanged))
 
         // StripMovement antisymmetry and resize immunity.
         func snapshot(windows: [(Int, Int, Int)]) -> EngineQueryState {
@@ -678,7 +622,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 7. ShortcutSearch invariants
+    // MARK: - ShortcutSearch invariants
 
     @Test @MainActor func shortcutSearchSubsetSelfMatchAndWhitespaceIdentity() throws {
         let layout = KeyLayout(inputSourceID: "com.apple.keylayout.US") ?? .positional
@@ -709,7 +653,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 8. WindowRuleRegex Thompson NFA totality, equivalence, and linear-time safety
+    // MARK: - WindowRuleRegex Thompson NFA totality, equivalence, and linear-time safety
 
     @Test func windowRuleRegexNFATotalityAndLinearTimeSafety() throws {
         var rng = SplitMix64(seed: 0x5245_4758_0001 ^ Self.propSeed)
@@ -758,7 +702,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 10. TOML CRLF editing, implicit parent tables, and NaN/Inf verification
+    // MARK: - TOML CRLF editing, implicit parent tables, and NaN/Inf verification
 
     @Test func tomlEditingCRLFImplicitTablesAndNaNRoundTrip() throws {
         var rng = SplitMix64(seed: 0x4352_4C46_0001 ^ Self.propSeed)
@@ -849,7 +793,7 @@ struct MiriCorePropertyTests {
         #expect(negInfDoc.value(at: ["t", "v"]) == .float(-.infinity))
     }
 
-    // MARK: - 10. EngineSupervisor randomized state-machine invariants
+    // MARK: - EngineSupervisor randomized state-machine invariants
 
     @MainActor @Test(.timeLimit(.minutes(1))) func engineSupervisorStateMachineInvariants() async {
         final class PendingSleeps: @unchecked Sendable {
@@ -1075,7 +1019,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 11. LicenseManager randomized state-machine invariants
+    // MARK: - LicenseManager randomized state-machine invariants
 
     @MainActor @Test func licenseManagerStateMachineInvariants() async {
         var rng = SplitMix64(seed: 0x4C49_4345_0001 ^ Self.propSeed)
@@ -1084,29 +1028,37 @@ struct MiriCorePropertyTests {
             let storage = InMemoryLicenseStorage()
             let revokedStore = InMemoryRevokedStore()
             let timers = FakeTimerScheduler()
-            let serverState = Mutex((outcome: 0, nextInstance: 1))
-            var revokedOnServer: Set<String> = []
+            let serverState = Mutex((outcome: 0, nextInstance: 1, revoked: Set<String>()))
 
             let transport = ScriptedTransport { request in
                 let url = request.url?.absoluteString ?? ""
                 if url.hasSuffix("/license/activate/") {
                     let (outcome, instID) = serverState.withLock { state -> (Int, Int) in
                         let current = state.nextInstance
-                        if state.outcome != 2 { state.nextInstance += 1 }
+                        if state.outcome != 2 {
+                            state.nextInstance += 1
+                            state.revoked.remove("inst-\(current)")
+                        }
                         return (state.outcome, current)
                     }
                     if outcome == 2 { throw URLError(.notConnectedToInternet) }
                     return httpResponse(for: request, status: 201, json: activationJSON(instanceId: "inst-\(instID)"))
                 }
+                let bodyInstanceID: String? =
+                    request.httpBody
+                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                    .flatMap { $0["instanceId"] as? String }
                 let outcome = serverState.withLock { $0.outcome }
                 if url.hasSuffix("/license/deactivate/") {
                     if outcome == 2 { throw URLError(.notConnectedToInternet) }
+                    if let bodyInstanceID { serverState.withLock { _ = $0.revoked.insert(bodyInstanceID) } }
                     return httpResponse(for: request, status: 200, json: #"{"message":"Deactivated"}"#)
                 }
                 switch outcome {
                 case 0:
                     return httpResponse(for: request, status: 200, json: validationValidJSON())
                 case 1:
+                    if let bodyInstanceID { serverState.withLock { _ = $0.revoked.insert(bodyInstanceID) } }
                     return httpResponse(
                         for: request, status: 404,
                         json: #"{"valid":false,"code":"REVOKED","detail":"Revoked"}"#)
@@ -1128,21 +1080,10 @@ struct MiriCorePropertyTests {
                 switch rng.int(in: 0...6) {
                 case 0:
                     await manager.activate(key: "MIR-PROP-KEY")
-                    if let inst = manager.storedLicense?.instanceId {
-                        revokedOnServer.remove(inst)
-                    }
                 case 1:
-                    let beforeInst = manager.storedLicense?.instanceId
                     await manager.validate(silentOnNetworkError: rng.bool())
-                    if outcome == 1, let beforeInst, !manager.cleanupPending || manager.storedLicense == nil {
-                        revokedOnServer.insert(beforeInst)
-                    }
                 case 2:
-                    let beforeInst = manager.storedLicense?.instanceId
                     await manager.deactivate()
-                    if outcome != 2, let beforeInst {
-                        revokedOnServer.insert(beforeInst)
-                    }
                 case 3:
                     manager.retryCleanup()
                 case 4:
@@ -1175,6 +1116,7 @@ struct MiriCorePropertyTests {
                     #expect(handle.interval >= 1)
                     #expect(handle.interval <= StoredLicense.refreshInterval)
                 }
+                let revokedOnServer = serverState.withLock { $0.revoked }
                 if let stored = manager.storedLicense, revokedOnServer.contains(stored.instanceId) {
                     #expect(manager.gateState == .blocked)
                 }
@@ -1183,7 +1125,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 12. SetupChecker competing-manager agreement
+    // MARK: - SetupChecker competing-manager agreement
 
     @Test func competingManagerLiveCheckAgreesWithFullSetupEvaluation() {
         let bundlePool = [
@@ -1202,7 +1144,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 13. WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
+    // MARK: - WindowRecovery overlapping/mirrored displays and draggable titlebar reachability
 
     @Test func windowRecoveryMirroredDisplaysTitleBarAndIdempotence() {
         var rng = SplitMix64(seed: 0x5245_434F_0002 ^ Self.propSeed)
@@ -1245,7 +1187,7 @@ struct MiriCorePropertyTests {
         }
     }
 
-    // MARK: - 14. MiriDockSnapshot peek, focus, and column-reorder laws
+    // MARK: - MiriDockSnapshot peek, focus, and column-reorder laws
 
     @Test func miriDockSnapshotPeekAndFocusLaws() {
         var rng = SplitMix64(seed: 0x444F_434B_0001 ^ Self.propSeed)
@@ -1264,7 +1206,7 @@ struct MiriCorePropertyTests {
                     windows.append(
                         MiriDockWindow(
                             id: id, bundleId: "com.example.App\(colIdx)", appName: "App\(colIdx)",
-                            title: "Window \(id)", row: row, isFocused: colIdx == 0 && row == 0, isVisible: true))
+                            title: "Window \(id)", row: row, isFocused: colIdx == 0 && row == 0))
                 }
                 let group = MiriDockAppGroup(
                     id: "\(colIdx):app", bundleId: "com.example.App\(colIdx)", appName: "App\(colIdx)",

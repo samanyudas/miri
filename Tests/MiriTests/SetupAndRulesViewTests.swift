@@ -5,7 +5,7 @@ import Testing
 @testable import Miri
 @testable import MiriCore
 
-@Suite struct MicrocopyUXFixTests {
+@Suite struct SetupAndRulesViewTests {
     @Test func initialSetupFooterIsNotProminentWhileStartBlockersExist() {
         #expect(InitialSetupView.footerIsProminent(engineState: .stopped, startBlockersEmpty: false) == false)
         #expect(InitialSetupView.footerIsProminent(engineState: .stopped, startBlockersEmpty: true) == false)

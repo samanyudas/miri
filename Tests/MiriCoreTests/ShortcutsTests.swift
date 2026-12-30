@@ -306,6 +306,14 @@ import Testing
         #expect(file.chordsToRegister(for: .stop) == [Chord([.control, .command], "s")])
     }
 
+    @Test func findWindowYieldsToStopAndEngineBindings() throws {
+        let file = try shortcuts(
+            "[miri]\nstop_shortcut = \"ctrl+alt-q\"\nfind_window_shortcut = [\"ctrl+alt-q\", \"ctrl+alt-k\"]\n"
+                + "[bindings]\nwindow_focus_west = \"ctrl+alt-k\"\n")
+        #expect(file.chordsToRegister(for: .stop) == [Chord([.control, .option], "q")])
+        #expect(file.chordsToRegister(for: .findWindow).isEmpty)
+    }
+
     @Test func unknownCommandsAreIgnoredByOthersAndStopOwnership() throws {
         let file = try shortcuts("[bindings]\nwindow_missing = \"ctrl+alt-q\"\n")
         #expect(file.others.isEmpty)
@@ -340,18 +348,16 @@ import Testing
     }
 }
 
-@MainActor final class ShortcutStoreTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(
-        path: "miri-shortcuts-\(UUID().uuidString)")
-    private var url: URL { directory.appending(path: "config.toml") }
+@MainActor struct ShortcutStoreTests {
+    private let temp: TempDirectory
+    private var url: URL { temp.child("config.toml") }
     private let us = KeyLayout(inputSourceID: "com.apple.keylayout.US")!
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
+    init() throws {
+        temp = try TempDirectory(prefix: "miri-shortcuts")
     }
 
     private func store(_ original: String, layout: KeyLayout? = nil) throws -> ConfigurationStore {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try original.write(to: url, atomically: true, encoding: .utf8)
         let store = ConfigurationStore(
             url: url, appBundleIdentifier: "io.github.samanyudas.miri", layout: layout ?? us)

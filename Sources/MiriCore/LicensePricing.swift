@@ -9,20 +9,6 @@ public struct CachedLicensePricing: Codable, Equatable, Sendable {
     public let prices: [String: Decimal]
     public let fetchedAt: Date
 
-    public init(
-        environment: KelviqEnvironment,
-        productID: String,
-        currency: String,
-        prices: [String: Decimal],
-        fetchedAt: Date
-    ) {
-        self.environment = environment
-        self.productID = productID
-        self.currency = currency
-        self.prices = prices
-        self.fetchedAt = fetchedAt
-    }
-
     public func amount(for plan: MiriLicensePlan) -> Decimal? {
         prices[plan.rawValue]
     }

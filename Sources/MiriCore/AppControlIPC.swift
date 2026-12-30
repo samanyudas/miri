@@ -98,34 +98,14 @@ public enum AppControlRulePlacement: String, Codable, Equatable, Sendable {
 
 /// Fields supplied to `miri rules add` and `miri rules update`.
 public struct AppControlRuleMutation: Codable, Equatable, Sendable {
-    public var bundleID: String?
-    public var matcher: AppControlRuleMatcher?
-    public var placement: AppControlRulePlacement?
-    public var openInBackground: Bool?
-    public var display: String?
-    public var clearDisplay: Bool
-    public var width: String?
-    public var clearWidth: Bool
-
-    public init(
-        bundleID: String? = nil,
-        matcher: AppControlRuleMatcher? = nil,
-        placement: AppControlRulePlacement? = nil,
-        openInBackground: Bool? = nil,
-        display: String? = nil,
-        clearDisplay: Bool = false,
-        width: String? = nil,
-        clearWidth: Bool = false
-    ) {
-        self.bundleID = bundleID
-        self.matcher = matcher
-        self.placement = placement
-        self.openInBackground = openInBackground
-        self.display = display
-        self.clearDisplay = clearDisplay
-        self.width = width
-        self.clearWidth = clearWidth
-    }
+    public var bundleID: String? = nil
+    public var matcher: AppControlRuleMatcher? = nil
+    public var placement: AppControlRulePlacement? = nil
+    public var openInBackground: Bool? = nil
+    public var display: String? = nil
+    public var clearDisplay = false
+    public var width: String? = nil
+    public var clearWidth = false
 }
 
 /// Request sent from `miri` CLI to the running `Miri.app` control server.

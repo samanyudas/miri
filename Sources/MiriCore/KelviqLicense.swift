@@ -537,7 +537,7 @@ struct KelviqLicenseClient: Sendable {
         return try decodeSuccessResponse(data: data, status: status)
     }
 
-    func deactivate(licenseKey: String, instanceId: String) async throws -> KelviqDeactivationResponse {
+    func deactivate(licenseKey: String, instanceId: String) async throws {
         let trimmed = try requireNormalizedKey(licenseKey)
         struct Body: Encodable {
             let licenseKey: String
@@ -549,10 +549,9 @@ struct KelviqLicenseClient: Sendable {
         )
         // Kelviq returns 404 when the instance is already deactivated or removed on the server.
         if status == 404 {
-            return (try? JSONDecoder().decode(KelviqDeactivationResponse.self, from: data))
-                ?? KelviqDeactivationResponse(message: nil, deactivatedAt: nil)
+            return
         }
-        return try decodeSuccessResponse(data: data, status: status)
+        let _: KelviqDeactivationResponse = try decodeSuccessResponse(data: data, status: status)
     }
 
     private func requireNormalizedKey(_ licenseKey: String) throws -> String {

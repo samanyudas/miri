@@ -359,12 +359,6 @@ import os
     }
 
     @Test(.timeLimit(.minutes(1))) func shorterStopTimeoutDoesNotPostponeEarlierKillDeadline() async {
-        final class FakeMonotonicClock: @unchecked Sendable {
-            private let lock = NSLock()
-            private var current = ContinuousClock.now
-            func now() -> ContinuousClock.Instant { lock.withLock { current } }
-            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
-        }
         let clock = FakeMonotonicClock()
         let sleeps = SleepRecorder()
         let releaseInitialStop = AsyncStream<Void>.makeStream()
@@ -393,12 +387,6 @@ import os
 
     @Test(.timeLimit(.minutes(1)))
     func tighteningInFlightQuitStopOnRevocationKillsEarlyAndPreservesQuitCompletion() async {
-        final class FakeMonotonicClock: @unchecked Sendable {
-            private let lock = NSLock()
-            private var current = ContinuousClock.now
-            func now() -> ContinuousClock.Instant { lock.withLock { current } }
-            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
-        }
         let clock = FakeMonotonicClock()
         let sleeps = SleepRecorder()
         let shortTimeout = EngineSupervisor.revocationStopTimeout
@@ -441,12 +429,6 @@ import os
 
     @Test(.timeLimit(.minutes(1)))
     func tighteningInFlightLicenseStopOnRevocationKeepsShortDeadlineWhenQuitJoins() async {
-        final class FakeMonotonicClock: @unchecked Sendable {
-            private let lock = NSLock()
-            private var current = ContinuousClock.now
-            func now() -> ContinuousClock.Instant { lock.withLock { current } }
-            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
-        }
         let clock = FakeMonotonicClock()
         let sleeps = SleepRecorder()
         let releaseTightenedKill = AsyncStream<Void>.makeStream()
@@ -582,9 +564,8 @@ struct EngineEnvironmentTests {
 
 struct RotatingLogTests {
     @Test func keepsAtMostTwoFilesOfTheLimit() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "miri-log-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let log = RotatingLog(url: directory.appending(path: "engine.log"), limit: 100)
+        let directory = try TempDirectory(prefix: "miri-log", create: false)
+        let log = RotatingLog(url: directory.child("engine.log"), limit: 100)
         for line in 0..<50 { log.append(Data("line \(line)\n".utf8)) }
         let current = try Data(contentsOf: log.url)
         let previous = try Data(contentsOf: log.previousURL)
@@ -598,19 +579,18 @@ struct RotatingLogTests {
 }
 
 /// Runs the real launcher against a shell script that stands in for the engine.
-@MainActor final class ProcessEngineLauncherTests {
-    private let support = FileManager.default.temporaryDirectory.appending(path: "miri-engine-\(UUID().uuidString)")
+@MainActor struct ProcessEngineLauncherTests {
+    private let temp: TempDirectory
 
-    deinit {
-        try? FileManager.default.removeItem(at: support)
+    init() throws {
+        temp = try TempDirectory(prefix: "miri-engine")
     }
 
     private func launcher(script: String) throws -> ProcessEngineLauncher {
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        let executable = support.appending(path: "fake-engine")
+        let executable = temp.child("fake-engine")
         try ("#!/bin/sh\n" + script).write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-        let paths = EnginePaths(executable: executable, support: support, serviceName: "test.miri.engine")
+        let paths = EnginePaths(executable: executable, support: temp.url, serviceName: "test.miri.engine")
         try Data().write(to: paths.configuration)
         return ProcessEngineLauncher(paths: paths, log: RotatingLog(url: paths.logs.appending(path: "engine.log")))
     }
@@ -668,7 +648,7 @@ struct RotatingLogTests {
     }
 
     @Test func reportsExitPromptlyEvenWhenAGrandchildInheritsOutputPipe() async throws {
-        let pidFile = support.appending(path: "grandchild.pid")
+        let pidFile = temp.child("grandchild.pid")
         let launcher = try launcher(
             script: "sleep 30 &\necho $! > \"\(pidFile.path)\"\necho goodbye\nexit 0\n")
         var status: Int32?
@@ -686,24 +666,24 @@ struct RotatingLogTests {
 }
 
 /// Runs a sleeping process under a test name, the way an engine runs either as Miri's child or after Miri dies.
-final class OrphanedEnginesTests {
-    private let directory = FileManager.default.temporaryDirectory.appending(path: "miri-orphan-\(UUID().uuidString)")
+struct OrphanedEnginesTests {
+    private let temp: TempDirectory
     private let name = "fake-engine-\(UUID().uuidString.prefix(8))"
     /// Seconds the sleeper runs. A CI runner stalled one test run for over 30 seconds, so the sleeper must outlive
     /// such a stall, and still end by itself when a crashed run never kills it.
     private let lifetime = "600"
 
-    deinit {
-        try? FileManager.default.removeItem(at: directory)
+    init() throws {
+        temp = try TempDirectory(prefix: "miri-orphan")
     }
 
-    /// Compiles the sleeper, because macOS 15 kills a copy of `/bin/sleep` at launch even after it is signed again.
+    /// Compiles a minimal sleeper under the test name, because macOS 15 kills copies of `/bin/sleep` at launch
+    /// even after it is signed again.
     private func executable() throws -> URL {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let source = directory.appending(path: "sleeper.c")
+        let source = temp.child("sleeper.c")
         try Data("#include <stdlib.h>\n#include <unistd.h>\nint main(int c, char **v) { sleep(atoi(v[1])); }\n".utf8)
             .write(to: source)
-        let executable = directory.appending(path: name)
+        let executable = temp.child(name)
         let compile = try Process.run(
             URL(filePath: "/usr/bin/xcrun"), arguments: ["clang", "-o", executable.path, source.path])
         compile.waitUntilExit()
@@ -774,20 +754,14 @@ struct EngineQueryStateTests {
 private final class FakeEngineTransport: EngineTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [EngineRequest] = []
-    private var _queryCount = 0
     var requests: [EngineRequest] { lock.withLock { _requests } }
-    var queryCount: Int { lock.withLock { _queryCount } }
-    var queryHandler: @Sendable (Duration) async throws -> EngineQueryState = { _ in EngineQueryState() }
     var sendHandler: @Sendable (EngineRequest, Duration) async throws -> Void = { _, _ in }
     var streamScripts: [(events: [MiriDockEngineEvent], keepOpen: Bool, onOpen: (@Sendable () -> Void)?)] = []
     private var _terminatedStreams = 0
     var terminatedStreams: Int { lock.withLock { _terminatedStreams } }
     let terminations = AsyncStream<Int>.makeStream()
 
-    func queryState(timeout: Duration) async throws -> EngineQueryState {
-        lock.withLock { _queryCount += 1 }
-        return try await queryHandler(timeout)
-    }
+    func queryState(timeout: Duration) async throws -> EngineQueryState { EngineQueryState() }
 
     func send(_ request: EngineRequest, timeout: Duration) async throws {
         lock.withLock { _requests.append(request) }
@@ -830,33 +804,23 @@ private final class SleepRecorder: @unchecked Sendable {
 }
 
 struct EngineClientTests {
-    @Test func queriesStateAndPropagatesDecodeAndTransportFailures() async throws {
+    @Test func floatWindowRejectsOutOfRangeWindowIDs() async {
         let transport = FakeEngineTransport()
-        transport.queryHandler = { _ in
-            EngineQueryState(active: EngineQueryState.Active(focusedWindowId: 77))
-        }
         let client = EngineClient(transport: transport)
-        let state = try await client.queryState()
-        #expect(state.active.focusedWindowId == 77)
-        #expect(transport.queryCount == 1)
-
-        transport.queryHandler = { _ in throw EngineClientError.decodingFailed("corrupt payload") }
-        await #expect(throws: EngineClientError.decodingFailed("corrupt payload")) {
-            _ = try await client.queryState()
+        await #expect(throws: EngineClientError.self) {
+            try await client.floatWindow(id: 0)
         }
-
-        transport.queryHandler = { _ in throw EngineClientError.transportFailed("peer gone") }
-        await #expect(throws: EngineClientError.transportFailed("peer gone")) {
-            _ = try await client.queryState()
+        await #expect(throws: EngineClientError.self) {
+            try await client.floatWindow(id: UInt32.max)
         }
+        #expect(transport.requests.isEmpty)
     }
 
-    @Test func sendsFocusAndFloatCommandsWithExactArguments() async throws {
+    @Test func focusWindowPropagatesSendTimeouts() async throws {
         let transport = FakeEngineTransport()
         let client = EngineClient(transport: transport)
         try await client.focusWindow(id: 42)
-        try await client.floatWindow(id: 99)
-        #expect(transport.requests == [.focusWindow(id: 42), .floatWindow(id: 99)])
+        #expect(transport.requests == [.focusWindow(id: 42)])
 
         transport.sendHandler = { _, _ in throw EngineClientError.timedOut }
         await #expect(throws: EngineClientError.timedOut) {
@@ -865,12 +829,6 @@ struct EngineClientTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func subscribeReconnectsWithBoundedBackoffAndResetsAfterEvents() async {
-        final class FakeMonotonicClock: @unchecked Sendable {
-            private let lock = NSLock()
-            private var current = ContinuousClock.now
-            func now() -> ContinuousClock.Instant { lock.withLock { current } }
-            func advance(by duration: Duration) { lock.withLock { current = current.advanced(by: duration) } }
-        }
         let clock = FakeMonotonicClock()
         let transport = FakeEngineTransport()
         transport.streamScripts = [

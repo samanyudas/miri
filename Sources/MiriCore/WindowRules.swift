@@ -215,10 +215,6 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
                 + (isWildcardTitle ? 0 : 1)
         }
 
-        func matches(_ window: OpenWindowSnapshot) -> Bool {
-            certainMatch(window) == true
-        }
-
         func certainMatch(_ window: OpenWindowSnapshot) -> Bool? {
             if let role {
                 guard let actual = window.role, WindowRuleRegex.utf8Equals(actual, role) else { return false }
@@ -344,11 +340,6 @@ public struct WindowRule: Identifiable, Equatable, Sendable {
     /// (non-resizable, above-ordinary, or mounted disk images).
     var targetsWindowKind: Bool {
         kindSpecificity > 0
-    }
-
-    /// Whether this rule matches `window`, mirroring Paneru's `Config::find_window_properties`.
-    func matches(_ window: OpenWindowSnapshot) -> Bool {
-        certainMatch(window) == true
     }
 
     /// Three-valued match for previewing placement against Rust regex rules: returns `nil` when an
@@ -593,22 +584,6 @@ public struct WindowRules: Sendable {
                 return lhs.offset < rhs.offset
             }
             .map(\.element)
-    }
-
-    /// Returns the highest-precedence matching rule that sets a placement (`float` or `keepTiled`),
-    /// using Paneru's specificity-first + file-order tie-breaking.
-    static func winningPlacementRule(for window: OpenWindowSnapshot, rules: [WindowRule])
-        -> WindowRule?
-    {
-        placementRulesByPrecedence(rules).first { $0.matches(window) }
-    }
-
-    /// Evaluates the effective placement (`float`, `keepTiled`, or `nil` = default) for `window`
-    /// across `rules`, using Paneru's specificity-first + file-order tie-breaking.
-    static func effectivePlacement(for window: OpenWindowSnapshot, rules: [WindowRule])
-        -> WindowRule.Placement?
-    {
-        winningPlacementRule(for: window, rules: rules)?.placement
     }
 
     private static func predictedOutcome(for window: OpenWindowSnapshot, winner: WindowRule) -> Bool {

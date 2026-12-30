@@ -65,6 +65,15 @@ struct WindowRecoveryTests {
         }
     }
 
+    @Test func bringsAPartlyOffscreenRightWindowOntoTheSameDisplay() {
+        // Reproduces #526: an 880-wide window with only 40 points visible on the right edge.
+        let mainVisible = CGRect(x: 0, y: 0, width: 2560, height: 1410)
+        let clipped = CGRect(x: 2520, y: 500, width: 880, height: 640)
+        let fitted = WindowPlacement.fitted(clipped, in: mainVisible)
+        #expect(fitted == CGRect(x: 1680, y: 500, width: 880, height: 640))
+        #expect(mainVisible.contains(fitted))
+    }
+
     @Test func recoversOnLaunchOnlyForOrphansOrInterruptedSessionsWithoutCompetingManager() {
         #expect(
             !WindowRecovery.shouldRecoverOnLaunch(

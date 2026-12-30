@@ -16,24 +16,6 @@ public struct MenuIconPose: Equatable, Sendable {
     public var rightScale: Double
     public var rightOpacity: Double
 
-    public init(
-        leftOffset: Double,
-        leftFillOpacity: Double,
-        leftFillBlur: Double,
-        leftStrokeWidth: Double,
-        rightOffset: Double,
-        rightScale: Double,
-        rightOpacity: Double
-    ) {
-        self.leftOffset = leftOffset
-        self.leftFillOpacity = leftFillOpacity
-        self.leftFillBlur = leftFillBlur
-        self.leftStrokeWidth = leftStrokeWidth
-        self.rightOffset = rightOffset
-        self.rightScale = rightScale
-        self.rightOpacity = rightOpacity
-    }
-
     /// Resting pose for a state. Under Reduce Motion, panes stay in place and only fill/opacity change.
     public static func resting(for state: MenuIconState, reduceMotion: Bool = false) -> MenuIconPose {
         switch state {

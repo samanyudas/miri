@@ -109,12 +109,6 @@ public struct PendingLicenseReplacement: Equatable, Sendable {
     public let currentMaskedKey: String
     public let newKey: String
     public let newMaskedKey: String
-
-    public init(currentMaskedKey: String, newKey: String, newMaskedKey: String) {
-        self.currentMaskedKey = currentMaskedKey
-        self.newKey = newKey
-        self.newMaskedKey = newMaskedKey
-    }
 }
 
 /// Which Miri window should be brought forward for a license deep link.
@@ -147,7 +141,7 @@ public enum LicenseDeepLinkSurface: Equatable, Sendable {
         else { return }
         let client = KelviqLicenseClient(environment: configuration.environment, clientAPIKey: apiKey)
         do {
-            _ = try await client.deactivate(licenseKey: previous.licenseKey, instanceId: previous.instanceId)
+            try await client.deactivate(licenseKey: previous.licenseKey, instanceId: previous.instanceId)
         } catch {
             // Best-effort seat cleanup after the replacement license is already saved locally.
         }

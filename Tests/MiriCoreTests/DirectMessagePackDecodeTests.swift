@@ -3,26 +3,6 @@ import Testing
 
 @testable import MiriCore
 
-private struct SplitMix64 {
-    var state: UInt64
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    mutating func nextBool() -> Bool {
-        (next() & 1) == 1
-    }
-
-    mutating func nextInt(_ upperBound: Int) -> Int {
-        Int(next() % UInt64(upperBound))
-    }
-}
-
 private func hexData(_ hex: String) throws -> Data {
     let chars = Array(hex.utf8)
     try #require(chars.count.isMultiple(of: 2))

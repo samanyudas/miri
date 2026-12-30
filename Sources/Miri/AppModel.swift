@@ -898,7 +898,7 @@ enum SettingsTab: String, CaseIterable {
         syncAccessibilityMonitor()
     }
 
-    private func probeAccessibilityRegrantOutOfProcess(trigger: AccessibilityRelaunchPolicy.ProbeTrigger) {
+    private func probeAccessibilityRegrantOutOfProcess(trigger: AccessibilityTrustTracker.ProbeTrigger) {
         let now = Date().timeIntervalSince1970
         let lastRelaunch = defaults.object(forKey: Self.lastTrustRelaunchKey) as? TimeInterval
         guard

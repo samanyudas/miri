@@ -37,13 +37,6 @@ public struct CrashReportSummary: Equatable, Sendable {
     public let exception: String
     public let topFrames: [String]
 
-    public init(appName: String, timestamp: String, exception: String, topFrames: [String]) {
-        self.appName = appName
-        self.timestamp = timestamp
-        self.exception = exception
-        self.topFrames = topFrames
-    }
-
     /// Parses a two-JSON-object macOS `.ips` file, returning `nil` if malformed or not a crash report.
     static func parse(ipsData: Data) -> CrashReportSummary? {
         guard !ipsData.isEmpty, ipsData.count <= Self.maxCrashFileBytes,
