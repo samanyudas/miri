@@ -101,19 +101,32 @@ Never capture Sam's apps, the full screen, or a screen region.
    Each file goes to `<run>/media/`, and `manifest.json` there records its hash.
 3. Open each file and confirm that it shows only fixtures and Miri windows.
    A Settings page can show app names from Sam's rules. Capture a page that shows none.
-4. Upload with `V upload --pr <number> <files>`.
-   It drops each file on the PR's comment box in Ardia, the browser that holds Sam's GitHub login, and prints the attachment Markdown.
-   It does not post the comment, and it refuses any file that `capture` or `record` did not write or that changed since.
-5. Put the Markdown in a table in the PR description:
+4. Start with the latest complete PR description in a local Markdown file outside the repository.
+   Preserve its existing text and replace the empty evidence table.
+   Use distinct capture names without `#`, such as `before.png` and `after.png`.
+   Reference each file by name, even when the files come from different runs.
 
    ```md
    | Before | After |
    | --- | --- |
-   | <img width="480" alt="before" src="https://github.com/user-attachments/assets/..." /> | <img width="480" alt="after" src="https://github.com/user-attachments/assets/..." /> |
+   | ![Before](./before.png) | ![After](./after.png) |
    ```
 
    Below the table, name the builds, the action, and what changed.
-   Put a video on its own line under a `Before` or `After` label, because GitHub plays a video only when its link stands alone.
+   For video, put `![](./before.mp4)` and `![](./after.mp4)` in separate paragraphs under their labels.
+5. Review the complete Markdown and verify that the PR description has not changed.
+   Run `V upload --pr <number> --body-file <description.md> <before-path> <after-path>`.
+   This replaces the entire description immediately.
+   For an authorized PR comment, follow the leaving-pr-comments skill and use `--comment-file <comment.md>` instead of `--body-file`.
+   This posts a new comment and leaves the description intact.
+6. Check the returned URL and verify that GitHub displays every attachment in the intended position.
+   If the command fails, inspect the PR before retrying.
+   GitHub can publish some attachments even when the command fails.
+
+Use [GitHub CLI](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) 2.99.0 or later with push access to the repository.
+`V upload` checks every capture against its run manifest before it calls `gh pr edit` or `gh pr comment` with `--attach`.
+It accepts unchanged PNGs and MP4s up to 10 MB each.
+Never bypass these checks with a direct upload of window evidence.
 
 Paste window state as text as well when it proves the result, from `V snapshot` or `V query state`.
 The query names every open window with its title, and titles can be private.

@@ -87,7 +87,8 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 | `V snapshot <label>` | Writes `<label>.json` (the focus record and every fixture's frame, focus, visibility, and floating state) and one PNG per fixture window. |
 | `V capture <label>` | Writes `media/<label>.png`: the fixtures' display with only the run's fixture windows drawn, over plain grey. `--settings` adds the test build's Settings window, `--dock` adds the test build's Miri dock HUD and Stack Picker panels (`layer=1001` and `layer=1002`, requiring a fixture-only strip on that display so tooltips and picker rows cannot render real app titles), `--menu-bar` captures only Miri's own menu bar status item via ScreenCaptureKit, `--notice` captures only Miri's open banner, System Settings guide, or menu bar popover, works while the engine is stopped, and takes no other option, `--disposable-window <id>` adds a disposable window opened after `begin` (such as a synthetic mounted DMG in Finder, refusing any window that existed at `begin`), `--overview` adds the engine's open window overview (`layer=1000`, on a display whose strip holds only fixtures), and `--display <id>` picks another display. |
 | `V record start <label>` | Starts an MP4 recording of the same view (with `--dock`, dynamically tracks `test_pid`'s `layer=1001` and `layer=1002` panels as contextual peek or Stack Picker open and close, can start while contextual peek is hidden, and aborts if a non-fixture window appears on the display). Run the action, then `V record stop`, which writes `media/<label>.mp4`. It stops on its own after `--max-seconds` (60 by default), and `end` stops a recording that still runs. |
-| `V upload --pr <number> <files>` | Uploads `capture` and `record` files to the PR's GitHub attachments through Ardia, without posting a comment, and prints the Markdown for each. Needs no run. |
+| `V upload --pr <number> --body-file <description.md> <files>` | Replaces the entire PR description with the supplied Markdown and verified attachments. Needs no active run. |
+| `V upload --pr <number> --comment-file <comment.md> <files>` | Posts a new PR comment with verified attachments. Use only for an authorized comment. |
 | `V settings` | Reopens the test app, which shows Settings, as a user does from Finder or Spotlight. It exits 1 only when no Settings window shows within 5 s, and logs the status text when the page has one. |
 | `V relaunch [--language de]` | Quits the test build with SIGTERM and opens it again, to check what it keeps across launches, such as a saved Stop. A build that starts no engine is a result, not a failure. `--language` starts it in that language through `-AppleLanguages`, without changing the Mac's language. `--initial-setup` shows the Set Up Miri window, as on the first launch. `--double-length` shows every interface text twice. `--unreadable-setup` passes `-miriDevSimulateUnreadableSetup YES` so `Miri Developer` simulates unreadable setup and gesture preferences without modifying macOS settings. |
 | `V cutoff` | Sets Settings to its default 880 by 640 size, shows each page, and logs every text that is cut off. It exits 1 when one is. It then puts the window size back. Run it after `relaunch --double-length` or `--language` to check that long text wraps. |
@@ -102,6 +103,13 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 | `V query active` | Prints engine state. Window titles can be private. Never paste titles other than the fixtures'. |
 | `V send-cmd window focus first` | Sends an engine command, for setup only. |
 | `V renew --owner "<thread>" --minutes 15` | Extends the lock for a long run. |
+
+Both upload commands publish immediately with `gh --attach`.
+Review every capture before upload.
+Use distinct filenames and reference them as `![Before](./before.png)` in the Markdown.
+For videos, put `![](./before.mp4)` in its own paragraph.
+Follow [Capture evidence](../../../docs/AI-CONTRIBUTIONS.md#capture-evidence) to preserve existing text and check the result.
+If the command fails, inspect the PR before retrying because GitHub can publish partial results.
 
 Use stable handles:
 
@@ -214,4 +222,5 @@ The layout check in step 6 is the proof.
 Other commands compile them when their source changes.
 [scripts/tests/test_verify_miri.py](../../../scripts/tests/test_verify_miri.py) runs in `make lint`. It checks that every key in the default shortcuts has a key code here.
 The shell that runs `V` needs the macOS Accessibility and Screen Recording permissions, which T3 Code already has on this Mac.
-`upload` needs Ardia running and signed in to GitHub, and `record` needs `ffmpeg`.
+`upload` needs GitHub CLI 2.99.0 or later, signed in with push access to the repository.
+`record` needs `ffmpeg`.

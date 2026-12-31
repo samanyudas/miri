@@ -13,7 +13,11 @@ Use references rather than closing keywords such as Closes, Fixes, or Resolves, 
 ## Before and after
 
 <!-- UI changes need before/after images. Motion or timing needs a short video.
-Capture only disposable windows with verify-miri `capture` and `record`, and upload them with its `upload` command.
+Capture only disposable windows with verify-miri `capture` and `record`.
+Reference each image by filename in the table.
+Put each video reference in a separate paragraph.
+Use verify-miri upload --pr <number> --body-file <complete-description.md> <files> to publish with gh --attach.
+Check the rendered attachments on GitHub.
 Never commit the files. See docs/AI-CONTRIBUTIONS.md#capture-evidence.
 Write "No visible change" when nobody can see or feel the change. -->
 

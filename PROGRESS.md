@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `fix/nightly-819`
+Updated: 2026-12-31 on branch `chore/gh-attach-evidence`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,10 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the remaining open v1 work, such as [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **31 Dec 2026 (PR evidence, `chore/gh-attach-evidence`):** Replaced browser uploads in `verify-miri` with `gh --attach` for complete PR descriptions and new comments.
+  The helper stages only the bytes that match each capture manifest.
+  Updated the skill, agent instructions, evidence guide, PR template, and harness tests.
 
 - **31 Dec 2026 (Nightly fault fix #819, `fix/nightly-819`, [#819](https://github.com/samanyudas/miri/issues/819), [engine PR #307](https://github.com/samanyudas/paneru/pull/307), engine `296f0b02`):** Fixed the nightly overlapping-window failure on seed `2200068` where a stale AX frame readback before an asynchronous app applied queued writes overwrote `FrameWrites::frame`, causing a revert back to the original slot to short-circuit as already in place so the delayed write landed last.
   Added `Unseen::{Known, Ambiguous}` origin/size tracking, separated observed staging baseline (`from`) from unanswered rollback (`rollback_from`), rebased unseen and unanswered coordinates on padding/fill changes, cleared unseen state on explicit ECS adoption (`adopt_origin` / `adopt_size`), propagated offscreen staging moves into unanswered position tracking, restored origin after unconfirmed offscreen staging, added the shrunk `#819` sequence and 9 unit tests in `vendor/paneru`, updated `verification/window-writer/WindowWriter.tla` (218,736 states, 7 invariants, 10 mutants) and `scripts/verify-paneru-invariants.py`, and repinned `vendor/paneru` and `sync-commit` to `296f0b02` after [engine PR #307](https://github.com/samanyudas/paneru/pull/307) merged into `miri/v0.6.1`.
@@ -45,6 +49,12 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   Developer ID signing, Apple notarization, Cloudflare R2 release hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap` are live.
 
 ## Last verification
+
+- **31 Dec 2026 (`chore/gh-attach-evidence`):** `make pre-push` passed.
+  With GitHub CLI 2.108.0, `verify-miri upload` published a two-image table on [sample PR #834](https://github.com/samanyudas/miri/pull/834) and one image in a [separate comment](https://github.com/samanyudas/miri/pull/834#issuecomment-8247989333).
+  GitHub rendered both images in one row, and all three downloads matched the original fixture PNGs byte for byte.
+  Closed the sample without merging.
+  MP4 uploads have harness coverage only.
 
 - **31 Dec 2026 (`fix/nightly-819`, [#819](https://github.com/samanyudas/miri/issues/819), [engine PR #307](https://github.com/samanyudas/paneru/pull/307), engine `296f0b02`):** Reproduced nightly seed `2200068` locally before the fix; after the fix, [samanyudas/paneru#307](https://github.com/samanyudas/paneru/pull/307) CI went 3/3 green and merged into `miri/v0.6.1` at `296f0b02`, with engine `cargo fmt --all --check`, all 4 Clippy passes (`-D warnings`), `fuzz` check, `--no-default-features --workspace`, `--all-targets`, `PANERU_PROP_SEED=2200000 PANERU_PROP_MULTIPLIER=10` `fault_property_invariants::` (200 nightly seeds + shrunk `#819`), `PANERU_PROP_MULTIPLIER=10` `prop_frame_writes_unanswered_retry_and_convergence`, `make pre-push`, `make verify` (all 7 TLA+ models + mutants, `WindowWriter.tla` 218,736 states / 10 mutants), `make swift-test`, `make engine-lint`, `make engine-test`, signed `make build` (`296f0b02`), and `make package` passing.
   5-round Astra review loop (`gpt-6.3-astra` on `high`) resolved `S1`-`S9` in-loop and implemented `S10`-`S11` with tests and TLC proof at the 5-round budget cap.
