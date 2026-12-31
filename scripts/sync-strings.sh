@@ -31,24 +31,25 @@ catalog=Localization/Localizable.xcstrings
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-if [[ -n "$prebuilt_stringsdata" ]]; then
-    [[ -d "$prebuilt_stringsdata" ]] || {
-        echo "Missing stringsdata directory: $prebuilt_stringsdata" >&2
-        exit 1
-    }
-    stringsdata="$work/stringsdata"
-    mkdir -p "$stringsdata"
-    # Filter pre-emitted .stringsdata files (for example from `swift test -Xswiftc -emit-localized-strings`) to
-    # shipped app/core Swift sources (every Sources/**/*.swift except Sources/AXFixture and Sources/MiriCLI),
-    # prune deleted sources from the cache dir, and verify complete coverage.
-    python3 - "$prebuilt_stringsdata" "$stringsdata" <<'PY'
-import glob, json, os, shutil, subprocess, sys
+if [[ -z "$prebuilt_stringsdata" ]]; then
+    scripts/swift-debug.sh build --product Miri >/dev/null
+    prebuilt_stringsdata=.build/stringsdata
+fi
+[[ -d "$prebuilt_stringsdata" ]] || {
+    echo "Missing stringsdata directory: $prebuilt_stringsdata" >&2
+    exit 1
+}
+stringsdata="$work/stringsdata"
+mkdir -p "$stringsdata"
+# The shared directory can also contain tests, CLI and fixture strings.
+# Include new app sources before they are staged and require output for each current file.
+python3 - "$prebuilt_stringsdata" "$stringsdata" <<'PY'
+import glob, json, os, shutil, sys
 src_dir, dst_dir = sys.argv[1], sys.argv[2]
 repo_root = os.path.realpath(".")
-tracked = subprocess.check_output(["git", "ls-files", "Sources"], text=True).splitlines()
 expected = {
-    p for p in tracked
-    if p.endswith(".swift") and not p.startswith(("Sources/AXFixture/", "Sources/MiriCLI/"))
+    path for path in glob.glob("Sources/**/*.swift", recursive=True)
+    if not path.startswith(("Sources/AXFixture/", "Sources/MiriCLI/"))
 }
 covered = set()
 for path in sorted(glob.glob(os.path.join(src_dir, "*.stringsdata"))):
@@ -66,24 +67,6 @@ if missing:
     print(f"Missing .stringsdata for {len(missing)} source file(s): {', '.join(missing[:5])}", file=sys.stderr)
     sys.exit(1)
 PY
-else
-    # The compiler writes one .stringsdata file per source file, with every key that SwiftUI or String(localized:) looks up.
-    # A separate build path keeps these flags from invalidating the normal build.
-    # An incremental build rewrites only the files it compiles, so the folder lasts between runs,
-    # and a file whose source is gone is removed.
-    stringsdata=.build/strings/stringsdata
-    mkdir -p "$stringsdata"
-    swift build --product Miri --build-path .build/strings \
-        -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$PWD/$stringsdata" >/dev/null
-    python3 - "$stringsdata" <<'PY'
-import glob, json, os, sys
-for path in glob.glob(os.path.join(sys.argv[1], "*.stringsdata")):
-    with open(path, encoding="utf-8") as handle:
-        source = json.load(handle)["source"]
-    if not os.path.isfile(source):
-        os.remove(path)
-PY
-fi
 
 # Every literal that reads like interface text must be localized where it stands.
 python3 scripts/check-strings.py --check "$stringsdata"

@@ -24,6 +24,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 - **31 Dec 2026 (`test/pin-verification-gaps`, engine `49fbd6cc`):** Pinned the engine with a fuzz check that compares window IDs ([paneru#308](https://github.com/samanyudas/paneru/pull/308)) and three proofs for the fast layout arithmetic ([paneru#309](https://github.com/samanyudas/paneru/pull/309)).
   Pull requests now name weakened checks ([#837](https://github.com/samanyudas/miri/pull/837)) and dropped runtime checks ([#839](https://github.com/samanyudas/miri/pull/839)), and the nightly fuzzes each target for ten minutes ([#840](https://github.com/samanyudas/miri/pull/840)).
 
+- **31 Dec 2026 (`perf/reuse-swift-build`):** Local Swift tests, catalog extraction and the developer build now share compiler arguments.
+  All 90 object files from the catalog build retained their timestamps through the developer Swift build, Swift tests and second catalog check.
+
 - **31 Dec 2026 (`docs/miri-file-pr-skill`):** Added the repository [file-pr skill](.claude/skills/file-pr/SKILL.md) for Miri and Paneru fork PRs.
   It covers the fork base branch, the Miri engine pin, and the target repository for evidence in descriptions and comments.
   Codex listed the skill as enabled at repository scope through the existing shared skill directory.
