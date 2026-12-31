@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `fix/pin-crash-fixes`
+Updated: 2026-12-31 on branch `fix/pin-full-screen-start`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **31 Dec 2026 (`fix/pin-full-screen-start`, engine `b4d5e74c`):** Pinned the engine with four more fixes for windows that are in full screen when it starts, or that left full screen while it was down ([paneru#314](https://github.com/samanyudas/paneru/pull/314)).
+  They came from a late review of paneru#311, and only engine tests cover them.
 - **31 Dec 2026 (`perf/shorter-agent-handoff`):** The session hook prints the active handoff and points to completed work here.
   The hook test covers active sections and the history pointer.
 - **31 Dec 2026 (`fix/pin-crash-fixes`, engine `535ec5a1`):** Pinned the engine with a test that crashes and restarts it at random moments, and the four faults it led to.
