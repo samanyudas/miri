@@ -6,7 +6,7 @@ description: Model-check Paneru focus history, async window writer, capture acce
 # Verify Paneru invariants
 
 Unit tests check the sequences of events someone wrote down.
-This check runs TLC over eight TLA+ state-machine models and verifies every invariant, liveness property, and negative mutant.
+This check runs TLC over eight TLA+ state-machine models and verifies every invariant, step property, liveness property, and negative mutant.
 Five models follow Paneru's core Rust subsystems (focus history, async window writes, Screen Recording capture access, resize-cover morphing, and continuous swipe/settling).
 Three models are [specifications for virtual desktops](#the-virtual-desktop-specifications), written from Sam's decisions before the code.
 
@@ -20,8 +20,8 @@ make verify-paneru-invariants
 
 It runs `python3 scripts/verify-paneru-invariants.py` with one TLC process per core.
 When other agents or a person use the Mac, run `PYTHON_CPU_COUNT=4 nice -n 15 make verify-paneru-invariants`.
-On an M3 MacBook Air that took 83 seconds.
-CI splits the models over two shards, which took 59 and 42 seconds there in the same way, and the longest single TLC run took 31 of its 120 seconds.
+On an M3 MacBook Air that took 99 seconds while another agent worked there.
+CI splits the models over two shards, which took 78 and 98 seconds there in the same way, and the longest single TLC run took 55 of its 120 seconds.
 It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/tlc_runner.py`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later binary and `tla2tools.jar` instead.
 
@@ -48,9 +48,9 @@ The script's exit status:
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 12,504 | 9 invariants (2 known findings), 1 liveness property | 15 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 261 | 1 invariant, 1 liveness property | 5 |
-| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 221,857 | 9 invariants, 4 liveness properties | 46 |
-| `overview` | `verification/overview/Overview.tla` | 482,652 | 8 invariants, 1 liveness property | 21 |
-| `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 321,466 | 7 invariants, 2 liveness properties | 22 |
+| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 222,960 | 9 invariants, 4 liveness properties | 47 |
+| `overview` | `verification/overview/Overview.tla` | 482,652 | 8 invariants, 1 liveness property | 23 |
+| `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 321,466 | 7 invariants, 2 step properties, 2 liveness properties | 26 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -216,7 +216,12 @@ These details come from that prototype and from his answers of that day, and the
 - A window that leaves full screen returns to the desktop it came from, wherever its slot was.
 - A full-screen window that Miri has never seen gets a slot right of the first desktop, and returns there.
 - On an empty desktop, no window has the keyboard.
+- When the user closes a desktop, its full-screen windows keep their slots, and belong to the desktop that takes the other windows.
+- When a second window of the same desktop enters full screen, its slot opens directly right of the desktop, before the slot of the first one.
 - The shield lifts on time, also when an app is slow.
+
+The prototype does two of these differently: it moves the slot when its desktop closes, and it puts the second full-screen window after the first one.
+The coordinating agent chose the behavior above on 31 December 2026, so the new code must not copy the prototype there.
 
 ### Status
 
@@ -251,8 +256,10 @@ After each pull request, a fresh spec agent checks the code against the rules an
 | `ThreeFingersMoveTheStrip` | 2a | not built yet |
 | `EachDisplayIsWhereYouSentIt` | 2b | not built yet |
 | `FourFingersAreOffUntilYouTurnThemOn` | 2a for "off by default", and 4 and 5 for "until you turn them on" | not built yet |
+| `OnlyFourFingersMoveTheDesktops` | 4 | not built yet |
 | `DesktopsFollowYourFingers` | 4 | not built yet |
 | `SlidesFollowTheBar` | 4 | not built yet |
+| `ShortcutsSlide` | 4 | not built yet |
 | `NoSlideWhenAnimationIsOff` | 4 | not built yet |
 | `EveryMotionEnds` | 2a for the strip, and 4 for the desktops | not built yet |
 | `TheClashIsNamed` | 5 | not built yet |
@@ -317,7 +324,7 @@ stateDiagram-v2
 | `HiddenWindowsAreLeftAlone` | Miri does not write again and again to a parked window that macOS holds a little higher (D5, D16). |
 | `ChangesReachTheDisk` | A change to the desktops is saved while Miri runs, not only at quit (D15). |
 
-Mutants: `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
+Mutants: `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_desktop_1` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
 
 ### `overview` (`Overview.tla`)
 
@@ -325,7 +332,7 @@ Models the cards, the pills of the desktop bar, clicks, swipes, card drags, addi
 
 | Rule | It means |
 | --- | --- |
-| `OverviewShowsWhereYouAre` | The open overview is drawn on the current Space and shows exactly the windows of the current slot. For a full-screen window that is only its own card (D4, D5, D10). |
+| `OverviewShowsWhereYouAre` | The open overview is drawn on the current Space and shows exactly the windows of the current slot. For a full-screen window that is only its own card. It always draws the whole desktop bar, also there (D4, D5, D10). |
 | `OverviewStaysUntilYouLeave` | Only the user closes the overview (D10). |
 | `YouAreWhereYouWentTo` | Every click and swipe arrives, also a click on a pill from a full-screen Space, and nothing but the user changes the desktop (D1, D4, D10). |
 | `KeyboardIsOnYourWindow` | After the overview closes, the keyboard is on the clicked window, or on the one the user left there. When that one was dropped on another desktop, it is on its neighbour (D1, D4). |
@@ -335,7 +342,7 @@ Models the cards, the pills of the desktop bar, clicks, swipes, card drags, addi
 | `BarIsTheUsersBar` | The bar has the user's desktops and the full-screen window in the user's order (D3, D7, D9). |
 | `TheOverviewCatchesUp` | When macOS loses a request for a Space, Miri asks again and arrives (D4, D10). |
 
-Mutants: `panel_stays_behind` (`OverviewShowsWhereYouAre`), `empty_desktop_keeps_old_cards` (`OverviewShowsWhereYouAre`), `cards_not_refreshed_after_drop` (`OverviewShowsWhereYouAre`), `close_on_space_change` (`OverviewStaysUntilYouLeave`), `close_on_empty_desktop` (`OverviewStaysUntilYouLeave`), `full_screen_ignores_clicks` (`YouAreWhereYouWentTo`), `full_screen_ignores_swipes` (`YouAreWhereYouWentTo`), `follow_focus_while_open` (`YouAreWhereYouWentTo`), `pill_click_by_position` (`YouAreWhereYouWentTo`), `close_keeps_old_focus` (`KeyboardIsOnYourWindow`), `click_focuses_the_remembered_window` (`KeyboardIsOnYourWindow`), `drop_focuses_the_first_column` (`KeyboardIsOnYourWindow`), `drop_by_position` (`ADroppedCardLandsThere`), `drop_sends_the_focused_window` (`ADroppedCardLandsThere`), `close_keeps_the_card_in_hand` (`ACardInHandNeedsTheOverview`), `name_by_position` (`NamesStayWithTheirDesktop`), `add_goes_after_the_current_desktop` (`BarIsTheUsersBar`), `reorder_skips_full_screen_pills` (`BarIsTheUsersBar`), `full_screen_pill_cannot_be_dragged` (`BarIsTheUsersBar`), `reorder_takes_full_screen_along` (`BarIsTheUsersBar`), `never_asks_again` (`TheOverviewCatchesUp`).
+Mutants: `panel_stays_behind` (`OverviewShowsWhereYouAre`), `empty_desktop_keeps_old_cards` (`OverviewShowsWhereYouAre`), `cards_not_refreshed_after_drop` (`OverviewShowsWhereYouAre`), `full_screen_shows_no_bar` (`OverviewShowsWhereYouAre`), `full_screen_pill_is_not_drawn` (`OverviewShowsWhereYouAre`), `close_on_space_change` (`OverviewStaysUntilYouLeave`), `close_on_empty_desktop` (`OverviewStaysUntilYouLeave`), `full_screen_ignores_clicks` (`YouAreWhereYouWentTo`), `full_screen_ignores_swipes` (`YouAreWhereYouWentTo`), `follow_focus_while_open` (`YouAreWhereYouWentTo`), `pill_click_by_position` (`YouAreWhereYouWentTo`), `close_keeps_old_focus` (`KeyboardIsOnYourWindow`), `click_focuses_the_remembered_window` (`KeyboardIsOnYourWindow`), `drop_focuses_the_first_column` (`KeyboardIsOnYourWindow`), `drop_by_position` (`ADroppedCardLandsThere`), `drop_sends_the_focused_window` (`ADroppedCardLandsThere`), `close_keeps_the_card_in_hand` (`ACardInHandNeedsTheOverview`), `name_by_position` (`NamesStayWithTheirDesktop`), `add_goes_after_the_current_desktop` (`BarIsTheUsersBar`), `reorder_skips_full_screen_pills` (`BarIsTheUsersBar`), `full_screen_pill_cannot_be_dragged` (`BarIsTheUsersBar`), `reorder_takes_full_screen_along` (`BarIsTheUsersBar`), `never_asks_again` (`TheOverviewCatchesUp`).
 
 ### `gesture-arbitration` (`GestureArbitration.tla`)
 
@@ -348,13 +355,15 @@ Models three against four fingers, uneven landing and lifting, both ends of the 
 | `ThreeFingersMoveTheStrip` | Three fingers do move the strip of the display under the pointer (D2). |
 | `EachDisplayIsWhereYouSentIt` | A swipe moves the display under the pointer by one slot, a shortcut moves the focused display, and nothing else changes (D2, D3, D13, D14). |
 | `FourFingersAreOffUntilYouTurnThemOn` | Four fingers move the desktops only while the user has the setting on (D14). |
-| `DesktopsFollowYourFingers` | With the animation on, the desktops move as far as the fingers, and less than the fingers past either end (D2). |
+| `OnlyFourFingersMoveTheDesktops` | While the setting is off, fingers never displace a desktop on the display. While it is on, only four fingers do. A slide that is still running goes to its end (D2, D14). |
+| `DesktopsFollowYourFingers` | With the animation on, the desktops move as far as the fingers. Past either end they move less than the fingers, and never the other way (D2). |
 | `SlidesFollowTheBar` | The two slots in view lie side by side as in the bar (D6). |
+| `ShortcutsSlide` | With the animation on, a shortcut slides to its desktop and does not jump (D6, D7). |
 | `NoSlideWhenAnimationIsOff` | With the animation off, or Reduce Motion on, a desktop never leaves its place, also not under the fingers (D7). |
 | `EveryMotionEnds` | Every swipe and slide ends at rest, also when macOS never reports the lift (D2). |
 | `TheClashIsNamed` | While four fingers are on in Miri and in macOS, the settings page names the clash (D14). |
 
-Mutants: `tail_becomes_a_strip_swipe` (`FourFingersNeverMoveTheStrip`), `flicker_starts_a_new_swipe` (`FourFingersNeverMoveTheStrip`), `late_finger_keeps_the_strip_pulled` (`FourFingersNeverMoveTheStrip`), `momentum_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `edge_swipe_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `three_fingers_wait_forever` (`ThreeFingersMoveTheStrip`), `swipe_uses_the_focused_display` (`EachDisplayIsWhereYouSentIt`), `shortcut_uses_the_pointer` (`EachDisplayIsWhereYouSentIt`), `edge_swipe_wraps_around` (`EachDisplayIsWhereYouSentIt`), `swipe_only_catches_a_slide` (`EachDisplayIsWhereYouSentIt`), `swipe_needs_the_animation` (`EachDisplayIsWhereYouSentIt`), `ignores_the_setting` (`FourFingersAreOffUntilYouTurnThemOn`), `on_by_default` (`FourFingersAreOffUntilYouTurnThemOn`), `catch_starts_from_rest` (`DesktopsFollowYourFingers`), `edge_gives_no_resistance` (`DesktopsFollowYourFingers`), `slide_uses_the_macos_space_order` (`SlidesFollowTheBar`), `finger_reveals_the_wrong_side` (`SlidesFollowTheBar`), `ignores_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `fingers_ignore_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `waits_for_the_lift_report` (`EveryMotionEnds`), `edge_stays_pulled` (`EveryMotionEnds`), `clash_is_checked_once` (`TheClashIsNamed`).
+Mutants: `tail_becomes_a_strip_swipe` (`FourFingersNeverMoveTheStrip`), `flicker_starts_a_new_swipe` (`FourFingersNeverMoveTheStrip`), `late_finger_keeps_the_strip_pulled` (`FourFingersNeverMoveTheStrip`), `momentum_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `edge_swipe_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `three_fingers_wait_forever` (`ThreeFingersMoveTheStrip`), `swipe_uses_the_focused_display` (`EachDisplayIsWhereYouSentIt`), `shortcut_uses_the_pointer` (`EachDisplayIsWhereYouSentIt`), `edge_swipe_wraps_around` (`EachDisplayIsWhereYouSentIt`), `swipe_only_catches_a_slide` (`EachDisplayIsWhereYouSentIt`), `swipe_needs_the_animation` (`EachDisplayIsWhereYouSentIt`), `ignores_the_setting` (`FourFingersAreOffUntilYouTurnThemOn`), `on_by_default` (`FourFingersAreOffUntilYouTurnThemOn`), `fingers_drag_while_turned_off` (`OnlyFourFingersMoveTheDesktops`), `three_fingers_drag_the_desktop_too` (`OnlyFourFingersMoveTheDesktops`), `catch_starts_from_rest` (`DesktopsFollowYourFingers`), `edge_gives_no_resistance` (`DesktopsFollowYourFingers`), `edge_gives_way_backwards` (`DesktopsFollowYourFingers`), `slide_uses_the_macos_space_order` (`SlidesFollowTheBar`), `finger_reveals_the_wrong_side` (`SlidesFollowTheBar`), `shortcut_never_slides` (`ShortcutsSlide`), `ignores_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `fingers_ignore_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `waits_for_the_lift_report` (`EveryMotionEnds`), `edge_stays_pulled` (`EveryMotionEnds`), `clash_is_checked_once` (`TheClashIsNamed`).
 
 ## Read the result
 
@@ -419,13 +428,12 @@ Source revision last reviewed (`sync-commit`): `0d536b35dee497689db24e2ddad3e9ba
   It also leaves out a crash before Miri has saved a window for the first time, when that window is not in full screen.
   It treats sleep, wake, and the lid as display changes.
   It also uses the neighbour rule for the focus when a window enters full screen, or when the user goes along with a sent window.
-  When the user closes a desktop, its full-screen windows keep their slots and belong to the desktop that takes the other windows.
-  The tested prototype moves such a slot instead, so confirm this with Sam.
   It covers only the default of the "Keep empty desktops" setting, which is on.
 - `Overview.tla` has one display, two or three desktops, three windows, one of which goes in and out of full screen, and 2 drops, additions, reorders, or names per trace (`MaxEdits`).
   The columns of a desktop always have the same order there, so `VirtualDesktops.tla` checks where they arrive.
   It does not cover closing a desktop, desktop pictures, the look of the cards, keyboard navigation, VoiceOver, or how fast the overview changes.
 - `GestureArbitration.tla` has a fixed bar per display, whole and half desktop widths, two strip positions, and at most one display that slides while animation is on.
+  It does not check that a four-finger swipe slides on from where the fingers let go: a build that jumps to the new desktop at the lift passes, so the live test of PR 4 must show that slide.
   It does not cover a resting palm, vertical swipes, the direction setting, slide speed and easing, or what macOS does with a swipe while its own four-finger gesture is still on.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.

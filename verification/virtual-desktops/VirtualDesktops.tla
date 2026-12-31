@@ -58,6 +58,7 @@ Mutants == {
   "start_ignores_full_screen",
   "start_forgets_the_dragged_place",
   "unknown_full_screen_goes_to_the_end",
+  "unknown_full_screen_goes_to_desktop_1",
   "reap_empty_on_leave",
   "start_drops_empty_desktops",
   "unplug_forgets_empty_desktops",
@@ -364,10 +365,12 @@ Init ==
   \/ \* A saved layout, and Miri is not running yet.
      LET t == Base("edit", "prompt", {}, Homes("d1", "d1", "d2"), <<"d1", "d2">>, <<>>, "d2", "none")
          \* Miri has never seen w1, which is already in full screen: it is in no saved strip and no saved bar.
-         n == Base("edit", "prompt", {"w1"}, Homes("none", "d1", "d2"), <<"d1", "d2">>, <<>>, "d2", "none")
+         \* The user has put d2 first and was last on d1, so the first desktop is neither d1, nor the
+         \* active one, nor the last one.
+         n == Base("edit", "prompt", {"w1"}, Homes("none", "d1", "d2"), <<"d2", "d1">>, <<>>, "d1", "none")
          \* The user finds it right of the first desktop (D12), and it returns there.
-         new == [n EXCEPT !.uHome["w1"] = "d1", !.uStrip["d1"] = <<"w2", "w1">>,
-                          !.uBar["A"] = <<"d1", "w1", "d2">>]
+         new == [n EXCEPT !.uHome["w1"] = "d2", !.uStrip["d2"] = <<"w3", "w1">>,
+                          !.uBar["A"] = <<"d2", "w1", "d1">>]
      IN \E i \in {t, new} :
           s = [i EXCEPT !.engine = "stopped", !.disk = Layout(i),
                         !.at = [w \in Windows |-> IF w \in i.fs THEN "full" ELSE "loose"]]
@@ -788,6 +791,10 @@ Start ==
                     [] Mutant = "start_forgets_the_dragged_place" -> BarFrom(t0, DesktopsOf(saved))
                     [] Mutant = "unknown_full_screen_goes_to_the_end" ->
                          Without(saved, Range(unknown)) \o unknown
+                    [] Mutant = "unknown_full_screen_goes_to_desktop_1" ->
+                         WithSlots(StillThere(k.bar["A"], s.fs),
+                                   [w \in Windows |-> IF w \in Range(unknown) THEN "d1" ELSE t0.home[w]],
+                                   NewFullScreen(k, s))
                     [] OTHER -> saved]
          t2 == [t1 EXCEPT
                  !.active = [x \in Displays |->
@@ -837,7 +844,7 @@ AllGoesCalm ==
   /\ ~s.calm
   /\ \/ s.engine \in {"killed", "stopping"}
      \/ /\ Running(s)
-        /\ \/ \E x \in s.plugged : s.phase[x] # "idle" \/ s.cover[x] \/ Slot(s, x) # s.uSlot[x]
+        /\ \/ \E x \in s.plugged : s.phase[x] # "idle" \/ s.goal[x] # "none" \/ s.cover[x] \/ Slot(s, x) # s.uSlot[x]
            \/ \E w \in Open(s) \ s.fs : s.asked[w] # "none" \/ ~InPlace(s, w)
            \/ s.world = "edit" /\ s.disk # Layout(s)
   /\ s' = [s EXCEPT !.calm = TRUE]

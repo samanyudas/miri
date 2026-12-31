@@ -8,6 +8,7 @@ scripts/tlc_runner.py in ~/.cache/miri/verification.
 import argparse
 import concurrent.futures
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -194,6 +195,7 @@ MODELS = {
             ("start_ignores_full_screen", "breaks:FullScreenSlotsStayWhereYouPutThem"),
             ("start_forgets_the_dragged_place", "breaks:FullScreenSlotsStayWhereYouPutThem"),
             ("unknown_full_screen_goes_to_the_end", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("unknown_full_screen_goes_to_desktop_1", "breaks:FullScreenSlotsStayWhereYouPutThem"),
             ("reap_empty_on_leave", "breaks:DesktopsStayUntilClosed"),
             ("start_drops_empty_desktops", "breaks:DesktopsStayUntilClosed"),
             ("unplug_forgets_empty_desktops", "breaks:DesktopsStayUntilClosed"),
@@ -239,6 +241,8 @@ MODELS = {
             ("panel_stays_behind", "breaks:OverviewShowsWhereYouAre"),
             ("empty_desktop_keeps_old_cards", "breaks:OverviewShowsWhereYouAre"),
             ("cards_not_refreshed_after_drop", "breaks:OverviewShowsWhereYouAre"),
+            ("full_screen_shows_no_bar", "breaks:OverviewShowsWhereYouAre"),
+            ("full_screen_pill_is_not_drawn", "breaks:OverviewShowsWhereYouAre"),
             ("close_on_space_change", "breaks:OverviewStaysUntilYouLeave"),
             ("close_on_empty_desktop", "breaks:OverviewStaysUntilYouLeave"),
             ("full_screen_ignores_clicks", "breaks:YouAreWhereYouWentTo"),
@@ -271,6 +275,8 @@ MODELS = {
             "NoSlideWhenAnimationIsOff",
         ],
         "properties": [
+            "OnlyFourFingersMoveTheDesktops",
+            "ShortcutsSlide",
             "EveryMotionEnds",
             "TheClashIsNamed",
         ],
@@ -289,10 +295,14 @@ MODELS = {
             ("swipe_needs_the_animation", "breaks:EachDisplayIsWhereYouSentIt"),
             ("ignores_the_setting", "breaks:FourFingersAreOffUntilYouTurnThemOn"),
             ("on_by_default", "breaks:FourFingersAreOffUntilYouTurnThemOn"),
+            ("fingers_drag_while_turned_off", "breaks:OnlyFourFingersMoveTheDesktops"),
+            ("three_fingers_drag_the_desktop_too", "breaks:OnlyFourFingersMoveTheDesktops"),
             ("catch_starts_from_rest", "breaks:DesktopsFollowYourFingers"),
             ("edge_gives_no_resistance", "breaks:DesktopsFollowYourFingers"),
+            ("edge_gives_way_backwards", "breaks:DesktopsFollowYourFingers"),
             ("slide_uses_the_macos_space_order", "breaks:SlidesFollowTheBar"),
             ("finger_reveals_the_wrong_side", "breaks:SlidesFollowTheBar"),
+            ("shortcut_never_slides", "breaks:ShortcutsSlide"),
             ("ignores_the_animation_setting", "breaks:NoSlideWhenAnimationIsOff"),
             ("fingers_ignore_the_animation_setting", "breaks:NoSlideWhenAnimationIsOff"),
             ("waits_for_the_lift_report", "breaks:EveryMotionEnds"),
@@ -349,7 +359,7 @@ def run_tlc_rules(
     use_c2 = bool(properties) and spec.name in C2_SPEC_WORKERS
     jvm_flags = tlc_runner.C2_JVM_FLAGS if use_c2 else tlc_runner.JVM_FLAGS
     workers = max(1, min(C2_SPEC_WORKERS[spec.name], os.cpu_count() or 1)) if use_c2 else 1
-    return tlc_runner.run_tlc_rules(
+    verdict, output = tlc_runner.run_tlc_rules(
         java,
         jar,
         spec,
@@ -360,6 +370,10 @@ def run_tlc_rules(
         jvm_flags=jvm_flags,
         workers=workers,
     )
+    # TLC has its own message for a property about single steps ([][...]_vars).
+    if verdict == "error" and re.search(r"Action property \w+ is violated", output):
+        return "breaks", output
+    return verdict, output
 
 
 def check_all_models(

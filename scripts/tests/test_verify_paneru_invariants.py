@@ -2,6 +2,7 @@ import importlib.util
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "verify-paneru-invariants.py"
 spec = importlib.util.spec_from_file_location("verify_paneru_invariants", SCRIPT)
@@ -197,6 +198,18 @@ s = [ writerAlive |-> FALSE,
                 "keep_scrolling_on_keyboard_reposition",
             },
         )
+
+    def test_a_broken_step_property_is_a_break_and_not_an_error(self):
+        cfg = verify.MODELS["gesture-arbitration"]
+        rule = "OnlyFourFingersMoveTheDesktops"
+        for output, expected in (
+            (f"Error: Action property {rule} is violated.", "breaks"),
+            ("Error: Parsing or semantic analysis failed.", "error"),
+        ):
+            with mock.patch.object(verify.tlc_runner, "run_tlc_rules", return_value=("error", output)):
+                self.assertEqual(
+                    verify.run_tlc("java", "jar", cfg["spec"], rule, "PROPERTY", "none"), (expected, output)
+                )
 
     def test_every_desktop_model_rule_has_a_mutant(self):
         for name in ("virtual-desktops", "overview", "gesture-arbitration"):

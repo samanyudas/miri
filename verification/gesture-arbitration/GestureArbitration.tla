@@ -44,11 +44,15 @@ Mutants == {
   "swipe_only_catches_a_slide",
   "swipe_needs_the_animation",
   "on_by_default",
+  "fingers_drag_while_turned_off",
+  "three_fingers_drag_the_desktop_too",
   "catch_starts_from_rest",
   "edge_gives_no_resistance",
+  "edge_gives_way_backwards",
   "slide_uses_the_macos_space_order",
   "finger_reveals_the_wrong_side",
   "ignores_the_animation_setting",
+  "shortcut_never_slides",
   "fingers_ignore_the_animation_setting",
   "waits_for_the_lift_report",
   "edge_stays_pulled",
@@ -170,7 +174,7 @@ SlideTo(t, x, to) ==
       right == IF Mutant = "slide_uses_the_macos_space_order"
                THEN to = "video" \/ (from # "video" /\ IndexIn(x, to) > IndexIn(x, from))
                ELSE IndexIn(x, to) > IndexIn(x, from)
-      moves == t.animate \/ Mutant = "ignores_the_animation_setting"
+      moves == (t.animate /\ Mutant # "shortcut_never_slides") \/ Mutant = "ignores_the_animation_setting"
   IN [t EXCEPT !.slot[x] = to,
                !.off[x] = IF moves THEN IF right THEN Full ELSE -Full ELSE 0,
                !.other[x] = IF moves THEN from ELSE "none"]
@@ -198,7 +202,8 @@ Dragged(t) ==
       want == Clamp(t.drag, -Full, Full)
       beside == Beside(x, t.slot[x], Sign(want))
       seen == IF Mutant = "finger_reveals_the_wrong_side" THEN Beside(x, t.slot[x], -Sign(want)) ELSE beside
-      off == IF beside # "none" \/ Mutant = "edge_gives_no_resistance" THEN want ELSE want - Sign(want)
+      off == IF beside # "none" \/ Mutant = "edge_gives_no_resistance" THEN want
+             ELSE IF Mutant = "edge_gives_way_backwards" THEN Sign(want) - want ELSE want - Sign(want)
   IN IF ~t.animate /\ Mutant # "fingers_ignore_the_animation_setting" THEN t
      ELSE [t EXCEPT !.off[x] = off, !.other[x] = IF off = 0 THEN "none" ELSE seen]
 
@@ -223,6 +228,7 @@ Report(n, m) ==
      IN s' = CASE t.route \in {"desktops", "nothing"} /\ n = 3 /\ Mutant = "tail_becomes_a_strip_swipe" ->
                     [t EXCEPT !.route = "strip", !.pull = m]
                [] t.route = "desktops" -> Dragged([t EXCEPT !.drag = @ + m])
+               [] t.route = "nothing" /\ Mutant = "fingers_drag_while_turned_off" -> Dragged([t EXCEPT !.drag = @ + m])
                [] t.route = "nothing" -> t
                [] n = 4 /\ takes ->
                     [t EXCEPT !.route = "desktops",
@@ -232,7 +238,9 @@ Report(n, m) ==
                               !.pull = IF Mutant = "late_finger_keeps_the_strip_pulled" THEN @ ELSE 0]
                [] n = 4 /\ ~takes -> [t EXCEPT !.route = "nothing", !.pull = 0]
                [] n = 3 /\ (t.travel # 0 \/ t.route = "strip") /\ Mutant # "three_fingers_wait_forever" ->
-                    [t EXCEPT !.route = "strip", !.pull = t.travel]
+                    LET strip == [t EXCEPT !.route = "strip", !.pull = t.travel]
+                    IN IF Mutant = "three_fingers_drag_the_desktop_too" /\ s.four /\ s.route = "strip"
+                       THEN Dragged([strip EXCEPT !.drag = @ + m]) ELSE strip
                [] OTHER -> t
 
 \* macOS says that every finger is gone, although the hand is still there.
@@ -355,8 +363,18 @@ FourFingersAreOffUntilYouTurnThemOn ==
   /\ s.four = s.uFour
   /\ s.route = "desktops" => s.uFour
 
+\* D2, D14: while the user has the swipe turned off, fingers never displace a desktop on the display.
+\* While it is on, only four fingers do, from the first report of four.
+\* This looks at each step: while such a hand moves, every desktop stays exactly where it is.
+\* A slide that a shortcut started, or that was running when the swipe was turned off, still ends:
+\* it goes to its resting place, one step at a time.
+OnlyFourFingersMoveTheDesktops ==
+  [][(~s.uFour \/ (s.hand # 0 /\ s.most # 4)) => \A x \in Displays : s'.uSlot[x] = s.uSlot[x] =>
+       /\ s'.off[x] \in {s.off[x], s.off[x] - Sign(s.off[x])}
+       /\ s'.travel # s.travel => s'.off[x] = s.off[x]]_vars
+
 \* D2 and release scope: the desktops move as far as the fingers.
-\* Past the first and the last desktop they move less than the fingers.
+\* Past the first and the last desktop they move less than the fingers, and never the other way.
 \* With the animation off there is no slide (NoSlideWhenAnimationIsOff), and the swipe still switches
 \* (EachDisplayIsWhereYouSentIt).
 FourFingersDrive == s.uFour /\ s.hand = 4 /\ s.most = 4
@@ -366,12 +384,18 @@ DesktopsFollowYourFingers ==
         want == Clamp(s.push, -Full, Full)
         off == s.off[x]
     IN IF want = 0 \/ Beside(x, s.slot[x], Sign(want)) # "none" THEN off = want
-       ELSE Abs(off) < Abs(want)
+       ELSE Abs(off) < Abs(want) /\ Sign(off) \in {0, Sign(want)}
 
 \* D6: whatever moves the desktops, the two slots in view lie side by side as in the bar.
 SlidesFollowTheBar ==
   \A x \in Displays : (s.off[x] # 0 /\ s.other[x] # "none") =>
     (s.off[x] > 0 <=> IndexIn(x, s.other[x]) < IndexIn(x, s.slot[x]))
+
+\* D6, D7: with the animation on, a shortcut slides to its desktop and does not jump.
+\* SlidesFollowTheBar gives the direction. A step in which the hand lifts is a swipe, not a shortcut.
+ShortcutsSlide ==
+  [][(s.animate /\ s'.hand = s.hand) =>
+       \A x \in Displays : s'.uSlot[x] # s.uSlot[x] => s'.off[x] # 0]_vars
 
 \* D7: with the animation turned off, or Reduce Motion on, a desktop never leaves its place,
 \* also not under the fingers.

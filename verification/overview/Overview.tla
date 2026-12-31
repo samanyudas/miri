@@ -27,6 +27,8 @@ Mutants == {
   "panel_stays_behind",
   "empty_desktop_keeps_old_cards",
   "cards_not_refreshed_after_drop",
+  "full_screen_shows_no_bar",
+  "full_screen_pill_is_not_drawn",
   "close_on_space_change",
   "close_on_empty_desktop",
   "full_screen_ignores_clicks",
@@ -166,10 +168,16 @@ PillAt(slot) ==
 (* The user                                                                *)
 (***************************************************************************)
 
+\* The pills that the overview draws: the whole bar, also on a full-screen window.
+FreshPills ==
+  IF Mutant = "full_screen_shows_no_bar" /\ s.space # "desk" THEN <<>>
+  ELSE IF Mutant = "full_screen_pill_is_not_drawn" THEN DesktopsOf(s.bar)
+  ELSE s.bar
+
 OpenOverview ==
   /\ ~s.uOpen /\ ~s.busy
   /\ s' = [s EXCEPT !.uOpen = TRUE, !.open = TRUE, !.panel = s.space, !.busy = TRUE,
-                    !.cards = CardsOf(s.home, s.fs, Slot(s)), !.pills = s.bar]
+                    !.cards = CardsOf(s.home, s.fs, Slot(s)), !.pills = FreshPills]
 
 \* Escape, or the shortcut again: the user stays on the desktop that the overview shows now.
 CloseOverview ==
@@ -360,13 +368,13 @@ FreshCards ==
      ELSE now
 Redraw ==
   /\ s.open
-  /\ s.cards # FreshCards \/ s.pills # s.bar
-  /\ s' = [s EXCEPT !.cards = FreshCards, !.pills = s.bar]
+  /\ s.cards # FreshCards \/ s.pills # FreshPills
+  /\ s' = [s EXCEPT !.cards = FreshCards, !.pills = FreshPills]
 
 Finish ==
   /\ s.busy /\ s.goal = "none" /\ s.space = SpaceOf(s.want)
   /\ s.open => /\ s.panel = s.space \/ Mutant = "panel_stays_behind"
-               /\ s.cards = FreshCards /\ s.pills = s.bar
+               /\ s.cards = FreshCards /\ s.pills = FreshPills
   /\ s' = [s EXCEPT !.busy = FALSE,
                     !.key = IF s.open \/ Mutant = "close_keeps_old_focus" THEN @ ELSE KeyFor(s)]
 
@@ -415,10 +423,12 @@ Settled == ~s.busy
 
 \* D4, D5, D10: the open overview is where the user is, and it shows the windows of that desktop.
 \* On an empty desktop it shows no window. On a full-screen Space it is drawn too, and shows that window.
+\* Everywhere it draws the whole bar, with a pill for each desktop and for the full-screen window.
 OverviewShowsWhereYouAre ==
   (Settled /\ s.open) =>
     /\ s.panel = s.space
     /\ s.cards = CardsOf(s.uHome, s.fs, s.uSlot)
+    /\ s.pills = s.uBar
 
 \* D10: only the user closes the overview. A desktop change, an empty desktop, or macOS does not.
 OverviewStaysUntilYouLeave == s.open = s.uOpen
