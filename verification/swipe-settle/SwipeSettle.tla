@@ -13,22 +13,27 @@
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`             *)
 (*                                                                         *)
 (* Two worlds keep the state space small:                                  *)
-(*  - "single": hand ownership (`Undecided`, `Strip`, `Overview`,          *)
-(*    `TooMany`) and single-owner `Scroll` (including a persistent palm    *)
-(*    never stealing a two-finger scroll), `Swipe` (`Arming`, `Active`,    *)
-(*    `Rejected`), `TouchpadRetouch` (also after settle began),            *)
-(*    `TouchpadLost`, `HELD_FINGERS_TIMEOUT`, held-still lift making no    *)
-(*    flick (also when all fingers lift in one report), coasting,          *)
-(*    `SettleEase` settling with no 40 ms pre-settle wait, `SwipeCancel`   *)
-(*    (also when already coasting, settling, or landed, with and without   *)
-(*    animation), `held_to_ends` clamping on settle and on mid-cancel      *)
-(*    Space switch (`land_unshown_strips`), `ManualStripOffset` clearing,  *)
-(*    `CoverSwipe` -> `CoverSlide` handoff / abort, and uncovered          *)
-(*    `Scrolling` vs `RepositionMarker`.                                   *)
-(*  - "two_strips": two displays/strips ("A" and "B") checking that a      *)
-(*    cancel changes only the strip that the latest swipe moved, and       *)
-(*    changes nothing when the latest touch-down moved no strip (such as   *)
-(*    a vertical swipe on another display).                                *)
+(*  - "single": hand ownership (`Gestures`, `Hand`, `Owner::{Undecided,    *)
+(*    Strip, Overview, TooMany}`), single-owner `Scroll` (`claim_of_many`, *)
+(*    `app_waits`, persistent palm never stealing a two-finger scroll),    *)
+(*    per-contact `Role::{New, Resting, Finger, Beside}` / `Role::after` / *)
+(*    `Contacts::{are_replaced, is_outnumbered}`, `Swipe` (`Arming`,       *)
+(*    `Active`, `Rejected`), `TouchpadRetouch` (also after settle began or *)
+(*    landed), `TouchpadLost`, `HELD_FINGERS_TIMEOUT`, held-still lifts    *)
+(*    making no flick (also when all fingers lift in one report), coasting,*)
+(*    `SettleEase` settling with no 40 ms pre-settle wait, `LatestSwipe` / *)
+(*    `SwipeNote` (`take_back`, `way_back`, `drop_note_on_focus`,          *)
+(*    `drop_note_of_unshown_strip`), `SwipeCancel` (also when already      *)
+(*    coasting, settling, or landed, with or without animation, and in the *)
+(*    same batch as a lift), `held_to_ends` clamping on settle and on      *)
+(*    mid-cancel Space switch (`land_unshown_strips`), `ManualStripOffset` *)
+(*    clearing, `CoverSwipe` -> `CoverSlide` handoff / abort, and          *)
+(*    uncovered `Scrolling` vs `RepositionMarker`.                         *)
+(*  - "two_strips": two displays/strips ("A" and "B") sharing one          *)
+(*    `LatestSwipe` note, checking that a cancel changes only the strip    *)
+(*    that the latest swipe moved, changes nothing when the latest         *)
+(*    touch-down moved no strip (such as a vertical swipe on another       *)
+(*    display), and preserves the note when both strips land in one frame. *)
 (***************************************************************************)
 EXTENDS Integers
 
@@ -50,11 +55,13 @@ Mutants == {
   "retouch_after_settle_resets_anchor",
   "cancel_hits_earlier_strip_after_vertical",
   "cancel_hits_other_strip",
+  "other_strip_landing_clobbers_note",
   "cancel_lands_like_lift",
   "cancel_ignores_earlier_focus",
   "same_batch_cancel_aborts_settle",
   "lift_and_cancel_in_batch_aborts_settle",
   "double_cancel_in_batch_aborts_settle",
+  "lift_in_cancel_batch_drops_cancel",
   "cancel_never_settles",
   "all_lift_after_hold_flicks",
   "swallow_app_scroll_end",
@@ -309,9 +316,10 @@ InputCommitGesture(withCover) ==
         ]
 
 \* A touch-down (`Event::TouchpadDown`) and a cancel (`Event::SwipeCancel`) in
-\* one ECS batch (`began_here` / `taken_back` in `collect_swipe_batch`), with or
+\* one ECS batch (`LatestSwipe` / `SwipeNote` in `collect_swipe_batch`), with or
 \* without an intervening lift (`TouchpadUp`) or a second `SwipeCancel`:
-\* changes nothing unless the swipe continued an earlier one (`TouchpadRetouch`).
+\* `TouchpadDown` clears `*note = None`, so the batch changes nothing unless
+\* the swipe continued an earlier one (`TouchpadRetouch`).
 \* Mutants:
 \*  - "same_batch_cancel_aborts_settle": `[Down, Swipe, Cancel]` aborts an earlier settle.
 \*  - "lift_and_cancel_in_batch_aborts_settle": `[Down, Swipe, Up, Cancel]` is
@@ -620,25 +628,31 @@ DroppedLiftNewHand ==
                !.landingFocus = IF s.stripSettles THEN s.stripPos ELSE NoFocus
              ]
 
-\* `Event::SwipeCancel` (`take_back_swipe` in `scroll.rs`):
-\* emitted when an extra finger joins and moves mid-swipe (`Outnumbered`),
-\* when the overview swipe takes ownership, or when > strip fingers return
-\* within `RETOUCH_WINDOW` after a flicker.
+\* `Event::SwipeCancel` (`LatestSwipe` / `SwipeNote::take_back` in `scroll.rs`),
+\* either alone (`withLift = FALSE`) or in the same batch as `Event::TouchpadUp`
+\* (`withLift = TRUE`): emitted when an extra finger joins and moves mid-swipe
+\* (`Outnumbered`), when the overview swipe takes ownership, or when > strip
+\* fingers return within `RETOUCH_WINDOW` after a flicker.
 \* Must return the strip to its place and focus also when the strip already
-\* coasts, settles, or landed (with or without animation).
+\* coasts, settles, or landed (with or without animation), and a lift in the
+\* same batch must never drop or override the cancel (`lift_fingers` runs before
+\* `note.take_back`).
 \* Mutants:
 \*  - "instant_settle_drops_cancel": drops cancel when instant settle already landed.
 \*  - "cancel_after_animated_land_dropped": drops cancel when animated coast/settle already landed.
+\*  - "lift_in_cancel_batch_drops_cancel": a lift in the same batch as cancel drops the cancel.
 \*  - "cancel_lands_like_lift": settles onto pulled `stripPos` instead of `anchor`.
 \*  - "cancel_ignores_earlier_focus": uses `focusAtStart` instead of `startFocus`.
-SwipeCancel(newOwner) ==
+SwipeCancel(newOwner, withLift) ==
   /\ newOwner \in {"too_many", "overview"}
+  /\ withLift \in BOOLEAN
   /\ \/ (s.accState = "active" /\ s.swipePhase = "tracking" /\ s.scrollInput = "gesture")
      \/ (s.handOwner = "strip" /\ s.retouchReady /\ s.swipePhase \in {"tracking", "coasting", "settling", "idle"})
   /\ LET dropOnLand ==
            s.swipePhase = "idle"
            /\ \/ (s.instantSettle /\ Mutant = "instant_settle_drops_cancel")
               \/ (~s.instantSettle /\ Mutant = "cancel_after_animated_land_dropped")
+         dropOnLiftBatch == withLift /\ Mutant = "lift_in_cancel_batch_drops_cancel"
          nextTarget ==
            IF Mutant = "cancel_lands_like_lift" THEN s.stripPos ELSE s.anchor
          nextFocus ==
@@ -646,12 +660,13 @@ SwipeCancel(newOwner) ==
            ELSE IF Mutant = "cancel_ignores_earlier_focus" THEN s.focusAtStart
            ELSE IF s.startFocus # NoFocus THEN s.startFocus
            ELSE s.focusAtStart
-     IN IF dropOnLand
+     IN IF dropOnLand \/ dropOnLiftBatch
         THEN s' = [s EXCEPT
                !.accState = "rejected",
                !.handOwner = newOwner,
                !.scrollClaim = "nobody",
                !.scrollState = IF @ \in {"app_active", "app_momentum"} THEN "app_taken" ELSE @,
+               !.fingersDown = FALSE,
                !.retouchReady = FALSE,
                !.staleLift = FALSE,
                !.cancelExpectedPos = s.trueAnchor,
@@ -1068,6 +1083,25 @@ TwoStripSettle(x) ==
        !.twoTarget[x] = NoPos
      ]
 
+\* Both strips finish settling in the same `settle_strip` frame while
+\* `twoLatestMoved` is one of them. `focus()` on the other strip must not
+\* overwrite `note.landed_on` and cause `drop_note_on_focus` to drop the
+\* latest swipe's note before deferred commands flush.
+\* Mutant "other_strip_landing_clobbers_note" models `ecs/scroll.rs:2304-2306`
+\* in `65687f90`, where `focus()` sets `note.landed_on = Some(window)` without
+\* checking `note.strip == entity`.
+TwoStripSameFrameLand ==
+  /\ s.twoPhase["A"] = "settling"
+  /\ s.twoPhase["B"] = "settling"
+  /\ s.twoLatestMoved \in Strips
+  /\ LET clobbered == Mutant = "other_strip_landing_clobbers_note"
+     IN s' = [s EXCEPT
+          !.twoPos = [z \in Strips |-> s.twoTarget[z]],
+          !.twoPhase = [z \in Strips |-> "idle"],
+          !.twoTarget = [z \in Strips |-> NoPos],
+          !.twoLatestMoved = IF clobbered THEN "none" ELSE @
+        ]
+
 TwoStripExpire ==
   /\ s.twoHandSwipe # "none"
   /\ \A x \in Strips : s.twoPhase[x] # "tracking"
@@ -1091,7 +1125,7 @@ SingleNext ==
      \/ (\E nm \in 0..1 : WindowClosed(nm))
      \/ (\E all \in BOOLEAN : LiftFingers(all))
      \/ DroppedLiftNewHand
-     \/ (\E owner \in {"too_many", "overview"} : SwipeCancel(owner))
+     \/ (\E owner \in {"too_many", "overview"}, wl \in BOOLEAN : SwipeCancel(owner, wl))
      \/ RetouchContinue
      \/ HeldTick
      \/ (\E direct \in BOOLEAN : SwipePauseToCoast(direct))
@@ -1112,6 +1146,7 @@ TwoStripsNext ==
      \/ TwoStripNoMoveTouchDown
      \/ TwoStripCancel
      \/ (\E x \in Strips : TwoStripSettle(x))
+     \/ TwoStripSameFrameLand
      \/ TwoStripExpire
 
 Next == SingleNext \/ TwoStripsNext
@@ -1134,6 +1169,7 @@ TwoStripsProgress ==
   /\ s.world = "two_strips"
   /\ \/ (\E x \in Strips : TwoStripLift(x))
      \/ (\E x \in Strips : TwoStripSettle(x))
+     \/ TwoStripSameFrameLand
      \/ TwoStripExpire
 
 Progress == SingleProgress \/ TwoStripsProgress
