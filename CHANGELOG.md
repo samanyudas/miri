@@ -10,7 +10,8 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Window overview** ([#816](https://github.com/samanyudas/miri/pull/816))
-  Press ⌃⌥O to zoom out and see every window of your strip at a glance, then pick one.
+  Press ⌃⌥O to zoom out and see every window of your strip at a glance, then scroll or use the arrow keys to pick one.
+  The overview stays open when you switch desktops, and it shows pictures of your windows if you already allow Screen Recording.
 - **Shortcut cheat sheet** ([#804](https://github.com/samanyudas/miri/pull/804))
   Hold ⌃⌥ or press ⌃⌥/ to see your shortcuts in a floating panel, without leaving the window you are in.
 - **`miri` command-line tool** ([#803](https://github.com/samanyudas/miri/pull/803), [#815](https://github.com/samanyudas/miri/pull/815))

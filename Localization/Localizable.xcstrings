@@ -81902,132 +81902,132 @@
         }
       }
     },
-    "Swipe up to open the window overview, and down to close it.": {
+    "Swipe up to open the window overview, and down to go to the window in the middle.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "مرّر سريعًا لأعلى لفتح النظرة العامة على النوافذ، ولأسفل لإغلاقها."
+            "value": "مرّر سريعًا لأعلى لفتح النظرة العامة على النوافذ، ولأسفل للانتقال إلى النافذة التي في الوسط."
           }
         },
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Streiche nach oben, um die Fensterübersicht zu öffnen, und nach unten, um sie zu schließen."
+            "value": "Streiche nach oben, um die Fensterübersicht zu öffnen, und nach unten, um zum Fenster in der Mitte zu wechseln."
           }
         },
         "es": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Desliza hacia arriba para abrir la vista general de ventanas y hacia abajo para cerrarla."
+            "value": "Desliza hacia arriba para abrir la vista general de ventanas y hacia abajo para ir a la ventana del centro."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Balayez vers le haut pour ouvrir la vue d’ensemble des fenêtres et vers le bas pour la fermer."
+            "value": "Balayez vers le haut pour ouvrir la vue d’ensemble des fenêtres et vers le bas pour aller à la fenêtre du milieu."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "विंडो ओवरव्यू खोलने के लिए ऊपर और बंद करने के लिए नीचे स्वाइप करें।"
+            "value": "विंडो ओवरव्यू खोलने के लिए ऊपर और बीच वाली विंडो पर जाने के लिए नीचे स्वाइप करें।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Gesek ke atas untuk membuka ikhtisar jendela, dan ke bawah untuk menutupnya."
+            "value": "Gesek ke atas untuk membuka ikhtisar jendela, dan ke bawah untuk beralih ke jendela di tengah."
           }
         },
         "it": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Scorri verso l’alto per aprire la panoramica delle finestre e verso il basso per chiuderla."
+            "value": "Scorri verso l’alto per aprire la panoramica delle finestre e verso il basso per andare alla finestra al centro."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "上にスワイプするとウインドウ一覧が開き、下にスワイプすると閉じます。"
+            "value": "上にスワイプするとウインドウ一覧が開き、下にスワイプすると中央のウインドウに移動します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "위로 쓸어올리면 윈도우 개요가 열리고 아래로 쓸어내리면 닫힙니다."
+            "value": "위로 쓸어올리면 윈도우 개요가 열리고 아래로 쓸어내리면 가운데 윈도우로 이동합니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Veeg omhoog om het vensteroverzicht te openen en omlaag om het te sluiten."
+            "value": "Veeg omhoog om het vensteroverzicht te openen en omlaag om naar het middelste venster te gaan."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Przesuń w górę, aby otworzyć przegląd okien, i w dół, aby go zamknąć."
+            "value": "Przesuń w górę, aby otworzyć przegląd okien, i w dół, aby przejść do okna na środku."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Deslize para cima para abrir a visão geral das janelas e para baixo para fechá-la."
+            "value": "Deslize para cima para abrir a visão geral das janelas e para baixo para ir à janela do meio."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Deslize para cima para abrir a vista geral das janelas e para baixo para a fechar."
+            "value": "Deslize para cima para abrir a vista geral das janelas e para baixo para ir para a janela do meio."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Смахните вверх, чтобы открыть обзор окон, и вниз, чтобы закрыть его."
+            "value": "Смахните вверх, чтобы открыть обзор окон, и вниз, чтобы перейти к окну в центре."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Svep uppåt för att öppna fönsteröversikten och nedåt för att stänga den."
+            "value": "Svep uppåt för att öppna fönsteröversikten och nedåt för att gå till fönstret i mitten."
           }
         },
         "th": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ปัดขึ้นเพื่อเปิดภาพรวมหน้าต่าง และปัดลงเพื่อปิด"
+            "value": "ปัดขึ้นเพื่อเปิดภาพรวมหน้าต่าง และปัดลงเพื่อไปยังหน้าต่างที่อยู่ตรงกลาง"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Pencere genel bakışını açmak için yukarı, kapatmak için aşağı kaydırın."
+            "value": "Pencere genel bakışını açmak için yukarı, ortadaki pencereye gitmek için aşağı kaydırın."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Змахніть угору, щоб відкрити огляд вікон, і вниз, щоб закрити його."
+            "value": "Змахніть угору, щоб відкрити огляд вікон, і вниз, щоб перейти до вікна посередині."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Vuốt lên để mở tổng quan cửa sổ và vuốt xuống để đóng."
+            "value": "Vuốt lên để mở tổng quan cửa sổ và vuốt xuống để đến cửa sổ ở giữa."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "向上轻扫打开窗口概览，向下轻扫关闭。"
+            "value": "向上轻扫打开窗口概览，向下轻扫前往中间的窗口。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "向上滑動來打開視窗概覽，向下滑動來關閉。"
+            "value": "向上滑動來打開視窗概覽，向下滑動來前往中間的視窗。"
           }
         }
       }

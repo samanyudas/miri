@@ -438,11 +438,17 @@ Known limitations:
 On 26 December 2026 Sam chose Option 3 for the window overview in [#574](https://github.com/samanyudas/miri/issues/574) and tracked its acceptance criteria in [#809](https://github.com/samanyudas/miri/issues/809).
 Miri adopts the upstream niri-style overview from [karinushka/paneru#477](https://github.com/karinushka/paneru/pull/477) (live ScreenCaptureKit previews up to 4 concurrent by default via `[overview].live_previews`, snapshots for the remaining cards, and the top-right floating shelf) with five Miri adaptations:
 
-- Remove upstream's automatic `CGRequestScreenCaptureAccess()` prompt on overview close and gate previews behind an off-by-default Settings switch (showing icon and title cards over the desktop wallpaper with no app window captured when off, and nothing at all when ungranted), as evaluated in [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews).
+- Remove upstream's automatic `CGRequestScreenCaptureAccess()` prompt on overview close and gate previews behind a Settings switch that is on by default only where Screen Recording is already granted (showing icon and title cards and capturing nothing otherwise), as evaluated in [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews).
 - Trigger via a default keyboard shortcut and menu bar control first, keeping the trackpad overview swipe (`[swipe.gesture].overview_fingers`) opt-in in Settings > Gestures with Setup clash checks against Mission Control, App Exposé, and Miri's strip swipe.
 - Show one zoomed-out row per display fitted to the strip (using upstream's Fit-All zoom as a reference instead of multi-row virtual workspace scaling), with a minimum card size and horizontal panning for long strips.
 - Use Miri's existing ScreenCaptureKit capture path for non-streaming snapshots instead of deprecated `CGWindowListCreateImage`.
 - Keep window titles visible on preview cards, respect Reduce Motion and **Animate window movement**, and support VoiceOver, `Return`, and `Escape`.
+
+On 28 December 2026 Sam decided how the overview behaves:
+
+- The selected card is in the middle of the display, a scroll selects the card that it brings there, and a swipe down with the overview fingers focuses that window.
+- The background is what is on the display now, blurred by macOS.
+- The overview stays open when a display goes to another desktop, and that desktop's windows are ready at once.
 
 ## Shortcut cheat sheet
 
@@ -570,9 +576,8 @@ Accessibility cannot scale real windows down like Mission Control, so spreading 
 ## System access
 
 Miri requires Accessibility permission and keeps SIP enabled.
-Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show peeking windows on shared display edges**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
-With those switches on, the engine captures only the window and display pictures needed for shared-edge slices, smooth picture slides, or the open window overview, keeps them in memory only, and sends nothing off the Mac.
-Under [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews), turning these switches off leaves only one approved capture: a photo of the desktop wallpaper alone for the background of an open window overview when Screen Recording is already granted.
-In current code (`Sources/Miri/WindowPicker.swift`), when Screen Recording is already granted, **Find a Window** also captures an in-memory thumbnail of the selected app window without prompting, even when all three Layout switches are off.
+Screen Recording permission is used by three switches in Settings > Layout (**Show peeking windows on shared display edges** and **Slide pictures of windows**, both off by default, and **Show pictures of windows** in the window overview, on by default only where macOS already allows Screen Recording) and by **Find a Window** when permission is already granted.
+Miri asks for Screen Recording permission only when the user turns one of those Settings > Layout switches on, and keeps every capture in memory only without sending anything off the Mac.
+With those switches off, the engine captures nothing, while **Find a Window** still shows an in-memory preview of the highlighted window whenever Screen Recording is already granted.
 Undocumented APIs require individual compatibility assessments and defined fallback behavior.
 The accepted boundary is recorded in [ADR 0002](../docs/adr/0002-limit-system-access.md).

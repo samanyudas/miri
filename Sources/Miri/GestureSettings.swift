@@ -57,7 +57,9 @@ struct GestureSettings: View {
             SettingsSection(String(localized: "Window overview swipe")) {
                 SettingsRow(
                     title: String(localized: "Fingers"),
-                    detail: String(localized: "Swipe up to open the window overview, and down to close it.")
+                    detail: String(
+                        localized:
+                            "Swipe up to open the window overview, and down to go to the window in the middle.")
                 ) {
                     SegmentedChoice(
                         label: String(localized: "Window overview swipe"), selection: model.setting(\.overviewFingers),
