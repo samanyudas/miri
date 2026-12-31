@@ -145,8 +145,16 @@ MODELS = {
         "properties": [
             "SettlingEventuallyIdle",
         ],
-        "findings_on_none": set(),
+        # Each known path also runs alone. All other transitions must
+        # satisfy these same rules together in the fix_all reference.
+        "findings_on_none": {
+            "CancelRestoresAnchorAndFocus",
+            "ScrollHasOneOwnerAndBalancedEnd",
+            "HeldFingersNeverFlick",
+        },
         "mutants": [
+            ("fix_all", "all_hold"),
+            ("earlier_cancel_refocuses_new_strip", "breaks:CancelRestoresAnchorAndFocus"),
             ("drop_held_fingers_timeout", "breaks:SettlingEventuallyIdle"),
             ("wedge_settle_ease", "breaks:SettlingEventuallyIdle"),
             ("keep_manual_offset_on_swipe", "breaks:NoOvershootOrDriftOnCancel"),
@@ -162,6 +170,13 @@ MODELS = {
             ("cancel_hits_earlier_strip_after_vertical", "breaks:CancelRestoresAnchorAndFocus"),
             ("cancel_hits_other_strip", "breaks:CancelRestoresAnchorAndFocus"),
             ("other_strip_landing_clobbers_note", "breaks:CancelRestoresAnchorAndFocus"),
+            ("outside_focus_drops_note", "breaks:CancelRestoresAnchorAndFocus"),
+            ("reuse_landing_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("remember_unrequested_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("delayed_retouch_starts_new_swipe", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_in_landing_focus_frame", "breaks:CancelRestoresAnchorAndFocus"),
+            ("scroll_before_replacement_touches", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
+            ("lost_lift_keeps_held_velocity", "breaks:HeldFingersNeverFlick"),
             ("cancel_lands_like_lift", "breaks:CancelRestoresAnchorAndFocus"),
             ("cancel_ignores_earlier_focus", "breaks:CancelRestoresAnchorAndFocus"),
             ("same_batch_cancel_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
@@ -341,6 +356,7 @@ MODELS = {
             ("three_moves_four_finger_strip", "breaks:ThreeFingersMoveTheStrip"),
             ("five_moves_four_finger_strip", "breaks:FourFingersNeverMoveTheStrip"),
             ("brushing_touch_blocks_three_fingers", "breaks:ThreeFingersMoveTheStrip"),
+            ("stationary_extra_cancels_after_flicker", "breaks:ThreeFingersMoveTheStrip"),
             ("resting_blip_ends_swipe", "breaks:ThreeFingersMoveTheStrip"),
             ("persistent_palm_blocks_next_swipe", "breaks:ThreeFingersMoveTheStrip"),
         ],
@@ -367,6 +383,7 @@ C2_SPEC_WORKERS = {
     "VirtualDesktops.tla": 2,
     "Overview.tla": 2,
     "GestureArbitration.tla": 2,
+    "SwipeSettle.tla": 2,
 }
 
 

@@ -3,14 +3,12 @@
 (* Which swipe or shortcut moves what, and how the desktops slide.         *)
 (* Two displays, each with its own bar of desktops and its own strip.      *)
 (*                                                                         *)
-(* This model is a specification.                                          *)
-(* It was written from Sam's decisions (D1 to D16 in the skill) before     *)
-(* the code existed, so its rules say what must hold, not what the code    *)
-(* does.                                                                   *)
+(* Strip routing follows Gestures::step and Swipe::sample. The desktop    *)
+(* actions still specify future behavior. See README.md for the mapping. *)
 (*                                                                         *)
 (* SwipeSettle checks how one strip swipe tracks, coasts, and settles.     *)
 (* This model checks what SwipeSettle does not have: three against four    *)
-(* fingers, the bar of desktops with its two ends, two displays, the       *)
+(* fingers, the bar of desktops with its two ends, the                     *)
 (* setting, and the direction of a slide.                                  *)
 (*                                                                         *)
 (* The hand and the trackpad reports are two things.                       *)
@@ -66,6 +64,7 @@ Mutants == {
   "three_moves_four_finger_strip",
   "five_moves_four_finger_strip",
   "brushing_touch_blocks_three_fingers",
+  "stationary_extra_cancels_after_flicker",
   "resting_blip_ends_swipe",
   "persistent_palm_blocks_next_swipe"
 }
@@ -248,11 +247,12 @@ Dragged(t) ==
   IN IF ~t.animate /\ Mutant # "fingers_ignore_the_animation_setting" THEN t
      ELSE [t EXCEPT !.off[x] = off, !.other[x] = IF off = 0 THEN "none" ELSE seen]
 
-\* Miri gets a report of n fingers that moved by m.
-\* By Sam's decision A (31 Dec 2026), a finger too many counts from the first
-\* report in which it moves with the others (m # 0), and from then on decides
-\* the swipe for as long as the hand is down. A stationary extra contact (m = 0)
-\* is no finger and never blocks strip fingers.
+\* With movement, n counts contacts that went along. With m = 0 it also
+\* includes an undecided contact. A report of StripFingers moving can thus
+\* include a stationary contact that stayed behind (Swipe::commit or go_on).
+\* After Flicker, the strip keeps its pull while the extra contact waits.
+\* SwipeSettle separates that wait from the later TouchpadRetouch or cancel.
+\* The recognition distance restarts, not the user's displacement (travel).
 Report(n, m) ==
   /\ s.hand # 0
   /\ \/ n = s.hand
@@ -279,6 +279,9 @@ Report(n, m) ==
                           [] OTHER -> s.four
            IN s' = CASE t.route \in {"desktops", "nothing"} /\ n = StripFingers /\ Mutant = "tail_becomes_a_strip_swipe" ->
                           [t EXCEPT !.route = "strip", !.pull = m]
+                     [] s.gone /\ s.route = "strip" /\ n = OverFingers /\ m = 0
+                        /\ Mutant = "stationary_extra_cancels_after_flicker" ->
+                          [t EXCEPT !.route = "nothing", !.pull = 0]
                      [] n = OverFingers /\ m = 0 /\ s.most # OverFingers /\ Mutant = "brushing_touch_blocks_three_fingers" ->
                           [t EXCEPT !.route = "nothing", !.pull = 0]
                      [] s.route = "strip" /\ overMoves /\ Mutant = "late_finger_resets_most" ->
@@ -342,7 +345,7 @@ Flicker ==
      ELSE s' = [s EXCEPT !.gone = TRUE]
 
 \* macOS also sends scroll events for an outnumbered swipe, during it and after it.
-\* They are marked as belonging to a gesture (assumption G3), so Miri drops them.
+\* Under G3, Nobody swallows them and NotMiri passes them without strip routing.
 MacSendsScroll(m) ==
   /\ s.most = OverFingers
   /\ s' = IF Mutant = "momentum_moves_the_strip"

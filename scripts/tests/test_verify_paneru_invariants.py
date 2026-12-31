@@ -195,10 +195,22 @@ s = [ writerAlive |-> FALSE,
             ],
         )
         self.assertEqual(cfg["properties"], ["SettlingEventuallyIdle"])
+        self.assertEqual(
+            cfg["findings_on_none"],
+            {"CancelRestoresAnchorAndFocus", "ScrollHasOneOwnerAndBalancedEnd", "HeldFingersNeverFlick"},
+        )
+        runs = dict(cfg["mutants"])
+        self.assertEqual(runs["fix_all"], "all_hold")
+        self.assertEqual(runs["earlier_cancel_refocuses_new_strip"], "breaks:CancelRestoresAnchorAndFocus")
+        self.assertEqual(runs["cancel_in_landing_focus_frame"], "breaks:CancelRestoresAnchorAndFocus")
+        self.assertEqual(runs["scroll_before_replacement_touches"], "breaks:ScrollHasOneOwnerAndBalancedEnd")
+        self.assertEqual(runs["lost_lift_keeps_held_velocity"], "breaks:HeldFingersNeverFlick")
         mutant_names = {name for name, _ in cfg["mutants"]}
         self.assertEqual(
             mutant_names,
             {
+                "fix_all",
+                "earlier_cancel_refocuses_new_strip",
                 "drop_held_fingers_timeout",
                 "wedge_settle_ease",
                 "keep_manual_offset_on_swipe",
@@ -214,6 +226,13 @@ s = [ writerAlive |-> FALSE,
                 "cancel_hits_earlier_strip_after_vertical",
                 "cancel_hits_other_strip",
                 "other_strip_landing_clobbers_note",
+                "outside_focus_drops_note",
+                "reuse_landing_focus",
+                "remember_unrequested_focus",
+                "delayed_retouch_starts_new_swipe",
+                "cancel_in_landing_focus_frame",
+                "scroll_before_replacement_touches",
+                "lost_lift_keeps_held_velocity",
                 "cancel_lands_like_lift",
                 "cancel_ignores_earlier_focus",
                 "same_batch_cancel_aborts_settle",
