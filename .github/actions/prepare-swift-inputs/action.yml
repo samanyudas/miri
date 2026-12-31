@@ -1,10 +1,14 @@
 name: Prepare Swift build inputs
-description: Restore tracked Swift source mtimes and fetch Sparkle with a deterministic commit mtime so SwiftPM incremental caches stay warm.
+description: Restore tracked Swift source mtimes and restore or fetch Sparkle with a deterministic commit mtime so SwiftPM incremental caches stay warm.
 inputs:
   include-tests:
     description: Include Tests/ when restoring Swift source timestamps.
     required: false
     default: "true"
+  save-sparkle-cache:
+    description: Save vendor/Sparkle.xcframework to the GitHub Actions cache on a miss.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -22,6 +26,12 @@ runs:
             ts = int(subprocess.check_output(["git", "log", "-1", "--format=%ct", "--", path], text=True).strip())
             os.utime(path, (ts, ts))
         PY
+    - name: Restore Sparkle framework cache
+      id: sparkle-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: vendor/Sparkle.xcframework
+        key: v0-sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-sparkle.sh') }}
     - name: Prepare Sparkle framework
       shell: bash
       run: |
@@ -36,3 +46,9 @@ runs:
                     os.utime(path, (ts, ts))
         os.utime("vendor/Sparkle.xcframework", (ts, ts))
         PY
+    - name: Save Sparkle framework cache
+      if: inputs.save-sparkle-cache == 'true' && steps.sparkle-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: vendor/Sparkle.xcframework
+        key: ${{ steps.sparkle-cache.outputs.cache-primary-key }}

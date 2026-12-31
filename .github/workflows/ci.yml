@@ -184,6 +184,8 @@ jobs:
           fetch-depth: 0
       - name: Prepare Swift build inputs
         uses: ./.github/actions/prepare-swift-inputs
+        with:
+          save-sparkle-cache: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
       # Only main saves, and pull requests restore main's cache, matching Swatinem/rust-cache below.
       # v1 emits .stringsdata directly during `swift test`, eliminating the duplicate `.build/strings` tree (~277 MB).
       - name: Restore Swift build cache
@@ -262,7 +264,6 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-          fetch-depth: 0
       - name: Install pinned Rust
         id: rust
         run: |

@@ -160,6 +160,33 @@ class BuildAppProfileTests(unittest.TestCase):
         selftest = (ROOT / "scripts/test-permission-prototype.sh").read_text(encoding="utf-8")
         self.assertIn("MIRI_PREBUILT_ENGINE", selftest)
 
+    def test_prepare_swift_inputs_caches_sparkle_without_save_races(self):
+        action = (ROOT / ".github/actions/prepare-swift-inputs/action.yml").read_text(encoding="utf-8")
+        restore_idx = action.index("uses: actions/cache/restore@")
+        fetch_idx = action.index("scripts/fetch-sparkle.sh")
+        save_idx = action.index("uses: actions/cache/save@")
+        self.assertLess(restore_idx, fetch_idx)
+        self.assertLess(fetch_idx, save_idx)
+        self.assertIn("path: vendor/Sparkle.xcframework", action)
+        self.assertIn("key: v0-sparkle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-sparkle.sh') }}", action)
+        self.assertIn("if: inputs.save-sparkle-cache == 'true' && steps.sparkle-cache.outputs.cache-hit != 'true'", action)
+
+        ci_workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+        swift_job = job_block(ci_workflow, "swift")
+        app_job = job_block(ci_workflow, "app")
+        nightly_workflow = (ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+        nightly_swift_job = job_block(nightly_workflow, "swift-deep-properties")
+
+        save_on_main = "save-sparkle-cache: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}"
+        self.assertIn(save_on_main, swift_job)
+        self.assertNotIn("save-sparkle-cache:", app_job)
+        self.assertIn(save_on_main, nightly_swift_job)
+
+        # Jobs that restore per-file mtimes via git log -1 still require full history.
+        self.assertIn("fetch-depth: 0", swift_job)
+        self.assertIn("fetch-depth: 0", app_job)
+        self.assertIn("fetch-depth: 0", nightly_swift_job)
+
 
 if __name__ == "__main__":
     unittest.main()
