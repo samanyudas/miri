@@ -64,7 +64,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 ## Last verification
 
 - **31 Dec 2026 (`chore/keep-a-changelog`):** Every `make pre-push` stage passed.
-  A trial `0.1.7` release on a scratch copy moved the `Unreleased` entries, and its Sparkle notes rendered all 23 entries without PR links.
+  A trial `0.1.7` release on a scratch copy moved the `Unreleased` entries, and its Sparkle notes rendered all 24 entries without PR links.
   The changed [Release](.github/workflows/release.yml) workflow has not run yet, so the next release is its first real check.
 
 - **31 Dec 2026 (`chore/gh-attach-evidence`):** `make pre-push` passed.
