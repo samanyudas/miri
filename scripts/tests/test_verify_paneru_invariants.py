@@ -228,6 +228,8 @@ s = [ writerAlive |-> FALSE,
         self.assertEqual(set(shard1) & set(shard2), set())
         # The two heaviest models (cover-morph and capture-access) must land on separate shards.
         self.assertNotEqual("cover-morph" in shard1, "capture-access" in shard1)
+        # So must the two virtual desktop specifications that take longest.
+        self.assertNotEqual("virtual-desktops" in shard1, "gesture-arbitration" in shard1)
 
 
 if __name__ == "__main__":

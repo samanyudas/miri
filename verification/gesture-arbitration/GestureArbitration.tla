@@ -346,9 +346,10 @@ NoSlideWhenAnimationIsOff ==
   \A x \in Displays : (~s.animate /\ ~(s.on = x /\ s.route \in {"desktops", "nothing"})) => s.off[x] = 0
 
 \* D2: every swipe and every slide ends, with each desktop at rest and never halfway.
-EveryMotionEnds == []~s.calm \/ <>[](Resting /\ \A x \in Displays : s.off[x] = 0)
+\* `calm` never becomes false again, so <>[](s.calm => P) says: if they stop, P becomes and stays true.
+EveryMotionEnds == <>[](s.calm => Resting /\ \A x \in Displays : s.off[x] = 0)
 
 \* D14: while four fingers are on in Miri and in macOS, the settings page names the clash.
-TheClashIsNamed == []~s.calm \/ <>[](s.warning = (s.uFour /\ s.macFour))
+TheClashIsNamed == <>[](s.calm => s.warning = (s.uFour /\ s.macFour))
 
 =============================================================================

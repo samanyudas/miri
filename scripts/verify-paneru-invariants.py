@@ -181,6 +181,7 @@ MODELS = {
             ("adopt_focus_during_switch", "breaks:KeyboardIsWhereTheUserIs"),
             ("click_lost_in_switch", "breaks:KeyboardIsWhereTheUserIs"),
             ("empty_desktop_keeps_old_focus", "breaks:KeyboardIsWhereTheUserIs"),
+            ("focus_takes_the_next_column", "breaks:KeyboardIsWhereTheUserIs"),
             ("leaving_full_screen_needs_a_window", "breaks:EachDisplayShowsItsSlot"),
             ("exit_stays_on_last_desktop", "breaks:EachDisplayShowsItsSlot"),
             ("switch_moves_every_display", "breaks:EachDisplayShowsItsSlot"),
@@ -193,8 +194,11 @@ MODELS = {
             ("reap_empty_on_leave", "breaks:DesktopsStayUntilClosed"),
             ("start_drops_empty_desktops", "breaks:DesktopsStayUntilClosed"),
             ("unplug_forgets_empty_desktops", "breaks:DesktopsStayUntilClosed"),
+            ("last_desktop_closes", "breaks:DesktopsStayUntilClosed"),
             ("start_sorts_desktops", "breaks:DesktopsKeepTheUsersOrder"),
             ("close_drops_windows", "breaks:EveryWindowIsOnItsDesktop"),
+            ("close_sends_windows_right", "breaks:EveryWindowIsOnItsDesktop"),
+            ("closed_windows_go_first", "breaks:EveryWindowIsOnItsDesktop"),
             ("reorder_keeps_home_position", "breaks:EveryWindowIsOnItsDesktop"),
             ("stop_forgets_hidden_desktops", "breaks:StoppedMeansEverythingIsBack"),
             ("rescue_trusts_the_screen", "breaks:StoppedMeansEverythingIsBack"),
@@ -235,6 +239,7 @@ MODELS = {
             ("pill_click_by_position", "breaks:YouAreWhereYouWentTo"),
             ("close_keeps_old_focus", "breaks:KeyboardIsOnYourWindow"),
             ("click_focuses_the_remembered_window", "breaks:KeyboardIsOnYourWindow"),
+            ("drop_focuses_the_first_column", "breaks:KeyboardIsOnYourWindow"),
             ("drop_by_position", "breaks:ADroppedCardLandsThere"),
             ("drop_sends_the_focused_window", "breaks:ADroppedCardLandsThere"),
             ("close_keeps_the_card_in_hand", "breaks:ACardInHandNeedsTheOverview"),
@@ -284,16 +289,17 @@ MODELS = {
     },
 }
 
-# Alternates between the 2 CI shards, so the models that take longest are spread over both.
+# Alternates between the 2 CI shards: the 1st, 3rd, 5th, and 7th model go to shard 1.
+# virtual-desktops takes the most time, so its shard gets the three lightest models.
 HEAVY_MODELS_ORDER = (
-    "cover-morph",
-    "capture-access",
     "virtual-desktops",
     "gesture-arbitration",
-    "window-writer",
+    "capture-access",
     "overview",
-    "swipe-settle",
     "focus-history",
+    "cover-morph",
+    "swipe-settle",
+    "window-writer",
 )
 
 
@@ -325,8 +331,9 @@ def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) 
 def run_tlc_rules(
     java: str, jar: str, spec: Path, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
-    # A full run over a large state graph gains from C2 + ParallelGC; a mutant usually stops early.
-    use_c2 = mutant == "none" and bool(properties) and spec.name in C2_SPEC_WORKERS
+    # A liveness run can need the whole state graph, also for a mutant, and gains from C2 + ParallelGC.
+    # A run with only invariants usually stops early.
+    use_c2 = bool(properties) and spec.name in C2_SPEC_WORKERS
     jvm_flags = tlc_runner.C2_JVM_FLAGS if use_c2 else tlc_runner.JVM_FLAGS
     workers = max(1, min(C2_SPEC_WORKERS[spec.name], os.cpu_count() or 1)) if use_c2 else 1
     return tlc_runner.run_tlc_rules(

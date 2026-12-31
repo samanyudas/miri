@@ -79,7 +79,7 @@ Read [Working with several agents](CONTRIBUTING.md#working-with-several-agents) 
 | `make verify` | Runs all TLA+ model checks (`verify-engine-lifecycle`, `verify-license-manager`, `verify-paneru-invariants`). |
 | `make verify-engine-lifecycle` | Model-checks engine start, stop, restart, and quit. |
 | `make verify-license-manager` | Model-checks LicenseManager async validation, activation caching, revocation cleanup, and offline lease gating. |
-| `make verify-paneru-invariants` | Model-checks Paneru focus history, async window writer, capture access, resize-cover morph, and swipe/settling invariants (5 models). |
+| `make verify-paneru-invariants` | Model-checks Paneru focus history, async window writer, capture access, resize-cover morph, swipe/settling, virtual desktops, overview desktop bar, and gesture routing invariants (8 models). |
 | `make verify-kani` | Runs bounded Kani/CBMC pure-math proofs for `binpack_heights` and `ColumnSizing` in `vendor/paneru/crates/paneru-types/src/types/layout_math.rs`. |
 
 [Coordinate checks](docs/AI-CONTRIBUTIONS.md#coordinate-checks) when agents share a Mac.

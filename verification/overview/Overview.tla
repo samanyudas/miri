@@ -35,6 +35,7 @@ Mutants == {
   "click_focuses_the_remembered_window",
   "drop_by_position",
   "drop_sends_the_focused_window",
+  "drop_focuses_the_first_column",
   "close_keeps_the_card_in_hand",
   "name_by_position",
   "add_goes_after_the_current_desktop",
@@ -72,6 +73,14 @@ CardsOf(home, fs, slot) ==
 FirstOf(home, gone, d) ==
   LET left == SelectSeq(WindowList, LAMBDA w : w \notin gone /\ home[w] = d)
   IN IF left = <<>> THEN "none" ELSE Head(left)
+
+\* Window w is leaving desktop d: the neighbour on its left, or else on its right.
+\* The columns of a desktop are always in the order of WindowList here.
+\* VirtualDesktops checks the order of the columns.
+Neighbour(home, gone, d, w) ==
+  LET strip == SelectSeq(WindowList, LAMBDA o : o = w \/ (o \notin gone /\ home[o] = d))
+      i == IndexIn(strip, w)
+  IN IF i > 1 THEN strip[i - 1] ELSE IF Len(strip) > 1 THEN strip[2] ELSE "none"
 
 KeyFor(t) == IF t.space # "desk" THEN t.space ELSE t.focus[t.active]
 
@@ -209,15 +218,20 @@ DropOn(d) ==
          taken == IF Mutant = "drop_by_position"
                   THEN LET e == PillAt(d) IN IF e \in Windows THEN s.home[e] ELSE e
                   ELSE d
-         Lose(focus, home, x) == IF focus[x] = "none" \/ home[focus[x]] # x
-                                 THEN FirstOf(home, s.fs, x) ELSE focus[x]
+         \* The focus on desktop x, when `home` becomes `new`.
+         After(focus, home, new, x) ==
+           IF focus[x] = "none" THEN FirstOf(new, s.fs, x)
+           ELSE IF new[focus[x]] = x THEN focus[x] ELSE Neighbour(home, s.fs, x, focus[x])
+         MiriAfter(home, new, x) ==
+           IF Mutant = "drop_focuses_the_first_column" /\ s.focus[x] # "none" /\ new[s.focus[x]] # x
+           THEN FirstOf(new, s.fs, x) ELSE After(s.focus, home, new, x)
          uh == [s.uHome EXCEPT ![w] = d]
          h == [s.home EXCEPT ![moved] = taken]
      IN IF d = from THEN s' = [s EXCEPT !.held = "none"]
         ELSE s' = Edited([s EXCEPT
                !.held = "none", !.uHome = uh, !.home = h,
-               !.uFocus = [x \in Desktops |-> Lose(s.uFocus, uh, x)],
-               !.focus = [x \in Desktops |-> Lose(s.focus, h, x)],
+               !.uFocus = [x \in Desktops |-> After(s.uFocus, s.uHome, uh, x)],
+               !.focus = [x \in Desktops |-> MiriAfter(s.home, h, x)],
                !.busy = TRUE])
 
 LetGo ==
@@ -270,8 +284,8 @@ EnterFullScreen ==
   /\ LET d == s.active IN
      s' = [s EXCEPT !.fs = {Video}, !.space = Video, !.key = Video, !.uSlot = Video, !.want = Video,
                     !.bar = InsertAfter(@, d, Video),
-                    !.uFocus[d] = IF @ = Video THEN FirstOf(s.uHome, {Video}, d) ELSE @,
-                    !.focus[d] = IF @ = Video THEN FirstOf(s.home, {Video}, d) ELSE @]
+                    !.uFocus[d] = IF @ = Video THEN Neighbour(s.uHome, {Video}, d, Video) ELSE @,
+                    !.focus[d] = IF @ = Video THEN Neighbour(s.home, {Video}, d, Video) ELSE @]
 
 \* The video leaves full screen by itself, at any time: during a drag, while the user types a name,
 \* or while Miri is on its way to it.
@@ -401,6 +415,7 @@ YouAreWhereYouWentTo == Settled => Slot(s) = s.uSlot
 
 \* D4, D1: after the overview closes, the keyboard is on the window the user clicked,
 \* or on the one they left on that desktop. It is never on a hidden window.
+\* When they dropped that one on another desktop, it is on its neighbour on the left, or else on the right.
 KeyboardIsOnYourWindow ==
   (Settled /\ ~s.open) =>
     s.key = IF s.uSlot \in Windows THEN s.uSlot ELSE s.uFocus[s.uSlot]
@@ -419,6 +434,7 @@ NamesStayWithTheirDesktop == s.names = s.uNames
 BarIsTheUsersBar == s.bar = BarFrom(s.uHome, s.fs, s.uOrder)
 
 \* D4, D10: once the user and macOS stop, the overview and the desktop agree with the user.
-TheOverviewCatchesUp == []~s.calm \/ <>[](Settled /\ Slot(s) = s.uSlot)
+\* `calm` never becomes false again, so <>[](s.calm => P) says: if they stop, P becomes and stays true.
+TheOverviewCatchesUp == <>[](s.calm => Settled /\ Slot(s) = s.uSlot)
 
 =============================================================================
