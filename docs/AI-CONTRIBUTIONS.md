@@ -21,6 +21,30 @@ Resolve product questions with Sam before the agent builds a new subsystem.
 - In the PR, give each acceptance criterion of the issue its own row in the template's evidence table.
   Each row names the check, the result, and the evidence kind: automated, observed live, or Sam's hardware check.
 
+## Coordinate checks
+
+Assign one agent to run the full check on the final revision.
+Other agents can inspect the diff and run focused tests while they work.
+For a second review, send the open findings, the changed code, and the new evidence.
+Include enough context to check the original failure.
+Identify results from another agent as supplied evidence.
+Repeat checks when inputs change or when the task requires independent verification.
+
+- Run one SwiftPM command per build directory at a time.
+  Use the same rule for Cargo commands that share a target directory.
+  If a command waits for a lock, check the active job before starting another copy.
+- Stagger cold builds across worktrees when memory is tight.
+  For example, `CARGO_BUILD_JOBS=2 make engine-test` limits Cargo to two jobs.
+  For a focused Swift check, use `swift test --jobs 2 --filter MiriCorePropertyTests`.
+  These limits apply to compilation.
+  They can increase elapsed time.
+- Keep large test logs outside the conversation.
+  Check the exit status and report the test totals.
+  Inspect the log for warnings and failures before you remove it.
+
+Run the required [pre-PR checks](../CONTRIBUTING.md#verify) on the final revision.
+Keep heavy compilation separate from live timing measurements on the same Mac.
+
 ## Take the live-test lock
 
 Several agent threads can test on Sam's Mac at once, and they share one desktop.
