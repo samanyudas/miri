@@ -138,17 +138,26 @@ MODELS = {
         "spec": ROOT / "verification" / "swipe-settle" / "SwipeSettle.tla",
         "invariants": [
             "NoOvershootOrDriftOnCancel",
+            "CancelRestoresAnchorAndFocus",
         ],
         "properties": [
             "SettlingEventuallyIdle",
         ],
         "findings_on_none": set(),
         "mutants": [
+            ("fix_all", "all_hold"),
             ("drop_held_fingers_timeout", "breaks:SettlingEventuallyIdle"),
             ("wedge_settle_ease", "breaks:SettlingEventuallyIdle"),
             ("keep_manual_offset_on_swipe", "breaks:NoOvershootOrDriftOnCancel"),
             ("orphan_cover_swipe_on_cancel", "breaks:NoOvershootOrDriftOnCancel"),
             ("keep_scrolling_on_keyboard_reposition", "breaks:NoOvershootOrDriftOnCancel"),
+            ("stale_anchor_on_cancel", "breaks:CancelRestoresAnchorAndFocus"),
+            ("dropped_lift_merges_next_swipe", "breaks:CancelRestoresAnchorAndFocus"),
+            ("instant_settle_drops_cancel", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_lands_like_lift", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_ignores_earlier_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("same_batch_cancel_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_never_settles", "breaks:SettlingEventuallyIdle"),
         ],
     },
     "virtual-desktops": {
@@ -308,6 +317,10 @@ MODELS = {
             ("waits_for_the_lift_report", "breaks:EveryMotionEnds"),
             ("edge_stays_pulled", "breaks:EveryMotionEnds"),
             ("clash_is_checked_once", "breaks:TheClashIsNamed"),
+            ("palm_blocks_three_fingers", "breaks:ThreeFingersMoveTheStrip"),
+            ("late_finger_resets_most", "breaks:FourFingersNeverMoveTheStrip"),
+            ("dropped_lift_merges_next_swipe", "breaks:FourFingersNeverMoveTheStrip"),
+            ("instant_settle_drops_cancel", "breaks:FourFingersNeverMoveTheStrip"),
         ],
     },
 }

@@ -185,9 +185,13 @@ s = [ writerAlive |-> FALSE,
         self.assertIn("swipe-settle", verify.MODELS)
         cfg = verify.MODELS["swipe-settle"]
         self.assertEqual(cfg["spec"].name, "SwipeSettle.tla")
-        self.assertEqual(cfg["invariants"], ["NoOvershootOrDriftOnCancel"])
+        self.assertEqual(
+            cfg["invariants"],
+            ["NoOvershootOrDriftOnCancel", "CancelRestoresAnchorAndFocus"],
+        )
         self.assertEqual(cfg["properties"], ["SettlingEventuallyIdle"])
-        mutant_names = {name for name, _ in cfg["mutants"]}
+        self.assertIn(("fix_all", "all_hold"), cfg["mutants"])
+        mutant_names = {name for name, mode in cfg["mutants"] if mode != "all_hold"}
         self.assertEqual(
             mutant_names,
             {
@@ -196,6 +200,13 @@ s = [ writerAlive |-> FALSE,
                 "keep_manual_offset_on_swipe",
                 "orphan_cover_swipe_on_cancel",
                 "keep_scrolling_on_keyboard_reposition",
+                "stale_anchor_on_cancel",
+                "dropped_lift_merges_next_swipe",
+                "instant_settle_drops_cancel",
+                "cancel_lands_like_lift",
+                "cancel_ignores_earlier_focus",
+                "same_batch_cancel_aborts_settle",
+                "cancel_never_settles",
             },
         )
 
