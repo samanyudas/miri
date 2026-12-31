@@ -80,7 +80,9 @@ MODELS = {
             "StaleRefusalNeverPoisonsFreshEpoch",
             "OverviewStaleRefusalNeverPoisonsFreshEpoch",
         ],
-        "properties": [],
+        "properties": [
+            "OverviewRevocationEventuallyClears",
+        ],
         "findings_on_none": {
             "NoOverviewCaptureAfterRefusal",
             "OverviewStaleRefusalNeverPoisonsFreshEpoch",
@@ -101,6 +103,7 @@ MODELS = {
             ("skip_recheck_on_desktop_switch", "breaks:NoOverviewCaptureWithoutAccess"),
             ("keep_beside_photos_on_drop", "breaks:OverviewClearsAllPanelsWithoutPreviews"),
             ("late_photo_installs_after_drop", "breaks:OverviewClearsAllPanelsWithoutPreviews"),
+            ("skip_idle_revocation_recheck", "breaks:OverviewRevocationEventuallyClears"),
         ],
     },
     "cover-morph": {

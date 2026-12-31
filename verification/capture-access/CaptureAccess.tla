@@ -35,7 +35,8 @@ Mutants == {
   "skip_recheck_on_scroll_settle",
   "skip_recheck_on_desktop_switch",
   "keep_beside_photos_on_drop",
-  "late_photo_installs_after_drop"
+  "late_photo_installs_after_drop",
+  "skip_idle_revocation_recheck"
 }
 ASSUME Mutant \in Mutants
 
@@ -78,6 +79,7 @@ Init ==
       \* latch, live-refusal propagation, and config-epoch separation on reload.
       overviewStage |-> "closed",
       overviewAccess |-> IF caller = "overview" /\ configOn /\ preflight THEN "allowed" ELSE "off",
+      overviewBesidePanel |-> FALSE,
       overviewScrolled |-> FALSE,
       overviewShownPhoto |-> FALSE,
       overviewBesidePhoto |-> FALSE,
@@ -134,13 +136,13 @@ ConfigReload(enabled) ==
              IF s.overviewStage = "closed" THEN "closed"
              ELSE IF nextAccess = "allowed" THEN "open_previews"
              ELSE "open_no_previews"
-           \* `Session::follow_settings` (`ecs/overview.rs:1019-1028`): flipping
+           \* `Session::follow_settings` (`ecs/overview.rs:1035-1044`): flipping
            \* `session.previews` false -> true calls `session.photograph(screen)`
-           \* (covering both shown and `beside` desktop panels), and
-           \* `session.set_live(screen, config)` runs on every config change
-           \* (starting a live lookup whenever previews are open and no live
-           \* stream/pending lookup exists, including right after
-           \* `OverviewLiveRefused` cleared `pending`).
+           \* (covering desktops with panels: shown and `beside` when
+           \* `overviewBesidePanel`), and `session.set_live(screen, config)` runs
+           \* on every config change (starting a live lookup whenever previews
+           \* are open and no live stream/pending lookup exists, including right
+           \* after `OverviewLiveRefused` cleared `pending`).
            newlyEnabled == s.overviewStage = "open_no_previews" /\ nextStage = "open_previews"
            dropped == s.overviewStage = "open_previews" /\ nextStage = "open_no_previews"
            \* Under current code (`Mutant = "none"`), `session.generation` is never
@@ -425,20 +427,25 @@ CoverCheckAccess ==
 (* `overview_screen/live.rs`)                                              *)
 (***************************************************************************)
 
-\* `Overview::open` (`ecs/overview.rs:647-694`):
+\* `Overview::open` (`ecs/overview.rs:657-697`):
 \* computes `previews = desk.config.overview_previews() && screen.may_photograph()`,
-\* creates panels for both the shown desktop and `beside` desktops, and starts
-\* still (`session.photograph`, shown + beside) and live (`session.set_live`,
-\* shown desktop only) captures when `previews` is true. Under current code
-\* (`Mutant = "none"`), `Overview` has no cross-session refusal latch, so
-\* reopening after a refusal starts captures again whenever `preflight` is true.
-OverviewOpen ==
+\* creates a panel on the shown desktop and tries to place one on each `beside`
+\* desktop (`besidePanel \in BOOLEAN`, `OverviewScreenOS::show` at
+\* `overview_screen.rs:768-776`). `Session::photograph` (`ecs/overview.rs:1087-1122`)
+\* skips any desktop where `OverviewScreen::has_panel` (`overview_screen.rs:833-835`)
+\* is false, so a refused `beside` desktop has no capture asked while hidden and
+\* is photographed once it becomes shown. Under current code (`Mutant = "none"`),
+\* `Overview` has no cross-session refusal latch, so reopening after a refusal
+\* starts captures again whenever `preflight` is true.
+OverviewOpen(besidePanel) ==
   /\ s.caller = "overview"
   /\ s.overviewStage = "closed"
+  /\ besidePanel \in BOOLEAN
   /\ LET latched == (Mutant = "fix_all" /\ s.overviewAccess = "refused")
          previews == s.configOn /\ s.preflight /\ ~latched
      IN s' = [s EXCEPT
           !.overviewStage = IF previews THEN "open_previews" ELSE "open_no_previews",
+          !.overviewBesidePanel = besidePanel,
           !.overviewScrolled = FALSE,
           !.overviewShownPhoto = FALSE,
           !.overviewBesidePhoto = FALSE,
@@ -449,16 +456,19 @@ OverviewOpen ==
           !.overviewCapturedWithoutAccess = @ \/ (previews /\ (~s.configOn \/ ~s.preflight))
         ]
 
-\* `Overview::close` / `Overview::leave` (`ecs/overview.rs:696-723`) ->
-\* `OverviewScreenOS::hide` (`overview_screen.rs:805-835`): destroys `Session`
-\* and every desktop panel (shown and `beside`), stops all live streams, and
-\* cancels pending still captures. Any in-flight current-epoch ask becomes an
-\* orphaned reply for the current config epoch; pre-reload still asks retire to stale.
+\* `Overview::close` / `Overview::leave` (`ecs/overview.rs:699-726`) and
+\* full-screen Space immediate close in `Overview::reconcile`
+\* (`ecs/overview.rs:949-963, 1015-1019`) -> `OverviewScreenOS::hide`
+\* (`overview_screen.rs:805-835`): destroys `Session` and every desktop panel
+\* (shown and `beside`), clears `refused`, stops all live streams, and cancels
+\* pending still captures. Any in-flight current-epoch ask becomes an orphaned
+\* reply for the current config epoch; pre-reload still asks retire to stale.
 OverviewClose ==
   /\ s.caller = "overview"
   /\ s.overviewStage # "closed"
   /\ s' = [s EXCEPT
        !.overviewStage = "closed",
+       !.overviewBesidePanel = FALSE,
        !.overviewScrolled = FALSE,
        !.overviewShownPhoto = FALSE,
        !.overviewBesidePhoto = FALSE,
@@ -470,14 +480,16 @@ OverviewClose ==
        !.overviewOrphanStale = @ \/ s.overviewPreReloadStill
      ]
 
-\* `Overview::sync_previews` (`ecs/overview.rs:727-736`, called in `drive:621`
-\* and `follow:881`) when `!desk.config.is_changed()`: if Screen Recording was
+\* `Overview::sync_previews` (`ecs/overview.rs:730-739`, called in `drive:624`
+\* and `follow:893`) when `!desk.config.is_changed()`: if Screen Recording was
 \* revoked while the overview is open (`session.previews && !screen.may_photograph()`),
-\* calls `Session::drop_photos` (`ecs/overview.rs:1096-1101`) to stop live
+\* calls `Session::drop_photos` (`ecs/overview.rs:1132-1137`) to stop live
 \* streams and clear pictures across all panels (shown and `beside`).
 \* Does NOT re-enable previews if `preflight` later flips back true without a
 \* config change.
+\* Mutant `skip_idle_revocation_recheck` disables this idle-frame recheck.
 OverviewSyncPreviews ==
+  /\ Mutant # "skip_idle_revocation_recheck"
   /\ s.caller = "overview"
   /\ s.overviewStage = "open_previews"
   /\ ~s.preflight
@@ -491,7 +503,7 @@ OverviewSyncPreviews ==
        !.overviewOrphanCurrent = @ \/ s.overviewStillInFlight \/ s.overviewLiveInFlight
      ]
 
-\* `Overview::take(Input::Pan)` non-landed (`ecs/overview.rs:621, 782-804`):
+\* `Overview::take(Input::Pan)` non-landed (`ecs/overview.rs:624, 785-807`):
 \* runs `sync_previews` first on the tick, then arms `session.scrolled` without
 \* starting captures while panning.
 OverviewScrollPan ==
@@ -511,9 +523,11 @@ OverviewScrollPan ==
           ]
      ELSE s' = [s EXCEPT !.overviewScrolled = TRUE]
 
-\* `Overview::follow` scroll settle (`ecs/overview.rs:880-891`): after
-\* `SCROLL_PAUSE`, calls `sync_previews` first and then `Session::select` ->
-\* `Session::set_live` (`ecs/overview.rs:1042-1049, 1088-1094`).
+\* `Overview::follow` (`ecs/overview.rs:893-899`): runs `sync_previews`, then
+\* `reconcile`, and only then `Session::settle_scroll` (`ecs/overview.rs:1070-1083`),
+\* which settles onto the selected card only when `self.contents == contents`
+\* (no pending desktop switch) and calls `Session::select` -> `Session::set_live`
+\* (`ecs/overview.rs:1058-1065, 1124-1130`).
 \* Mutant `skip_recheck_on_scroll_settle` omits `sync_previews` before settle.
 OverviewScrollSettle ==
   /\ s.caller = "overview"
@@ -540,12 +554,16 @@ OverviewScrollSettle ==
              ]
         ELSE s' = [s EXCEPT !.overviewScrolled = FALSE]
 
-\* `Overview::reconcile` desktop switch (`ecs/overview.rs:621, 881, 909-1010`)
-\* and `OverviewScreenOS::show` (`overview_screen.rs:781-785`): runs
-\* `sync_previews` first, stays open across the desktop switch, swaps shown and
-\* `beside` panels, stops prior live streams (`live.stop_all()`), and starts
-\* still captures for unasked cards plus live lookups for the newly shown
-\* desktop when `session.previews` holds.
+\* `Overview::reconcile` desktop switch or multi-display full-screen row drop
+\* (`ecs/overview.rs:624, 893-894, 930-1028`) and `OverviewScreenOS::show`
+\* (`overview_screen.rs:768-785`): runs `sync_previews` first, stays open across
+\* the desktop switch, creates the panel for a previously refused `beside`
+\* desktop once it is shown (`overviewBesidePanel` becomes TRUE for the old
+\* shown desktop now moved to `beside`), clears `session.scrolled`, stops prior
+\* live streams (`live.stop_all()`), and starts still captures for unasked cards
+\* (including the newly shown desktop whose refused panel was skipped by
+\* `has_panel`) plus live lookups for the newly shown desktop when
+\* `session.previews` holds.
 \* Mutant `skip_recheck_on_desktop_switch` omits `sync_previews` before switch.
 OverviewDesktopSwitch ==
   /\ s.caller = "overview"
@@ -554,6 +572,7 @@ OverviewDesktopSwitch ==
      IN IF revoked
         THEN s' = [s EXCEPT
                !.overviewStage = "open_no_previews",
+               !.overviewBesidePanel = TRUE,
                !.overviewScrolled = FALSE,
                !.overviewShownPhoto = FALSE,
                !.overviewBesidePhoto = IF Mutant = "keep_beside_photos_on_drop" THEN s.overviewShownPhoto ELSE FALSE,
@@ -564,8 +583,9 @@ OverviewDesktopSwitch ==
              ]
         ELSE IF s.overviewStage = "open_previews"
         THEN s' = [s EXCEPT
+               !.overviewBesidePanel = TRUE,
                !.overviewScrolled = FALSE,
-               !.overviewShownPhoto = s.overviewBesidePhoto,
+               !.overviewShownPhoto = IF s.overviewBesidePanel THEN s.overviewBesidePhoto ELSE FALSE,
                !.overviewBesidePhoto = s.overviewShownPhoto,
                !.overviewLiveActive = FALSE,
                !.overviewStillInFlight = TRUE,
@@ -575,17 +595,20 @@ OverviewDesktopSwitch ==
                !.overviewCapturedWithoutAccess = @ \/ ~s.configOn \/ ~s.preflight
              ]
         ELSE s' = [s EXCEPT
+               !.overviewBesidePanel = TRUE,
                !.overviewScrolled = FALSE,
-               !.overviewShownPhoto = s.overviewBesidePhoto,
+               !.overviewShownPhoto = IF s.overviewBesidePanel THEN s.overviewBesidePhoto ELSE FALSE,
                !.overviewBesidePhoto = s.overviewShownPhoto
              ]
 
-\* `Overview::receive` (`ecs/overview.rs:840-859`) -> `OverviewScreenOS::set_photo`
-\* (`overview_screen.rs:878-886`): still preview capture succeeds for a card on
-\* either the shown desktop panel or a `beside` desktop panel.
+\* `Overview::receive` (`ecs/overview.rs:843-862`) -> `OverviewScreenOS::set_photo`
+\* (`overview_screen.rs:876-884`): still preview capture succeeds for a card on
+\* either the shown desktop panel or a `beside` desktop that has a panel
+\* (`OverviewScreen::has_panel` at `overview_screen.rs:833-835`).
 OverviewStillReplyOk(panel) ==
   /\ s.caller = "overview"
   /\ panel \in {"shown", "beside"}
+  /\ (panel = "beside" => s.overviewBesidePanel)
   /\ s.overviewStillInFlight
   /\ s' = [s EXCEPT
        !.overviewStillInFlight = FALSE,
@@ -593,7 +616,7 @@ OverviewStillReplyOk(panel) ==
        !.overviewBesidePhoto = IF panel = "beside" /\ s.overviewStage = "open_previews" THEN TRUE ELSE @
      ]
 
-\* `Overview::receive` (`ecs/overview.rs:856`): macOS returns `PhotoError::Refused`
+\* `Overview::receive` (`ecs/overview.rs:859`): macOS returns `PhotoError::Refused`
 \* for an open session's still ask (shown or `beside` panel). Current code
 \* (`Mutant = "none"`) clears only `session.previews = false` (`drop_photos`)
 \* without latching `overviewAccess = "refused"`.
@@ -652,8 +675,8 @@ OverviewLiveRefused ==
           ]
 
 \* `Overview::take` (`Input::Step` / `Input::Select` / landed `Input::Pan`,
-\* `ecs/overview.rs:621, 766, 774, 795`) -> `Session::select` -> `Session::set_live`
-\* (`ecs/overview.rs:1042-1049, 1088-1094`): runs `sync_previews` first on the
+\* `ecs/overview.rs:624, 769, 777, 798`) -> `Session::select` -> `Session::set_live`
+\* (`ecs/overview.rs:1058-1065, 1124-1130`): runs `sync_previews` first on the
 \* tick, then asks `Live::start` again while `session.previews` holds.
 \* Mutant `skip_recheck_before_capture` omits `sync_previews` before `take`.
 OverviewSelectLiveRetry ==
@@ -680,8 +703,8 @@ OverviewSelectLiveRetry ==
 
 \* Pre-reload still capture returning `PhotoError::Refused` while the same overview
 \* session stayed open across `ConfigReload` (`Session::follow_settings`
-\* `ecs/overview.rs:1019-1028` keeps `session.generation` unchanged, so
-\* `Overview::receive:850` accepts the pre-reload refusal and drops previews
+\* `ecs/overview.rs:1035-1044` keeps `session.generation` unchanged, so
+\* `Overview::receive:853` accepts the pre-reload refusal and drops previews
 \* in the fresh config epoch).
 OverviewPreReloadStillRefused ==
   /\ s.caller = "overview"
@@ -699,12 +722,13 @@ OverviewPreReloadStillRefused ==
      ]
 
 \* Late `Ok(photo)` reply arrives after `Overview::close` or `drop_photos`
-\* (`ecs/overview.rs:847-858` drops it because `self.session` is `None`,
+\* (`ecs/overview.rs:850-861` drops it because `self.session` is `None`,
 \* `generation` changed, or `session.previews` is `false`).
 \* Mutant `late_photo_installs_after_drop` omits the `&& session.previews` guard.
 OverviewLateStillOk(panel) ==
   /\ s.caller = "overview"
   /\ panel \in {"shown", "beside"}
+  /\ (panel = "beside" => s.overviewBesidePanel)
   /\ s.overviewOrphanCurrent
   /\ IF Mutant = "late_photo_installs_after_drop" /\ s.overviewStage = "open_no_previews"
      THEN s' = [s EXCEPT
@@ -715,7 +739,7 @@ OverviewLateStillOk(panel) ==
      ELSE s' = [s EXCEPT !.overviewOrphanCurrent = FALSE]
 
 \* Delayed `PhotoError::Refused` arrives after `Overview::close` or `drop_photos`
-\* for an ask started in the current config epoch (`ecs/overview.rs:847-853`
+\* for an ask started in the current config epoch (`ecs/overview.rs:850-856`
 \* drops it because `self.session` is `None`, its generation changed, or
 \* `session.previews` is `false`; `fix_all` latches it).
 OverviewOrphanRefused ==
@@ -768,7 +792,7 @@ Next ==
   \/ CoverOrphanRefused
   \/ CoverStaleOrphanRefused
   \/ CoverCheckAccess
-  \/ OverviewOpen
+  \/ (\E besidePanel \in BOOLEAN : OverviewOpen(besidePanel))
   \/ OverviewClose
   \/ OverviewSyncPreviews
   \/ OverviewScrollPan
@@ -784,7 +808,7 @@ Next ==
   \/ OverviewOrphanRefused
   \/ OverviewStaleOrphanRefused
 
-Spec == Init /\ [][Next]_vars
+Spec == Init /\ [][Next]_vars /\ WF_vars(OverviewSyncPreviews)
 
 (***************************************************************************)
 (* Invariants.                                                             *)
@@ -834,5 +858,19 @@ StaleRefusalNeverPoisonsFreshEpoch == ~s.staleRefusalPoisoned
 
 \* A pre-reload overview preview Refused reply never disables previews in a freshly reloaded config epoch.
 OverviewStaleRefusalNeverPoisonsFreshEpoch == ~s.overviewStaleRefusalPoisoned
+
+\* Liveness: when Screen Recording permission is revoked while the overview
+\* shows previews, the idle-frame `Overview::follow` -> `sync_previews` recheck
+\* clears pictures and stops live streams even if the user does nothing
+\* (unless permission returns first).
+OverviewRevocationEventuallyClears ==
+  (s.overviewStage = "open_previews" /\ ~s.preflight)
+    ~> ((s.overviewStage # "open_previews"
+         /\ ~s.overviewShownPhoto
+         /\ ~s.overviewBesidePhoto
+         /\ ~s.overviewLiveActive
+         /\ ~s.overviewStillInFlight
+         /\ ~s.overviewLiveInFlight)
+        \/ s.preflight)
 
 =============================================================================
