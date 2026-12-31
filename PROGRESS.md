@@ -67,6 +67,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **31 Dec 2026 (`perf/reuse-nightly-swift`):** Matched the nightly strings output path to CI.
+  All 17 Swift property tests passed locally with both paths.
+  The hosted cache hit remains unverified.
 - **31 Dec 2026 (`fix/pin-crash-fixes`, engine `535ec5a1`):** A live `verify-miri` run on the built-in and the external display kept a full-screen test window in full screen across a Miri restart and a move shortcut, and tiled it on the shown desktop after it left full screen.
   Split View, an app that hangs during the start, and a screen lock during the start have no live check.
 
