@@ -49,8 +49,9 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Windows of apps that are busy when Miri starts are now tiled once the app responds, without restarting Miri.
 - **Windows stay in place after Miri restarts** ([#844](https://github.com/samanyudas/miri/pull/844))
   Windows of slow apps no longer return to a desktop you moved them from, and Miri still finds your windows when the screen locks while it starts.
-- **Full-screen windows when Miri starts** ([#844](https://github.com/samanyudas/miri/pull/844))
+- **Full-screen windows when Miri starts** ([#844](https://github.com/samanyudas/miri/pull/844), [#851](https://github.com/samanyudas/miri/pull/851))
   A window that is already in full screen when Miri starts now stays there when you press a move shortcut, and returns to the right desktop when it leaves full screen.
+  A window rule no longer moves it to another display while it is in full screen, and it keeps the width that its rule sets.
 - **Overlapping windows from slow apps** ([#833](https://github.com/samanyudas/miri/pull/833))
   Two windows no longer end up on top of each other when an app applies a move late.
 - **Accessibility turned off while Miri runs** ([#784](https://github.com/samanyudas/miri/pull/784))
