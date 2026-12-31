@@ -20,7 +20,8 @@ ET.register_namespace("dc", DC_NS)
 
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 PR_LINK_RE = re.compile(r"\s+by\s+@[\w.\-\[\]]+\s+in\s+https://github\.com/\S+")
-MD_PR_SUFFIX_RE = re.compile(r"\s*\(\[#\d+\]\(https://github\.com/[^)\s]+/pull/\d+\)\)\s*$")
+MD_PR_LINK = r"\[#\d+\]\(https://github\.com/[^)\s]+/pull/\d+\)"
+MD_PR_SUFFIX_RE = re.compile(rf"\s*\({MD_PR_LINK}(?:, {MD_PR_LINK})*\)\s*$")
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 MD_CODE_RE = re.compile(r"`([^`]+)`")
 MD_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")

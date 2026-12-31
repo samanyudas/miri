@@ -92,7 +92,9 @@ If you need any of these, stop and ask Sam.
 
 - Never use the em dash character (`make docs` rejects it).
 - Put each sentence on its own line in Markdown.
-- Never edit `CHANGELOG.md` or generated files by hand.
+- Never edit generated files by hand.
+- Add user-visible changes to `CHANGELOG.md` by hand, as described in [Update the changelog](CONTRIBUTING.md#update-the-changelog).
+  Sam approved this exception to his global rule against editing `CHANGELOG.md`.
 
 ## Deeper docs
 

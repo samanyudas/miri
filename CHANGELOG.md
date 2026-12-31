@@ -1,10 +1,70 @@
 # Changelog
 
-<!-- Generated from published GitHub Releases by scripts/generate-changelog.py. Do not edit by hand. -->
+All notable changes to Miri are documented in this file.
 
-All notable changes to Miri are generated here from published GitHub Releases.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
+and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v0.1.6](https://github.com/samanyudas/miri/releases/tag/v0.1.6) - 2026-12-22
+## [Unreleased]
+
+### Added
+
+- **Window overview** ([#816](https://github.com/samanyudas/miri/pull/816))
+  Press ⌃⌥O to zoom out and see every window of your strip at a glance, then pick one.
+- **Shortcut cheat sheet** ([#804](https://github.com/samanyudas/miri/pull/804))
+  Hold ⌃⌥ or press ⌃⌥/ to see your shortcuts in a floating panel, without leaving the window you are in.
+- **`miri` command-line tool** ([#803](https://github.com/samanyudas/miri/pull/803), [#815](https://github.com/samanyudas/miri/pull/815))
+  Control windows, settings, window rules, and shortcuts from scripts or Raycast, and stream window events as they happen.
+- **Full-height stacks** ([#786](https://github.com/samanyudas/miri/pull/786))
+  Stacks can now show one window at full height, and Miri Dock lists every window of a stack in one picker.
+- **Automatic pause when another app moves your windows** ([#772](https://github.com/samanyudas/miri/pull/772), [#778](https://github.com/samanyudas/miri/pull/778))
+  Miri pauses when it recognizes another window manager opening, and stops with a notice if any other app keeps moving your windows back.
+- **Automatic centering on wide displays only** ([#750](https://github.com/samanyudas/miri/pull/750))
+  Settings > Layout can now center the focused window on displays 2:1 or wider and leave narrower displays alone.
+- **One-click license activation** ([#789](https://github.com/samanyudas/miri/pull/789), [#817](https://github.com/samanyudas/miri/pull/817))
+  Activate Miri from a link on the purchase page or in your receipt email, without copying the license key.
+- **Prices in your currency** ([#799](https://github.com/samanyudas/miri/pull/799))
+  The license sheet now shows prices in your local currency, and when you are offline it shows the last saved prices, or US dollars if there are none.
+
+### Changed
+
+- **Lower CPU use** ([#800](https://github.com/samanyudas/miri/pull/800))
+  Miri and its engine use much less CPU while idle and while you scroll the strip.
+- **Newer window engine** ([#811](https://github.com/samanyudas/miri/pull/811), [#812](https://github.com/samanyudas/miri/pull/812))
+  The bundled Paneru engine moves from v0.5.3 to a build newer than v0.6.1, with steadier behavior on multiple displays and with apps that resize slowly.
+- **Option-scroll follows your swipe direction** ([#811](https://github.com/samanyudas/miri/pull/811))
+  Scrolling with Option held now moves the strip the same way as a trackpad swipe, so it may go the opposite way from before.
+- **Smooth dimming** ([#768](https://github.com/samanyudas/miri/pull/768))
+  Unfocused windows now fade as they dim and brighten, instead of changing in one step.
+- **Simpler Settings pages** ([#787](https://github.com/samanyudas/miri/pull/787), [#813](https://github.com/samanyudas/miri/pull/813), [#818](https://github.com/samanyudas/miri/pull/818))
+  Settings has less clutter and clearer wording in all 22 languages, and the License page matches the other pages.
+- **Confirmation before deactivating an unverified license** ([#818](https://github.com/samanyudas/miri/pull/818))
+  When Miri needs to verify your license online, it now asks before it deactivates the key on this Mac.
+
+### Fixed
+
+- **Windows stay in reach when apps hang or displays disappear** ([#782](https://github.com/samanyudas/miri/pull/782))
+  Miri keeps track of windows better when an app hangs, goes full screen, or loses its display, and a maximized floating window returns to its column when you tile it again.
+- **Busy apps at startup** ([#757](https://github.com/samanyudas/miri/pull/757))
+  Windows of apps that are busy when Miri starts are now tiled once the app responds, without restarting Miri.
+- **Overlapping windows from slow apps** ([#833](https://github.com/samanyudas/miri/pull/833))
+  Two windows no longer end up on top of each other when an app applies a move late.
+- **Accessibility turned off while Miri runs** ([#784](https://github.com/samanyudas/miri/pull/784))
+  Miri now asks for the Accessibility permission instead of reporting engine failures, and starts again by itself once you allow it.
+- **Edits to `config.toml` apply at once** ([#766](https://github.com/samanyudas/miri/pull/766))
+  Changes now apply however your editor or dotfiles tool saves the file.
+- **Chrome windows sliding during quick moves** ([#753](https://github.com/samanyudas/miri/pull/753))
+  Chrome windows no longer animate by themselves when another tool turns on enhanced accessibility while Miri moves them.
+- **Window pictures during slides and maximize** ([#763](https://github.com/samanyudas/miri/pull/763), [#764](https://github.com/samanyudas/miri/pull/764), [#788](https://github.com/samanyudas/miri/pull/788))
+  Slides show from their start, stacked previews stay together across a display edge, and a window that cannot grow no longer stretches when you maximize it again quickly.
+- **Trackpad prompts without a trackpad** ([#761](https://github.com/samanyudas/miri/pull/761))
+  Setup no longer asks for trackpad settings on Macs with no trackpad connected.
+- **Shortcut symbols in Arabic** ([#806](https://github.com/samanyudas/miri/pull/806))
+  Tooltips in Settings > Shortcuts now show key symbols in the right order.
+- **Cut-off buttons in German** ([#791](https://github.com/samanyudas/miri/pull/791))
+  Button titles on the Window Rules page now show in full.
+
+## [0.1.6] - 2026-12-22
 
 ### Added
 
@@ -33,7 +93,7 @@ All notable changes to Miri are generated here from published GitHub Releases.
 - **Shorter Settings text** ([#747](https://github.com/samanyudas/miri/pull/747))
   Settings and License screens drop repeated captions and show modifier keys as ⌃, ⌥, and ⌘, so pages are easier to scan.
 
-## [v0.1.5](https://github.com/samanyudas/miri/releases/tag/v0.1.5) - 2026-12-20
+## [0.1.5] - 2026-12-20
 
 ### Fixed
 
@@ -77,7 +137,7 @@ All notable changes to Miri are generated here from published GitHub Releases.
 - **Lower idle engine wakeups and power** ([#739](https://github.com/samanyudas/miri/pull/739))
   Removes unused fixed-timestep engine loops so `miri-engine` wakes less often and uses less power while idle.
 
-## [v0.1.4](https://github.com/samanyudas/miri/releases/tag/v0.1.4) - 2026-12-16
+## [0.1.4] - 2026-12-16
 
 ### Added
 
@@ -117,28 +177,28 @@ All notable changes to Miri are generated here from published GitHub Releases.
 - **AGPL-3.0-or-later licensing** ([#669](https://github.com/samanyudas/miri/pull/669))
   Miri and its bundled Paneru fork are now licensed under AGPL-3.0-or-later while retaining upstream Paneru's MIT license notice.
 
-## [v0.1.3](https://github.com/samanyudas/miri/releases/tag/v0.1.3) - 2026-12-12
+## [0.1.3] - 2026-12-12
 
 ### Added
 
 - **Added: Quit and reopen Miri on cask upgrades when running** ([#637](https://github.com/samanyudas/miri/pull/637))
   Homebrew update included in pull request #637.
 
-## [v0.1.2](https://github.com/samanyudas/miri/releases/tag/v0.1.2) - 2026-12-12
+## [0.1.2] - 2026-12-12
 
 ### Added
 
 - **Added: Publish DMG and inline-notes appcast to Cloudflare R2** ([#636](https://github.com/samanyudas/miri/pull/636))
   Release update included in pull request #636.
 
-## [v0.1.1](https://github.com/samanyudas/miri/releases/tag/v0.1.1) - 2026-12-12
+## [0.1.1] - 2026-12-12
 
 ### Fixed
 
 - **Fixed: Skip redundant accessibility prompt on macOS before 27.3** ([#635](https://github.com/samanyudas/miri/pull/635))
   Setup update included in pull request #635.
 
-## [v0.1.0](https://github.com/samanyudas/miri/releases/tag/v0.1.0) - 2026-12-12
+## [0.1.0] - 2026-12-12
 
 First test release of **Miri** - a native macOS scrolling window manager for Apple Silicon (macOS 15+).
 
@@ -174,3 +234,12 @@ First test release of **Miri** - a native macOS scrolling window manager for App
   Adaptive Light/Dark app icon, animated Strip Uncouple & Lock menu bar icon, Show/Hide in Dock, Launch at Login status, and full localization across 22 languages (including RTL Arabic).
 - **Added: Signed and notarized Apple Silicon DMG**
   Signed and notarized Apple Silicon DMG with Sparkle 2 automatic updates for direct installs, Homebrew Cask support (`brew install --cask samanyudas/tap/miri`), and Kelviq license activation.
+
+[Unreleased]: https://github.com/samanyudas/miri/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/samanyudas/miri/compare/v0.1.5...v0.1.6
+[0.1.5]: https://github.com/samanyudas/miri/compare/v0.1.4...v0.1.5
+[0.1.4]: https://github.com/samanyudas/miri/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/samanyudas/miri/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/samanyudas/miri/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/samanyudas/miri/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/samanyudas/miri/releases/tag/v0.1.0

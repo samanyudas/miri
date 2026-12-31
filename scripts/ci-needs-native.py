@@ -19,14 +19,13 @@ LINT_ONLY_PREFIXES = (
     "scripts/tests/",
 )
 LINT_ONLY_FILES = {
+    "scripts/changelog.py",
     "scripts/check-docs.py",
     "scripts/check-compat.py",
     "scripts/check-pushed-media.py",
     "scripts/check-swift-invariants.py",
     "scripts/generate-appcast.py",
-    "scripts/generate-changelog.py",
     "scripts/render-homebrew-cask.py",
-    ".github/workflows/changelog.yml",
     ".github/workflows/nightly.yml",
     ".github/workflows/publish-release.yml",
     ".github/workflows/release.yml",

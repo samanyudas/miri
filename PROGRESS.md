@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `test/pin-verification-gaps`
+Updated: 2026-12-31 on branch `chore/keep-a-changelog`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **31 Dec 2026 (`chore/keep-a-changelog`):** Moved [CHANGELOG.md](CHANGELOG.md) to Keep a Changelog 2.0.0 and made it the source of release notes.
+  Filled `Unreleased` with the user-visible work merged since v0.1.6.
+  Replaced the generator and its workflow with `scripts/changelog.py`.
 - **31 Dec 2026 (`test/pin-verification-gaps`, engine `49fbd6cc`):** Pinned the engine with a fuzz check that compares window IDs ([paneru#308](https://github.com/samanyudas/paneru/pull/308)) and three proofs for the fast layout arithmetic ([paneru#309](https://github.com/samanyudas/paneru/pull/309)).
   Pull requests now name weakened checks ([#837](https://github.com/samanyudas/miri/pull/837)) and dropped runtime checks ([#839](https://github.com/samanyudas/miri/pull/839)), and the nightly fuzzes each target for ten minutes ([#840](https://github.com/samanyudas/miri/pull/840)).
 
@@ -59,6 +62,10 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   Developer ID signing, Apple notarization, Cloudflare R2 release hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap` are live.
 
 ## Last verification
+
+- **31 Dec 2026 (`chore/keep-a-changelog`):** Every `make pre-push` stage passed.
+  A trial `0.1.7` release on a scratch copy moved the `Unreleased` entries, and its Sparkle notes rendered all 24 entries without PR links.
+  The changed [Release](.github/workflows/release.yml) workflow has not run yet, so the next release is its first real check.
 
 - **31 Dec 2026 (`chore/gh-attach-evidence`):** `make pre-push` passed.
   With GitHub CLI 2.108.0, `verify-miri upload` published a two-image table on [sample PR #834](https://github.com/samanyudas/miri/pull/834) and one image in a [separate comment](https://github.com/samanyudas/miri/pull/834#issuecomment-8247989333).

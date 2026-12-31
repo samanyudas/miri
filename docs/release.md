@@ -42,12 +42,16 @@ These variables are unset in the `release` environment today and fall back to th
 ## Release workflow
 
 1. Confirm `main` passes CI and pins the reviewed `vendor/paneru` commit on `miri/v0.6.1`.
-2. Run [Release](../.github/workflows/release.yml) via `workflow_dispatch` with the version number (for example `1.0.0`), or push tag `v1.0.0`.
-   The `release` job runs on `xcode-27`, builds `Miri.app` and `miri-engine` in release mode without `miri-developer`, signs the app bundle with hardened runtime and timestamps, packages and signs the branded DMG with a timestamp via [`scripts/package-dmg.sh`](../scripts/package-dmg.sh), notarizes and staples the DMG, runs Gatekeeper checks and release selftests, signs the DMG for Sparkle, and creates a Draft GitHub Release formatted into two-line bold-headline and detail entries from `.github/release.yml` and each PR's `## Release` line via [`scripts/generate-changelog.py`](../scripts/generate-changelog.py).
-3. Review the Draft GitHub Release notes against the built artifact and edit any `TODO:` detail lines or wording before publishing.
-4. Publish the GitHub Release.
+2. Run `python3 scripts/changelog.py release 1.0.0` with the new version, review the entries in [`CHANGELOG.md`](../CHANGELOG.md), and merge that change to `main`.
+   The command moves the `Unreleased` entries into a dated version and updates the comparison links.
+   Skip this step for a version with a prerelease suffix, such as `1.0.0-beta.1`, which uses the `Unreleased` entries as its notes and leaves them in place.
+   A plain version such as `1.0.0` always needs this step, even when you mark its GitHub Release as a prerelease.
+3. Run [Release](../.github/workflows/release.yml) via `workflow_dispatch` with the version number (for example `1.0.0`), or push tag `v1.0.0`.
+   The `release` job runs on `xcode-27`, stops at once if `CHANGELOG.md` has no entries for the version, builds `Miri.app` and `miri-engine` in release mode without `miri-developer`, signs the app bundle with hardened runtime and timestamps, packages and signs the branded DMG with a timestamp via [`scripts/package-dmg.sh`](../scripts/package-dmg.sh), notarizes and staples the DMG, runs Gatekeeper checks and release selftests, signs the DMG for Sparkle, and creates a Draft GitHub Release with the version's `CHANGELOG.md` entries via [`scripts/changelog.py`](../scripts/changelog.py).
+4. Review the Draft GitHub Release notes against the built artifact.
+   Make any correction in `CHANGELOG.md` first, then copy it into the draft.
+5. Publish the GitHub Release.
    Publishing a non-prerelease release triggers [Publish Release](../.github/workflows/publish-release.yml), which verifies the DMG checksum, uploads the immutable DMG and `.sha256` to Cloudflare R2, updates `latest/Miri.dmg` (served at `https://releases.miriwm.app/latest/Miri.dmg` with a versioned `Content-Disposition` filename) and `appcast.xml` via [`scripts/generate-appcast.py`](../scripts/generate-appcast.py), and syncs `Casks/miri.rb` in `samanyudas/homebrew-tap` via [`scripts/render-homebrew-cask.py`](../scripts/render-homebrew-cask.py).
-   Publishing or editing a non-prerelease release also triggers [Update Changelog](../.github/workflows/changelog.yml), which regenerates [`CHANGELOG.md`](../CHANGELOG.md) from the published release bodies alone so GitHub Releases, Sparkle notes, and `CHANGELOG.md` stay aligned.
    Prereleases (versions containing `-` or runs with `prerelease` enabled) skip [Publish Release](../.github/workflows/publish-release.yml).
    [Publish Release](../.github/workflows/publish-release.yml) refuses any tag that does not match the latest published stable release, and Sam can rerun it by hand via `workflow_dispatch` with a `tag` input.
    A duplicate tag push after publication is skipped automatically by the `decide` job in [Release](../.github/workflows/release.yml).
