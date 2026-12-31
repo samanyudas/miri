@@ -114,6 +114,13 @@ These references link the pull request to the issue without changing its status.
 Use issue references rather than GitHub closing keywords such as `Closes`, `Fixes`, or `Resolves`.
 Closing keywords close the issue on merge before an agent verifies the landed change.
 
+### Changes to existing checks
+
+Tests, invariants, and proofs define what correct means, so a weaker one can let a broken change pass.
+Keep a change to existing checks out of a refactoring or feature pull request, unless the new behavior requires it.
+In the description, list each assertion, invariant, proof, or test condition that the pull request removes or loosens, and say why Miri no longer needs it.
+If it removes or loosens none, a test cleanup says so.
+
 ## Review and merge
 
 Sam can read the diff and the verification evidence of any pull request.
