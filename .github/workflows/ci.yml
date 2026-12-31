@@ -353,9 +353,9 @@ jobs:
             .build
             !.build/app
             !.build/*.dmg
-          key: v1-swift-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'assets/AppIcon-Developer.icon/**') }}
+          key: v2-swift-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'scripts/swift-debug.sh', 'Sources/**/*.swift', 'assets/AppIcon-Developer.icon/**') }}
           restore-keys: |
-            v1-swift-app-${{ runner.os }}-${{ runner.arch }}-
+            v2-swift-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Pin Paneru timestamps and revision
         id: paneru
         uses: ./.github/actions/pin-paneru

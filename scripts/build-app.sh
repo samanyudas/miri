@@ -87,12 +87,12 @@ fi
 # The linker reads the SDK version only from -isysroot or SDKROOT, and swift build passes neither to it.
 # Without -isysroot it records the minimum macOS version as the SDK, and newer macOS then runs Miri in a compatibility mode.
 # Build the Swift app and Rust engine concurrently; they are independent until bundling below.
-sdk=$(xcrun --sdk macosx --show-sdk-path)
 swift_log=$(mktemp)
 cargo_log=$(mktemp)
 trap 'rm -f "$swift_log" "$cargo_log"' EXIT
 
 if $release; then
+    sdk=$(xcrun --sdk macosx --show-sdk-path)
     swift build -c release -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
     swift_pid=$!
     env -u CARGO_BUILD_TARGET cargo build --release --manifest-path vendor/paneru/Cargo.toml \
@@ -107,7 +107,7 @@ else
     # compilation for local rebuilds; CARGO_INCREMENTAL=0 still overrides it in CI and low-disk runs.
     dev_engine_debug="${CARGO_PROFILE_FAST_RELEASE_DEBUG:-${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}}"
     dev_engine_incremental="${CARGO_PROFILE_FAST_RELEASE_INCREMENTAL:-true}"
-    swift build -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk" >"$swift_log" 2>&1 &
+    scripts/swift-debug.sh build >"$swift_log" 2>&1 &
     swift_pid=$!
     if [[ -n "$prebuilt_engine" ]]; then
         printf 'Using prebuilt developer engine: %s\n' "$prebuilt_engine" >"$cargo_log"

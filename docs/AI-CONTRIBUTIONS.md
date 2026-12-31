@@ -36,7 +36,7 @@ Repeat checks when inputs change or when the task requires independent verificat
   If a command waits for a lock, check the active job before starting another copy.
 - Stagger cold builds across worktrees when memory is tight.
   For example, `CARGO_BUILD_JOBS=2 make engine-test` limits Cargo to two jobs.
-  For a focused Swift check, use `swift test --jobs 2 --filter MiriCorePropertyTests`.
+  For a focused Swift check, use `scripts/swift-debug.sh test --jobs 2 --filter MiriCorePropertyTests`.
   These limits apply to compilation.
   They can increase elapsed time.
 - Keep large test logs outside the conversation.

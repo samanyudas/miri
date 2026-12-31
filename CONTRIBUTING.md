@@ -82,6 +82,10 @@ Changing this setting recompiles the affected crates.
 It never establishes which permission entry controls the engine.
 Proving permission attribution on a signed bundle requires manually toggling Miri in **System Settings > Privacy & Security** and comparing before-and-after checks.
 
+For a focused test that reuses the local debug build, run `scripts/swift-debug.sh test --filter MiriCorePropertyTests`.
+The helper keeps the same SDK and localization flags as `make strings`, `make build` and `make swift-test`.
+A plain `swift test` can recompile unchanged files when these flags differ.
+
 Interface text goes through the string catalog in `Localization/`.
 Pass text to a `String` parameter as `String(localized: "...")`, because SwiftUI localizes only literals that it receives directly, such as in `Text("...")`.
 Run `make strings-update` after you add or change interface text, and commit the catalog with the code.

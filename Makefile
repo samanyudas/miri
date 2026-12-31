@@ -74,7 +74,7 @@ test: swift-test engine-test
 
 swift-test:
 	scripts/fetch-sparkle.sh
-	swift test
+	scripts/swift-debug.sh test
 
 engine-test:
 	env -u CARGO_BUILD_TARGET cargo test $(ENGINE)

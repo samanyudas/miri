@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import tomllib
 import unittest
 
@@ -51,7 +52,11 @@ class BuildAppProfileTests(unittest.TestCase):
         self.assertIn("--features miri-developer", compile_dev)
         self.assertIn('CARGO_PROFILE_FAST_RELEASE_DEBUG="$dev_engine_debug"', compile_dev)
         self.assertIn('CARGO_PROFILE_FAST_RELEASE_INCREMENTAL="$dev_engine_incremental"', compile_dev)
-        self.assertIn("swift build -Xswiftc", compile_dev)
+        self.assertIn("scripts/swift-debug.sh build", compile_dev)
+        debug = (ROOT / "scripts/swift-debug.sh").read_text(encoding="utf-8")
+        self.assertIn('exec swift "$@"', debug)
+        self.assertIn('-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$sdk"', debug)
+        self.assertNotIn("-c release", debug)
         self.assertNotIn("swift build -c release", compile_dev)
         self.assertIn('bin=$(swift build --show-bin-path)', bundle_dev)
         self.assertIn('engine_bin="vendor/paneru/target/fast-release/paneru"', bundle_dev)
@@ -75,6 +80,31 @@ class BuildAppProfileTests(unittest.TestCase):
         self.assertIn('[[ "$(lipo -archs "$bundle/Contents/Resources/bin/miri")" == arm64 ]]', script)
         self.assertIn('codesign "${sign_flags[@]}" --identifier "$cli_id" "$bundle/Contents/Resources/bin/miri"', script)
         self.assertIn('codesign --verify --strict --verbose=2 "$bundle/Contents/Resources/bin/miri"', script)
+
+    def test_debug_build_test_and_extraction_share_compiler_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            helper = scripts / "swift-debug.sh"
+            helper.write_bytes((ROOT / "scripts/swift-debug.sh").read_bytes())
+            for tool, cmd in (("xcrun", "echo '/test SDK'"), ("swift", 'printf "%s\\n" "$@"')):
+                path = root / tool
+                path.write_text(f"#!/bin/bash\n{cmd}\n", encoding="utf-8")
+                path.chmod(0o755)
+            env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
+            flags = []
+            for args in (["build"], ["test"], ["build", "--product", "Miri"]):
+                output = subprocess.check_output(["bash", str(helper), *args], env=env, text=True).splitlines()
+                self.assertEqual(output[:len(args)], args)
+                flags.append(output[len(args):])
+            self.assertEqual(flags[0], flags[1])
+            self.assertEqual(flags[0], flags[2])
+            self.assertIn("/test SDK", flags[0])
+            self.assertIn("-emit-localized-strings", flags[0])
+            self.assertIn("-emit-localized-strings-path", flags[0])
+            self.assertEqual(Path(flags[0][-1]).resolve(), (root / ".build/stringsdata").resolve())
+            self.assertTrue((root / ".build/stringsdata").is_dir())
 
     def test_dev_engine_env_precedence(self):
         script = BUILD_APP.read_text(encoding="utf-8")
@@ -148,7 +178,8 @@ class BuildAppProfileTests(unittest.TestCase):
         app_job = job_block(workflow, "app")
         self.assertIn("key: v1-paneru-bin-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.xcode }}-", app_job)
         self.assertIn("key: v3-paneru-crate-app-${{ runner.os }}-${{ runner.arch }}-${{ steps.paneru.outputs.xcode }}-", app_job)
-        self.assertIn("key: v1-swift-app-", app_job)
+        self.assertRegex(app_job, r"key: v2-swift-app-.*hashFiles[(].*'scripts/swift-debug[.]sh'")
+        self.assertIn("            v2-swift-app-${{ runner.os }}-${{ runner.arch }}-", app_job)
         self.assertIn("scripts/build-app.sh --prebuilt-engine vendor/paneru/target/fast-release/paneru", app_job)
         self.assertIn("scripts/doctor.sh native --no-rust", app_job)
         self.assertIn("MIRI_PREBUILT_ENGINE:", app_job)
