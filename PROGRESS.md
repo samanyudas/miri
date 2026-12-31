@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `chore/keep-a-changelog`
+Updated: 2026-12-31 on branch `fix/pin-crash-fixes`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **31 Dec 2026 (`fix/pin-crash-fixes`, engine `535ec5a1`):** Pinned the engine with a test that crashes and restarts it at random moments, and the four faults it led to.
+  [paneru#310](https://github.com/samanyudas/paneru/pull/310) finds windows when the screen locks during the start, and restores late or moved windows to the desktop they are in.
+  [paneru#311](https://github.com/samanyudas/paneru/pull/311) recognizes a window that is in full screen when the engine starts.
 - **31 Dec 2026 (`chore/keep-a-changelog`):** Moved [CHANGELOG.md](CHANGELOG.md) to Keep a Changelog 2.0.0 and made it the source of release notes.
   Filled `Unreleased` with the user-visible work merged since v0.1.6.
   Replaced the generator and its workflow with `scripts/changelog.py`.
@@ -38,9 +41,6 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Next
 
-Draft [paneru#310](https://github.com/samanyudas/paneru/pull/310) adds an engine-crash test and two fixes, and waits for Sam's decision.
-It also names an open gap: an engine that starts while an app is in full screen gives that Space an ordinary strip.
-
 Upstream Paneru [#505](https://github.com/karinushka/paneru/pull/505) remains open and is mergeable at `30e37091` after merging upstream `testing`.
 
 Each phase lands as its own PR or PRs.
@@ -62,6 +62,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   Developer ID signing, Apple notarization, Cloudflare R2 release hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap` are live.
 
 ## Last verification
+
+- **31 Dec 2026 (`fix/pin-crash-fixes`, engine `535ec5a1`):** A live `verify-miri` run on the built-in and the external display kept a full-screen test window in full screen across a Miri restart and a move shortcut, and tiled it on the shown desktop after it left full screen.
+  Split View, an app that hangs during the start, and a screen lock during the start have no live check.
 
 - **31 Dec 2026 (`chore/keep-a-changelog`):** Every `make pre-push` stage passed.
   A trial `0.1.7` release on a scratch copy moved the `Unreleased` entries, and its Sparkle notes rendered all 24 entries without PR links.
