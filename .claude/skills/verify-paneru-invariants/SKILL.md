@@ -1,12 +1,14 @@
 ---
 name: verify-paneru-invariants
-description: Model-check Paneru focus history, async window writer, capture access, resize-cover morph, and swipe/settling invariants with TLA+ when changing vendor/paneru focus, window_writer, capture/overview, strip_cover/resize, or scroll/input code.
+description: Model-check Paneru focus history, async window writer, capture access, resize-cover morph, swipe/settling, virtual desktops, the overview desktop bar, and gesture routing with TLA+ when changing vendor/paneru focus, window_writer, capture/overview, strip_cover/resize, scroll/input, or virtual desktop code.
 ---
 
 # Verify Paneru invariants
 
 Unit tests check the sequences of events someone wrote down.
-This check runs TLC over five TLA+ state-machine models of Paneru's core Rust subsystems (focus history, async window writes, Screen Recording capture access, resize-cover morphing, and continuous swipe/settling) and verifies every invariant, liveness property, and negative mutant.
+This check runs TLC over eight TLA+ state-machine models and verifies every invariant, step property, liveness property, and negative mutant.
+Five models follow Paneru's core Rust subsystems (focus history, async window writes, Screen Recording capture access, resize-cover morphing, and continuous swipe/settling).
+Three models are [specifications for virtual desktops](#the-virtual-desktop-specifications), written from Sam's decisions before the code.
 
 ## Run it
 
@@ -16,7 +18,10 @@ From the repository root:
 make verify-paneru-invariants
 ```
 
-It runs `python3 scripts/verify-paneru-invariants.py` and takes about 12 seconds after the first run.
+It runs `python3 scripts/verify-paneru-invariants.py` with one TLC process per core.
+When other agents or a person use the Mac, run `PYTHON_CPU_COUNT=4 nice -n 15 make verify-paneru-invariants`.
+On an M3 MacBook Air that took 99 seconds while another agent worked there.
+CI splits the models over two shards, which took 78 and 98 seconds there in the same way, and the longest single TLC run took 55 of its 120 seconds.
 It reuses the pinned TLC 1.7.4 jar and Temurin 21 Java runtime cached in `~/.cache/miri/verification` by `scripts/tlc_runner.py`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later binary and `tla2tools.jar` instead.
 
@@ -28,7 +33,7 @@ python3 scripts/verify-paneru-invariants.py --traces
 
 The script's exit status:
 
-- `0`: every rule and mutant across all five models gives its expected result.
+- `0`: every rule and mutant across all eight models gives its expected result.
 - `1`: at least one rule or mutant gives an `UNEXPECTED` result.
   Read [Read the result](#read-the-result).
 - `2`: a tool or TLC run failed, or TLC ran longer than 120 seconds.
@@ -43,6 +48,9 @@ The script's exit status:
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 12,504 | 9 invariants (2 known findings), 1 liveness property | 15 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 261 | 1 invariant, 1 liveness property | 5 |
+| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 222,960 | 9 invariants, 4 liveness properties | 47 |
+| `overview` | `verification/overview/Overview.tla` | 482,652 | 8 invariants, 1 liveness property | 23 |
+| `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 321,466 | 7 invariants, 2 step properties, 2 liveness properties | 26 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -156,6 +164,207 @@ stateDiagram-v2
 
 Mutants: `drop_held_fingers_timeout` (`SettlingEventuallyIdle`), `wedge_settle_ease` (`SettlingEventuallyIdle`), `keep_manual_offset_on_swipe` (`NoOvershootOrDriftOnCancel`), `orphan_cover_swipe_on_cancel` (`NoOvershootOrDriftOnCancel`), `keep_scrolling_on_keyboard_reposition` (`NoOvershootOrDriftOnCancel`).
 
+## The virtual desktop specifications
+
+`virtual-desktops`, `overview`, and `gesture-arbitration` specify the feature in [#852](https://github.com/samanyudas/miri/issues/852).
+A spec agent wrote them from Sam's decisions before anyone wrote the code.
+The agent that writes the code must not edit them, and only Sam can approve weakening or deleting a rule.
+
+Each state has separate fields for what the user asked for, what macOS and the apps really show, what Miri remembers, and what the disk holds.
+A rule compares these fields.
+No field exists only to record that something went wrong.
+A user action reads only what the user sees or does, and a rule never takes what it expects from Miri's own fields.
+To check this after a change, make a copy in which Miri ignores one user action, and confirm that a rule breaks.
+
+### Decisions
+
+| Id | Decision |
+| --- | --- |
+| D1 | Coming back to a desktop shows the same column, focused, at the same place. |
+| D2 | A four-finger swipe never moves the strip, also at the first or last desktop. Only three fingers move it. |
+| D3 | A window that enters full screen opens directly right of the desktop it came from, and switching reaches it and leaves it. After that the user can drag its slot anywhere in the bar. |
+| D4 | The overview works on a full-screen window. It shows only that window's card, and every pill of the desktop bar and every swipe works from there. |
+| D5 | Nothing of a hidden desktop shows on the current desktop, also when the current one is empty. |
+| D6 | A slide goes in the direction that the bar shows, also to and from a full-screen window. |
+| D7 | A setting turns the desktop animation off, and then a four-finger swipe switches without a slide. Users reorder the bar by dragging any slot. |
+| D8 | A double-click renames a desktop. |
+| D9 | Users add desktops in the overview, and drag a window from one desktop to another. |
+| D10 | The overview stays open when the desktop changes, and shows the new desktop's windows. |
+| D11 | After a switch from full screen, a shield hides the display for about 110 ms. Miri checks the windows at +80 ms, parks strays again under the shield, then lifts it. |
+| D12 | Empty desktops stay open. A window already in full screen when Miri starts sits after Desktop 1, or in its saved place. |
+| D13 | Each display switches on its own. A swipe moves the display under the pointer, and a shortcut moves the focused display. |
+| D14 | Shortcuts work from the first day. The four-finger swipe is off until the user turns it on, with a clash check. |
+| D15 | Stopping, quitting, or a crash returns every window to its display. Desktops, also empty ones, and the active desktop of each display survive restarts, sleep, and display changes. |
+| D16 | Rules check real state, not flags that only the bug sets. |
+
+### Details that follow from the tested prototype
+
+On 31 December 2026 Sam decided to "Keep everything you already tested, rebuilt cleanly on main".
+These details come from that prototype and from his answers of that day, and the models check them.
+
+- The windows of a closed desktop go to the end of the strip of the desktop on its left, or on its right when it was the first one.
+  They keep their order.
+- A window that the user sends to another desktop goes to the right end of that strip.
+- The last desktop cannot be closed.
+- When the focused window leaves a desktop and the user stays, the neighbour on its left gets the focus, or the one on its right when there is none on the left.
+  It is not the column that slides into the free place.
+- While a display is gone, its desktops sit at the end of the bar of the remaining display.
+  The empty ones are there too.
+  They return when the display is back.
+- The bar is one list of desktops and full-screen windows.
+  Dragging a slot moves only that slot, and its place is saved.
+- A window that leaves full screen returns to the desktop it came from, wherever its slot was.
+- A full-screen window that Miri has never seen gets a slot right of the first desktop, and returns there.
+- On an empty desktop, no window has the keyboard.
+- When the user closes a desktop, its full-screen windows keep their slots, and belong to the desktop that takes the other windows.
+- When a second window of the same desktop enters full screen, its slot opens directly right of the desktop, before the slot of the first one.
+- The shield lifts on time, also when an app is slow.
+
+The prototype does two of these differently: it moves the slot when its desktop closes, and it puts the second full-screen window after the first one.
+The coordinating agent chose the behavior above on 31 December 2026, so the new code must not copy the prototype there.
+
+### Status
+
+"PR" is the pull request that must make the rule true, in the split 2a, 2b, 2c, 3a, 3b, 4, 5 agreed for [#852](https://github.com/samanyudas/miri/issues/852).
+After each pull request, a fresh spec agent checks the code against the rules and updates this table.
+
+| Rule | PR | Status |
+| --- | --- | --- |
+| `NoHiddenWindowShows` | 4, see below | not built yet |
+| `TheDesktopIsAsYouLeftIt` | 2b | not built yet |
+| `KeyboardIsWhereTheUserIs` | 2b | not built yet |
+| `EachDisplayShowsItsSlot` | 2b, and 2c after a restart or a display change | not built yet |
+| `FullScreenSlotsStayWhereYouPutThem` | 2b, 2c after a restart or a display change, and 3b after a drag | not built yet |
+| `DesktopsStayUntilClosed` | 2b, and 2c after a restart or a display change | not built yet |
+| `DesktopsKeepTheUsersOrder` | 2b, and 2c after a restart or a display change | not built yet |
+| `EveryWindowIsOnItsDesktop` | 2b, and 2c after a restart or a display change | not built yet |
+| `StoppedMeansEverythingIsBack` | 2b | not built yet |
+| `TheScreenBecomesRight` | 2b without the shield, and 4 with it | not built yet |
+| `EveryWindowComesBack` | 2b | not built yet |
+| `HiddenWindowsAreLeftAlone` | 2b | not built yet |
+| `ChangesReachTheDisk` | 2c | not built yet |
+| `OverviewShowsWhereYouAre` | 3a, and 3b after a card drop | not built yet |
+| `OverviewStaysUntilYouLeave` | 3a | not built yet |
+| `YouAreWhereYouWentTo` | 3a | not built yet |
+| `KeyboardIsOnYourWindow` | 3a, and 3b after a card drop | not built yet |
+| `ADroppedCardLandsThere` | 3b | not built yet |
+| `ACardInHandNeedsTheOverview` | 3b | not built yet |
+| `NamesStayWithTheirDesktop` | 3b | not built yet |
+| `BarIsTheUsersBar` | 3a, and 3b after a reorder | not built yet |
+| `TheOverviewCatchesUp` | 3a | not built yet |
+| `FourFingersNeverMoveTheStrip` | 2a | not built yet |
+| `ThreeFingersMoveTheStrip` | 2a | not built yet |
+| `EachDisplayIsWhereYouSentIt` | 2b | not built yet |
+| `FourFingersAreOffUntilYouTurnThemOn` | 2a for "off by default", and 4 and 5 for "until you turn them on" | not built yet |
+| `OnlyFourFingersMoveTheDesktops` | 4 | not built yet |
+| `DesktopsFollowYourFingers` | 4 | not built yet |
+| `SlidesFollowTheBar` | 4 | not built yet |
+| `ShortcutsSlide` | 4 | not built yet |
+| `NoSlideWhenAnimationIsOff` | 4 | not built yet |
+| `EveryMotionEnds` | 2a for the strip, and 4 for the desktops | not built yet |
+| `TheClashIsNamed` | 5 | not built yet |
+
+`NoHiddenWindowShows` needs the shield, which arrives in PR 4.
+PR 2b must already look at the windows at +80 ms after a full-screen Space goes away, and park strays again, without the shield.
+Until PR 4, a browser window of a hidden desktop can flash during that time.
+TLC confirms that every other `virtual-desktops` rule holds without the shield: all of them pass with `Mutant = "no_shield"`.
+
+### Timing assumptions
+
+The code must make these true, or the rules that name them do not hold.
+Measure each one on the real product.
+
+| Id | Assumption | Used by |
+| --- | --- | --- |
+| T1 | Miri raises the shield before a browser can move a window after the Space change. | `NoHiddenWindowShows` |
+| T2 | A prompt browser moves its parked windows within 48 ms of the Space change, so before the check at +80 ms. | `NoHiddenWindowShows` |
+| T3 | A prompt app answers a frame write within the 30 ms between the check and the lift. | `NoHiddenWindowShows` |
+| T4 | A focus report that macOS sends by itself comes while the switch is still under way. A later report is a choice of the user, such as Command-Tab. | `KeyboardIsWhereTheUserIs` |
+| T5 | macOS removes the shield when the engine process dies. | `StoppedMeansEverythingIsBack` |
+| G1 | macOS reports all four fingers at least once before the hand lifts. | `FourFingersNeverMoveTheStrip` |
+| G2 | A false "all fingers gone" report is shorter than the pause after which Miri ends a swipe, and a person's next swipe starts after that pause. | `FourFingersNeverMoveTheStrip` |
+| G3 | Miri can recognize the scroll events that macOS sends for a four-finger swipe. | `FourFingersNeverMoveTheStrip` |
+
+When an app breaks T2 or T3, `TheScreenBecomesRight` still holds: Miri finds the window later and parks it again.
+
+### `virtual-desktops` (`VirtualDesktops.tla`)
+
+Models switching, parking, the shield and its clock, full-screen slots, the order of the bar, stop, crash and rescue, the saved desktops, and display changes.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Settled
+    Settled --> Moving: Switch between two desktops
+    Moving --> Settled: Every window answered
+    Settled --> Asking: Switch between a desktop and a full-screen window
+    Asking --> Moving: macOS shows the full-screen Space
+    Asking --> Shield0: macOS shows the desktop Space (+0 ms)
+    Shield0 --> Shield1: +48 ms, a browser can have moved its windows
+    Shield1 --> Shield2: +80 ms, check and park again
+    Shield2 --> Settled: +110 ms, the shield lifts
+    Asking --> Shield0: User turns back while the shield is up
+    Settled --> Rescue: Stop, quit, or crash, from every state
+    Rescue --> Stopped: Every window is on screen
+    Stopped --> Settled: Start with the saved desktops
+```
+
+| Rule | It means |
+| --- | --- |
+| `NoHiddenWindowShows` | The user never sees a window of a hidden desktop, except while an ordinary switch is still moving windows (D5, D11). |
+| `TheDesktopIsAsYouLeftIt` | A settled desktop shows all its windows at the scroll position the user left (D1, D9). |
+| `KeyboardIsWhereTheUserIs` | The keyboard is on the column the user left there, on the full-screen window, or on nothing when the desktop is empty. When that column left the desktop, it is on the neighbour on the left, or else on the right (D1, D5). |
+| `EachDisplayShowsItsSlot` | A settled display shows the slot the user last went to on that display (D1, D3, D13, D15). |
+| `FullScreenSlotsStayWhereYouPutThem` | The bar is one list in the user's order, with one slot for each full-screen window. A slot opens right of its desktop, or of the first desktop when Miri has never seen the window, and moves only when the user drags it (D3, D7, D12, D15). |
+| `DesktopsStayUntilClosed` | A desktop exists until the user closes it, also when it is empty, and also while its display is gone (D12, D15). |
+| `DesktopsKeepTheUsersOrder` | The desktops are in the order the user gave them. While a display is gone, its desktops come last in the other bar (D7, D15). |
+| `EveryWindowIsOnItsDesktop` | Every window is on the desktop the user put it on, with the columns in the user's order, and that desktop is in the bar of a connected display. The windows of a closed desktop are at the end of the strip on its left, or on its right for the first desktop, and a sent window is at the right end. A window that left full screen is on the desktop it came from (D7, D9, D15). |
+| `StoppedMeansEverythingIsBack` | When Miri has stopped for any reason, every window is on screen on its display, and no shield is left (D15). |
+| `TheScreenBecomesRight` | Also with slow apps and refused writes, the shield lifts and the display ends up right (D5, D11, D15). |
+| `EveryWindowComesBack` | A stop or a rescue always finishes (D15). |
+| `HiddenWindowsAreLeftAlone` | Miri does not write again and again to a parked window that macOS holds a little higher (D5, D16). |
+| `ChangesReachTheDisk` | A change to the desktops is saved while Miri runs, not only at quit (D15). |
+
+Mutants: `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_desktop_1` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
+
+### `overview` (`Overview.tla`)
+
+Models the cards, the pills of the desktop bar, clicks, swipes, card drags, additions, reordering, and names, on desktops and on a full-screen Space.
+
+| Rule | It means |
+| --- | --- |
+| `OverviewShowsWhereYouAre` | The open overview is drawn on the current Space and shows exactly the windows of the current slot. For a full-screen window that is only its own card. It always draws the whole desktop bar, also there (D4, D5, D10). |
+| `OverviewStaysUntilYouLeave` | Only the user closes the overview (D10). |
+| `YouAreWhereYouWentTo` | Every click and swipe arrives, also a click on a pill from a full-screen Space, and nothing but the user changes the desktop (D1, D4, D10). |
+| `KeyboardIsOnYourWindow` | After the overview closes, the keyboard is on the clicked window, or on the one the user left there. When that one was dropped on another desktop, it is on its neighbour (D1, D4). |
+| `ADroppedCardLandsThere` | A dropped card moves that window to that desktop, and moves nothing else (D9). |
+| `ACardInHandNeedsTheOverview` | Closing the overview leaves no card in hand (D9). |
+| `NamesStayWithTheirDesktop` | A name stays with its desktop, also when the bar changes while the user types (D8). |
+| `BarIsTheUsersBar` | The bar has the user's desktops and the full-screen window in the user's order (D3, D7, D9). |
+| `TheOverviewCatchesUp` | When macOS loses a request for a Space, Miri asks again and arrives (D4, D10). |
+
+Mutants: `panel_stays_behind` (`OverviewShowsWhereYouAre`), `empty_desktop_keeps_old_cards` (`OverviewShowsWhereYouAre`), `cards_not_refreshed_after_drop` (`OverviewShowsWhereYouAre`), `full_screen_shows_no_bar` (`OverviewShowsWhereYouAre`), `full_screen_pill_is_not_drawn` (`OverviewShowsWhereYouAre`), `close_on_space_change` (`OverviewStaysUntilYouLeave`), `close_on_empty_desktop` (`OverviewStaysUntilYouLeave`), `full_screen_ignores_clicks` (`YouAreWhereYouWentTo`), `full_screen_ignores_swipes` (`YouAreWhereYouWentTo`), `follow_focus_while_open` (`YouAreWhereYouWentTo`), `pill_click_by_position` (`YouAreWhereYouWentTo`), `close_keeps_old_focus` (`KeyboardIsOnYourWindow`), `click_focuses_the_remembered_window` (`KeyboardIsOnYourWindow`), `drop_focuses_the_first_column` (`KeyboardIsOnYourWindow`), `drop_by_position` (`ADroppedCardLandsThere`), `drop_sends_the_focused_window` (`ADroppedCardLandsThere`), `close_keeps_the_card_in_hand` (`ACardInHandNeedsTheOverview`), `name_by_position` (`NamesStayWithTheirDesktop`), `add_goes_after_the_current_desktop` (`BarIsTheUsersBar`), `reorder_skips_full_screen_pills` (`BarIsTheUsersBar`), `full_screen_pill_cannot_be_dragged` (`BarIsTheUsersBar`), `reorder_takes_full_screen_along` (`BarIsTheUsersBar`), `never_asks_again` (`TheOverviewCatchesUp`).
+
+### `gesture-arbitration` (`GestureArbitration.tla`)
+
+Models three against four fingers, uneven landing and lifting, both ends of the bar, two displays, the settings, and the direction of a slide.
+`swipe-settle` checks how one strip swipe tracks and settles, and has none of these.
+
+| Rule | It means |
+| --- | --- |
+| `FourFingersNeverMoveTheStrip` | Once macOS has reported four fingers, the strip is where three fingers last left it (D2). |
+| `ThreeFingersMoveTheStrip` | Three fingers do move the strip of the display under the pointer (D2). |
+| `EachDisplayIsWhereYouSentIt` | A swipe moves the display under the pointer by one slot, a shortcut moves the focused display, and nothing else changes (D2, D3, D13, D14). |
+| `FourFingersAreOffUntilYouTurnThemOn` | Four fingers move the desktops only while the user has the setting on (D14). |
+| `OnlyFourFingersMoveTheDesktops` | While the setting is off, fingers never displace a desktop on the display. While it is on, only four fingers do. A slide that is still running goes to its end (D2, D14). |
+| `DesktopsFollowYourFingers` | With the animation on, the desktops move as far as the fingers. Past either end they move less than the fingers, and never the other way (D2). |
+| `SlidesFollowTheBar` | The two slots in view lie side by side as in the bar (D6). |
+| `ShortcutsSlide` | With the animation on, a shortcut slides to its desktop and does not jump (D6, D7). |
+| `NoSlideWhenAnimationIsOff` | With the animation off, or Reduce Motion on, a desktop never leaves its place, also not under the fingers (D7). |
+| `EveryMotionEnds` | Every swipe and slide ends at rest, also when macOS never reports the lift (D2). |
+| `TheClashIsNamed` | While four fingers are on in Miri and in macOS, the settings page names the clash (D14). |
+
+Mutants: `tail_becomes_a_strip_swipe` (`FourFingersNeverMoveTheStrip`), `flicker_starts_a_new_swipe` (`FourFingersNeverMoveTheStrip`), `late_finger_keeps_the_strip_pulled` (`FourFingersNeverMoveTheStrip`), `momentum_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `edge_swipe_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `three_fingers_wait_forever` (`ThreeFingersMoveTheStrip`), `swipe_uses_the_focused_display` (`EachDisplayIsWhereYouSentIt`), `shortcut_uses_the_pointer` (`EachDisplayIsWhereYouSentIt`), `edge_swipe_wraps_around` (`EachDisplayIsWhereYouSentIt`), `swipe_only_catches_a_slide` (`EachDisplayIsWhereYouSentIt`), `swipe_needs_the_animation` (`EachDisplayIsWhereYouSentIt`), `ignores_the_setting` (`FourFingersAreOffUntilYouTurnThemOn`), `on_by_default` (`FourFingersAreOffUntilYouTurnThemOn`), `fingers_drag_while_turned_off` (`OnlyFourFingersMoveTheDesktops`), `three_fingers_drag_the_desktop_too` (`OnlyFourFingersMoveTheDesktops`), `catch_starts_from_rest` (`DesktopsFollowYourFingers`), `edge_gives_no_resistance` (`DesktopsFollowYourFingers`), `edge_gives_way_backwards` (`DesktopsFollowYourFingers`), `slide_uses_the_macos_space_order` (`SlidesFollowTheBar`), `finger_reveals_the_wrong_side` (`SlidesFollowTheBar`), `shortcut_never_slides` (`ShortcutsSlide`), `ignores_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `fingers_ignore_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `waits_for_the_lift_report` (`EveryMotionEnds`), `edge_stays_pulled` (`EveryMotionEnds`), `clash_is_checked_once` (`TheClashIsNamed`).
+
 ## Read the result
 
 Run with `--traces` to inspect the full state transitions for any unexpected break, or pass any spec and its checked-in `.cfg` file to the pstack `/statechart` skill (writing any view module in a scratch folder outside the repository).
@@ -173,6 +382,10 @@ When a rule breaks unexpectedly on `Mutant = "none"`, decide which kind of break
 A mutant that prints `UNEXPECTED ... holds` means the rule can no longer catch the regression that mutant represents, so the check is weaker than before.
 Find out why before proceeding.
 
+A break in one of the three virtual desktop specifications is a break of a decision by Sam.
+The code is wrong, or the decision has changed.
+Ask Sam before you change such a rule.
+
 ## Keep the models in step
 
 When you change Paneru focus history, async window-writer, capture-access, overview capture, resize-cover morph, or swipe/settling state transitions on `samanyudas/paneru` branch `miri/v0.6.1` (and repin `vendor/paneru/`):
@@ -188,6 +401,8 @@ Source revision last reviewed (`sync-commit`): `0d536b35dee497689db24e2ddad3e9ba
 
 ### Modeled code
 
+- `virtual-desktops`, `overview`, and `gesture-arbitration`: no source paths yet, because no code exists.
+  A fresh spec agent adds the paths, and checks the models against the code, when the code for [#852](https://github.com/samanyudas/miri/issues/852) lands.
 - `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
 - `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
 - `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/live.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, `vendor/paneru/crates/paneru-engine/src/slice_screen.rs`, and `vendor/paneru/crates/paneru-engine/src/screen_capture.rs` (`SliceAccess`, `CaptureAccess`, `CaptureEpoch`, `Overview::open`, `Overview::close`, `Overview::sync_previews`, `Overview::receive`, `Overview::follow`, `Overview::keeps_keyboard`, `Overview::reconcile`, `Session::follow_settings`, `Session::settle_scroll`, `Session::photograph`, `Session::set_live`, `Session::drop_photos`, `OverviewScreen::has_panel`, `OverviewScreenOS`, `Live::poll`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, `keep_cover_photos`, `refresh_configuration_trigger`, `PreflightCache`, `ShareableCache`, and `RecentPhotoCache`).
@@ -203,5 +418,22 @@ Source revision last reviewed (`sync-commit`): `0d536b35dee497689db24e2ddad3e9ba
   It does not yet model `ShareableCache` lookup coalescing across a config reload in `screen_capture.rs`, where a post-reload ask that joins an in-flight pre-reload lookup returning `Refused` could receive that refusal under the new epoch.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
 - `SwipeSettle.tla` abstracts wall-clock timeouts (`HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.
+- The three virtual desktop specifications have no code to compare with yet, so a pass says that the decisions fit together, not that Miri follows them.
+- `VirtualDesktops.tla` splits its traces into three worlds.
+  "switch" has one display, two desktops, up to three windows, and at most one full-screen window.
+  Its slow apps have two windows and no clicks or scrolling.
+  "displays" has two displays with two desktops and one window each, no full-screen windows, and only crashes, not clean stops.
+  "edit" has one display with up to three desktops, three windows, and two full-screen windows, instant writes, and 4 steps by the user or by accidents per trace (`MaxEdits`).
+- `VirtualDesktops.tla` does not cover: a full-screen window on a display that disconnects, bar edits while a display is gone or a switch is under way, a move to a desktop of another display, windows that open or close, a full-screen window that leaves full screen while Miri is not running, and a crash of the Mac app together with the engine.
+  It also leaves out a crash before Miri has saved a window for the first time, when that window is not in full screen.
+  It treats sleep, wake, and the lid as display changes.
+  It also uses the neighbour rule for the focus when a window enters full screen, or when the user goes along with a sent window.
+  It covers only the default of the "Keep empty desktops" setting, which is on.
+- `Overview.tla` has one display, two or three desktops, three windows, one of which goes in and out of full screen, and 2 drops, additions, reorders, or names per trace (`MaxEdits`).
+  The columns of a desktop always have the same order there, so `VirtualDesktops.tla` checks where they arrive.
+  It does not cover closing a desktop, desktop pictures, the look of the cards, keyboard navigation, VoiceOver, or how fast the overview changes.
+- `GestureArbitration.tla` has a fixed bar per display, whole and half desktop widths, two strip positions, and at most one display that slides while animation is on.
+  It does not check that a four-finger swipe slides on from where the fingers let go: a build that jumps to the new desktop at the lift passes, so the live test of PR 4 must show that slide.
+  It does not cover a resting palm, vertical swipes, the direction setting, slide speed and easing, or what macOS does with a swipe while its own four-finger gesture is still on.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.

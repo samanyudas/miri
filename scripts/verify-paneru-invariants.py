@@ -8,6 +8,7 @@ scripts/tlc_runner.py in ~/.cache/miri/verification.
 import argparse
 import concurrent.futures
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -150,16 +151,188 @@ MODELS = {
             ("keep_scrolling_on_keyboard_reposition", "breaks:NoOvershootOrDriftOnCancel"),
         ],
     },
+    "virtual-desktops": {
+        "spec": ROOT / "verification" / "virtual-desktops" / "VirtualDesktops.tla",
+        "invariants": [
+            "NoHiddenWindowShows",
+            "TheDesktopIsAsYouLeftIt",
+            "KeyboardIsWhereTheUserIs",
+            "EachDisplayShowsItsSlot",
+            "FullScreenSlotsStayWhereYouPutThem",
+            "DesktopsStayUntilClosed",
+            "DesktopsKeepTheUsersOrder",
+            "EveryWindowIsOnItsDesktop",
+            "StoppedMeansEverythingIsBack",
+        ],
+        "properties": [
+            "TheScreenBecomesRight",
+            "EveryWindowComesBack",
+            "HiddenWindowsAreLeftAlone",
+            "ChangesReachTheDisk",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("empty_desktop_skips_parking", "breaks:NoHiddenWindowShows"),
+            ("no_shield", "breaks:NoHiddenWindowShows"),
+            ("check_at_once", "breaks:NoHiddenWindowShows"),
+            ("lift_at_the_check", "breaks:NoHiddenWindowShows"),
+            ("background_exit_not_parked", "breaks:NoHiddenWindowShows"),
+            ("sent_window_not_parked", "breaks:NoHiddenWindowShows"),
+            ("recentre_on_return", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("adopt_focus_during_switch", "breaks:KeyboardIsWhereTheUserIs"),
+            ("click_lost_in_switch", "breaks:KeyboardIsWhereTheUserIs"),
+            ("empty_desktop_keeps_old_focus", "breaks:KeyboardIsWhereTheUserIs"),
+            ("focus_takes_the_next_column", "breaks:KeyboardIsWhereTheUserIs"),
+            ("leaving_full_screen_needs_a_window", "breaks:EachDisplayShowsItsSlot"),
+            ("exit_stays_on_last_desktop", "breaks:EachDisplayShowsItsSlot"),
+            ("switch_moves_every_display", "breaks:EachDisplayShowsItsSlot"),
+            ("start_shows_first_desktop", "breaks:EachDisplayShowsItsSlot"),
+            ("start_leaves_full_screen", "breaks:EachDisplayShowsItsSlot"),
+            ("reorder_keeps_active_position", "breaks:EachDisplayShowsItsSlot"),
+            ("full_screen_goes_to_the_end", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("reorder_takes_full_screen_along", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("full_screen_slot_cannot_be_dragged", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("start_ignores_full_screen", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("start_forgets_the_dragged_place", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("unknown_full_screen_goes_to_the_end", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("unknown_full_screen_goes_to_desktop_1", "breaks:FullScreenSlotsStayWhereYouPutThem"),
+            ("reap_empty_on_leave", "breaks:DesktopsStayUntilClosed"),
+            ("start_drops_empty_desktops", "breaks:DesktopsStayUntilClosed"),
+            ("unplug_forgets_empty_desktops", "breaks:DesktopsStayUntilClosed"),
+            ("unplugged_empty_desktop_is_hidden", "breaks:DesktopsStayUntilClosed"),
+            ("last_desktop_closes", "breaks:DesktopsStayUntilClosed"),
+            ("start_sorts_desktops", "breaks:DesktopsKeepTheUsersOrder"),
+            ("unplugged_desktops_go_first", "breaks:DesktopsKeepTheUsersOrder"),
+            ("close_drops_windows", "breaks:EveryWindowIsOnItsDesktop"),
+            ("close_sends_windows_right", "breaks:EveryWindowIsOnItsDesktop"),
+            ("closed_windows_go_first", "breaks:EveryWindowIsOnItsDesktop"),
+            ("sent_window_goes_first", "breaks:EveryWindowIsOnItsDesktop"),
+            ("exit_goes_to_the_desktop_beside_its_slot", "breaks:EveryWindowIsOnItsDesktop"),
+            ("reorder_keeps_home_position", "breaks:EveryWindowIsOnItsDesktop"),
+            ("stop_forgets_hidden_desktops", "breaks:StoppedMeansEverythingIsBack"),
+            ("rescue_trusts_the_screen", "breaks:StoppedMeansEverythingIsBack"),
+            ("rescue_uses_the_main_display", "breaks:StoppedMeansEverythingIsBack"),
+            ("no_second_look", "breaks:TheScreenBecomesRight"),
+            ("second_look_forgets_the_scroll", "breaks:TheScreenBecomesRight"),
+            ("shield_waits_for_every_app", "breaks:TheScreenBecomesRight"),
+            ("shield_loses_its_clock", "breaks:TheScreenBecomesRight"),
+            ("rescue_tries_once", "breaks:EveryWindowComesBack"),
+            ("fight_the_corner", "breaks:HiddenWindowsAreLeftAlone"),
+            ("save_only_on_quit", "breaks:ChangesReachTheDisk"),
+        ],
+    },
+    "overview": {
+        "spec": ROOT / "verification" / "overview" / "Overview.tla",
+        "invariants": [
+            "OverviewShowsWhereYouAre",
+            "OverviewStaysUntilYouLeave",
+            "YouAreWhereYouWentTo",
+            "KeyboardIsOnYourWindow",
+            "ADroppedCardLandsThere",
+            "ACardInHandNeedsTheOverview",
+            "NamesStayWithTheirDesktop",
+            "BarIsTheUsersBar",
+        ],
+        "properties": [
+            "TheOverviewCatchesUp",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("panel_stays_behind", "breaks:OverviewShowsWhereYouAre"),
+            ("empty_desktop_keeps_old_cards", "breaks:OverviewShowsWhereYouAre"),
+            ("cards_not_refreshed_after_drop", "breaks:OverviewShowsWhereYouAre"),
+            ("full_screen_shows_no_bar", "breaks:OverviewShowsWhereYouAre"),
+            ("full_screen_pill_is_not_drawn", "breaks:OverviewShowsWhereYouAre"),
+            ("close_on_space_change", "breaks:OverviewStaysUntilYouLeave"),
+            ("close_on_empty_desktop", "breaks:OverviewStaysUntilYouLeave"),
+            ("full_screen_ignores_clicks", "breaks:YouAreWhereYouWentTo"),
+            ("full_screen_ignores_swipes", "breaks:YouAreWhereYouWentTo"),
+            ("follow_focus_while_open", "breaks:YouAreWhereYouWentTo"),
+            ("pill_click_by_position", "breaks:YouAreWhereYouWentTo"),
+            ("close_keeps_old_focus", "breaks:KeyboardIsOnYourWindow"),
+            ("click_focuses_the_remembered_window", "breaks:KeyboardIsOnYourWindow"),
+            ("drop_focuses_the_first_column", "breaks:KeyboardIsOnYourWindow"),
+            ("drop_by_position", "breaks:ADroppedCardLandsThere"),
+            ("drop_sends_the_focused_window", "breaks:ADroppedCardLandsThere"),
+            ("close_keeps_the_card_in_hand", "breaks:ACardInHandNeedsTheOverview"),
+            ("name_by_position", "breaks:NamesStayWithTheirDesktop"),
+            ("add_goes_after_the_current_desktop", "breaks:BarIsTheUsersBar"),
+            ("reorder_skips_full_screen_pills", "breaks:BarIsTheUsersBar"),
+            ("full_screen_pill_cannot_be_dragged", "breaks:BarIsTheUsersBar"),
+            ("reorder_takes_full_screen_along", "breaks:BarIsTheUsersBar"),
+            ("never_asks_again", "breaks:TheOverviewCatchesUp"),
+        ],
+    },
+    "gesture-arbitration": {
+        "spec": ROOT / "verification" / "gesture-arbitration" / "GestureArbitration.tla",
+        "invariants": [
+            "FourFingersNeverMoveTheStrip",
+            "ThreeFingersMoveTheStrip",
+            "EachDisplayIsWhereYouSentIt",
+            "FourFingersAreOffUntilYouTurnThemOn",
+            "DesktopsFollowYourFingers",
+            "SlidesFollowTheBar",
+            "NoSlideWhenAnimationIsOff",
+        ],
+        "properties": [
+            "OnlyFourFingersMoveTheDesktops",
+            "ShortcutsSlide",
+            "EveryMotionEnds",
+            "TheClashIsNamed",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("tail_becomes_a_strip_swipe", "breaks:FourFingersNeverMoveTheStrip"),
+            ("flicker_starts_a_new_swipe", "breaks:FourFingersNeverMoveTheStrip"),
+            ("late_finger_keeps_the_strip_pulled", "breaks:FourFingersNeverMoveTheStrip"),
+            ("momentum_moves_the_strip", "breaks:FourFingersNeverMoveTheStrip"),
+            ("edge_swipe_moves_the_strip", "breaks:FourFingersNeverMoveTheStrip"),
+            ("three_fingers_wait_forever", "breaks:ThreeFingersMoveTheStrip"),
+            ("swipe_uses_the_focused_display", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("shortcut_uses_the_pointer", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("edge_swipe_wraps_around", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("swipe_only_catches_a_slide", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("swipe_needs_the_animation", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("ignores_the_setting", "breaks:FourFingersAreOffUntilYouTurnThemOn"),
+            ("on_by_default", "breaks:FourFingersAreOffUntilYouTurnThemOn"),
+            ("fingers_drag_while_turned_off", "breaks:OnlyFourFingersMoveTheDesktops"),
+            ("three_fingers_drag_the_desktop_too", "breaks:OnlyFourFingersMoveTheDesktops"),
+            ("catch_starts_from_rest", "breaks:DesktopsFollowYourFingers"),
+            ("edge_gives_no_resistance", "breaks:DesktopsFollowYourFingers"),
+            ("edge_gives_way_backwards", "breaks:DesktopsFollowYourFingers"),
+            ("slide_uses_the_macos_space_order", "breaks:SlidesFollowTheBar"),
+            ("finger_reveals_the_wrong_side", "breaks:SlidesFollowTheBar"),
+            ("shortcut_never_slides", "breaks:ShortcutsSlide"),
+            ("ignores_the_animation_setting", "breaks:NoSlideWhenAnimationIsOff"),
+            ("fingers_ignore_the_animation_setting", "breaks:NoSlideWhenAnimationIsOff"),
+            ("waits_for_the_lift_report", "breaks:EveryMotionEnds"),
+            ("edge_stays_pulled", "breaks:EveryMotionEnds"),
+            ("clash_is_checked_once", "breaks:TheClashIsNamed"),
+        ],
+    },
 }
 
-# Heaviest models first (cover-morph has 119k states, capture-access covers slice + cover + overview) so 2 shards balance well.
+# Alternates between the 2 CI shards: the 1st, 3rd, 5th, and 7th model go to shard 1.
+# virtual-desktops takes the most time, so its shard gets the three lightest models.
 HEAVY_MODELS_ORDER = (
-    "cover-morph",
+    "virtual-desktops",
+    "gesture-arbitration",
     "capture-access",
-    "window-writer",
-    "swipe-settle",
+    "overview",
     "focus-history",
+    "cover-morph",
+    "swipe-settle",
+    "window-writer",
 )
+
+
+# Specs with a large state graph and a liveness property, and the most TLC workers each may use.
+C2_SPEC_WORKERS = {
+    "CoverMorph.tla": 4,
+    "VirtualDesktops.tla": 2,
+    "Overview.tla": 2,
+    "GestureArbitration.tla": 2,
+}
 
 
 def select_models(shard: tuple[int, int] | None) -> list[str]:
@@ -181,11 +354,12 @@ def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) 
 def run_tlc_rules(
     java: str, jar: str, spec: Path, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
-    # CoverMorph explores 119k states with a liveness property; C2 + ParallelGC speeds it up cleanly.
-    use_c2 = mutant == "none" and bool(properties) and spec.name == "CoverMorph.tla"
+    # A liveness run can need the whole state graph, also for a mutant, and gains from C2 + ParallelGC.
+    # A run with only invariants usually stops early.
+    use_c2 = bool(properties) and spec.name in C2_SPEC_WORKERS
     jvm_flags = tlc_runner.C2_JVM_FLAGS if use_c2 else tlc_runner.JVM_FLAGS
-    workers = max(1, min(4, os.cpu_count() or 1)) if use_c2 else 1
-    return tlc_runner.run_tlc_rules(
+    workers = max(1, min(C2_SPEC_WORKERS[spec.name], os.cpu_count() or 1)) if use_c2 else 1
+    verdict, output = tlc_runner.run_tlc_rules(
         java,
         jar,
         spec,
@@ -196,6 +370,10 @@ def run_tlc_rules(
         jvm_flags=jvm_flags,
         workers=workers,
     )
+    # TLC has its own message for a property about single steps ([][...]_vars).
+    if verdict == "error" and re.search(r"Action property \w+ is violated", output):
+        return "breaks", output
+    return verdict, output
 
 
 def check_all_models(

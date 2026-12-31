@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `feat/overview-follow-up-809`
+Updated: 2026-12-31 on branch `spec/virtual-desktops`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -14,6 +14,9 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
 
 ## Done
 
+- **31 Dec 2026 (`spec/virtual-desktops`, [#852](https://github.com/samanyudas/miri/issues/852)):** Added the TLA+ rules for virtual desktops, the overview's desktop bar, and gesture routing, before any code.
+  The [skill](.claude/skills/verify-paneru-invariants/SKILL.md) holds Sam's decisions, the details that follow from them, and the pull request that must make each rule true.
+  No rule about desktops is built yet.
 - **31 Dec 2026 (`feat/overview-follow-up-809`, [#809](https://github.com/samanyudas/miri/issues/809), engine `3c8da9bf`):** Pinned the engine with the overview follow-up ([paneru#296](https://github.com/samanyudas/paneru/pull/296)).
   The overview keeps the selected card in the middle and stays open when a display goes to another desktop.
   It gets out of the way of full-screen apps, and shows pictures by default where Screen Recording is already allowed.
@@ -63,7 +66,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
    The local branch `proto/virtual-desktops-move3` is a read-only reference.
    - The overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)) is done, except for Sam's one hand check at the end of this list, which also closes #809.
-   - Next step: the rules for virtual desktops on `spec/virtual-desktops`, then PR 2a (gestures).
+   - Next step: PR 2a, which keeps three-finger and four-finger swipes apart in the engine.
    - Virtual desktops in the engine, with crash recovery and full-screen startup.
    - PR 3, the desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
      PR 3 should also look at two overview cases: it closes on both displays when it is opened on a full-screen app and a display goes to another one, and VoiceOver can press a card in the one moment a display goes to full screen.

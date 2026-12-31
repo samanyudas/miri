@@ -2,6 +2,7 @@ import importlib.util
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "verify-paneru-invariants.py"
 spec = importlib.util.spec_from_file_location("verify_paneru_invariants", SCRIPT)
@@ -198,6 +199,25 @@ s = [ writerAlive |-> FALSE,
             },
         )
 
+    def test_a_broken_step_property_is_a_break_and_not_an_error(self):
+        cfg = verify.MODELS["gesture-arbitration"]
+        rule = "OnlyFourFingersMoveTheDesktops"
+        for output, expected in (
+            (f"Error: Action property {rule} is violated.", "breaks"),
+            ("Error: Parsing or semantic analysis failed.", "error"),
+        ):
+            with mock.patch.object(verify.tlc_runner, "run_tlc_rules", return_value=("error", output)):
+                self.assertEqual(
+                    verify.run_tlc("java", "jar", cfg["spec"], rule, "PROPERTY", "none"), (expected, output)
+                )
+
+    def test_every_desktop_model_rule_has_a_mutant(self):
+        for name in ("virtual-desktops", "overview", "gesture-arbitration"):
+            cfg = verify.MODELS[name]
+            broken = {mode.split(":", 1)[1] for _, mode in cfg["mutants"]}
+            self.assertEqual(broken, set(cfg["invariants"] + cfg["properties"]), name)
+            self.assertEqual(cfg["findings_on_none"], set(), name)
+
     def test_capture_access_model_tracks_overview_refusal_findings(self):
         cfg = verify.MODELS["capture-access"]
         self.assertIn("NoOverviewCaptureAfterRefusal", cfg["invariants"])
@@ -221,6 +241,8 @@ s = [ writerAlive |-> FALSE,
         self.assertEqual(set(shard1) & set(shard2), set())
         # The two heaviest models (cover-morph and capture-access) must land on separate shards.
         self.assertNotEqual("cover-morph" in shard1, "capture-access" in shard1)
+        # So must the two virtual desktop specifications that take longest.
+        self.assertNotEqual("virtual-desktops" in shard1, "gesture-arbitration" in shard1)
 
 
 if __name__ == "__main__":

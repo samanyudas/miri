@@ -1,0 +1,411 @@
+-------------------------- MODULE GestureArbitration --------------------------
+(***************************************************************************)
+(* Which swipe or shortcut moves what, and how the desktops slide.         *)
+(* Two displays, each with its own bar of desktops and its own strip.      *)
+(*                                                                         *)
+(* This model is a specification.                                          *)
+(* It was written from Sam's decisions (D1 to D16 in the skill) before     *)
+(* the code existed, so its rules say what must hold, not what the code    *)
+(* does.                                                                   *)
+(*                                                                         *)
+(* SwipeSettle checks how one strip swipe tracks, coasts, and settles.     *)
+(* This model checks what SwipeSettle does not have: three against four    *)
+(* fingers, the bar of desktops with its two ends, two displays, the       *)
+(* setting, and the direction of a slide.                                  *)
+(*                                                                         *)
+(* The hand and the trackpad reports are two things.                       *)
+(* Four fingers never land or lift at the same instant, so macOS reports   *)
+(* three for a while, and it can report "all gone" in the middle.          *)
+(*                                                                         *)
+(* What the user did is taken from the fingers (`travel`, `push`) and from  *)
+(* what the user saw on the display, never from what Miri made of it.      *)
+(* Where a user action waits for Miri to finish, that only delays it, and  *)
+(* EveryMotionEnds says that the wait ends.                                *)
+(*                                                                         *)
+(* A displacement above 0 means: the current desktop is pushed to the      *)
+(* right, and the slot to its left in the bar comes into view.             *)
+(***************************************************************************)
+EXTENDS Integers, Sequences
+
+CONSTANT Mutant  \* "none" is the specification; every other value is one plausible coding mistake.
+
+Mutants == {
+  "none",
+  "tail_becomes_a_strip_swipe",
+  "flicker_starts_a_new_swipe",
+  "late_finger_keeps_the_strip_pulled",
+  "momentum_moves_the_strip",
+  "edge_swipe_moves_the_strip",
+  "three_fingers_wait_forever",
+  "swipe_uses_the_focused_display",
+  "shortcut_uses_the_pointer",
+  "edge_swipe_wraps_around",
+  "ignores_the_setting",
+  "swipe_only_catches_a_slide",
+  "swipe_needs_the_animation",
+  "on_by_default",
+  "fingers_drag_while_turned_off",
+  "three_fingers_drag_the_desktop_too",
+  "catch_starts_from_rest",
+  "edge_gives_no_resistance",
+  "edge_gives_way_backwards",
+  "slide_uses_the_macos_space_order",
+  "finger_reveals_the_wrong_side",
+  "ignores_the_animation_setting",
+  "shortcut_never_slides",
+  "fingers_ignore_the_animation_setting",
+  "waits_for_the_lift_report",
+  "edge_stays_pulled",
+  "clash_is_checked_once"
+}
+ASSUME Mutant \in Mutants
+
+Displays == {"A", "B"}
+\* The bar of each display. "video" is a full-screen window that came from Desktop 1 (D3).
+Bar == [x \in Displays |-> IF x = "A" THEN <<"d1", "video", "d2">> ELSE <<"d3", "d4">>]
+Slots == {"d1", "video", "d2", "d3", "d4"}
+Full == 2                         \* One whole desktop width, in half widths.
+StripEnd == 1                     \* Strip positions are 0 and 1.
+
+VARIABLE s
+vars == <<s>>
+
+Sign(n) == IF n > 0 THEN 1 ELSE IF n < 0 THEN -1 ELSE 0
+Abs(n) == IF n < 0 THEN -n ELSE n
+Clamp(n, lo, hi) == IF n < lo THEN lo ELSE IF n > hi THEN hi ELSE n
+IndexIn(x, slot) == CHOOSE i \in 1..Len(Bar[x]) : Bar[x][i] = slot
+
+\* The slot that comes into view when `slot` is pushed in direction g. "none" at the ends of the bar.
+Beside(x, slot, g) ==
+  LET i == IndexIn(x, slot) - g IN IF g # 0 /\ i \in 1..Len(Bar[x]) THEN Bar[x][i] ELSE "none"
+
+\* How far fingers must pull `slot` from its place to bring it to displacement off.
+\* At the ends of the bar the desktops give way one half width less than the fingers move.
+PullFor(x, slot, off) ==
+  IF off # 0 /\ Beside(x, slot, Sign(off)) = "none" THEN off + Sign(off) ELSE off
+
+Init ==
+  \E world \in {"swipes", "settings"}, animate, macFour \in BOOLEAN :
+    /\ world = "swipes" => ~macFour
+    /\ world = "settings" => ~animate
+    /\ s = [
+      \* "settings" checks only the two gesture settings, "swipes" everything else.
+      world |-> world,
+      \* The user.
+      uSlot |-> [x \in Displays |-> Bar[x][1]],
+      uStrip |-> [x \in Displays |-> 0],
+      uFour |-> FALSE,           \* The user turned the four-finger swipe on (D14: off at first).
+      animate |-> animate,       \* Desktop animation is on, and Reduce Motion is off (D7).
+      hand |-> 0,                \* Fingers that are really on the trackpad: 0, 3, or 4.
+      travel |-> 0,              \* How far the hand has moved since it came down.
+      push |-> 0,                \* How far four fingers have pulled the desktops, with the swipe turned on.
+                                 \* It starts from what the display showed when macOS first reported four.
+      go |-> FALSE,              \* The hand lifted past the halfway point, or with a quick flick.
+      pointer |-> "A",           \* The display under the pointer.
+      focused |-> "A",           \* The display with the keyboard.
+      \* macOS.
+      most |-> 0,                \* The most fingers macOS reported since the hand came down.
+      gone |-> FALSE,            \* The last report said that no finger is on the trackpad.
+      macFour |-> macFour,       \* The macOS gesture "Swipe between full-screen applications" uses four fingers.
+      \* Miri.
+      four |-> (Mutant = "on_by_default"),
+      warning |-> FALSE,         \* Settings > Gestures names the clash.
+      route |-> "none",          \* What this swipe moves: "none", "strip", "desktops", "nothing".
+      on |-> "A",                \* The display that this swipe moves.
+      drag |-> 0,                \* How far this swipe has pulled the desktops, as Miri counts it.
+      strip |-> [x \in Displays |-> 0],
+      pull |-> 0,                \* How far three fingers pull the strip right now.
+      \* What the display shows: the current slot, its displacement, and the other slot in view.
+      slot |-> [x \in Displays |-> Bar[x][1]],
+      off |-> [x \in Displays |-> 0],
+      other |-> [x \in Displays |-> "none"],
+      calm |-> FALSE
+       ]
+
+(***************************************************************************)
+(* The user                                                                *)
+(***************************************************************************)
+
+\* The model lets only one display at a time be out of its rest position.
+OtherAtRest(x) == \A y \in Displays \ {x} : s.off[y] = 0
+
+\* Three or four fingers come down. The swipe belongs to the display under the pointer (D13).
+\* A person's next swipe begins after the pause that ends the last one (assumption G2).
+HandDown(n) ==
+  /\ s.world = "swipes" /\ s.hand = 0 /\ s.route = "none"
+  /\ OtherAtRest(s.pointer)
+  /\ s' = [s EXCEPT !.hand = n, !.travel = 0, !.push = 0, !.go = FALSE, !.most = 0, !.gone = FALSE,
+                    !.on = IF Mutant = "swipe_uses_the_focused_display" /\ n = 4
+                           THEN s.focused ELSE s.pointer]
+
+\* The hand is lifted. macOS can forget to report it.
+\* Three fingers that moved take the strip one column on.
+\* Four fingers, when the swipe is turned on, take the display to the slot beside it, if there is one,
+\* with the animation on and off.
+\* Assumption G1: macOS reported all four fingers at least once.
+HandUp(go, reported) ==
+  /\ s.hand # 0 /\ s.most = s.hand
+  /\ go => s.push # 0
+  /\ LET x == s.pointer
+         beside == Beside(x, s.uSlot[x], Sign(s.push))
+         goes == s.hand = 4 /\ s.uFour /\ go /\ beside # "none"
+     IN s' = [s EXCEPT !.hand = 0, !.travel = 0, !.go = go, !.gone = reported,
+                       !.uSlot[x] = IF goes THEN beside ELSE @,
+                       !.uStrip[x] = IF s.hand = 3 THEN Clamp(@ - Sign(s.travel), 0, StripEnd) ELSE @]
+
+PointerMoves ==
+  /\ s.world = "swipes" /\ s.hand = 0 /\ s.route = "none"
+  /\ s' = [s EXCEPT !.pointer = IF @ = "A" THEN "B" ELSE "A"]
+
+\* The user turns the four-finger swipe on. Miri checks for a clash with macOS (D14).
+TurnOn ==
+  /\ ~s.uFour /\ s.hand = 0 /\ s.route = "none"
+  /\ s' = [s EXCEPT !.uFour = TRUE, !.four = TRUE, !.warning = s.macFour]
+
+\* The user turns it off, also in the middle of a swipe.
+TurnOff ==
+  /\ s.uFour /\ (s.hand # 0 \/ s.route = "none")
+  /\ s' = [s EXCEPT !.uFour = FALSE, !.four = FALSE, !.warning = FALSE, !.go = FALSE, !.push = 0,
+                    !.route = IF @ = "desktops" THEN "nothing" ELSE @]
+
+\* Miri shows `to` on display x without fingers. It slides in from the side where the bar has it (D6).
+SlideTo(t, x, to) ==
+  LET from == t.slot[x]
+      right == IF Mutant = "slide_uses_the_macos_space_order"
+               THEN to = "video" \/ (from # "video" /\ IndexIn(x, to) > IndexIn(x, from))
+               ELSE IndexIn(x, to) > IndexIn(x, from)
+      moves == (t.animate /\ Mutant # "shortcut_never_slides") \/ Mutant = "ignores_the_animation_setting"
+  IN [t EXCEPT !.slot[x] = to,
+               !.off[x] = IF moves THEN IF right THEN Full ELSE -Full ELSE 0,
+               !.other[x] = IF moves THEN from ELSE "none"]
+
+\* A shortcut goes to a slot of the focused display (D13), also while a slide is still running.
+Shortcut(to) ==
+  /\ LET x == s.focused
+         y == IF Mutant = "shortcut_uses_the_pointer" THEN s.pointer ELSE x
+     IN /\ to \in {Bar[x][i] : i \in 1..Len(Bar[x])} /\ to # s.uSlot[x]
+        /\ s.world = "swipes" /\ (s.route = "none" \/ (s.on # x /\ ~s.animate))
+        /\ OtherAtRest(x) \/ ~s.animate
+        /\ LET u == [s EXCEPT !.uSlot[x] = to]
+           IN s' = IF y = x THEN SlideTo(u, x, to)
+                   ELSE IF s.slot[y] = Bar[y][1] THEN SlideTo(u, y, Bar[y][2]) ELSE SlideTo(u, y, Bar[y][1])
+
+(***************************************************************************)
+(* macOS                                                                   *)
+(***************************************************************************)
+
+\* The desktops of display t.on, moved by the fingers.
+\* At the first and the last desktop there is nothing beside, so they give way less than the fingers move.
+\* With the animation off they stay at rest, and the switch comes when the hand lifts.
+Dragged(t) ==
+  LET x == t.on
+      want == Clamp(t.drag, -Full, Full)
+      beside == Beside(x, t.slot[x], Sign(want))
+      seen == IF Mutant = "finger_reveals_the_wrong_side" THEN Beside(x, t.slot[x], -Sign(want)) ELSE beside
+      off == IF beside # "none" \/ Mutant = "edge_gives_no_resistance" THEN want
+             ELSE IF Mutant = "edge_gives_way_backwards" THEN Sign(want) - want ELSE want - Sign(want)
+  IN IF ~t.animate /\ Mutant # "fingers_ignore_the_animation_setting" THEN t
+     ELSE [t EXCEPT !.off[x] = off, !.other[x] = IF off = 0 THEN "none" ELSE seen]
+
+\* Miri gets a report of n fingers that moved by m.
+\* The first report of four fingers decides the swipe, for as long as the hand is down.
+Report(n, m) ==
+  /\ s.hand # 0
+  /\ n = s.hand \/ (n = 3 /\ s.hand = 4)
+  /\ Abs(s.travel + m) <= 2
+  /\ LET fresh == Mutant = "flicker_starts_a_new_swipe" /\ s.gone
+         t == [s EXCEPT !.travel = @ + m,
+                        !.push = IF ~s.uFour \/ s.hand # 4 THEN @
+                                 ELSE IF s.most = 4 THEN @ + m
+                                 ELSE IF n = 4 THEN PullFor(s.pointer, s.slot[s.pointer], s.off[s.pointer])
+                                 ELSE @,
+                        !.gone = FALSE, !.most = IF n > @ THEN n ELSE @,
+                        !.route = IF fresh THEN "none" ELSE @]
+         takes == CASE Mutant = "ignores_the_setting" -> TRUE
+                    [] Mutant = "swipe_only_catches_a_slide" -> s.four /\ s.off[s.on] # 0
+                    [] Mutant = "swipe_needs_the_animation" -> s.four /\ s.animate
+                    [] OTHER -> s.four
+     IN s' = CASE t.route \in {"desktops", "nothing"} /\ n = 3 /\ Mutant = "tail_becomes_a_strip_swipe" ->
+                    [t EXCEPT !.route = "strip", !.pull = m]
+               [] t.route = "desktops" -> Dragged([t EXCEPT !.drag = @ + m])
+               [] t.route = "nothing" /\ Mutant = "fingers_drag_while_turned_off" -> Dragged([t EXCEPT !.drag = @ + m])
+               [] t.route = "nothing" -> t
+               [] n = 4 /\ takes ->
+                    [t EXCEPT !.route = "desktops",
+                              !.drag = IF Mutant = "catch_starts_from_rest" THEN 0
+                                       ELSE PullFor(s.on, s.slot[s.on], s.off[s.on]),
+                              !.off[s.on] = IF Mutant = "catch_starts_from_rest" THEN 0 ELSE @,
+                              !.pull = IF Mutant = "late_finger_keeps_the_strip_pulled" THEN @ ELSE 0]
+               [] n = 4 /\ ~takes -> [t EXCEPT !.route = "nothing", !.pull = 0]
+               [] n = 3 /\ (t.travel # 0 \/ t.route = "strip") /\ Mutant # "three_fingers_wait_forever" ->
+                    LET strip == [t EXCEPT !.route = "strip", !.pull = t.travel]
+                    IN IF Mutant = "three_fingers_drag_the_desktop_too" /\ s.four /\ s.route = "strip"
+                       THEN Dragged([strip EXCEPT !.drag = @ + m]) ELSE strip
+               [] OTHER -> t
+
+\* macOS says that every finger is gone, although the hand is still there.
+\* It reports the hand again before Miri's pause is over (assumption G2).
+Flicker ==
+  /\ s.hand # 0 /\ s.most # 0 /\ ~s.gone
+  /\ s' = [s EXCEPT !.gone = TRUE]
+
+\* macOS also sends scroll events for a four-finger swipe, during it and after it.
+\* They are marked as belonging to a gesture (assumption G3), so Miri drops them.
+MacSendsScroll(m) ==
+  /\ s.most = 4
+  /\ s' = IF Mutant = "momentum_moves_the_strip"
+          THEN [s EXCEPT !.strip[s.on] = Clamp(@ + m, 0, StripEnd)] ELSE s
+
+\* An app takes the keyboard to the other display, at any time.
+FocusMoves == s.world = "swipes" /\ s' = [s EXCEPT !.focused = IF @ = "A" THEN "B" ELSE "A"]
+
+\* Someone changes the macOS gesture in System Settings.
+MacSettingChanges == s.world = "settings" /\ s' = [s EXCEPT !.macFour = ~@]
+
+(***************************************************************************)
+(* Miri finishes its work                                                  *)
+(***************************************************************************)
+
+\* No report for a short while: the hand has lifted, also when macOS did not say so.
+\* The strip or the desktops go to where the user sent them, or back.
+SwipeEnds ==
+  /\ s.hand = 0 /\ s.route # "none"
+  /\ Mutant = "waits_for_the_lift_report" => s.gone
+  /\ LET x == s.on
+         \* With the animation off nothing is displaced, so Miri goes by the fingers.
+         g == Sign(s.drag)
+         beside == Beside(x, s.slot[x], g)
+         last == Bar[x][Len(Bar[x])]
+         \* `push` is forgotten here only to keep the model small: the next hand sets it again.
+         t == [s EXCEPT !.route = "none", !.push = 0, !.pull = 0, !.drag = 0, !.go = FALSE]
+         rest == IF s.animate \/ s.off[x] = 0 THEN t ELSE [t EXCEPT !.off[x] = 0, !.other[x] = "none"]
+     IN s' = CASE s.route = "strip" -> [rest EXCEPT !.strip[x] = Clamp(@ - Sign(s.pull), 0, StripEnd)]
+               [] s.route = "desktops" /\ s.go /\ beside # "none" ->
+                    LET off == s.off[x] - g * Full IN
+                    [t EXCEPT !.slot[x] = beside,
+                              !.off[x] = IF s.animate THEN off ELSE 0,
+                              !.other[x] = IF s.animate /\ off # 0 THEN s.slot[x] ELSE "none"]
+               [] s.route = "desktops" /\ s.go /\ beside = "none" /\ Mutant = "edge_swipe_moves_the_strip" ->
+                    [rest EXCEPT !.strip[x] = 1 - @]
+               [] s.route = "desktops" /\ s.go /\ beside = "none" /\ Mutant = "edge_swipe_wraps_around" ->
+                    [rest EXCEPT !.slot[x] = IF g > 0 THEN last ELSE Bar[x][1]]
+               [] OTHER -> rest
+
+\* A slide, or the way back after a swipe, moves on until the desktop is at rest.
+SlideMoves(x) ==
+  /\ s.off[x] # 0 /\ ~(s.route = "desktops" /\ s.on = x)
+  /\ ~(Mutant = "edge_stays_pulled" /\ s.other[x] = "none")
+  /\ LET off == s.off[x] - Sign(s.off[x])
+     IN s' = [s EXCEPT !.off[x] = off, !.other[x] = IF off = 0 THEN "none" ELSE @]
+
+\* Miri reads the macOS setting again.
+CheckTheClash ==
+  /\ Mutant # "clash_is_checked_once"
+  /\ s.warning # (s.four /\ s.macFour)
+  /\ s' = [s EXCEPT !.warning = s.four /\ s.macFour]
+
+(***************************************************************************)
+(* Behaviour                                                               *)
+(***************************************************************************)
+
+Outside ==
+  /\ ~s.calm
+  /\ \/ \E n \in {3, 4} : HandDown(n)
+     \/ \E go, reported \in BOOLEAN : HandUp(go, reported)
+     \/ PointerMoves
+     \/ TurnOn
+     \/ TurnOff
+     \/ \E to \in Slots : Shortcut(to)
+     \/ \E n \in {3, 4}, m \in {-1, 0, 1} : Report(n, m)
+     \/ Flicker
+     \/ \E m \in {-1, 1} : MacSendsScroll(m)
+     \/ FocusMoves
+     \/ MacSettingChanges
+
+\* The hand is off the trackpad and stays off, and nothing else happens.
+\* Left out where there is nothing left to do.
+AllGoesCalm ==
+  /\ ~s.calm /\ s.hand = 0
+  /\ s.route # "none" \/ s.warning # (s.four /\ s.macFour) \/ \E x \in Displays : s.off[x] # 0
+  /\ s' = [s EXCEPT !.calm = TRUE]
+
+Progress ==
+  \/ SwipeEnds
+  \/ \E x \in Displays : SlideMoves(x)
+  \/ CheckTheClash
+
+Next == Outside \/ AllGoesCalm \/ Progress
+Spec == Init /\ [][Next]_vars /\ WF_vars(s.calm /\ Progress)
+
+(***************************************************************************)
+(* Rules                                                                   *)
+(***************************************************************************)
+
+\* No swipe is under way.
+Resting == s.hand = 0 /\ s.route = "none"
+
+\* D2: once macOS has reported four fingers, the strip is where three fingers last left it.
+\* This also holds for the last fingers to lift, at both ends of the bar, and with the swipe turned off.
+FourFingersNeverMoveTheStrip ==
+  s.most = 4 => s.strip = s.uStrip /\ s.pull = 0
+
+\* D2: three fingers do move the strip of the display under the pointer.
+ThreeFingersMoveTheStrip == Resting => s.strip = s.uStrip
+
+\* D2, D3, D13, D14: a four-finger swipe moves the display under the pointer by one slot of the bar,
+\* a shortcut moves the focused display, and every other display stays where it is.
+\* At the first and the last desktop, and with the swipe turned off, nothing changes.
+EachDisplayIsWhereYouSentIt ==
+  \A x \in Displays : (s.route # "desktops" \/ s.on # x) => s.slot[x] = s.uSlot[x]
+
+\* D14: four fingers do nothing until the user turns them on.
+FourFingersAreOffUntilYouTurnThemOn ==
+  /\ s.four = s.uFour
+  /\ s.route = "desktops" => s.uFour
+
+\* D2, D14: while the user has the swipe turned off, fingers never displace a desktop on the display.
+\* While it is on, only four fingers do, from the first report of four.
+\* This looks at each step: while such a hand moves, every desktop stays exactly where it is.
+\* A slide that a shortcut started, or that was running when the swipe was turned off, still ends:
+\* it goes to its resting place, one step at a time.
+OnlyFourFingersMoveTheDesktops ==
+  [][(~s.uFour \/ (s.hand # 0 /\ s.most # 4)) => \A x \in Displays : s'.uSlot[x] = s.uSlot[x] =>
+       /\ s'.off[x] \in {s.off[x], s.off[x] - Sign(s.off[x])}
+       /\ s'.travel # s.travel => s'.off[x] = s.off[x]]_vars
+
+\* D2 and release scope: the desktops move as far as the fingers.
+\* Past the first and the last desktop they move less than the fingers, and never the other way.
+\* With the animation off there is no slide (NoSlideWhenAnimationIsOff), and the swipe still switches
+\* (EachDisplayIsWhereYouSentIt).
+FourFingersDrive == s.uFour /\ s.hand = 4 /\ s.most = 4
+DesktopsFollowYourFingers ==
+  (s.animate /\ (FourFingersDrive \/ s.route = "desktops")) =>
+    LET x == s.pointer
+        want == Clamp(s.push, -Full, Full)
+        off == s.off[x]
+    IN IF want = 0 \/ Beside(x, s.slot[x], Sign(want)) # "none" THEN off = want
+       ELSE Abs(off) < Abs(want) /\ Sign(off) \in {0, Sign(want)}
+
+\* D6: whatever moves the desktops, the two slots in view lie side by side as in the bar.
+SlidesFollowTheBar ==
+  \A x \in Displays : (s.off[x] # 0 /\ s.other[x] # "none") =>
+    (s.off[x] > 0 <=> IndexIn(x, s.other[x]) < IndexIn(x, s.slot[x]))
+
+\* D6, D7: with the animation on, a shortcut slides to its desktop and does not jump.
+\* SlidesFollowTheBar gives the direction. A step in which the hand lifts is a swipe, not a shortcut.
+ShortcutsSlide ==
+  [][(s.animate /\ s'.hand = s.hand) =>
+       \A x \in Displays : s'.uSlot[x] # s.uSlot[x] => s'.off[x] # 0]_vars
+
+\* D7: with the animation turned off, or Reduce Motion on, a desktop never leaves its place,
+\* also not under the fingers.
+NoSlideWhenAnimationIsOff == ~s.animate => \A x \in Displays : s.off[x] = 0
+
+\* D2: every swipe and every slide ends, with each desktop at rest and never halfway.
+\* `calm` never becomes false again, so <>[](s.calm => P) says: if they stop, P becomes and stays true.
+EveryMotionEnds == <>[](s.calm => Resting /\ \A x \in Displays : s.off[x] = 0)
+
+\* D14: while four fingers are on in Miri and in macOS, the settings page names the clash.
+TheClashIsNamed == <>[](s.calm => s.warning = (s.uFour /\ s.macFour))
+
+=============================================================================

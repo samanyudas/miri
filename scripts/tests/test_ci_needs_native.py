@@ -76,6 +76,11 @@ class CiNeedsNativeTest(unittest.TestCase):
             }),
             self.expect_jobs(verify=True, verify_paneru=True),
         )
+        for model in ("virtual-desktops", "overview", "gesture-arbitration"):
+            self.assertEqual(
+                self.decide({f"verification/{model}/Model.tla": "x\n"}),
+                self.expect_jobs(verify=True, verify_paneru=True),
+            )
         # tlc_runner.py provides shared TLC/Java download and execution helpers imported by all verify scripts.
         self.assertEqual(
             self.decide({"scripts/tlc_runner.py": "x\n"}),

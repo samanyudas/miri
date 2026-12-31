@@ -104,7 +104,7 @@ verify-engine-lifecycle:
 verify-license-manager:
 	python3 scripts/verify-license-manager.py --mutants
 
-# Model-checks Paneru focus history, async window writer, capture access, resize-cover morph, and swipe/settling invariants. .claude/skills/verify-paneru-invariants/SKILL.md says when and how to read it.
+# Model-checks Paneru focus history, async window writer, capture access, resize-cover morph, swipe/settling, virtual desktops, overview desktop bar, and gesture routing invariants. .claude/skills/verify-paneru-invariants/SKILL.md says when and how to read it.
 verify-paneru-invariants:
 	python3 scripts/verify-paneru-invariants.py
 
