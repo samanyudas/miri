@@ -39,7 +39,7 @@ The script's exit status:
 | Model | Spec | Distinct states | Rules | Mutants |
 | --- | --- | ---: | --- | ---: |
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
-| `window-writer` | `verification/window-writer/WindowWriter.tla` | 25,110 | 7 invariants | 7 |
+| `window-writer` | `verification/window-writer/WindowWriter.tla` | 218,736 | 7 invariants | 10 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 1,056 | 7 invariants (2 known findings) | 9 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 261 | 1 invariant, 1 liveness property | 5 |
@@ -70,10 +70,10 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 | `FlushImpliesQuiescent` | `flush()` returning true implies the writer thread is idle (not executing a question). |
 | `RetryPreservesAppliedFrom` | Merging a wholly unapplied unanswered write into a newer queued write preserves the applied `from` frame. |
 | `ExternalReadClearsSizeLimited` | An external frame read clears stale `size_limited` before a later position-only reposition. |
-| `QuiescentFrameMatchesOS` | When no write is queued or in flight, `FrameWrites::frame()` matches the actual OS frame (rolling back optimistic state after a double-unanswered retry), unless the app applied only part of an unanswered write. |
-| `SkippedRequestIsInPlace` | A frame request skipped as already in place, with no write queued or in flight, is for the frame the window has. |
+| `QuiescentFrameMatchesOS` | When no write is queued, in flight, or pending async landing, `FrameWrites::frame()` (or an unseen write whose landing has not yet been read back) matches the actual OS frame (rolling back optimistic state after a double-unanswered retry), unless the app applied only part of an unanswered write. |
+| `SkippedRequestIsInPlace` | A frame request skipped as already in place, with no write queued or in flight, is for the frame the window has (and will keep once any delayed async write lands). |
 
-Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`FinishOncePerWriteBurst`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`).
+Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`FinishOncePerWriteBurst`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`), `skip_after_stale_read` (`SkippedRequestIsInPlace`), `clear_unanswered_on_matching_read` (`SkippedRequestIsInPlace`), `clear_on_matching_fifo_read` (`SkippedRequestIsInPlace`).
 
 ### `capture-access` (`CaptureAccess.tla`)
 
@@ -181,7 +181,7 @@ When you change Paneru focus history, async window-writer, capture-access, overv
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `87e6e93ef3b0dd4a8eb792710ef8c6dd6da95eb7` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `296f0b0290c3aa1abff67ae33e8f86e1157a5ef6` (`vendor/paneru`).
 
 ### Modeled code
 
