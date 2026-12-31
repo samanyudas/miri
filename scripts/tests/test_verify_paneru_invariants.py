@@ -190,8 +190,7 @@ s = [ writerAlive |-> FALSE,
             ["NoOvershootOrDriftOnCancel", "CancelRestoresAnchorAndFocus"],
         )
         self.assertEqual(cfg["properties"], ["SettlingEventuallyIdle"])
-        self.assertIn(("fix_all", "all_hold"), cfg["mutants"])
-        mutant_names = {name for name, mode in cfg["mutants"] if mode != "all_hold"}
+        mutant_names = {name for name, _ in cfg["mutants"]}
         self.assertEqual(
             mutant_names,
             {
@@ -201,11 +200,14 @@ s = [ writerAlive |-> FALSE,
                 "orphan_cover_swipe_on_cancel",
                 "keep_scrolling_on_keyboard_reposition",
                 "stale_anchor_on_cancel",
+                "unclamped_anchor_on_cancel",
                 "dropped_lift_merges_next_swipe",
                 "instant_settle_drops_cancel",
                 "cancel_lands_like_lift",
                 "cancel_ignores_earlier_focus",
                 "same_batch_cancel_aborts_settle",
+                "lift_and_cancel_in_batch_aborts_settle",
+                "double_cancel_in_batch_aborts_settle",
                 "cancel_never_settles",
             },
         )

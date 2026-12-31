@@ -13,57 +13,40 @@
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`             *)
 (*                                                                         *)
 (* Models:                                                                 *)
-(*  - `Gestures` hand ownership (`Undecided`, `Strip`, `Overview`,         *)
-(*    `TooMany`), resting-palm tracking, and `ScrollClaim` in              *)
-(*    `platform/input/gesture.rs`                                          *)
+(*  - Hand ownership (`Undecided`, `Strip`, `Overview`, `TooMany`),        *)
+(*    per-contact classification, and `ScrollClaim`                        *)
 (*  - `SwipeAccumulator` (`Idle`, `Arming`, `Active`, `Rejected`),         *)
 (*    `SwipeSampleOutcome::Outnumbered`, `SwipeEnd::{Nothing, Lifted,      *)
-(*    Outnumbered}`, `SWIPE_RETOUCH_WINDOW` continuation, and              *)
-(*    `Gestures::reset` in `platform/input/swipe.rs` and `gesture.rs`      *)
+(*    Outnumbered}`, `SWIPE_RETOUCH_WINDOW` continuation, and tap reset    *)
 (*  - `Scrolling` (`ScrollInput::{Gesture, Wheel}`), `RETOUCH_WINDOW`,     *)
 (*    `HELD_FINGERS_TIMEOUT` fallback for dropped `TouchpadUp`, inertia    *)
 (*    coasting, `SettleEase` settling, `SwipeCancel` (`take_back_swipe`,   *)
-(*    `Cancelled::{AtOnce, Later}`, `settles` with `scroll.settle.is_some`,*)
-(*    anchor and focus restoration), `ManualStripOffset` clearing,         *)
-(*    `CoverSwipe` -> `CoverSlide` handoff / abort, and uncovered          *)
-(*    `Scrolling` vs deliberate `RepositionMarker` reconciliation          *)
-(*                                                                         *)
-(* `Mutant = "none"` models Paneru commit `e7d1e5b0`, which has three      *)
-(* active findings on `CancelRestoresAnchorAndFocus`:                      *)
-(*   1) `dropped_lift_merges_next_swipe`: after a dropped lift report,     *)
-(*      `follow_hand` emits a late `TouchpadUp` when a new hand arrives,   *)
-(*      and `ecs/scroll.rs` stamps `lifted_at = now` so `continues_swipe`  *)
-(*      merges the new swipe into the old one.                             *)
-(*   2) `instant_settle_drops_cancel`: without animation (`Reduce Motion`),*)
-(*      `swiping_timeout` measures `idle_threshold` (50ms) from            *)
-(*      `last_event` rather than `lifted_at`, so a brief pause before a    *)
-(*      <= 40ms flicker lets instant `settle_strip` remove `Scrolling`     *)
-(*      before the retouch window closes and drops a returning             *)
-(*      `SwipeCancel`.                                                     *)
-(*   3) `stale_anchor_on_cancel`: catching a coasting strip with           *)
-(*      `settle = None` skips updating `scrolling.anchor`, so cancelling   *)
-(*      the new swipe sends the strip back to the prior swipe's anchor.    *)
-(* `Mutant = "fix_all"` models fixing all three; each other mutant starts  *)
-(* from the fixed baseline and injects one bug class.                      *)
+(*    `Cancelled::{AtOnce, Later}`, same-batch lift+cancel and double      *)
+(*    cancel, `settles` with `scroll.settle.is_some()`, anchor clamping    *)
+(*    after a window closes mid-swipe, anchor and focus restoration),      *)
+(*    `ManualStripOffset` clearing, `CoverSwipe` -> `CoverSlide` handoff / *)
+(*    abort, and uncovered `Scrolling` vs `RepositionMarker`               *)
 (***************************************************************************)
 EXTENDS Integers
 
-CONSTANT Mutant
+CONSTANT Mutant  \* "none" models the target behavior; negative mutants replay real bug classes.
 
 Mutants == {
   "none",
-  "fix_all",
   "drop_held_fingers_timeout",
   "wedge_settle_ease",
   "keep_manual_offset_on_swipe",
   "orphan_cover_swipe_on_cancel",
   "keep_scrolling_on_keyboard_reposition",
   "stale_anchor_on_cancel",
+  "unclamped_anchor_on_cancel",
   "dropped_lift_merges_next_swipe",
   "instant_settle_drops_cancel",
   "cancel_lands_like_lift",
   "cancel_ignores_earlier_focus",
   "same_batch_cancel_aborts_settle",
+  "lift_and_cancel_in_batch_aborts_settle",
+  "double_cancel_in_batch_aborts_settle",
   "cancel_never_settles"
 }
 ASSUME Mutant \in Mutants
@@ -74,18 +57,14 @@ SettleTicks == 2        \* Abstract SettleEase steps (bounded by MAX_STEP_SECS)
 NoPos == -1             \* Sentinel for unset settle/expected position
 NoFocus == -1           \* Sentinel for unset focus target
 
-\* Findings present in `e7d1e5b0` (`Mutant = "none"`) and isolated by their mutants.
-BugDroppedLiftMerges == Mutant \in {"none", "dropped_lift_merges_next_swipe"}
-BugInstantSettleDropsCancel == Mutant \in {"none", "instant_settle_drops_cancel"}
-BugStaleAnchorOnCoast == Mutant \in {"none", "stale_anchor_on_cancel"}
-
-NextPos(p) == IF p < 2 THEN p + 1 ELSE 2
+Min(a, b) == IF a < b THEN a ELSE b
+NextPos(p, hi) == IF p < hi THEN p + 1 ELSE hi
 
 VARIABLE s
 vars == <<s>>
 
 Init ==
-  \E initManual \in BOOLEAN, stripSettles \in BOOLEAN, instantSettle \in BOOLEAN :
+  \E initManual \in BOOLEAN, stripSettles \in BOOLEAN, instantSettle \in BOOLEAN, initPos \in {0, 1} :
     s = [
       \* Active workspace/Space (0 -> 1 on SpaceOrWorkspaceSwitch).
       workspace |-> 0,
@@ -95,8 +74,7 @@ Init ==
       stripSettles |-> stripSettles,
       \* Whether `!has_animation_speed()` (Reduce Motion / animation off).
       instantSettle |-> instantSettle,
-      \* Trackpad gesture accumulator (`SwipeAccumulator` in input/swipe.rs)
-      \* and hand ownership / scroll claim (`Gestures` in input/gesture.rs).
+      \* Trackpad gesture accumulator (`SwipeAccumulator`) and hand ownership / scroll claim.
       accState |-> "idle",
       handOwner |-> "undecided",
       scrollClaim |-> "none",
@@ -105,24 +83,24 @@ Init ==
       scrollInput |-> "none",
       fingersDown |-> FALSE,
       retouchReady |-> FALSE,
-      \* TRUE when `follow_hand` emitted a late `TouchpadUp` for an earlier
-      \* swipe whose lift macOS never reported.
+      \* TRUE when a late `TouchpadUp` ended an earlier swipe whose lift macOS dropped.
       staleLift |-> FALSE,
       heldTick |-> 0,
       settleTick |-> 0,
       coverState |-> "none",
-      \* Abstract strip column positions and focus (0..2), plus Scrolling fields.
-      stripPos |-> 0,
-      focus |-> 0,
-      anchor |-> 0,
+      \* Abstract strip column positions and focus (0..maxValidPos), plus Scrolling fields.
+      maxValidPos |-> 2,
+      stripPos |-> initPos,
+      focus |-> initPos,
+      anchor |-> initPos,
       settleTarget |-> NoPos,
       startFocus |-> NoFocus,
-      focusAtStart |-> 0,
+      focusAtStart |-> initPos,
       landingFocus |-> NoFocus,
       \* Real-world place and focus that a cancel of the current gesture must
       \* restore (independent of Paneru's own `anchor` / `startFocus` fields).
-      trueAnchor |-> 0,
-      trueFocus |-> 0,
+      trueAnchor |-> initPos,
+      trueFocus |-> initPos,
       cancelExpectedPos |-> NoPos,
       cancelExpectedFocus |-> NoFocus,
       \* Deliberate placement (`ManualStripOffset`) and keyboard move (`RepositionMarker`).
@@ -172,6 +150,8 @@ InputEndRejected ==
 \* `TouchpadDown` + `Event::Swipe` into the ECS. `swipe_gesture` clears
 \* `ManualStripOffset` and starts tracking (optionally under `CoverSwipe`).
 \* Mutant "keep_manual_offset_on_swipe" omits `try_remove::<ManualStripOffset>()`.
+\* Mutant "stale_anchor_on_cancel" leaves `anchor` stale when catching a
+\* coasting / pre-settle strip (`settleTarget = NoPos`).
 InputCommitGesture(withCover) ==
   /\ s.accState = "arming"
   /\ s.handOwner \in {"undecided", "strip"}
@@ -184,12 +164,12 @@ InputCommitGesture(withCover) ==
          nextManual == IF Mutant = "keep_manual_offset_on_swipe" THEN s.manualOffset ELSE FALSE
          fresh == s.swipePhase = "idle"
          continues == ~fresh /\ s.settleTarget = NoPos /\ s.retouchReady
-                      /\ (~s.staleLift \/ BugDroppedLiftMerges)
+                      /\ (~s.staleLift \/ Mutant = "dropped_lift_merges_next_swipe")
          nextAnchor ==
            IF fresh THEN s.stripPos
            ELSE IF continues THEN s.anchor
            ELSE IF s.settleTarget # NoPos THEN s.settleTarget
-           ELSE IF BugStaleAnchorOnCoast THEN s.anchor
+           ELSE IF Mutant = "stale_anchor_on_cancel" THEN s.anchor
            ELSE s.stripPos
          nextStart ==
            IF fresh THEN NoFocus
@@ -222,7 +202,7 @@ InputCommitGesture(withCover) ==
           !.heldTick = 0,
           !.settleTick = 0,
           !.coverState = newCover,
-          !.stripPos = NextPos(s.stripPos),
+          !.stripPos = NextPos(s.stripPos, s.maxValidPos),
           !.anchor = nextAnchor,
           !.settleTarget = NoPos,
           !.startFocus = nextStart,
@@ -236,20 +216,28 @@ InputCommitGesture(withCover) ==
           !.repositionActive = FALSE
         ]
 
-\* `[TouchpadDown, Swipe, SwipeCancel]` arriving in one ECS batch
-\* (`Cancelled::AtOnce` in `ecs/scroll.rs`): changes nothing unless the swipe
-\* continues an earlier one (`continues_swipe`), in which case it takes that
-\* earlier swipe back.
-\* Mutant "same_batch_cancel_aborts_settle" ignores `!continues_swipe` and
-\* takes back an unrelated settling strip to its old anchor.
-SameBatchCommitAndCancel ==
+\* A touch-down and a cancel in one ECS batch (`Cancelled::AtOnce` in `scroll.rs`),
+\* with or without an intervening lift (`TouchpadUp`) or a second `SwipeCancel`:
+\* changes nothing unless the swipe continues an earlier one (`continues_swipe`).
+\* Mutants:
+\*  - "same_batch_cancel_aborts_settle": `[Down, Swipe, Cancel]` aborts an earlier settle.
+\*  - "lift_and_cancel_in_batch_aborts_settle": `[Down, Swipe, Up, Cancel]` is
+\*    misclassified as `Cancelled::Later` and aborts an earlier settle.
+\*  - "double_cancel_in_batch_aborts_settle": `[Down, Swipe, Cancel, Cancel]`
+\*    overwrites `Cancelled::AtOnce` with `Cancelled::Later` and aborts an earlier settle.
+SameBatchCommitAndCancel(batchKind) ==
+  /\ batchKind \in {"down_cancel", "down_lift_cancel", "down_double_cancel"}
   /\ s.accState = "arming"
   /\ s.handOwner \in {"undecided", "strip"}
   /\ s.inputsLeft > 0
   /\ LET hasGestureScroll == s.swipePhase # "idle" /\ s.scrollInput = "gesture"
          continues == hasGestureScroll /\ s.settleTarget = NoPos /\ s.retouchReady
-                      /\ (~s.staleLift \/ BugDroppedLiftMerges)
-         takesBack == hasGestureScroll /\ (continues \/ Mutant = "same_batch_cancel_aborts_settle")
+                      /\ (~s.staleLift \/ Mutant = "dropped_lift_merges_next_swipe")
+         bugAborts ==
+           \/ (batchKind = "down_cancel" /\ Mutant = "same_batch_cancel_aborts_settle")
+           \/ (batchKind = "down_lift_cancel" /\ Mutant = "lift_and_cancel_in_batch_aborts_settle")
+           \/ (batchKind = "down_double_cancel" /\ Mutant = "double_cancel_in_batch_aborts_settle")
+         takesBack == hasGestureScroll /\ (continues \/ bugAborts)
          expectedPos ==
            IF s.staleLift THEN s.stripPos
            ELSE IF s.settleTarget # NoPos THEN s.settleTarget
@@ -259,6 +247,8 @@ SameBatchCommitAndCancel ==
            ELSE IF s.landingFocus # NoFocus THEN s.landingFocus
            ELSE IF s.settleTarget # NoPos THEN s.focus
            ELSE s.trueFocus
+         nextTarget ==
+           IF Mutant = "unclamped_anchor_on_cancel" THEN s.anchor ELSE Min(s.anchor, s.maxValidPos)
          nextLandingFocus ==
            IF s.startFocus # NoFocus THEN s.startFocus ELSE s.focusAtStart
      IN IF takesBack
@@ -273,7 +263,7 @@ SameBatchCommitAndCancel ==
                !.staleLift = FALSE,
                !.heldTick = 0,
                !.settleTick = 0,
-               !.settleTarget = s.anchor,
+               !.settleTarget = nextTarget,
                !.landingFocus = nextLandingFocus,
                !.cancelExpectedPos = expectedPos,
                !.cancelExpectedFocus = expectedFocus
@@ -324,13 +314,13 @@ StartSwipe(inputKind, withCover) ==
          nextManual == IF Mutant = "keep_manual_offset_on_swipe" THEN s.manualOffset ELSE FALSE
          fresh == s.swipePhase = "idle"
          continues == inputKind = "gesture" /\ ~fresh /\ s.settleTarget = NoPos /\ s.retouchReady
-                      /\ (~s.staleLift \/ BugDroppedLiftMerges)
+                      /\ (~s.staleLift \/ Mutant = "dropped_lift_merges_next_swipe")
          nextAnchor ==
            IF fresh THEN s.stripPos
            ELSE IF inputKind = "wheel" THEN s.anchor
            ELSE IF continues THEN s.anchor
            ELSE IF s.settleTarget # NoPos THEN s.settleTarget
-           ELSE IF BugStaleAnchorOnCoast THEN s.anchor
+           ELSE IF Mutant = "stale_anchor_on_cancel" THEN s.anchor
            ELSE s.stripPos
          nextStart ==
            IF fresh THEN NoFocus
@@ -364,7 +354,7 @@ StartSwipe(inputKind, withCover) ==
           !.heldTick = 0,
           !.settleTick = 0,
           !.coverState = newCover,
-          !.stripPos = NextPos(s.stripPos),
+          !.stripPos = NextPos(s.stripPos, s.maxValidPos),
           !.anchor = nextAnchor,
           !.settleTarget = NoPos,
           !.startFocus = nextStart,
@@ -377,6 +367,27 @@ StartSwipe(inputKind, withCover) ==
           !.manualOffset = nextManual,
           !.repositionActive = FALSE
         ]
+
+\* A rightmost window closes during a swipe/coast/settle (`Event::WindowDestroyed`),
+\* shrinking the strip's valid range (`maxValidPos`) so an earlier saved `anchor`
+\* may now lie past the strip's valid end.
+WindowClosed(newMax) ==
+  /\ s.swipePhase # "idle"
+  /\ s.maxValidPos > 0
+  /\ newMax \in 0..(s.maxValidPos - 1)
+  /\ s.inputsLeft > 0
+  /\ s' = [s EXCEPT
+       !.inputsLeft = @ - 1,
+       !.maxValidPos = newMax,
+       !.stripPos = Min(@, newMax),
+       !.focus = Min(@, newMax),
+       !.settleTarget = IF @ # NoPos THEN Min(@, newMax) ELSE NoPos,
+       !.startFocus = IF @ # NoFocus THEN Min(@, newMax) ELSE NoFocus,
+       !.focusAtStart = Min(@, newMax),
+       !.landingFocus = IF @ # NoFocus THEN Min(@, newMax) ELSE NoFocus,
+       !.trueFocus = Min(@, newMax),
+       !.cancelExpectedFocus = IF @ # NoFocus THEN Min(@, newMax) ELSE NoFocus
+     ]
 
 \* `Event::TouchpadUp` (`SwipeEnd::Lifted`): ends `SwipeAccumulator`, clears
 \* `fingers_down`, and opens `RETOUCH_WINDOW` (40ms) when lifting from an
@@ -391,19 +402,17 @@ LiftFingers ==
      ]
 
 \* Dropped lift report (`Ended` never arrived while `fingers_down` stayed TRUE):
-\* more than `SWIPE_RETOUCH_WINDOW` later, a new hand touches down (`all_began`).
-\* `Gestures::follow_hand` emits a late `TouchpadUp`, clears `SwipeAccumulator`
-\* retouch, resets `Hand`, and begins arming the new hand.
-\* In `e7d1e5b0` (`BugDroppedLiftMerges`), `ecs/scroll.rs` stamps `lifted_at = now`
-\* and `swiping_timeout` clears `is_user_swiping` after `settle_strip` ran, leaving
-\* `settle = None` and `retouchReady = TRUE` so the new hand's `TouchpadDown`
-\* erroneously satisfies `continues_swipe`.
+\* more than `SWIPE_RETOUCH_WINDOW` later, a new hand touches down.
+\* The old swipe finishes cleanly without opening a fresh retouch window.
+\* Mutant "dropped_lift_merges_next_swipe" stamps a fresh `lifted_at = now`
+\* while leaving `settle = None`, so the new hand's `TouchpadDown` satisfies
+\* `continues_swipe` and lets a cancel undo the earlier swipe.
 DroppedLiftNewHand ==
   /\ s.swipePhase = "tracking"
   /\ s.fingersDown
   /\ s.accState = "active"
   /\ s.inputsLeft > 0
-  /\ IF BugDroppedLiftMerges
+  /\ IF Mutant = "dropped_lift_merges_next_swipe"
      THEN s' = [s EXCEPT
             !.inputsLeft = @ - 1,
             !.accState = "arming",
@@ -430,25 +439,31 @@ DroppedLiftNewHand ==
           ]
 
 \* `Event::SwipeCancel` (`Cancelled::Later` -> `take_back_swipe` in `scroll.rs`):
-\* emitted when a 4th finger joins mid-swipe (`SwipeSampleOutcome::Outnumbered`
+\* emitted when an extra finger joins mid-swipe (`SwipeSampleOutcome::Outnumbered`
 \* or `SwipeEnd::Outnumbered`), when the overview swipe takes ownership, or when
 \* > strip fingers reappear within `SWIPE_RETOUCH_WINDOW` after a flicker.
-\* Sends the strip to `settling` with `scroll.settle = Some(scroll.anchor)` and
-\* `scroll.landing_focus = scroll.start.or(scroll.focus_at_start)`.
+\* Sends the strip to `settling` with `scroll.settle` clamped to the strip's
+\* current valid bounds and `scroll.landing_focus = scroll.start.or(scroll.focus_at_start)`.
+\* Mutants:
+\*  - "unclamped_anchor_on_cancel": uses `s.anchor` without clamping to `maxValidPos`.
+\*  - "cancel_lands_like_lift": settles onto pulled `stripPos` instead of `anchor`.
+\*  - "cancel_ignores_earlier_focus": uses `focusAtStart` instead of `startFocus`.
 SwipeCancel(newOwner) ==
   /\ newOwner \in {"too_many", "overview"}
   /\ \/ (s.accState = "active" /\ s.swipePhase = "tracking" /\ s.scrollInput = "gesture")
      \/ (s.handOwner = "strip" /\ s.retouchReady /\ s.swipePhase \in {"tracking", "coasting", "settling"} /\ s.scrollInput = "gesture")
      \/ (s.handOwner = "strip" /\ s.retouchReady /\ s.swipePhase = "idle")
-  /\ LET nextTarget ==
-           IF Mutant = "cancel_lands_like_lift" THEN s.stripPos ELSE s.anchor
+  /\ LET clampedAnchor ==
+           IF Mutant = "unclamped_anchor_on_cancel" THEN s.anchor ELSE Min(s.anchor, s.maxValidPos)
+         nextTarget ==
+           IF Mutant = "cancel_lands_like_lift" THEN s.stripPos ELSE clampedAnchor
          nextFocus ==
            IF Mutant = "cancel_lands_like_lift" THEN s.stripPos
            ELSE IF Mutant = "cancel_ignores_earlier_focus" THEN s.focusAtStart
            ELSE IF s.startFocus # NoFocus THEN s.startFocus
            ELSE s.focusAtStart
      IN IF s.swipePhase = "idle"
-        THEN \* `Scrolling` was already removed before `SwipeCancel` arrived (Bug 2).
+        THEN \* `Scrolling` was already removed before `SwipeCancel` arrived (`instant_settle_drops_cancel`).
              s' = [s EXCEPT
                !.accState = "rejected",
                !.handOwner = newOwner,
@@ -504,15 +519,15 @@ HeldTick ==
 \* `HELD_FINGERS_TIMEOUT` (if `TouchpadUp` was dropped) elapses, ends user
 \* tracking and transitions to `coasting` (inertia / auto-center) or `settling`.
 \* Mutant "drop_held_fingers_timeout" never fires timeout while `fingersDown` is TRUE.
-\* In `e7d1e5b0` (`BugInstantSettleDropsCancel`), `swiping_timeout` checks
-\* `last_event` rather than `lifted_at`, so under Reduce Motion (`instantSettle`)
-\* it can fire while `gesture.rs`'s 40ms retouch window is still open.
+\* Mutant "instant_settle_drops_cancel" fires before the 40ms retouch window closes
+\* under Reduce Motion (`instantSettle`), letting instant `settle_strip` remove
+\* `Scrolling` before a returning `SwipeCancel` arrives.
 SwipePauseToCoast(directSettle) ==
   /\ s.swipePhase = "tracking"
   /\ directSettle \in BOOLEAN
   /\ (directSettle => s.stripSettles)
   /\ (~s.fingersDown \/ (s.heldTick >= HeldFingersLimit /\ Mutant # "drop_held_fingers_timeout"))
-  /\ LET keepRetouch == s.instantSettle /\ s.retouchReady /\ BugInstantSettleDropsCancel
+  /\ LET keepRetouch == s.instantSettle /\ s.retouchReady /\ Mutant = "instant_settle_drops_cancel"
      IN s' = [s EXCEPT
           !.accState = IF s.fingersDown THEN "idle" ELSE @,
           !.swipePhase = IF directSettle THEN "settling" ELSE "coasting",
@@ -566,7 +581,7 @@ SettleStep ==
      THEN /\ s.settleTick + 1 < SettleTicks
           /\ s' = [s EXCEPT !.settleTick = @ + 1]
      ELSE IF s.instantSettle \/ s.settleTick + 1 >= SettleTicks
-          THEN LET keepRetouch == s.instantSettle /\ s.retouchReady /\ BugInstantSettleDropsCancel
+          THEN LET keepRetouch == s.instantSettle /\ s.retouchReady /\ Mutant = "instant_settle_drops_cancel"
                IN s' = [s EXCEPT
                     !.swipePhase = "idle",
                     !.scrollInput = "none",
@@ -734,9 +749,10 @@ Next ==
   \/ (\E out \in BOOLEAN : InputRejectArming(out))
   \/ InputEndRejected
   \/ (\E cov \in BOOLEAN : InputCommitGesture(cov))
-  \/ SameBatchCommitAndCancel
+  \/ (\E bk \in {"down_cancel", "down_lift_cancel", "down_double_cancel"} : SameBatchCommitAndCancel(bk))
   \/ TapReset
   \/ (\E kind \in {"gesture", "wheel"}, cov \in BOOLEAN : StartSwipe(kind, cov))
+  \/ (\E nm \in 0..1 : WindowClosed(nm))
   \/ LiftFingers
   \/ DroppedLiftNewHand
   \/ (\E owner \in {"too_many", "overview"} : SwipeCancel(owner))
@@ -781,13 +797,15 @@ NoOvershootOrDriftOnCancel ==
   /\ (s.coverState = "swipe" => s.swipePhase # "idle")
   /\ ~(s.swipePhase # "idle" /\ s.repositionActive)
 
-\* After a `SwipeCancel`, once the strip comes to rest it sits at the place
+\* After a `SwipeCancel`, once the strip comes to rest it sits at a place that
+\* is valid for the strip as it is now (`<= maxValidPos`) and matches the place
 \* from before the cancelled swipe (including the target of an earlier
-\* unfinished swipe), and focus is either on the window that earlier swipe was
-\* heading for or unchanged from before the cancelled swipe.
+\* unfinished swipe, clamped to current bounds), and focus goes to the window
+\* that earlier swipe was heading for or stays unchanged.
 CancelRestoresAnchorAndFocus ==
   (s.cancelExpectedPos # NoPos /\ s.swipePhase = "idle") =>
-    /\ s.stripPos = s.cancelExpectedPos
+    /\ s.stripPos <= s.maxValidPos
+    /\ s.stripPos = Min(s.cancelExpectedPos, s.maxValidPos)
     /\ s.focus = s.cancelExpectedFocus
 
 \* Liveness: every active swipe, coasting phase, `SettleEase`, or cover

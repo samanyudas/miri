@@ -58,6 +58,8 @@ Mutants == {
   "edge_stays_pulled",
   "clash_is_checked_once",
   "palm_blocks_three_fingers",
+  "drifting_palm_cancels_strip",
+  "lost_lift_blocks_next_hand",
   "late_finger_resets_most",
   "dropped_lift_merges_next_swipe",
   "instant_settle_drops_cancel"
@@ -135,23 +137,34 @@ OtherAtRest(x) == \A y \in Displays \ {x} : s.off[y] = 0
 
 \* Three or four fingers come down. The swipe belongs to the display under the pointer (D13).
 \* A person's next swipe begins after the pause that ends the last one (assumption G2),
-\* which can also happen after macOS dropped a strip swipe's lift report before its timeout.
+\* which can also happen after macOS dropped the previous hand's lift report (`~s.gone`).
+\* A lost lift report never blocks the next hand, and never merges the next hand into the old one.
 HandDown(n) ==
   /\ s.world = "swipes" /\ s.hand = 0
-  /\ (s.route = "none" \/ (~s.gone /\ s.route = "strip"))
+  /\ (s.route = "none" \/ ~s.gone)
   /\ OtherAtRest(s.pointer)
-  /\ LET staleStrip == s.route = "strip"
-         merges == staleStrip /\ Mutant = "dropped_lift_merges_next_swipe"
-         nextStrip ==
-           IF staleStrip /\ ~merges
-           THEN [s.strip EXCEPT ![s.on] = Clamp(@ - Sign(s.pull), 0, StripEnd)]
-           ELSE s.strip
-     IN s' = [s EXCEPT !.hand = n, !.travel = 0, !.push = 0, !.go = FALSE, !.most = 0, !.gone = FALSE,
-                       !.strip = nextStrip,
-                       !.route = IF merges THEN s.route ELSE "none",
-                       !.pull = IF merges THEN s.pull ELSE 0,
-                       !.on = IF Mutant = "swipe_uses_the_focused_display" /\ n = 4
-                              THEN s.focused ELSE s.pointer]
+  /\ LET x == s.on
+         g == Sign(s.drag)
+         beside == Beside(x, s.slot[x], g)
+         merges == s.route = "strip" /\ Mutant = "dropped_lift_merges_next_swipe"
+         blocks == s.route \in {"nothing", "desktops"} /\ n = 3 /\ Mutant = "lost_lift_blocks_next_hand"
+         finished ==
+           IF s.route = "none" \/ merges \/ blocks THEN s
+           ELSE LET t == [s EXCEPT !.route = "none", !.push = 0, !.pull = 0, !.drag = 0, !.go = FALSE]
+                    rest == IF s.animate \/ s.off[x] = 0 THEN t ELSE [t EXCEPT !.off[x] = 0, !.other[x] = "none"]
+                IN CASE s.route = "strip" -> [rest EXCEPT !.strip[x] = Clamp(@ - Sign(s.pull), 0, StripEnd)]
+                     [] s.route = "desktops" /\ s.go /\ beside # "none" ->
+                          LET off == s.off[x] - g * Full IN
+                          [t EXCEPT !.slot[x] = beside,
+                                    !.off[x] = IF s.animate THEN off ELSE 0,
+                                    !.other[x] = IF s.animate /\ off # 0 THEN s.slot[x] ELSE "none"]
+                     [] OTHER -> rest
+     IN s' = [finished EXCEPT !.hand = n, !.travel = 0, !.push = 0, !.go = FALSE, !.most = 0, !.gone = FALSE,
+                              !.route = IF merges THEN s.route ELSE IF blocks THEN "nothing" ELSE "none",
+                              !.pull = IF merges THEN s.pull ELSE 0,
+                              !.drag = 0,
+                              !.on = IF Mutant = "swipe_uses_the_focused_display" /\ n = 4
+                                     THEN s.focused ELSE s.pointer]
 
 \* The hand is lifted. macOS can forget to report it.
 \* Three fingers that moved take the strip one column on.
@@ -269,6 +282,15 @@ PalmTurnsResting ==
           THEN [s EXCEPT !.route = "nothing"]
           ELSE s
 
+\* A resting or passively drifting palm sits beside an active three-finger strip
+\* swipe. It is not an extra finger of the hand, so it must never take the strip
+\* back.
+DriftingPalm ==
+  /\ s.hand = 3 /\ s.route = "strip" /\ s.pull # 0
+  /\ s' = IF Mutant = "drifting_palm_cancels_strip"
+          THEN [s EXCEPT !.route = "nothing", !.pull = 0]
+          ELSE s
+
 \* macOS says that every finger is gone, although the hand is still there.
 \* It reports the hand again before Miri's pause is over (assumption G2).
 Flicker ==
@@ -347,6 +369,7 @@ Outside ==
      \/ \E to \in Slots : Shortcut(to)
      \/ \E n \in {3, 4}, m \in {-1, 0, 1} : Report(n, m)
      \/ PalmTurnsResting
+     \/ DriftingPalm
      \/ Flicker
      \/ \E m \in {-1, 1} : MacSendsScroll(m)
      \/ FocusMoves
