@@ -23,8 +23,10 @@ extension AppModel {
 
     func openScreenRecordingSettings() {
         NSWorkspace.shared.open(SetupChecker.screenRecordingURL)
-        presentSettingsGuide(target: .screenRecording) {
-            SetupProbe.screenRecordingGranted
+        presentSettingsGuide(target: .screenRecording) { [weak self] in
+            guard let self else { return true }
+            self.refreshSetup()
+            return self.screenRecordingGranted
         }
     }
 
@@ -67,8 +69,10 @@ extension AppModel {
     }
 
     func refreshSetup() {
+        let granted = SetupProbe.screenRecordingGranted
+        if granted != screenRecordingGranted { screenRecordingGranted = granted }
         let revoked = screenRecordingTracker.revokedFeatures(
-            screenRecordingGranted: SetupProbe.screenRecordingGranted, settings: settings)
+            screenRecordingGranted: granted, settings: settings)
         if !revoked.isEmpty {
             update { settings in
                 for feature in revoked { settings[keyPath: feature.keyPath] = false }

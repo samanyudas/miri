@@ -15,9 +15,9 @@ Users without a trackpad use keyboard commands.
 Miri requires Accessibility permission.
 It keeps System Integrity Protection (SIP) enabled.
 It does not require Input Monitoring permission, kernel extensions, or system modifications.
-Screen Recording permission is needed only for the three opt-in switches in Settings > Layout (**Show peeking windows on shared display edges**, **Slide pictures of windows**, and **Show pictures of windows** in the window overview), all off by default.
-Under [ADR 0002](../docs/adr/0002-limit-system-access.md), with these switches off the only approved capture when Screen Recording is already granted is the desktop wallpaper alone for the window overview.
-In current code (`Sources/Miri/WindowPicker.swift`), **Find a Window** also captures an in-memory thumbnail of the selected app window when Screen Recording is already granted, without prompting, even when all three Layout switches are off.
+Screen Recording permission is used by three switches in Settings > Layout (**Show peeking windows on shared display edges** and **Slide pictures of windows**, both off by default, and **Show pictures of windows** in the window overview, on by default only where macOS already allows Screen Recording) and by **Find a Window** for a preview of the highlighted window when permission is already granted.
+With those switches off, the engine captures nothing, and **Find a Window** never asks for Screen Recording permission on its own.
+[ADR 0002](../docs/adr/0002-limit-system-access.md) records each use.
 
 Public releases use Developer ID signing and Apple notarization.
 Development builds sign with the Miri Developer Local Signing identity when it exists, and ad-hoc otherwise.

@@ -11,11 +11,13 @@ final class AppControlHandler {
 
     private let model: AppModel
     private let presenter: WindowPresenter
+    private let screenRecordingGranted: () -> Bool
     private let requestQuit: @Sendable () -> Void
 
     init(
         model: AppModel,
         presenter: WindowPresenter,
+        screenRecordingGranted: @escaping () -> Bool = { SetupProbe.screenRecordingGranted },
         requestQuit: @escaping @Sendable () -> Void = {
             // Wake the main run loop from the background socket thread, then schedule termination on the run loop
             // instead of calling NSApp.terminate directly inside a main-queue callout (which deadlocks
@@ -27,6 +29,7 @@ final class AppControlHandler {
     ) {
         self.model = model
         self.presenter = presenter
+        self.screenRecordingGranted = screenRecordingGranted
         self.requestQuit = requestQuit
     }
 
@@ -327,15 +330,18 @@ final class AppControlHandler {
             return MiriCLIConfig.settingMutationResponse(
                 key: key, value: after, changed: before != after, appliedLive: true)
 
-        case .saveSetting(let key, let candidate, let changed):
+        case .saveSetting(let key, let candidate, let changed, let isReset):
             if let feature = Self.screenRecordingFeature(for: key) {
                 let wantsEnabled = candidate[keyPath: feature.keyPath]
-                if wantsEnabled && !SetupProbe.screenRecordingGranted {
+                let granted = screenRecordingGranted()
+                // A reset only restores the default, which may be on and wait for the permission.
+                if wantsEnabled && !granted && !isReset {
                     return MiriCLIConfig.errorResponse(
                         "Screen Recording permission is required to enable '\(key.rawValue)'. Grant permission in System Settings > Privacy & Security > Screen & System Audio Recording or toggle it in Settings > Layout."
                     )
                 }
-                // Permission is already granted (or feature is being disabled), so update tracker state without prompting.
+                if wantsEnabled { model.screenRecordingGranted = granted }
+                // Nothing here asks for the permission, so update tracker state without prompting.
                 _ = model.screenRecordingTracker.recordToggle(feature, wanted: wantsEnabled, granted: wantsEnabled)
             }
             if changed {

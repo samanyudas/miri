@@ -125,7 +125,7 @@ Avoid kernel extensions, system modifications, and SIP changes.
 
 Keep window management local to the Mac.
 Require no account and collect no app telemetry.
-Do not capture or read screen contents, except the opt-in Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows (in current code, **Find a Window** in `Sources/Miri/WindowPicker.swift` also captures an in-memory thumbnail of the selected window when Screen Recording is already granted).
+Do not capture or read screen contents, except the Screen Recording features that [ADR 0002](../docs/adr/0002-limit-system-access.md) allows.
 Do not transmit window-management data.
 Signed release builds connect only for Sparkle 2 updates (as recorded in [Release scope](release-scope.md)) and Kelviq license activation, validation, deactivation, and localized license prices when the license sheet opens.
 

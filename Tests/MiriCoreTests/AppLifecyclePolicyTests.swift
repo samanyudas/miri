@@ -11,17 +11,38 @@ struct AppLifecyclePolicyTests {
 
         let enabledOnRefusal = tracker.recordToggle(.sharedEdgeSlices, wanted: true, granted: false)
         #expect(!enabledOnRefusal)
-        #expect(tracker.needsPermission(.sharedEdgeSlices, settings: settings))
+        #expect(tracker.needsPermission(.sharedEdgeSlices, settings: settings, granted: false))
 
         let enabledOnGrant = tracker.recordToggle(.sharedEdgeSlices, wanted: true, granted: true)
         #expect(enabledOnGrant)
         settings.sharedEdgeSlices = true
-        #expect(!tracker.needsPermission(.sharedEdgeSlices, settings: settings))
+        #expect(!tracker.needsPermission(.sharedEdgeSlices, settings: settings, granted: true))
 
         let revoked = tracker.revokedFeatures(screenRecordingGranted: false, settings: settings)
         #expect(revoked == [.sharedEdgeSlices])
         settings.sharedEdgeSlices = false
-        #expect(tracker.needsPermission(.sharedEdgeSlices, settings: settings))
+        #expect(tracker.needsPermission(.sharedEdgeSlices, settings: settings, granted: false))
+    }
+
+    /// They are on by default, so a missing permission must neither turn them off nor show a notice nobody asked for.
+    @Test func overviewPicturesFollowThePermission() {
+        var tracker = ScreenRecordingAccessTracker()
+        var settings = MiriSettings()
+        let feature = ScreenRecordingFeature.overviewPreviews
+        #expect(feature.isOn(settings: settings, granted: true))
+        #expect(!feature.isOn(settings: settings, granted: false))
+        #expect(tracker.revokedFeatures(screenRecordingGranted: false, settings: settings).isEmpty)
+        #expect(!tracker.needsPermission(feature, settings: settings, granted: false))
+
+        // Turned on by hand and refused, it says why, and works once the user allows it.
+        settings.overviewPreviews = tracker.recordToggle(feature, wanted: true, granted: false)
+        #expect(settings.overviewPreviews)
+        #expect(tracker.needsPermission(feature, settings: settings, granted: false))
+        #expect(!tracker.needsPermission(feature, settings: settings, granted: true))
+
+        settings.overviewPreviews = tracker.recordToggle(feature, wanted: false, granted: false)
+        #expect(!feature.isOn(settings: settings, granted: true))
+        #expect(!tracker.needsPermission(feature, settings: settings, granted: false))
     }
 
     @Test func applicationShortcutFilterExcludesFrontmostAppOnly() {

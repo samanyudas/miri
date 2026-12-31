@@ -10,8 +10,13 @@ The engine draws it (`vendor/paneru/crates/paneru-engine/src/overview_screen.rs`
 - `map`: the bar at the bottom shows an icon for each window in strip order, a lighter patch around those on the display, and a ring around the selected one.
   A click on an icon focuses that window.
 - `cancel`: Escape or a click beside the cards closes it, and focus stays where it was.
-- `pictures`: **Show pictures of windows** in Settings > Layout (`[overview].previews`), off by default, needs Screen Recording.
-- `swipe`: **Window overview swipe** in Settings > Gestures (`[swipe.gesture].overview_fingers`), off by default. It needs Sam's trackpad.
+- `scroll`: a scroll moves the row, and the card that comes to the middle is the selected one.
+- `desktops`: a switch to another desktop keeps the overview open.
+  That desktop's row slides in with it, already drawn.
+  A desktop with no windows closes the overview, unless another display has some.
+- `pictures`: **Show pictures of windows** in Settings > Layout (`[overview].previews`), on by default where macOS allows Screen Recording.
+- `swipe`: **Window overview swipe** in Settings > Gestures (`[swipe.gesture].overview_fingers`), off by default.
+  Up opens the overview, and down goes to the window in the middle. It needs Sam's trackpad.
 
 ## Driving it with verify-miri
 
@@ -33,8 +38,10 @@ Preconditions: the baseline from the [index](README.md).
   Put `<run>/backup/config.toml` back after `V end` when Sam's own build is older.
 - The overview opens on every display at once, so the other display shows Sam's windows.
   Capture only the emptied display.
-- The background is a blurred photo of Sam's own wallpaper when Screen Recording is granted, which it is on his Mac.
-  Never upload a capture that shows it.
+- The background is macOS's own blur of what is on the display, Sam's wallpaper and windows included.
+  Never upload a capture that shows them.
+- A test window that opens on a hidden desktop has no card until that desktop was shown once.
+  Switch there and back before you check `desktops`.
 - Fixtures share one icon, so their cards look alike.
   `V fixture --icon <file.icns>` gives each its own, and the card takes its tint from it.
 - `V record start --overview` adds new windows every 150 ms, so a recording misses the opening animation and shows only the closing one.

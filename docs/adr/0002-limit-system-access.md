@@ -5,7 +5,7 @@ status: accepted
 # Limit system access
 
 Miri requires Accessibility permission and keeps System Integrity Protection (SIP) enabled.
-Features that require additional permissions or SIP changes do not meet these boundaries, except the three opt-in Screen Recording uses below.
+Features that require additional permissions or SIP changes do not meet these boundaries, except the Screen Recording uses below.
 Undocumented macOS APIs require individual evaluation of their compatibility risks and fallback behavior before adoption.
 This permits evaluating undocumented APIs without treating them as approved dependencies.
 
@@ -25,7 +25,7 @@ The engine photographs the whole of each window that is hidden behind or crossin
 It shows a photo only where the real window cannot show.
 It photographs no other window or part of the screen, keeps the photos in memory only, and sends nothing off the Mac.
 It keeps a window's last photo until the window closes or the switch turns off.
-With the switch off, Miri does not capture the screen.
+With the switch off, edge slices do not capture the screen.
 Whether macOS attributes the engine's captures to the permission of `Miri.app` must be checked on the signed bundle, as the 14 October 2026 development-bundle prototype did for Accessibility under [ADR 0009](0009-run-the-engine-as-a-helper-process.md).
 
 ## Screen Recording for picture slides
@@ -48,34 +48,48 @@ A picture freezes the window's contents for the length of a slide, about a quart
 
 ## Screen Recording for overview previews
 
-Sam allowed a third opt-in Screen Recording use in [#574](https://github.com/samanyudas/miri/issues/574) on 26 December 2026, tracked in [#809](https://github.com/samanyudas/miri/issues/809).
+Sam allowed a third Screen Recording use in [#574](https://github.com/samanyudas/miri/issues/574) on 26 December 2026, tracked in [#809](https://github.com/samanyudas/miri/issues/809).
 Miri's one-row window overview zooms out a display's strip into window cards and a top-right floating shelf so users can pick a window by sight.
 Without Screen Recording permission, macOS does not expose other apps' window contents.
 
 A dedicated switch in Settings > Layout controls window previews in the overview.
-It is off by default.
-Turning it on asks macOS for Screen Recording permission.
+On 28 December 2026 Sam decided that it is on by default for people who already allowed Miri Screen Recording.
+Without the permission it shows as off, the overview shows app icons, and Miri never asks on its own.
+Turning it on by hand asks macOS for Screen Recording permission.
 Opening or closing the overview must never call `CGRequestScreenCaptureAccess()` automatically on its own (removing upstream `v0.6.1`'s `screen_capture::request_once()` call in `src/ecs/overview.rs`).
-Without the permission, the switch stays off.
+When Screen Recording is already granted, macOS may still show its one-time ScreenCaptureKit dialog asking to bypass the system private window picker on the first capture (see [Known limitations](../limitations.md#displays)); that OS dialog is an accepted platform exception because Miri cannot suppress it without a private Apple entitlement.
+Once macOS allows it, the switch is on again without another click, unless the user turned it off.
 
 With the switch on and Screen Recording granted, the engine captures window previews only while the overview is open: up to four concurrent live `ScreenCaptureKit` streams (`[overview].live_previews`, prioritizing the focused window and its neighbors) and `ScreenCaptureKit` snapshots for the remaining tiled cards and floating shelf.
+The snapshots include the windows on the display's other desktops, so their cards are ready before a switch.
 Upstream `v0.6.1` uses `CGWindowListCreateImage` (deprecated since macOS 14) for static snapshots.
 Miri replaces those snapshots with its existing `ScreenCaptureKit` capture path so the feature does not depend on a deprecated capture API.
 Active live streams briefly show macOS's system Screen Recording indicator while the overview is open.
 All streams stop and in-memory captures are released when the overview closes, when the switch turns off, or when permission is revoked, and nothing is written to disk or sent off the Mac.
 
-The overview's background is the blurred desktop wallpaper.
-On 28 December 2026 Sam decided that Miri photographs the wallpaper for it whenever Screen Recording is already granted, also with the switch off.
-The photo holds only the window that macOS draws the wallpaper in, never an app's window, and Miri takes one for each display each time the overview opens.
-Reading the wallpaper's file instead does not work for a picture in Downloads, Documents, or another guarded folder without a macOS permission question, nor for a moving wallpaper.
-A small, blurred copy stays in memory for the next opening.
+The overview's background is what is on the display, windows included, blurred by macOS.
+That needs no permission and gives Miri no picture.
+Miri first photographed the wallpaper alone for it, and Sam reversed that on 28 December 2026: the background shows the desktop as it is now.
+
+Every desktop of a display has its own overview panel, which the engine places there as the overview opens.
+macOS tells of a change of desktop only after its slide, so a panel that is made then comes too late.
+There is no public way to place a window on a desktop that is not shown, so the engine calls the private `SLSMoveWindowsToManagedSpace` for its own panels only, and checks with `SLSCopySpacesForWindows` that each one is there.
 
 Fallback:
-- With the switch off, the overview captures no app window and renders cards with each window's app icon and title over the wallpaper.
-- Without Screen Recording permission, it captures nothing at all, never asks for the permission, and reads the wallpaper's file only if macOS allows that without a question.
-  Otherwise macOS itself blurs what is on the display behind the overview, windows included, which needs no permission and gives Miri no picture.
-  Sam ruled out an invented background on 28 December 2026.
+- With the switch off or without Screen Recording permission, the overview captures nothing and renders cards with each window's app icon and title.
+- If a panel does not reach its desktop, the engine drops it, and that desktop gets its overview once it is shown.
 - If a live stream fails to start, that card falls back to a static snapshot or an icon-and-title card while keyboard and pointer selection continue unchanged.
+
+## Screen Recording for Find a Window preview
+
+On 28 December 2026 Sam confirmed keeping the highlighted-window preview in **Find a Window** (`Sources/Miri/WindowPicker.swift`) whenever macOS already allows Screen Recording, even when the three Settings > Layout switches above are off.
+**Find a Window** checks `CGPreflightScreenCaptureAccess()` and never triggers a Screen Recording permission prompt on its own.
+
+When permission is already granted and **Find a Window** is open, `Miri.app` captures a single in-memory `ScreenCaptureKit` screenshot (`SCScreenshotManager.captureImage`) of the highlighted window at preview size.
+Thumbnails are cached only in memory for the open picker session, are dropped when the picker closes, and nothing is written to disk or sent off the Mac.
+
+Fallback:
+- Without Screen Recording permission or if capture fails, **Find a Window** omits the preview image while search, keyboard navigation, focus, and float actions continue unchanged.
 
 ## SkyLight window brightness for inactive-window dimming
 

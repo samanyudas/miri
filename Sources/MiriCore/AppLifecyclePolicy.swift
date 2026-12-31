@@ -1,6 +1,6 @@
 import Foundation
 
-/// Screen-recording-backed layout features that require opt-in macOS Screen Recording permission.
+/// Layout features that need the macOS Screen Recording permission.
 public enum ScreenRecordingFeature: Hashable, CaseIterable, Sendable {
     case sharedEdgeSlices
     case slideWindowPictures
@@ -13,18 +13,28 @@ public enum ScreenRecordingFeature: Hashable, CaseIterable, Sendable {
         case .overviewPreviews: \.overviewPreviews
         }
     }
+
+    /// Whether the setting may stay on without the permission, as one that is on by default does. The engine then goes
+    /// without the pictures, and uses them once macOS allows it.
+    public var waitsForPermission: Bool { self == .overviewPreviews }
+
+    /// Whether the feature works now.
+    public func isOn(settings: MiriSettings, granted: Bool) -> Bool {
+        settings[keyPath: keyPath] && (granted || !waitsForPermission)
+    }
 }
 
-/// Tracks which opt-in Screen Recording features were refused by macOS or revoked while enabled.
+/// Tracks which Screen Recording features were refused by macOS or revoked while enabled.
 public struct ScreenRecordingAccessTracker: Equatable, Sendable {
     private var refusedFeatures: Set<ScreenRecordingFeature> = []
 
     public init() {}
 
-    public func needsPermission(_ feature: ScreenRecordingFeature, settings: MiriSettings) -> Bool {
-        refusedFeatures.contains(feature) && !settings[keyPath: feature.keyPath]
+    public func needsPermission(_ feature: ScreenRecordingFeature, settings: MiriSettings, granted: Bool) -> Bool {
+        refusedFeatures.contains(feature) && !feature.isOn(settings: settings, granted: granted)
     }
 
+    /// Returns what to save for the switch.
     public mutating func recordToggle(
         _ feature: ScreenRecordingFeature,
         wanted: Bool,
@@ -36,7 +46,7 @@ public struct ScreenRecordingAccessTracker: Equatable, Sendable {
         } else {
             refusedFeatures.remove(feature)
         }
-        return enabled
+        return enabled || (wanted && feature.waitsForPermission)
     }
 
     public mutating func revokedFeatures(
@@ -44,7 +54,9 @@ public struct ScreenRecordingAccessTracker: Equatable, Sendable {
         settings: MiriSettings
     ) -> [ScreenRecordingFeature] {
         guard !screenRecordingGranted else { return [] }
-        let revoked = ScreenRecordingFeature.allCases.filter { settings[keyPath: $0.keyPath] }
+        let revoked = ScreenRecordingFeature.allCases.filter {
+            settings[keyPath: $0.keyPath] && !$0.waitsForPermission
+        }
         if !revoked.isEmpty {
             refusedFeatures.formUnion(revoked)
         }

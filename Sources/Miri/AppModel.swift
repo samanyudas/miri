@@ -115,6 +115,8 @@ enum SettingsTab: String, CaseIterable {
     let engineRevision: String?
     var gestureTestFingers: GestureFingers?
     var screenRecordingTracker = ScreenRecordingAccessTracker()
+    /// Whether macOS allowed Screen Recording when Miri last checked its setup.
+    var screenRecordingGranted = SetupProbe.screenRecordingGranted
     let license: LicenseManager
     let licensePricing: LicensePricingStore
     let licenseDeepLink = LicenseDeepLinkHandler()
@@ -380,7 +382,10 @@ enum SettingsTab: String, CaseIterable {
             appCenter.addObserver(
                 forName: NSApplication.didBecomeActiveNotification, object: NSApp, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshLoginItemStatus() }
+                MainActor.assumeIsolated {
+                    self?.refreshLoginItemStatus()
+                    self?.refreshSetup()
+                }
             })
 
         let distributedCenter = DistributedNotificationCenter.default()

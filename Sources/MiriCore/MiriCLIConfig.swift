@@ -400,7 +400,7 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
                 typeName: "enum",
                 allowed: "off | three | four",
                 \.overviewFingers,
-                summary: "Trackpad swipe finger count for opening (up) and closing (down) the window overview.",
+                summary: "Trackpad swipe finger count for the window overview (up opens it, down picks a window).",
                 read: { value in
                     switch value {
                     case nil: .string("off")
@@ -571,7 +571,7 @@ public struct MiriCLIConfigSnapshot: Sendable {
 public enum MiriCLIConfigPlan: Sendable {
     case respond(AppControlResponse)
     case setUpdater(key: MiriCLISettingKey, enabled: Bool)
-    case saveSetting(key: MiriCLISettingKey, candidate: MiriSettings, changed: Bool)
+    case saveSetting(key: MiriCLISettingKey, candidate: MiriSettings, changed: Bool, isReset: Bool)
     case resetAllSettings
     case saveRule(rule: WindowRule, existingID: String?)
     case removeRule(id: String)
@@ -1080,7 +1080,8 @@ public enum MiriCLIConfig {
             } catch {
                 return .respond(errorResponse(error.message, exitCode: MiriCLI.exitUsageError))
             }
-            return .saveSetting(key: key, candidate: candidate, changed: candidate != snapshot.settings)
+            return .saveSetting(
+                key: key, candidate: candidate, changed: candidate != snapshot.settings, isReset: false)
 
         case .settingsReset(let rawKey):
             guard let rawKey else {
@@ -1096,7 +1097,8 @@ public enum MiriCLIConfig {
             guard snapshot.hasReadableSettings else { return .respond(errorResponse(unreadableMessage)) }
             var candidate = snapshot.settings
             key.reset(in: &candidate)
-            return .saveSetting(key: key, candidate: candidate, changed: candidate != snapshot.settings)
+            return .saveSetting(
+                key: key, candidate: candidate, changed: candidate != snapshot.settings, isReset: true)
 
         case .rulesList:
             guard let rules = snapshot.windowRules else { return .respond(errorResponse(unreadableMessage)) }
@@ -1347,7 +1349,7 @@ public enum MiriCLIConfig {
         case .setUpdater(let key, _):
             return errorResponse("'\(key.rawValue)' requires Miri to be running (direct DMG installs only).")
 
-        case .saveSetting(let key, let candidate, let changed):
+        case .saveSetting(let key, let candidate, let changed, _):
             if !changed {
                 return settingMutationResponse(
                     key: key, value: key.readJSONValue(from: readStore.settings, updater: nil),

@@ -92,7 +92,9 @@ A map at the bottom shows the whole strip as app icons and marks the part that i
 Escape, a click beside the cards, or the same shortcut closes it and leaves focus where it was.
 The app in front receives none of these keys.
 Each card is a sheet of glass in the main colour of its app's icon, and the selected one is larger with a white ring.
-A strip that is too long to fit at a readable size scrolls sideways, and the selected card always stays in view.
+A strip that is too long to fit at a readable size scrolls sideways.
+The selected card is always in the middle of the display.
+The overview stays open when a display goes to another desktop, and shows the windows of that desktop.
 
 Focus display left, right, above, and below focus the neighboring display at once, from any column in the current strip.
 A focused display gives focus to its last-focused visible window, otherwise to its most visible window.

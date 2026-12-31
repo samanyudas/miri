@@ -163,6 +163,7 @@ miri settings reset inner_gap
 ```
 
 Screen Recording settings (`shared_edge_slices`, `slide_window_pictures`, and `overview_previews`) can always be disabled from the CLI, and can be enabled only when `Miri.app` is running and macOS has already granted Screen Recording permission.
+`overview_previews` is on by default, so `miri settings reset overview_previews` works without the permission, and the pictures then wait for it.
 The CLI never triggers a macOS permission prompt.
 
 ## Window Rules

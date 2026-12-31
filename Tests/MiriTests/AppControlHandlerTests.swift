@@ -10,7 +10,7 @@ import Testing
         let requested = Mutex(false)
     }
 
-    private func makeIsolatedHandler(licenseEnforced: Bool = false) throws -> (
+    private func makeIsolatedHandler(licenseEnforced: Bool = false, screenRecordingGranted: Bool = true) throws -> (
         handler: AppControlHandler,
         model: AppModel,
         tempDir: URL,
@@ -41,6 +41,7 @@ import Testing
         let handler = AppControlHandler(
             model: model,
             presenter: presenter,
+            screenRecordingGranted: { screenRecordingGranted },
             requestQuit: { quitFlag.requested.withLock { $0 = true } })
         return (handler, model, tempDir, suiteName, quitFlag)
     }
@@ -263,6 +264,28 @@ import Testing
         }
     }
 
+    /// The overview's pictures are on by default and wait for Screen Recording, so a reset must not need it.
+    @Test func resettingOverviewPicturesNeedsNoScreenRecording() async throws {
+        let fixture = try makeIsolatedHandler(screenRecordingGranted: false)
+        defer {
+            try? FileManager.default.removeItem(at: fixture.tempDir)
+            UserDefaults.standard.removePersistentDomain(forName: fixture.suiteName)
+        }
+        let handler = fixture.handler
+
+        let off = await handler.handle(.settingsSet(key: "overview_previews", value: "false")).response
+        #expect(off.exitCode == 0)
+        #expect(!fixture.model.settings.overviewPreviews)
+        let reset = await handler.handle(.settingsReset(key: "overview_previews")).response
+        #expect(reset.exitCode == 0, "\(reset.stderr)")
+        #expect(fixture.model.settings.overviewPreviews)
+
+        // Turning them on by hand still needs it.
+        let on = await handler.handle(.settingsSet(key: "overview_previews", value: "true")).response
+        #expect(on.exitCode == 1)
+        #expect(on.stderr.contains("Screen Recording permission is required"))
+    }
+
     @Test func everySettingKeyAppliesResetsAndRoundTripsThroughSettingSpec() throws {
         let nonDefaultValues: [MiriCLISettingKey: String] = [
             .launchAtLogin: "false",
@@ -286,7 +309,7 @@ import Testing
             .animations: "false",
             .sharedEdgeSlices: "true",
             .slideWindowPictures: "true",
-            .overviewPreviews: "true",
+            .overviewPreviews: "false",
             .dimInactiveWindows: "true",
             .dimInactivePercent: "45",
             .dimFloatingWindows: "true",

@@ -201,14 +201,17 @@ s = [ writerAlive |-> FALSE,
     def test_capture_access_model_tracks_overview_refusal_findings(self):
         cfg = verify.MODELS["capture-access"]
         self.assertIn("NoOverviewCaptureAfterRefusal", cfg["invariants"])
+        self.assertIn("NoOverviewCaptureWithoutAccess", cfg["invariants"])
+        self.assertIn("OverviewClearsAllPanelsWithoutPreviews", cfg["invariants"])
         self.assertIn("OverviewStaleRefusalNeverPoisonsFreshEpoch", cfg["invariants"])
+        self.assertIn("OverviewRevocationEventuallyClears", cfg["properties"])
         self.assertEqual(
             cfg["findings_on_none"],
             {"NoOverviewCaptureAfterRefusal", "OverviewStaleRefusalNeverPoisonsFreshEpoch"},
         )
         self.assertIn(("fix_all", "all_hold"), cfg["mutants"])
         negative_mutants = [m for m, mode in cfg["mutants"] if mode != "all_hold"]
-        self.assertEqual(len(negative_mutants), 9)
+        self.assertEqual(len(negative_mutants), 15)
 
     def test_shards_partition_every_model_exactly_once(self):
         shard1 = verify.select_models((1, 2))
