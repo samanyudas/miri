@@ -1,7 +1,7 @@
 ---------------------------- MODULE SwipeSettle ----------------------------
 (***************************************************************************)
-(* Continuous swipe, coasting, settling, swipe-cancel, and cover-swipe     *)
-(* handoff state machine in Paneru (Miri always strips                     *)
+(* Continuous swipe, coasting, settling, swipe-cancel, scroll ownership,   *)
+(* and cover-swipe handoff state machine in Paneru (Miri always strips     *)
 (* `[swipe.gesture].paging` in `Sources/MiriCore/Settings.swift`):         *)
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`              *)
 (*   - `vendor/paneru/crates/paneru-engine/src/events.rs`                  *)
@@ -13,23 +13,26 @@
 (*   - `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`             *)
 (*                                                                         *)
 (* Models:                                                                 *)
-(*  - Hand ownership (`Undecided`, `Strip`, `Overview`, `TooMany`),        *)
-(*    per-contact classification, and `ScrollClaim`                        *)
-(*  - `SwipeAccumulator` (`Idle`, `Arming`, `Active`, `Rejected`),         *)
-(*    `SwipeSampleOutcome::Outnumbered`, `SwipeEnd::{Nothing, Lifted,      *)
-(*    Outnumbered}`, `SWIPE_RETOUCH_WINDOW` continuation, and tap reset    *)
-(*  - `Scrolling` (`ScrollInput::{Gesture, Wheel}`), `RETOUCH_WINDOW`,     *)
-(*    `HELD_FINGERS_TIMEOUT` fallback for dropped `TouchpadUp`, inertia    *)
-(*    coasting, `SettleEase` settling, `SwipeCancel` (`take_back_swipe`,   *)
-(*    `Cancelled::{AtOnce, Later}`, same-batch lift+cancel and double      *)
-(*    cancel, `settles` with `scroll.settle.is_some()`, anchor clamping    *)
-(*    after a window closes mid-swipe, anchor and focus restoration),      *)
+(*  - `Gestures` hand ownership (`Undecided`, `Strip`, `Overview`,         *)
+(*    `TooMany`) and single-owner `Scroll` (`ScrollClaim`, `app_waits`) in *)
+(*    `platform/input/gesture.rs`                                          *)
+(*  - `Contacts` + `Swipe` (`Arming`, `Active`, `Rejected`),               *)
+(*    `SwipeSampleOutcome::Outnumbered`, `Event::TouchpadRetouch`,         *)
+(*    `Event::TouchpadLost`, `RETOUCH_WINDOW`, and `Gestures::reset` in    *)
+(*    `platform/input/swipe.rs` and `gesture.rs`                           *)
+(*  - `Scrolling` (`ScrollInput::{Gesture, Wheel}`), `RETOUCH_WINDOW`      *)
+(*    gating in `swiping_timeout`, `HELD_FINGERS_TIMEOUT` fallback for     *)
+(*    dropped lifts, inertia coasting, `SettleEase` settling,              *)
+(*    `SwipeCancel` (`take_back_swipe`, `began_here` / `taken_back`,       *)
+(*    `Touch::{New, Again}`, `Lift::{Reported, Lost}`, `touch_down`        *)
+(*    resolving `settle_place`, `held_to_ends` clamping after a window     *)
+(*    closes mid-swipe, `settles` with `scroll.settle.is_some()`),         *)
 (*    `ManualStripOffset` clearing, `CoverSwipe` -> `CoverSlide` handoff / *)
 (*    abort, and uncovered `Scrolling` vs `RepositionMarker`               *)
 (***************************************************************************)
 EXTENDS Integers
 
-CONSTANT Mutant  \* "none" models the target behavior; negative mutants replay real bug classes.
+CONSTANT Mutant  \* "none" models the code; negative mutants replay real bug classes.
 
 Mutants == {
   "none",
@@ -47,7 +50,9 @@ Mutants == {
   "same_batch_cancel_aborts_settle",
   "lift_and_cancel_in_batch_aborts_settle",
   "double_cancel_in_batch_aborts_settle",
-  "cancel_never_settles"
+  "cancel_never_settles",
+  "swallow_app_scroll_end",
+  "stale_claim_steals_app_momentum"
 }
 ASSUME Mutant \in Mutants
 
@@ -72,18 +77,25 @@ Init ==
       \* Whether `settles()` is normally TRUE without an explicit settle target
       \* (FALSE models `auto_center` without `window_landing`, or fullscreen).
       stripSettles |-> stripSettles,
-      \* Whether `!has_animation_speed()` (Reduce Motion / animation off).
+      \* Whether `!has_animation_speed()` (Reduce Motion / strip animation off).
       instantSettle |-> instantSettle,
-      \* Trackpad gesture accumulator (`SwipeAccumulator`) and hand ownership / scroll claim.
+      \* Trackpad `Swipe` (`idle`/`arming`/`active`/`rejected`) and `Hand` / `Scroll`
+      \* (`platform/input/swipe.rs`, `platform/input/gesture.rs`).
       accState |-> "idle",
       handOwner |-> "undecided",
       scrollClaim |-> "none",
+      \* Continuous trackpad `ScrollWheel` lifecycle (`Scroll` in `input/gesture.rs`):
+      \* "idle", "app_active", "app_taken", "app_momentum", "claimed_active", "claimed_momentum".
+      scrollState |-> "idle",
+      \* Real app state: TRUE if the app received `Began` / `MomentumBegin` and has not yet
+      \* received its matching `Ended` / `Cancelled` / `MomentumEnd`.
+      appWaiting |-> FALSE,
       \* Swipe / coasting / settling state (`Scrolling` + `SettleEase` + `CoverSwipe`).
       swipePhase |-> "idle",
       scrollInput |-> "none",
       fingersDown |-> FALSE,
       retouchReady |-> FALSE,
-      \* TRUE when a late `TouchpadUp` ended an earlier swipe whose lift macOS dropped.
+      \* TRUE when a dropped lift (`Event::TouchpadLost`) was followed by a new hand.
       staleLift |-> FALSE,
       heldTick |-> 0,
       settleTick |-> 0,
@@ -114,7 +126,7 @@ Init ==
 (* Trackpad gesture arming (`input/gesture.rs`, `input/swipe.rs`)          *)
 (***************************************************************************)
 
-\* Fingers touch down on the trackpad and begin arming (`begin_or_retouch`).
+\* Fingers touch down on the trackpad and begin arming (`Swipe::sample`).
 \* Arming alone emits no `TouchpadDown` or `Swipe` yet.
 InputBeginArming ==
   /\ s.accState \in {"idle", "rejected"}
@@ -135,10 +147,11 @@ InputRejectArming(outnumbered) ==
   /\ s' = [s EXCEPT
        !.accState = IF outnumbered THEN "rejected" ELSE "idle",
        !.handOwner = IF outnumbered THEN "too_many" ELSE @,
-       !.scrollClaim = IF outnumbered THEN "not_miri" ELSE @
+       !.scrollClaim = IF outnumbered THEN "not_miri" ELSE @,
+       !.scrollState = IF outnumbered /\ @ \in {"app_active", "app_momentum"} THEN "app_taken" ELSE @
      ]
 
-\* Rejected touch set lifts (`Ended`) and returns `SwipeAccumulator` to `Idle`.
+\* Rejected touch set lifts (`Ended`) and returns `Swipe` to `Idle`.
 InputEndRejected ==
   /\ s.accState = "rejected"
   /\ s' = [s EXCEPT
@@ -146,9 +159,10 @@ InputEndRejected ==
        !.handOwner = "undecided"
      ]
 
-\* `SwipeAccumulator` commits a horizontal gesture (`commit_axis`), sending
-\* `TouchpadDown` + `Event::Swipe` into the ECS. `swipe_gesture` clears
-\* `ManualStripOffset` and starts tracking (optionally under `CoverSwipe`).
+\* `Swipe::commit` commits a horizontal gesture, emitting `Event::TouchpadDown`
+\* + `Event::Swipe` into the ECS. `swipe_gesture` clears `ManualStripOffset` and
+\* calls `touch_down(Touch::New, ...)`, resolving `settle_place` for any prior
+\* unsettled scroll before starting the new swipe.
 \* Mutant "keep_manual_offset_on_swipe" omits `try_remove::<ManualStripOffset>()`.
 \* Mutant "stale_anchor_on_cancel" leaves `anchor` stale when catching a
 \* coasting / pre-settle strip (`settleTarget = NoPos`).
@@ -190,10 +204,14 @@ InputCommitGesture(withCover) ==
            ELSE IF s.landingFocus # NoFocus THEN s.landingFocus
            ELSE IF s.staleLift /\ s.stripSettles THEN s.stripPos
            ELSE s.focus
+         nextScrollState ==
+           IF s.scrollState \in {"app_active", "app_momentum"} THEN "app_taken"
+           ELSE s.scrollState
      IN s' = [s EXCEPT
           !.accState = "active",
           !.handOwner = "strip",
           !.scrollClaim = "nobody",
+          !.scrollState = nextScrollState,
           !.swipePhase = "tracking",
           !.scrollInput = "gesture",
           !.fingersDown = TRUE,
@@ -216,15 +234,16 @@ InputCommitGesture(withCover) ==
           !.repositionActive = FALSE
         ]
 
-\* A touch-down and a cancel in one ECS batch (`Cancelled::AtOnce` in `scroll.rs`),
-\* with or without an intervening lift (`TouchpadUp`) or a second `SwipeCancel`:
-\* changes nothing unless the swipe continues an earlier one (`continues_swipe`).
+\* A touch-down (`Event::TouchpadDown`) and a cancel (`Event::SwipeCancel`) in
+\* one ECS batch (`began_here` / `taken_back` in `collect_swipe_batch`), with or
+\* without an intervening lift (`TouchpadUp`) or a second `SwipeCancel`:
+\* changes nothing unless the swipe continued an earlier one (`TouchpadRetouch`).
 \* Mutants:
 \*  - "same_batch_cancel_aborts_settle": `[Down, Swipe, Cancel]` aborts an earlier settle.
 \*  - "lift_and_cancel_in_batch_aborts_settle": `[Down, Swipe, Up, Cancel]` is
-\*    misclassified as `Cancelled::Later` and aborts an earlier settle.
+\*    misclassified as cancelling an earlier swipe and aborts an earlier settle.
 \*  - "double_cancel_in_batch_aborts_settle": `[Down, Swipe, Cancel, Cancel]`
-\*    overwrites `Cancelled::AtOnce` with `Cancelled::Later` and aborts an earlier settle.
+\*    lets the second cancel abort an earlier settle.
 SameBatchCommitAndCancel(batchKind) ==
   /\ batchKind \in {"down_cancel", "down_lift_cancel", "down_double_cancel"}
   /\ s.accState = "arming"
@@ -257,6 +276,7 @@ SameBatchCommitAndCancel(batchKind) ==
                !.accState = "rejected",
                !.handOwner = "too_many",
                !.scrollClaim = "nobody",
+               !.scrollState = IF @ \in {"app_active", "app_momentum"} THEN "app_taken" ELSE @,
                !.swipePhase = "settling",
                !.fingersDown = FALSE,
                !.retouchReady = FALSE,
@@ -272,12 +292,12 @@ SameBatchCommitAndCancel(batchKind) ==
                !.inputsLeft = @ - 1,
                !.accState = "rejected",
                !.handOwner = "too_many",
-               !.scrollClaim = "nobody"
+               !.scrollClaim = "nobody",
+               !.scrollState = IF @ \in {"app_active", "app_momentum"} THEN "app_taken" ELSE @
              ]
 
 \* `InputHandler::reset_tap_state` -> `Gestures::reset`:
-\* ends active/arming swipe, emits `TouchpadUp` if active, and clears retouch
-\* memory so an old swipe cannot resume after tap re-enable/rebuild.
+\* ends active swipe (`TouchpadUp`), clears retouch memory, and clears `Scroll`.
 TapReset ==
   /\ (s.accState # "idle" \/ s.retouchReady)
   /\ s.inputsLeft > 0
@@ -285,9 +305,68 @@ TapReset ==
        !.inputsLeft = @ - 1,
        !.accState = "idle",
        !.handOwner = "undecided",
+       !.scrollClaim = "none",
        !.fingersDown = FALSE,
        !.retouchReady = FALSE,
        !.staleLift = FALSE
+     ]
+
+(***************************************************************************)
+(* Single-owner trackpad scroll (`Gestures::scroll` in `input/gesture.rs`) *)
+(***************************************************************************)
+
+\* A fresh continuous `ScrollWheel` (`Began` / `MayBegin`) starts on the trackpad.
+\* It takes one owner from `Began` to the end of its momentum: if a swipe hand is
+\* active and claiming scrolls it belongs to that claim, otherwise to the app.
+ScrollBegin ==
+  /\ s.scrollState = "idle"
+  /\ ~s.appWaiting
+  /\ s.inputsLeft > 0
+  /\ LET swipes == s.accState = "active" \/ s.handOwner = "too_many"
+         claimed == swipes /\ s.scrollClaim # "none"
+         nextClaim ==
+           IF claimed THEN s.scrollClaim
+           ELSE IF Mutant = "stale_claim_steals_app_momentum" THEN s.scrollClaim
+           ELSE "none"
+         nextState == IF claimed THEN "claimed_active" ELSE "app_active"
+         appGetsBegin == ~claimed \/ s.scrollClaim = "not_miri"
+     IN s' = [s EXCEPT
+          !.inputsLeft = @ - 1,
+          !.scrollState = nextState,
+          !.scrollClaim = nextClaim,
+          !.appWaiting = appGetsBegin
+        ]
+
+\* `ScrollWheel` `Ended` / `Cancelled`: if an app saw `Began` (`app_waits`),
+\* `Gestures::scroll` passes the end through (`ScrollClaim::NotMiri`) even if a
+\* swipe took over mid-scroll, then optionally enters momentum.
+\* Mutant "swallow_app_scroll_end" drops `Ended` when a swipe took over, leaving
+\* `appWaiting = TRUE` after the scroll ends.
+ScrollEnd(hasMomentum) ==
+  /\ s.scrollState \in {"app_active", "app_taken", "claimed_active"}
+  /\ hasMomentum \in BOOLEAN
+  /\ LET swallowedEnd == s.scrollState = "app_taken" /\ Mutant = "swallow_app_scroll_end"
+         nextAppWaiting ==
+           IF swallowedEnd THEN s.appWaiting
+           ELSE IF hasMomentum /\ s.scrollState = "app_active" /\ s.scrollClaim = "none" THEN TRUE
+           ELSE IF hasMomentum /\ s.scrollState = "claimed_active" /\ s.scrollClaim = "not_miri" THEN TRUE
+           ELSE FALSE
+         nextState ==
+           IF ~hasMomentum THEN "idle"
+           ELSE IF s.scrollState = "app_active" THEN "app_momentum"
+           ELSE "claimed_momentum"
+     IN s' = [s EXCEPT
+          !.scrollState = nextState,
+          !.appWaiting = nextAppWaiting
+        ]
+
+\* `ScrollWheel` `CG_MOMENTUM_PHASE_END`: finishes momentum cleanly and delivers
+\* the end if the app was waiting.
+ScrollMomentumEnd ==
+  /\ s.scrollState \in {"app_momentum", "claimed_momentum"}
+  /\ s' = [s EXCEPT
+       !.scrollState = "idle",
+       !.appWaiting = FALSE
      ]
 
 (***************************************************************************)
@@ -341,11 +420,16 @@ StartSwipe(inputKind, withCover) ==
            ELSE IF s.landingFocus # NoFocus THEN s.landingFocus
            ELSE IF s.staleLift /\ s.stripSettles THEN s.stripPos
            ELSE s.focus
+         nextScrollState ==
+           IF inputKind = "gesture" /\ s.scrollState \in {"app_active", "app_momentum"}
+           THEN "app_taken"
+           ELSE s.scrollState
      IN s' = [s EXCEPT
           !.inputsLeft = @ - 1,
           !.accState = IF inputKind = "gesture" THEN "active" ELSE @,
           !.handOwner = IF inputKind = "gesture" THEN "strip" ELSE @,
           !.scrollClaim = IF inputKind = "gesture" THEN "nobody" ELSE @,
+          !.scrollState = nextScrollState,
           !.swipePhase = "tracking",
           !.scrollInput = inputKind,
           !.fingersDown = (inputKind = "gesture"),
@@ -389,8 +473,8 @@ WindowClosed(newMax) ==
        !.cancelExpectedFocus = IF @ # NoFocus THEN Min(@, newMax) ELSE NoFocus
      ]
 
-\* `Event::TouchpadUp` (`SwipeEnd::Lifted`): ends `SwipeAccumulator`, clears
-\* `fingers_down`, and opens `RETOUCH_WINDOW` (40ms) when lifting from an
+\* `Event::TouchpadUp` (`SwipeSampleOutcome::Ended`): ends active `Swipe`,
+\* clears `fingers_down`, and opens `RETOUCH_WINDOW` (40ms) when lifting from an
 \* active swipe.
 LiftFingers ==
   /\ (s.fingersDown \/ s.accState = "active")
@@ -402,11 +486,12 @@ LiftFingers ==
      ]
 
 \* Dropped lift report (`Ended` never arrived while `fingers_down` stayed TRUE):
-\* more than `SWIPE_RETOUCH_WINDOW` later, a new hand touches down.
-\* The old swipe finishes cleanly without opening a fresh retouch window.
-\* Mutant "dropped_lift_merges_next_swipe" stamps a fresh `lifted_at = now`
-\* while leaving `settle = None`, so the new hand's `TouchpadDown` satisfies
-\* `continues_swipe` and lets a cancel undo the earlier swipe.
+\* more than `RETOUCH_WINDOW` later, a new hand touches down.
+\* `Gestures::step` emits `Event::TouchpadLost`; `lift_fingers` stamps
+\* `lifted_at = Some(last_event)` so `swiping_timeout` ends the old swipe without
+\* opening a fresh retouch window, and a later `TouchpadDown` is always `Touch::New`.
+\* Mutant "dropped_lift_merges_next_swipe" stamps `lifted_at = now` and leaves
+\* `retouchReady = TRUE` so the new hand merges into the old swipe.
 DroppedLiftNewHand ==
   /\ s.swipePhase = "tracking"
   /\ s.fingersDown
@@ -438,11 +523,11 @@ DroppedLiftNewHand ==
             !.landingFocus = IF s.stripSettles THEN s.stripPos ELSE NoFocus
           ]
 
-\* `Event::SwipeCancel` (`Cancelled::Later` -> `take_back_swipe` in `scroll.rs`):
-\* emitted when an extra finger joins mid-swipe (`SwipeSampleOutcome::Outnumbered`
-\* or `SwipeEnd::Outnumbered`), when the overview swipe takes ownership, or when
-\* > strip fingers reappear within `SWIPE_RETOUCH_WINDOW` after a flicker.
-\* Sends the strip to `settling` with `scroll.settle` clamped to the strip's
+\* `Event::SwipeCancel` (`take_back_swipe` in `scroll.rs`):
+\* emitted when an extra finger joins mid-swipe (`SwipeSampleOutcome::Outnumbered`),
+\* when the overview swipe takes ownership, or when > strip fingers reappear within
+\* `RETOUCH_WINDOW` after a flicker.
+\* Sends the strip to `settling` with `held_to_ends` clamping `scroll.settle` to
 \* current valid bounds and `scroll.landing_focus = scroll.start.or(scroll.focus_at_start)`.
 \* Mutants:
 \*  - "unclamped_anchor_on_cancel": uses `s.anchor` without clamping to `maxValidPos`.
@@ -468,6 +553,7 @@ SwipeCancel(newOwner) ==
                !.accState = "rejected",
                !.handOwner = newOwner,
                !.scrollClaim = "nobody",
+               !.scrollState = IF @ \in {"app_active", "app_momentum"} THEN "app_taken" ELSE @,
                !.retouchReady = FALSE,
                !.staleLift = FALSE,
                !.cancelExpectedPos = s.trueAnchor,
@@ -477,6 +563,7 @@ SwipeCancel(newOwner) ==
                !.accState = "rejected",
                !.handOwner = newOwner,
                !.scrollClaim = "nobody",
+               !.scrollState = IF @ \in {"app_active", "app_momentum"} THEN "app_taken" ELSE @,
                !.swipePhase = "settling",
                !.fingersDown = FALSE,
                !.retouchReady = FALSE,
@@ -489,9 +576,9 @@ SwipeCancel(newOwner) ==
                !.cancelExpectedFocus = s.trueFocus
              ]
 
-\* `continues_swipe` + `begin_or_retouch` (miri#494): edge-flicker retouch
-\* within `SWIPE_RETOUCH_WINDOW` resumes `Active` without re-arming or
-\* resetting swipe origin/anchor/velocity.
+\* `Event::TouchpadRetouch` (`Touch::Again` in `touch_down`, miri#494): edge-flicker
+\* retouch within `RETOUCH_WINDOW` resumes `Active` without re-arming or resetting
+\* swipe origin/anchor/velocity.
 RetouchContinue ==
   /\ s.swipePhase = "tracking"
   /\ ~s.fingersDown
@@ -515,13 +602,13 @@ HeldTick ==
   /\ s.heldTick < HeldFingersLimit
   /\ s' = [s EXCEPT !.heldTick = @ + 1]
 
-\* `swiping_timeout`: once `idle_threshold` (after lift / wheel pause) or
-\* `HELD_FINGERS_TIMEOUT` (if `TouchpadUp` was dropped) elapses, ends user
-\* tracking and transitions to `coasting` (inertia / auto-center) or `settling`.
+\* `swiping_timeout`: waits until at least `RETOUCH_WINDOW` (40ms) after `lifted_at`
+\* AND `idle_threshold` (after lift / wheel pause) or `HELD_FINGERS_TIMEOUT` (if lift
+\* was dropped) elapses, then transitions to `coasting` or `settling`.
 \* Mutant "drop_held_fingers_timeout" never fires timeout while `fingersDown` is TRUE.
-\* Mutant "instant_settle_drops_cancel" fires before the 40ms retouch window closes
-\* under Reduce Motion (`instantSettle`), letting instant `settle_strip` remove
-\* `Scrolling` before a returning `SwipeCancel` arrives.
+\* Mutant "instant_settle_drops_cancel" fires before `RETOUCH_WINDOW` closes under
+\* Reduce Motion (`instantSettle`), letting instant `settle_strip` remove `Scrolling`
+\* before a returning `SwipeCancel` arrives.
 SwipePauseToCoast(directSettle) ==
   /\ s.swipePhase = "tracking"
   /\ directSettle \in BOOLEAN
@@ -569,7 +656,8 @@ CoastStep(finishNow) ==
 
 \* `settle_strip`: advances `SettleEase` (or settles immediately when
 \* `instantSettle` / `!has_animation_speed()`) until landing, applying
-\* `settleTarget` and `landingFocus` and handing any `CoverSwipe` to `CoverSlide`.
+\* `held_to_ends`-clamped `settleTarget` and `landingFocus` and handing any
+\* `CoverSwipe` to `CoverSlide`.
 \* `settles()` is TRUE whenever `scroll.settle.is_some()` (including after
 \* `SwipeCancel` on an `auto_center` or fullscreen strip).
 \* Mutant "cancel_never_settles" omits `scroll.settle.is_some()` from `settles()`.
@@ -699,8 +787,8 @@ SpaceOrWorkspaceSwitch ==
           !.repositionActive = FALSE
         ]
 
-\* `Event::ConfigRefresh`: cancels incompatible active swipe accumulator and
-\* aborts disabled covers.
+\* `Event::ConfigRefresh`: finishes incompatible active strip swipe (`TouchpadUp`),
+\* resets `Owner::Strip` to `Undecided`, and aborts disabled covers.
 ConfigReload ==
   /\ s.inputsLeft > 0
   /\ (s.coverState # "none" \/ s.accState # "idle")
@@ -751,6 +839,9 @@ Next ==
   \/ (\E cov \in BOOLEAN : InputCommitGesture(cov))
   \/ (\E bk \in {"down_cancel", "down_lift_cancel", "down_double_cancel"} : SameBatchCommitAndCancel(bk))
   \/ TapReset
+  \/ ScrollBegin
+  \/ (\E mom \in BOOLEAN : ScrollEnd(mom))
+  \/ ScrollMomentumEnd
   \/ (\E kind \in {"gesture", "wheel"}, cov \in BOOLEAN : StartSwipe(kind, cov))
   \/ (\E nm \in 0..1 : WindowClosed(nm))
   \/ LiftFingers
@@ -779,6 +870,8 @@ Progress ==
   \/ ExpireRetouch
   \/ LiftCoverSlide
   \/ FinishReposition
+  \/ (\E mom \in BOOLEAN : ScrollEnd(mom))
+  \/ ScrollMomentumEnd
 
 Fairness == WF_vars(Progress)
 Spec == Init /\ [][Next]_vars /\ Fairness
@@ -807,6 +900,13 @@ CancelRestoresAnchorAndFocus ==
     /\ s.stripPos <= s.maxValidPos
     /\ s.stripPos = Min(s.cancelExpectedPos, s.maxValidPos)
     /\ s.focus = s.cancelExpectedFocus
+
+\* A trackpad scroll has one owner from begin to the end of its momentum, and
+\* an app that received `Began` / `MomentumBegin` always receives its matching
+\* end before the scroll finishes (even if a swipe took over mid-scroll).
+ScrollHasOneOwnerAndBalancedEnd ==
+  /\ (s.scrollState = "idle" => ~s.appWaiting)
+  /\ (s.scrollState = "app_momentum" => s.scrollClaim = "none")
 
 \* Liveness: every active swipe, coasting phase, `SettleEase`, or cover
 \* handoff eventually settles or cancels back to idle with no cover left up.

@@ -62,7 +62,9 @@ Mutants == {
   "lost_lift_blocks_next_hand",
   "late_finger_resets_most",
   "dropped_lift_merges_next_swipe",
-  "instant_settle_drops_cancel"
+  "instant_settle_drops_cancel",
+  "three_moves_four_finger_strip",
+  "five_moves_four_finger_strip"
 }
 ASSUME Mutant \in Mutants
 
@@ -91,18 +93,21 @@ PullFor(x, slot, off) ==
   IF off # 0 /\ Beside(x, slot, Sign(off)) = "none" THEN off + Sign(off) ELSE off
 
 Init ==
-  \E world \in {"swipes", "settings"}, animate, macFour \in BOOLEAN :
+  \E world \in {"swipes", "settings", "strip4"}, animate, macFour \in BOOLEAN :
     /\ world = "swipes" => ~macFour
     /\ world = "settings" => ~animate
+    /\ world = "strip4" => ~animate /\ ~macFour
     /\ s = [
-      \* "settings" checks only the two gesture settings, "swipes" everything else.
+      \* "settings" checks only the two gesture settings, "strip4" checks a four-finger
+      \* strip swipe (desktop swipe off, 3 and 5 never move the strip), and "swipes"
+      \* checks everything else (three-finger strip with desktop swipes).
       world |-> world,
       \* The user.
       uSlot |-> [x \in Displays |-> Bar[x][1]],
       uStrip |-> [x \in Displays |-> 0],
       uFour |-> FALSE,           \* The user turned the four-finger swipe on (D14: off at first).
       animate |-> animate,       \* Desktop animation is on, Reduce Motion is off, and macOS allows Screen Recording (D7).
-      hand |-> 0,                \* Fingers that are really on the trackpad: 0, 3, or 4.
+      hand |-> 0,                \* Fingers that are really on the trackpad: 0, 3, 4 (or 5 in "strip4").
       travel |-> 0,              \* How far the hand has moved since it came down.
       push |-> 0,                \* How far four fingers have pulled the desktops, with the swipe turned on.
                                  \* It starts from what the display showed when macOS first reported four.
@@ -135,19 +140,23 @@ Init ==
 \* The model lets only one display at a time be out of its rest position.
 OtherAtRest(x) == \A y \in Displays \ {x} : s.off[y] = 0
 
-\* Three or four fingers come down. The swipe belongs to the display under the pointer (D13).
+\* Fingers that move the strip in the current world (3 in "swipes", 4 in "strip4").
+StripFingers == IF s.world = "strip4" THEN 4 ELSE 3
+OverFingers == StripFingers + 1
+
+\* Three or four fingers come down (or five in "strip4"). The swipe belongs to the display under the pointer (D13).
 \* A person's next swipe begins after the pause that ends the last one (assumption G2),
 \* which can also happen after macOS dropped the previous hand's lift report (`~s.gone`).
 \* A lost lift report never blocks the next hand, and never merges the next hand into the old one.
 HandDown(n) ==
-  /\ s.world = "swipes" /\ s.hand = 0
+  /\ s.world \in {"swipes", "strip4"} /\ s.hand = 0
   /\ (s.route = "none" \/ ~s.gone)
   /\ OtherAtRest(s.pointer)
   /\ LET x == s.on
          g == Sign(s.drag)
          beside == Beside(x, s.slot[x], g)
          merges == s.route = "strip" /\ Mutant = "dropped_lift_merges_next_swipe"
-         blocks == s.route \in {"nothing", "desktops"} /\ n = 3 /\ Mutant = "lost_lift_blocks_next_hand"
+         blocks == s.route \in {"nothing", "desktops"} /\ n = StripFingers /\ Mutant = "lost_lift_blocks_next_hand"
          finished ==
            IF s.route = "none" \/ merges \/ blocks THEN s
            ELSE LET t == [s EXCEPT !.route = "none", !.push = 0, !.pull = 0, !.drag = 0, !.go = FALSE]
@@ -163,31 +172,31 @@ HandDown(n) ==
                               !.route = IF merges THEN s.route ELSE IF blocks THEN "nothing" ELSE "none",
                               !.pull = IF merges THEN s.pull ELSE 0,
                               !.drag = 0,
-                              !.on = IF Mutant = "swipe_uses_the_focused_display" /\ n = 4
+                              !.on = IF Mutant = "swipe_uses_the_focused_display" /\ s.world = "swipes" /\ n = 4
                                      THEN s.focused ELSE s.pointer]
 
 \* The hand is lifted. macOS can forget to report it.
-\* Three fingers that moved take the strip one column on.
-\* Four fingers, when the swipe is turned on, take the display to the slot beside it, if there is one,
-\* with the animation on and off.
-\* Assumption G1: macOS reported all four fingers at least once.
+\* Strip fingers (3 in "swipes", 4 in "strip4") that moved take the strip one column on.
+\* Four fingers in "swipes", when the desktop swipe is turned on, take the display to the slot beside it,
+\* if there is one, with the animation on and off.
+\* Assumption G1: macOS reported all fingers of the hand at least once.
 HandUp(go, reported) ==
   /\ s.hand # 0 /\ s.most = s.hand
   /\ go => s.push # 0
   /\ LET x == s.pointer
          beside == Beside(x, s.uSlot[x], Sign(s.push))
-         goes == s.hand = 4 /\ s.uFour /\ go /\ beside # "none"
+         goes == s.world = "swipes" /\ s.hand = 4 /\ s.uFour /\ go /\ beside # "none"
      IN s' = [s EXCEPT !.hand = 0, !.travel = 0, !.go = go, !.gone = reported,
                        !.uSlot[x] = IF goes THEN beside ELSE @,
-                       !.uStrip[x] = IF s.hand = 3 THEN Clamp(@ - Sign(s.travel), 0, StripEnd) ELSE @]
+                       !.uStrip[x] = IF s.hand = StripFingers THEN Clamp(@ - Sign(s.travel), 0, StripEnd) ELSE @]
 
 PointerMoves ==
-  /\ s.world = "swipes" /\ s.hand = 0 /\ s.route = "none"
+  /\ s.world \in {"swipes", "strip4"} /\ s.hand = 0 /\ s.route = "none"
   /\ s' = [s EXCEPT !.pointer = IF @ = "A" THEN "B" ELSE "A"]
 
 \* The user turns the four-finger swipe on. Miri checks for a clash with macOS (D14).
 TurnOn ==
-  /\ ~s.uFour /\ s.hand = 0 /\ s.route = "none"
+  /\ s.world # "strip4" /\ ~s.uFour /\ s.hand = 0 /\ s.route = "none"
   /\ s' = [s EXCEPT !.uFour = TRUE, !.four = TRUE, !.warning = s.macFour]
 
 \* The user turns it off, also in the middle of a swipe.
@@ -236,74 +245,81 @@ Dragged(t) ==
      ELSE [t EXCEPT !.off[x] = off, !.other[x] = IF off = 0 THEN "none" ELSE seen]
 
 \* Miri gets a report of n fingers that moved by m.
-\* The first report of four fingers decides the swipe, for as long as the hand is down.
+\* The first report of more fingers than the strip takes decides the swipe, for as long as the hand is down.
 Report(n, m) ==
   /\ s.hand # 0
-  /\ n = s.hand \/ (n = 3 /\ s.hand = 4)
+  /\ n = s.hand \/ (n = StripFingers /\ s.hand = OverFingers)
   /\ Abs(s.travel + m) <= 2
   /\ LET fresh == Mutant = "flicker_starts_a_new_swipe" /\ s.gone
          t == [s EXCEPT !.travel = @ + m,
-                        !.push = IF ~s.uFour \/ s.hand # 4 THEN @
+                        !.push = IF s.world # "swipes" \/ ~s.uFour \/ s.hand # 4 THEN @
                                  ELSE IF s.most = 4 THEN @ + m
                                  ELSE IF n = 4 THEN PullFor(s.pointer, s.slot[s.pointer], s.off[s.pointer])
                                  ELSE @,
                         !.gone = FALSE, !.most = IF n > @ THEN n ELSE @,
                         !.route = IF fresh THEN "none" ELSE @]
-         takes == CASE Mutant = "ignores_the_setting" -> TRUE
+         takes == CASE s.world = "strip4" -> FALSE
+                    [] Mutant = "ignores_the_setting" -> TRUE
                     [] Mutant = "swipe_only_catches_a_slide" -> s.four /\ s.off[s.on] # 0
                     [] Mutant = "swipe_needs_the_animation" -> s.four /\ s.animate
                     [] OTHER -> s.four
-     IN s' = CASE t.route \in {"desktops", "nothing"} /\ n = 3 /\ Mutant = "tail_becomes_a_strip_swipe" ->
+     IN s' = CASE t.route \in {"desktops", "nothing"} /\ n = StripFingers /\ Mutant = "tail_becomes_a_strip_swipe" ->
                     [t EXCEPT !.route = "strip", !.pull = m]
-               [] s.route = "strip" /\ n = 4 /\ m = 0 /\ Mutant = "late_finger_resets_most" ->
+               [] s.route = "strip" /\ n = OverFingers /\ m = 0 /\ Mutant = "late_finger_resets_most" ->
                     [t EXCEPT !.route = "strip", !.pull = s.pull]
                [] t.route = "desktops" -> Dragged([t EXCEPT !.drag = @ + m])
                [] t.route = "nothing" /\ Mutant = "fingers_drag_while_turned_off" -> Dragged([t EXCEPT !.drag = @ + m])
                [] t.route = "nothing" -> t
-               [] n = 4 /\ takes ->
+               [] s.world = "strip4" /\ n = 5 /\ Mutant = "five_moves_four_finger_strip" /\ (t.travel # 0 \/ t.route = "strip") ->
+                    [t EXCEPT !.route = "strip", !.pull = t.travel]
+               [] s.world = "strip4" /\ n = 3 /\ Mutant = "three_moves_four_finger_strip" /\ (t.travel # 0 \/ t.route = "strip") ->
+                    [t EXCEPT !.route = "strip", !.pull = t.travel]
+               [] n = OverFingers /\ takes ->
                     [t EXCEPT !.route = "desktops",
                               !.drag = IF Mutant = "catch_starts_from_rest" THEN 0
                                        ELSE PullFor(s.on, s.slot[s.on], s.off[s.on]),
                               !.off[s.on] = IF Mutant = "catch_starts_from_rest" THEN 0 ELSE @,
                               !.pull = IF Mutant = "late_finger_keeps_the_strip_pulled" THEN @ ELSE 0]
-               [] n = 4 /\ ~takes -> [t EXCEPT !.route = "nothing", !.pull = 0]
-               [] n = 3 /\ (t.travel # 0 \/ t.route = "strip") /\ Mutant # "three_fingers_wait_forever" ->
+               [] n = OverFingers /\ ~takes -> [t EXCEPT !.route = "nothing", !.pull = 0]
+               [] n = StripFingers /\ (t.travel # 0 \/ t.route = "strip") /\ Mutant # "three_fingers_wait_forever" ->
                     LET strip == [t EXCEPT !.route = "strip", !.pull = t.travel]
-                    IN IF Mutant = "three_fingers_drag_the_desktop_too" /\ s.four /\ s.route = "strip"
+                    IN IF Mutant = "three_fingers_drag_the_desktop_too" /\ s.world = "swipes" /\ s.four /\ s.route = "strip"
                        THEN Dragged([strip EXCEPT !.drag = @ + m]) ELSE strip
                [] OTHER -> t
 
-\* A palm beside three fingers is briefly counted as a fourth contact before
+\* A palm beside strip fingers is briefly counted as an extra contact before
 \* macOS marks it resting (`isResting()`). It never moved with the hand, so
-\* three fingers must still move the strip.
+\* the strip fingers must still move the strip.
 PalmTurnsResting ==
-  /\ s.hand = 3 /\ s.most = 0 /\ s.route = "none"
+  /\ s.hand = StripFingers /\ s.most = 0 /\ s.route = "none"
   /\ s' = IF Mutant = "palm_blocks_three_fingers"
           THEN [s EXCEPT !.route = "nothing"]
           ELSE s
 
-\* A resting or passively drifting palm sits beside an active three-finger strip
-\* swipe. It is not an extra finger of the hand, so it must never take the strip
-\* back.
+\* A resting or passively drifting palm sits beside an active strip swipe.
+\* It is not an extra finger of the hand, so it must never take the strip back.
 DriftingPalm ==
-  /\ s.hand = 3 /\ s.route = "strip" /\ s.pull # 0
+  /\ s.hand = StripFingers /\ s.route = "strip" /\ s.pull # 0
   /\ s' = IF Mutant = "drifting_palm_cancels_strip"
           THEN [s EXCEPT !.route = "nothing", !.pull = 0]
           ELSE s
 
 \* macOS says that every finger is gone, although the hand is still there.
 \* It reports the hand again before Miri's pause is over (assumption G2).
+\* Mutant "instant_settle_drops_cancel" models unset strip `animation_speed`
+\* (independent of desktop `animate`): instant settle removes `Scrolling` before
+\* the 40 ms retouch window closes, dropping a returning `SwipeCancel`.
 Flicker ==
   /\ s.hand # 0 /\ s.most # 0 /\ ~s.gone
-  /\ IF Mutant = "instant_settle_drops_cancel" /\ ~s.animate /\ s.route = "strip" /\ s.pull # 0
+  /\ IF Mutant = "instant_settle_drops_cancel" /\ s.route = "strip" /\ s.pull # 0
      THEN s' = [s EXCEPT !.gone = TRUE, !.route = "none", !.pull = 0,
                          !.strip[s.on] = Clamp(@ - Sign(s.pull), 0, StripEnd)]
      ELSE s' = [s EXCEPT !.gone = TRUE]
 
-\* macOS also sends scroll events for a four-finger swipe, during it and after it.
+\* macOS also sends scroll events for an outnumbered swipe, during it and after it.
 \* They are marked as belonging to a gesture (assumption G3), so Miri drops them.
 MacSendsScroll(m) ==
-  /\ s.most = 4
+  /\ s.most = OverFingers
   /\ s' = IF Mutant = "momentum_moves_the_strip"
           THEN [s EXCEPT !.strip[s.on] = Clamp(@ + m, 0, StripEnd)] ELSE s
 
@@ -361,13 +377,13 @@ CheckTheClash ==
 
 Outside ==
   /\ ~s.calm
-  /\ \/ \E n \in {3, 4} : HandDown(n)
+  /\ \/ \E n \in (IF s.world = "strip4" THEN {3, 4, 5} ELSE {3, 4}) : HandDown(n)
      \/ \E go, reported \in BOOLEAN : HandUp(go, reported)
      \/ PointerMoves
      \/ TurnOn
      \/ TurnOff
      \/ \E to \in Slots : Shortcut(to)
-     \/ \E n \in {3, 4}, m \in {-1, 0, 1} : Report(n, m)
+     \/ \E n \in (IF s.world = "strip4" THEN {3, 4, 5} ELSE {3, 4}), m \in {-1, 0, 1} : Report(n, m)
      \/ PalmTurnsResting
      \/ DriftingPalm
      \/ Flicker
@@ -397,10 +413,12 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(s.calm /\ Progress)
 \* No swipe is under way.
 Resting == s.hand = 0 /\ s.route = "none"
 
-\* D2: once macOS has reported four fingers, the strip is where three fingers last left it.
+\* D2: once macOS has reported more fingers than the strip takes (4 on a
+\* three-finger strip, 5 on a four-finger strip), the strip is where the strip
+\* swipe last left it.
 \* This also holds for the last fingers to lift, at both ends of the bar, and with the swipe turned off.
 FourFingersNeverMoveTheStrip ==
-  s.most = 4 => s.strip = s.uStrip /\ s.pull = 0
+  s.most = OverFingers => s.strip = s.uStrip /\ s.pull = 0
 
 \* D2: three fingers do move the strip of the display under the pointer.
 ThreeFingersMoveTheStrip == Resting => s.strip = s.uStrip

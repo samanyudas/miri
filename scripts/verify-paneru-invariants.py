@@ -139,6 +139,7 @@ MODELS = {
         "invariants": [
             "NoOvershootOrDriftOnCancel",
             "CancelRestoresAnchorAndFocus",
+            "ScrollHasOneOwnerAndBalancedEnd",
         ],
         "properties": [
             "SettlingEventuallyIdle",
@@ -160,6 +161,8 @@ MODELS = {
             ("lift_and_cancel_in_batch_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
             ("double_cancel_in_batch_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
             ("cancel_never_settles", "breaks:SettlingEventuallyIdle"),
+            ("swallow_app_scroll_end", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
+            ("stale_claim_steals_app_momentum", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
         ],
     },
     "virtual-desktops": {
@@ -325,6 +328,8 @@ MODELS = {
             ("late_finger_resets_most", "breaks:FourFingersNeverMoveTheStrip"),
             ("dropped_lift_merges_next_swipe", "breaks:FourFingersNeverMoveTheStrip"),
             ("instant_settle_drops_cancel", "breaks:FourFingersNeverMoveTheStrip"),
+            ("three_moves_four_finger_strip", "breaks:ThreeFingersMoveTheStrip"),
+            ("five_moves_four_finger_strip", "breaks:FourFingersNeverMoveTheStrip"),
         ],
     },
 }

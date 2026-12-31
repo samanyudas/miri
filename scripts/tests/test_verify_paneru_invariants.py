@@ -187,7 +187,11 @@ s = [ writerAlive |-> FALSE,
         self.assertEqual(cfg["spec"].name, "SwipeSettle.tla")
         self.assertEqual(
             cfg["invariants"],
-            ["NoOvershootOrDriftOnCancel", "CancelRestoresAnchorAndFocus"],
+            [
+                "NoOvershootOrDriftOnCancel",
+                "CancelRestoresAnchorAndFocus",
+                "ScrollHasOneOwnerAndBalancedEnd",
+            ],
         )
         self.assertEqual(cfg["properties"], ["SettlingEventuallyIdle"])
         mutant_names = {name for name, _ in cfg["mutants"]}
@@ -209,6 +213,8 @@ s = [ writerAlive |-> FALSE,
                 "lift_and_cancel_in_batch_aborts_settle",
                 "double_cancel_in_batch_aborts_settle",
                 "cancel_never_settles",
+                "swallow_app_scroll_end",
+                "stale_claim_steals_app_momentum",
             },
         )
 
