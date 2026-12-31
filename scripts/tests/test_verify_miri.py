@@ -49,15 +49,71 @@ class VerifyMiriTest(unittest.TestCase):
             elsewhere.write_bytes(b"fixture pixels")
             saved, self.vm.RUNS = self.vm.RUNS, runs
             try:
-                self.assertEqual(self.vm.check_uploadable(image), image)
+                self.assertEqual(self.vm.check_uploadable(image), b"fixture pixels")
                 for path, reason in ((stray, "not a capture"), (elsewhere, "not a capture")):
                     with self.subTest(path=path.name), self.assertRaisesRegex(self.vm.Failure, reason):
                         self.vm.check_uploadable(path)
+                with mock.patch.object(self.vm, "GITHUB_VIDEO_LIMIT", 5):
+                    with self.assertRaisesRegex(self.vm.Failure, "evidence limit"):
+                        self.vm.check_uploadable(image)
                 image.write_bytes(b"edited pixels")
                 with self.assertRaisesRegex(self.vm.Failure, "changed after its capture"):
                     self.vm.check_uploadable(image)
             finally:
                 self.vm.RUNS = saved
+
+    def test_upload_publishes_only_verified_bytes_in_one_gh_call(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(self.vm, "RUNS", Path(home).resolve()):
+            files = []
+            for run, name in [("base", "before.png"), ("head", "after.png"), ("head", "motion.mp4")]:
+                media = self.vm.RUNS / run / "media"
+                media.mkdir(parents=True, exist_ok=True)
+                path = media / name
+                path.write_bytes(name.encode())
+                self.vm.add_to_manifest(media, path, ["42"])
+                files.append(path)
+            body = Path(home) / "evidence.md"
+            body.write_text("| ![Before](./before.png) | ![After](./after.png) |\n\n![](./motion.mp4)")
+
+            def publish(command, *, cwd, input, text, timeout):
+                self.assertEqual(command, ["gh", "pr", action, "42", "--repo", "owner/project", "--body-file", "-",
+                                           "--attach", "./before.png", "--attach", "./after.png", "--attach", "./motion.mp4"])
+                self.assertEqual(input, body.read_text())
+                for file in files:
+                    self.assertEqual((Path(cwd) / file.name).read_bytes(), file.read_bytes())
+                return subprocess.CompletedProcess(command, 0)
+
+            for flag, action in [("--body-file", "edit"), ("--comment-file", "comment")]:
+                argv = [str(SCRIPT), "upload", "--pr", "42", "--repo", "owner/project", flag, str(body), *map(str, files)]
+                with mock.patch.object(sys, "argv", argv), mock.patch.object(subprocess, "run", side_effect=publish) as run:
+                    self.assertEqual(self.vm.main(), 0)
+                    run.assert_called_once()
+                    self.assertFalse(Path(run.call_args.kwargs["cwd"]).exists())
+
+    def test_upload_checks_all_files_before_publishing_and_never_retries(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(self.vm, "RUNS", Path(home).resolve()):
+            media = self.vm.RUNS / "run" / "media"
+            media.mkdir(parents=True)
+            image = media / "before.png"
+            image.write_bytes(b"fixture")
+            self.vm.add_to_manifest(media, image, ["42"])
+            body = Path(home) / "body.md"
+            args = argparse.Namespace(pr=42, repo="owner/project", body_file=body, comment_file=None, files=[image])
+            with mock.patch.object(subprocess, "run") as run:
+                body.write_text("  ")
+                with self.assertRaisesRegex(self.vm.Failure, "nonempty"):
+                    self.vm.cmd_upload(args)
+                body.write_text("![Before](./before.png)")
+                for bad, message in [(image, "distinct"), (media / "desktop.png", "not a capture")]:
+                    args.files = [image, bad]
+                    with self.assertRaisesRegex(self.vm.Failure, message):
+                        self.vm.cmd_upload(args)
+                run.assert_not_called()
+                args.files = [image]
+                run.return_value.returncode = 1
+                with self.assertRaisesRegex(self.vm.Failure, "Check the PR before retrying"):
+                    self.vm.cmd_upload(args)
+                run.assert_called_once()
 
     def test_letter_chords_have_no_arrow_flags(self):
         self.assertEqual(self.vm.parse_chord("ctrl+alt+shift-h"), (4, 0x40000 | 0x1 | 0x80000 | 0x20 | 0x20000 | 0x2))

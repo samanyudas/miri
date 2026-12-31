@@ -15,7 +15,6 @@ A run swaps the running Miri Developer for a test build, drives it, and puts eve
 from __future__ import annotations
 
 import argparse
-import base64
 import datetime
 import fcntl
 import hashlib
@@ -28,6 +27,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -1109,7 +1109,6 @@ def cmd_snapshot(args) -> int:
 # Every file it writes is listed with its hash in <run>/media/manifest.json, and `upload` accepts only listed files.
 
 GITHUB_VIDEO_LIMIT = 10 * 1024 * 1024
-ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9a-f-]+")
 SETTINGS_WINDOW_LAYERS = frozenset({0, 3})
 DOCK_WINDOW_LAYERS = frozenset({1001, 1002})
 # The engine draws the window overview itself, at the screen saver level.
@@ -1688,89 +1687,43 @@ def cmd_record(args) -> int:
     return 0
 
 
-def ardia(*args: str, stdin: str | None = None) -> str:
-    result = subprocess.run(["ardia", *args], input=stdin, capture_output=True, text=True, timeout=300)
-    if result.returncode:
-        raise Failure(f"ardia {args[0]} {args[1] if len(args) > 1 else ''} failed: {(result.stdout + result.stderr).strip()}")
-    return result.stdout
-
-
-# The page script finds the new-comment box, which is the last visible Markdown editor on a pull request page.
-COMMENT_BOX = """const box = [...document.querySelectorAll("textarea")].filter(t => t.offsetParent).at(-1);
-const setValue = v => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, v);
-  box.dispatchEvent(new Event("input", {bubbles: true})); };"""
-
-
-def upload_script(name: str, mime: str) -> str:
-    """Drops the file that earlier chunks put in window.__miriMedia on the comment box, and returns the box text."""
-    return f"""(async () => {{
-{COMMENT_BOX}
-if (box.value) return "NOT EMPTY";
-const bytes = Uint8Array.from(atob(window.__miriMedia.join("")), c => c.charCodeAt(0));
-delete window.__miriMedia;
-const data = new DataTransfer();
-data.items.add(new File([bytes], {json.dumps(name)}, {{type: {json.dumps(mime)}}}));
-for (const kind of ["dragenter", "dragover", "drop"])
-  box.dispatchEvent(new DragEvent(kind, {{dataTransfer: data, bubbles: true, cancelable: true}}));
-for (let i = 0; i < 480 && !/user-attachments.assets.[0-9a-f-]+/.test(box.value); i++) await new Promise(r => setTimeout(r, 250));
-const text = box.value;
-setValue("");
-return text;
-}})()"""
-
-
-def check_uploadable(path: Path) -> Path:
-    """Returns the resolved path of a file that `capture` or `record` wrote and nothing changed since, or fails."""
-    path = path.expanduser().resolve()
+def check_uploadable(path: Path) -> bytes:
+    """Return only the exact bytes that capture or record wrote."""
     manifest = path.parent / "manifest.json"
-    entry = json.loads(manifest.read_text()).get(path.name) if manifest.exists() else None
-    if path.parent.name != "media" or path.parent.parent.parent != RUNS.resolve() or not entry:
-        raise Failure(f"{path} is not a capture from `capture` or `record`. Only those files may go to GitHub.")
-    if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
+    if path.parent.name != "media" or path.parent.parent.parent != RUNS.resolve() or not manifest.is_file():
+        raise Failure(f"{path} is not a capture from `capture` or `record`.")
+    entry = json.loads(manifest.read_text()).get(path.name)
+    if not entry or path.suffix not in {".png", ".mp4"}:
+        raise Failure(f"{path} is not a capture from `capture` or `record`.")
+    data = path.read_bytes()
+    if len(data) > GITHUB_VIDEO_LIMIT:
+        raise Failure(f"{path} exceeds the 10 MB evidence limit.")
+    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
         raise Failure(f"{path} changed after its capture. Capture it again.")
-    if path.stat().st_size > GITHUB_VIDEO_LIMIT:
-        raise Failure(f"{path} is over GitHub's 10 MB attachment limit.")
-    return path
+    return data
 
 
 def cmd_upload(args) -> int:
-    files = [check_uploadable(Path(f)) for f in args.files]
-    # Ardia can open a tab only while it has a window. Open one when it has none, and close it after.
-    # A new window's tab sleeps, and `open` fails, until the browser itself loads a page in it.
-    url = f"https://github.com/{args.repo}/pull/{args.pr}"
-    opened = None
-    lines = [json.dumps(["open", url])]
-    if not json.loads(ardia("windows", "--json") or "[]"):
-        opened = json.loads(ardia("call", "windows.create", "--params", "{}", "--json"))
-        ardia("call", "tabs.navigate", "--params", json.dumps({"tab": opened["activeTab"], "url": url}))
-        if not wait(lambda: subprocess.run(["ardia", "browse", "batch", "tab " + opened["activeTab"]],
-                                           capture_output=True, timeout=30).returncode == 0, 15, 0.5):
-            ardia("call", "windows.close", "--params", json.dumps({"window": opened["id"]}))
-            raise Failure(f"Ardia did not load {url} in its new window.")
-        lines = [json.dumps(["tab", opened["activeTab"]])]
-    lines.append(json.dumps(["wait", "--load", "networkidle"]))
-    for path in files:
-        encoded = base64.b64encode(path.read_bytes()).decode()
-        lines.append(json.dumps(["eval", "window.__miriMedia = []"]))
-        # Each Ardia request carries at most 1 MB.
-        for start in range(0, len(encoded), 600_000):
-            lines.append(json.dumps(["eval", f"window.__miriMedia.push({json.dumps(encoded[start:start + 600_000])}); 0"]))
-        mime = "video/mp4" if path.suffix == ".mp4" else "image/png"
-        lines.append(json.dumps(["eval", upload_script(path.name, mime)]))
-    lines.append(json.dumps(["close"]))
+    action = "comment" if args.comment_file else "edit"
+    command = ["gh", "pr", action, str(args.pr), "--repo", args.repo, "--body-file", "-"]
     try:
-        output = ardia("browse", "batch", "--bail", stdin="\n".join(lines) + "\n")
-    finally:
-        if opened:
-            ardia("call", "windows.close", "--params", json.dumps({"window": opened["id"]}))
-    if "NOT EMPTY" in output:
-        raise Failure(f"The comment box on {url} holds a draft. Nothing was uploaded after it.")
-    links = ATTACHMENT.findall(output)
-    if len(links) != len(files):
-        raise Failure(f"Expected {len(files)} attachment links from {url}, got {len(links)}:\n{output[-2000:]}")
-    for path, link in zip(files, links):
-        markdown = link if path.suffix == ".mp4" else f'<img width="{args.width}" alt="{path.stem}" src="{link}" />'
-        print(f"{path.name}\t{markdown}")
+        body = (args.comment_file or args.body_file).read_text(encoding="utf-8")
+        if not body.strip():
+            raise Failure("Provide nonempty Markdown for the PR description or comment.")
+        # Stage only verified bytes. Relative references work across runs without publishing local paths.
+        with tempfile.TemporaryDirectory() as folder:
+            for file in args.files:
+                path = file.expanduser().resolve()
+                target = Path(folder) / path.name
+                if target.exists() or "#" in path.name:
+                    raise Failure("Use distinct capture names without '#'.")
+                target.write_bytes(check_uploadable(path))
+                command.extend(["--attach", f"./{path.name}"])
+            result = subprocess.run(command, cwd=folder, input=body, text=True, timeout=300)
+    except (OSError, UnicodeError, json.JSONDecodeError, subprocess.TimeoutExpired) as error:
+        raise Failure(f"Could not publish evidence. Check the PR before retrying. {error}") from error
+    if result.returncode:
+        raise Failure("gh failed. Check the PR before retrying. GitHub may have published some attachments.")
     return 0
 
 
@@ -3192,12 +3145,14 @@ def main() -> int:
         p.add_argument("--disposable-window", action="append", type=int, default=[], metavar="WINDOW_ID",
                        help="also show a disposable window opened during this run (refuses windows that existed at begin)")
         p.set_defaults(func=cmd_capture if name == "capture" else cmd_record)
-    p = sub.add_parser("upload", help="upload capture and record files to GitHub's attachment store through Ardia, "
-                                      "and print the Markdown for the PR body. Needs no run")
+    p = sub.add_parser("upload", help="publish verified captures to a PR with gh --attach",
+                       description="Publish verified PNGs or MP4s with gh --attach. Reference each file as ![alt](./name.png).")
     p.add_argument("--pr", type=int, required=True)
     p.add_argument("--repo", default="samanyudas/miri")
-    p.add_argument("--width", type=int, default=480, help="display width of each image in the PR body")
-    p.add_argument("files", nargs="+")
+    destination = p.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--body-file", type=Path, help="replace the entire PR description with this Markdown file")
+    destination.add_argument("--comment-file", type=Path, help="post this Markdown file as a new PR comment")
+    p.add_argument("files", nargs="+", type=Path, help="unchanged files from capture or record")
     p.set_defaults(func=cmd_upload)
     p = sub.add_parser("ax", help="axdo: dump, status, press <title>..., set-value <target> <text>, windows. PID 'test' means the test build")
     p.add_argument("pid")
