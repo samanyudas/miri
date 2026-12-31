@@ -15,6 +15,8 @@
 (* The `u...` fields say what the user last asked for.                     *)
 (* All other fields are real state of macOS, of Miri, or of the overview.  *)
 (* No field records that something went wrong.                             *)
+(* What the user did is taken from what they pointed at on the display,    *)
+(* and never from what Miri made of it.                                    *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
@@ -39,7 +41,9 @@ Mutants == {
   "close_keeps_the_card_in_hand",
   "name_by_position",
   "add_goes_after_the_current_desktop",
-  "reorder_counts_full_screen_pills",
+  "reorder_skips_full_screen_pills",
+  "full_screen_pill_cannot_be_dragged",
+  "reorder_takes_full_screen_along",
   "never_asks_again"
 }
 ASSUME Mutant \in Mutants
@@ -66,9 +70,9 @@ Slot(t) == IF t.space = "desk" THEN t.active ELSE t.space
 \* The windows of desktop d that are not in full screen.
 On(home, fs, d) == {w \in Windows \ fs : home[w] = d}
 
-\* The cards for a slot. On a full-screen window: its own card, and those of the desktop it came from.
-CardsOf(home, fs, slot) ==
-  IF slot \in Windows THEN {slot} \cup On(home, fs, home[slot]) ELSE On(home, fs, slot)
+\* The cards for a slot. On a full-screen window: only its own card.
+\* From there the user reaches everything else through the desktop bar and with swipes (D4).
+CardsOf(home, fs, slot) == IF slot \in Windows THEN {slot} ELSE On(home, fs, slot)
 
 FirstOf(home, gone, d) ==
   LET left == SelectSeq(WindowList, LAMBDA w : w \notin gone /\ home[w] = d)
@@ -84,7 +88,11 @@ Neighbour(home, gone, d, w) ==
 
 KeyFor(t) == IF t.space # "desk" THEN t.space ELSE t.focus[t.active]
 
-\* Bar order for a list of desktops: each desktop, then its full-screen window.
+\* The bar q after slot e was dragged to place j. The others keep their order.
+Dragged(q, e, j) ==
+  LET rest == Without(q, {e}) IN SubSeq(rest, 1, j - 1) \o <<e>> \o SubSeq(rest, j, Len(rest))
+
+\* For a mutant: each desktop, then its full-screen window.
 RECURSIVE BarFrom(_, _, _)
 BarFrom(home, fs, order) ==
   IF order = <<>> THEN <<>>
@@ -102,7 +110,7 @@ Init ==
       uSlot |-> "d1",
       uFocus |-> focus,
       uHome |-> home,
-      uOrder |-> <<"d1", "d2">>,
+      uBar |-> bar,              \* The slots of the bar, in the user's order.
       uNames |-> [d \in Desktops |-> ""],
       \* macOS.
       space |-> "desk",
@@ -171,7 +179,7 @@ CloseOverview ==
 \* A four-finger swipe or a shortcut, with the overview open or closed.
 \* The overview stays open (D10), and it works on a full-screen Space (D4).
 SwipeTo(slot) ==
-  /\ slot \in Range(s.bar) /\ slot # s.uSlot
+  /\ slot \in Range(s.uBar) /\ slot # s.uSlot
   /\ s.field = "none"
   /\ LET u == [s EXCEPT !.uSlot = slot]
          ignored == Mutant = "full_screen_ignores_swipes" /\ s.open /\ s.space # "desk"
@@ -185,10 +193,11 @@ SwipeTo(slot) ==
 ClickPill(slot) ==
   /\ s.open /\ s.panel = s.space /\ s.held = "none" /\ s.field = "none"
   /\ slot \in Range(s.pills)
-  /\ LET meant == IF slot \in Range(s.bar) THEN slot ELSE s.uHome[slot]
+  /\ LET meant == IF slot \in s.fs \cup Desktops THEN slot ELSE s.uHome[slot]
+         ignored == Mutant = "full_screen_ignores_clicks" /\ s.space # "desk"
          taken == IF Mutant = "pill_click_by_position" THEN PillAt(slot) ELSE meant
      IN /\ meant # s.uSlot
-        /\ s' = GoTo([s EXCEPT !.uSlot = meant], taken)
+        /\ LET u == [s EXCEPT !.uSlot = meant] IN s' = IF ignored THEN u ELSE GoTo(u, taken)
 
 \* A click on a card: the overview closes and that window is in front, with the keyboard (D4).
 ClickCard(w) ==
@@ -241,25 +250,24 @@ LetGo ==
 \* The user adds a desktop. It goes to the end of the bar, and the user stays where they are.
 AddDesktop ==
   /\ s.open /\ s.panel = s.space /\ s.held = "none" /\ s.edits > 0
-  /\ "d3" \notin Range(s.uOrder)
-  /\ s' = Edited([s EXCEPT !.uOrder = Append(@, "d3"),
+  /\ "d3" \notin Range(s.uBar)
+  /\ s' = Edited([s EXCEPT !.uBar = Append(@, "d3"),
                     !.bar = IF Mutant = "add_goes_after_the_current_desktop"
                             THEN InsertAfter(@, s.active, "d3") ELSE Append(@, "d3")])
 
-\* The user drags the pill of desktop d to the place of desktop e (D7).
-\* A full-screen pill between them goes along with its desktop.
-DragPill(d, e) ==
+\* The user drags the pill of slot e, a desktop or a full-screen window, to the place of slot f (D7).
+\* Only that slot moves.
+DragPill(e, f) ==
   /\ s.open /\ s.panel = s.space /\ s.held = "none" /\ s.field = "none" /\ s.edits > 0
-  /\ s.pills = s.bar /\ d # e /\ {d, e} \subseteq Range(s.uOrder)
-  /\ LET Moved(q, i, j) ==
-           LET rest == Without(q, {q[i]}) IN SubSeq(rest, 1, j - 1) \o <<q[i]>> \o SubSeq(rest, j, Len(rest))
-         order == Moved(s.uOrder, IndexIn(s.uOrder, d), IndexIn(s.uOrder, e))
-         \* The mistake: a position in the bar, which counts full-screen pills, used as a desktop number.
-         j == IndexIn(s.bar, e)
-         counted == Moved(s.uOrder, IndexIn(s.uOrder, d), IF j > Len(s.uOrder) THEN Len(s.uOrder) ELSE j)
-     IN s' = Edited([s EXCEPT !.uOrder = order,
-               !.bar = BarFrom(s.home, s.fs,
-                         IF Mutant = "reorder_counts_full_screen_pills" THEN counted ELSE order)])
+  /\ s.pills = s.bar /\ e # f /\ {e, f} \subseteq Range(s.pills)
+  /\ LET \* The mistake: a desktop number used as a place in the bar, which also has full-screen pills.
+         j == IF Mutant = "reorder_skips_full_screen_pills" /\ f \in Desktops
+              THEN IndexIn(DesktopsOf(s.bar), f) ELSE IndexIn(s.bar, f)
+         bar == Dragged(s.bar, e, j)
+     IN s' = Edited([s EXCEPT !.uBar = Dragged(@, e, IndexIn(@, f)),
+               !.bar = CASE Mutant = "reorder_takes_full_screen_along" -> BarFrom(s.home, s.fs, DesktopsOf(bar))
+                         [] Mutant = "full_screen_pill_cannot_be_dragged" /\ e \in Windows -> @
+                         [] OTHER -> bar])
 
 \* A double-click on a pill opens its name field; Return keeps the name (D8).
 StartName(d) ==
@@ -277,28 +285,34 @@ KeepName ==
 (* macOS and the apps                                                      *)
 (***************************************************************************)
 
-\* The video enters full screen, right of its desktop. Only with the overview closed.
+\* The video enters full screen. Its slot opens directly right of its desktop (D3).
+\* Only with the overview closed.
 EnterFullScreen ==
   /\ ~s.open /\ ~s.busy /\ s.fs = {}
   /\ s.space = "desk" /\ s.home[Video] = s.active
-  /\ LET d == s.active IN
+  /\ LET u == s.uHome[Video]
+         d == s.home[Video]
+     IN
      s' = [s EXCEPT !.fs = {Video}, !.space = Video, !.key = Video, !.uSlot = Video, !.want = Video,
+                    !.uBar = InsertAfter(@, u, Video),
                     !.bar = InsertAfter(@, d, Video),
-                    !.uFocus[d] = IF @ = Video THEN Neighbour(s.uHome, {Video}, d, Video) ELSE @,
+                    !.uFocus[u] = IF @ = Video THEN Neighbour(s.uHome, {Video}, u, Video) ELSE @,
                     !.focus[d] = IF @ = Video THEN Neighbour(s.home, {Video}, d, Video) ELSE @]
 
 \* The video leaves full screen by itself, at any time: during a drag, while the user types a name,
 \* or while Miri is on its way to it.
-\* Its pill goes away, and if the user was on it, the user is on its desktop now.
+\* Its pill goes away, and if the user was on it, the user is on the desktop it came from now,
+\* wherever its pill was.
 ExitFullScreen ==
   /\ s.fs # {}
-  /\ LET d == s.uHome[Video]
+  /\ LET u == s.uHome[Video]
+         d == s.home[Video]
          watching == s.uSlot = Video
-         t == [s EXCEPT !.fs = {}, !.bar = Without(@, {Video}), !.busy = TRUE,
+         t == [s EXCEPT !.fs = {}, !.uBar = Without(@, {Video}), !.bar = Without(@, {Video}), !.busy = TRUE,
                         !.space = IF @ = Video THEN "desk" ELSE @,
                         !.goal = IF @ = Video \/ s.space = Video THEN "none" ELSE @,
-                        !.uSlot = IF watching THEN d ELSE @,
-                        !.uFocus[d] = IF watching \/ @ = "none" THEN Video ELSE @,
+                        !.uSlot = IF watching THEN u ELSE @,
+                        !.uFocus[u] = IF watching \/ @ = "none" THEN Video ELSE @,
                         !.focus[d] = IF s.want = Video \/ @ = "none" THEN Video ELSE @]
      IN s' = IF s.want = Video THEN GoTo(t, d) ELSE t
 
@@ -371,7 +385,7 @@ Outside ==
      \/ \E d \in Desktops : DropOn(d)
      \/ LetGo
      \/ AddDesktop
-     \/ \E d, e \in Desktops : DragPill(d, e)
+     \/ \E e, f \in Desktops \cup Windows : DragPill(e, f)
      \/ \E d \in Desktops : StartName(d)
      \/ KeepName
      \/ EnterFullScreen
@@ -400,7 +414,7 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(s.calm /\ Progress)
 Settled == ~s.busy
 
 \* D4, D5, D10: the open overview is where the user is, and it shows the windows of that desktop.
-\* On an empty desktop it shows no window. On a full-screen Space it is drawn too.
+\* On an empty desktop it shows no window. On a full-screen Space it is drawn too, and shows that window.
 OverviewShowsWhereYouAre ==
   (Settled /\ s.open) =>
     /\ s.panel = s.space
@@ -429,9 +443,9 @@ ACardInHandNeedsTheOverview == s.held # "none" => s.open
 \* D8: each desktop keeps the name the user gave it, wherever its pill goes.
 NamesStayWithTheirDesktop == s.names = s.uNames
 
-\* D3, D7, D9: the bar has the user's desktops in the user's order,
-\* and a full-screen window directly after its desktop.
-BarIsTheUsersBar == s.bar = BarFrom(s.uHome, s.fs, s.uOrder)
+\* D3, D7, D9: the bar is one list that the user orders, with a slot for each desktop and for the
+\* full-screen window. That slot opens directly right of its desktop, and moves only when the user drags it.
+BarIsTheUsersBar == s.bar = s.uBar
 
 \* D4, D10: once the user and macOS stop, the overview and the desktop agree with the user.
 \* `calm` never becomes false again, so <>[](s.calm => P) says: if they stop, P becomes and stays true.
