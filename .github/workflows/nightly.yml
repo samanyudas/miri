@@ -177,6 +177,7 @@ jobs:
             v0-paneru-fuzz-corpus-
       # Build all targets once (cargo-fuzz accepts at most one target argument, and builds all targets with none),
       # then run all 3 fuzzers concurrently (one per core) instead of serially.
+      # An input that runs for 60 s counts as a hang. The default of 1200 s can outlast the job, which loses the log and the input.
       - name: Run time-boxed libFuzzer targets in parallel
         env:
           FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '600' }}
@@ -187,7 +188,7 @@ jobs:
           log_dir=$(mktemp -d)
           pids=()
           for target in "${targets[@]}"; do
-            env -u CARGO_BUILD_TARGET cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS" >"$log_dir/$target.log" 2>&1 &
+            env -u CARGO_BUILD_TARGET cargo +nightly fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS" -timeout=60 >"$log_dir/$target.log" 2>&1 &
             pids+=($!)
           done
           failed=0
