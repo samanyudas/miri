@@ -262,10 +262,10 @@ struct ConfigurationStoreTests {
         #expect(saved.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
     }
 
-    @Test func overviewPicturesAndSwipeAreOffUntilTheUserTurnsThemOn() throws {
+    @Test func overviewPicturesAreOnAndTheSwipeIsOffUntilTheUserChangesThem() throws {
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         store.load(reduceMotion: false)
-        #expect(!store.settings.overviewPreviews)
+        #expect(store.settings.overviewPreviews)
         #expect(store.settings.overviewFingers == nil)
         // An unrelated change adds neither key.
         try store.update(reduceMotion: false) { $0.showInDock = false }
@@ -273,21 +273,21 @@ struct ConfigurationStoreTests {
         #expect(try TOMLDocument(contents()).value(at: ["swipe", "gesture", "overview_fingers"]) == nil)
 
         try store.update(reduceMotion: false) {
-            $0.overviewPreviews = true
+            $0.overviewPreviews = false
             $0.overviewFingers = .three
         }
         let relaunched = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         relaunched.load(reduceMotion: false)
         #expect(relaunched.issue == nil)
-        #expect(relaunched.settings.overviewPreviews)
+        #expect(!relaunched.settings.overviewPreviews)
         #expect(relaunched.settings.overviewFingers == .three)
         #expect(try TOMLDocument(contents()).value(at: ["swipe", "gesture", "overview_fingers"]) == .integer(3))
 
         try relaunched.update(reduceMotion: false) {
-            $0.overviewPreviews = false
+            $0.overviewPreviews = true
             $0.overviewFingers = nil
         }
-        #expect(try TOMLDocument(contents()).value(at: ["overview", "previews"]) == .boolean(false))
+        #expect(try TOMLDocument(contents()).value(at: ["overview", "previews"]) == .boolean(true))
         #expect(try TOMLDocument(contents()).value(at: ["swipe", "gesture", "overview_fingers"]) == nil)
     }
 

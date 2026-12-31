@@ -51,9 +51,10 @@ public struct MiriSettings: Equatable, Sendable {
     /// Lets the engine slide pictures of the windows during a keyboard strip move, then move the real windows once. It
     /// needs Screen Recording permission.
     public var slideWindowPictures = false
-    /// Shows pictures of the windows in the window overview instead of app icons. It needs Screen Recording permission.
-    public var overviewPreviews = false
-    /// The fingers that swipe up to open the window overview and down to close it. `nil` leaves the swipe off.
+    /// Shows pictures of the windows in the window overview instead of app icons, where macOS already allows Screen
+    /// Recording.
+    public var overviewPreviews = true
+    /// The fingers that swipe up to open the window overview and down to go to the window in the middle. `nil` leaves the swipe off.
     public var overviewFingers: GestureFingers?
     /// Moves keyboard focus to the window under the pointer as it moves, without scrolling the strip.
     public var focusFollowsMouse = false
@@ -355,7 +356,7 @@ public struct MiriSettings: Equatable, Sendable {
         }
         try set(.boolean(sharedEdgeSlices), ["options"], "shared_edge_slices")
         try set(.boolean(slideWindowPictures), ["options"], "slide_window_pictures")
-        if overviewPreviews || result.value(at: ["overview", "previews"]) != nil {
+        if !overviewPreviews || result.value(at: ["overview", "previews"]) != nil {
             try set(.boolean(overviewPreviews), ["overview"], "previews")
         }
         try set(.boolean(focusFollowsMouse), ["options"], "focus_follows_mouse")

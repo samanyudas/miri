@@ -228,11 +228,16 @@ extension AppModel {
     }
 
     func needsScreenRecordingPermission(_ feature: ScreenRecordingFeature) -> Bool {
-        screenRecordingTracker.needsPermission(feature, settings: settings)
+        screenRecordingTracker.needsPermission(feature, settings: settings, granted: screenRecordingGranted)
+    }
+
+    func isScreenRecordingFeatureOn(_ feature: ScreenRecordingFeature) -> Bool {
+        feature.isOn(settings: settings, granted: screenRecordingGranted)
     }
 
     func setScreenRecordingFeature(_ feature: ScreenRecordingFeature, wanted: Bool) {
         let granted = wanted ? SetupProbe.requestScreenRecording() : false
+        if wanted { screenRecordingGranted = granted }
         let on = screenRecordingTracker.recordToggle(feature, wanted: wanted, granted: granted)
         update { $0[keyPath: feature.keyPath] = on }
     }

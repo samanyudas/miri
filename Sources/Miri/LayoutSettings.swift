@@ -416,7 +416,7 @@ struct LayoutSettings: View {
 
     private func screenRecordingBinding(_ feature: ScreenRecordingFeature) -> Binding<Bool> {
         Binding(
-            get: { model.settings[keyPath: feature.keyPath] },
+            get: { model.isScreenRecordingFeatureOn(feature) },
             set: { model.setScreenRecordingFeature(feature, wanted: $0) })
     }
 
