@@ -1,7 +1,12 @@
 # Cargo reads this for every cargo command run from the repository root or below it, including vendor/paneru.
+# Keep line numbers for backtraces without writing full type and variable information
+# into each worktree. The test profile inherits this setting. Release profiles do not.
+[profile.dev]
+debug = "line-tables-only"
+
 # Each engine test runs hundreds of Bevy frames, and unoptimized Bevy made the test suite take several minutes.
 # Level 1 on external dependencies (including Bevy) keeps test execution fast while workspace crates
 # (`paneru-engine`, `paneru-types`, `paneru`, and the 6 parallel integration test binaries) compile at opt-level = 0
-# for fast incremental builds, fast test compilation, and full debugging.
+# for fast incremental builds and test compilation.
 [profile.dev.package."*"]
 opt-level = 1
