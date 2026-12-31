@@ -13,7 +13,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
-- **31 Dec 2026 (`docs/miri-file-pr-skill`):** Added the repository [file-pr skill](.claude/skills/file-pr/SKILL.md) for opening Miri PRs and attaching evidence to descriptions and comments.
+- **31 Dec 2026 (`docs/miri-file-pr-skill`):** Added the repository [file-pr skill](.claude/skills/file-pr/SKILL.md) for Miri and Paneru fork PRs.
+  It covers the fork base branch, the Miri engine pin, and the target repository for evidence in descriptions and comments.
   Codex listed the skill as enabled at repository scope through the existing shared skill directory.
 
 - **31 Dec 2026 (PR evidence, `chore/gh-attach-evidence`):** Replaced browser uploads in `verify-miri` with `gh --attach` for complete PR descriptions and new comments.

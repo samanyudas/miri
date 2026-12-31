@@ -61,12 +61,13 @@ Before any step that touches the real desktop (including `make e2e`), take the [
 ## Issues and pull requests
 
 - Follow [File an issue](CONTRIBUTING.md#file-an-issue) (one type label: `bug`, `enhancement`, `task`, or `decision`, all template sections, plain-sentence title; reproduce bugs on the user surface first) and [Take up an issue](CONTRIBUTING.md#take-up-an-issue) (confirm you can check every acceptance criterion and reproduce bugs on `main` before editing; otherwise comment, add `needs-info`, and stop).
-- Use the repository’s [file-pr skill](.claude/skills/file-pr/SKILL.md) when opening or updating a Miri PR.
+- Use the repository's [file-pr skill](.claude/skills/file-pr/SKILL.md) for Miri and Paneru fork PRs.
 - PRs: conventional commit titles in plain language, problem-first body ending with the model and harness, one request per PR, `Refs #N` for delivered issues (not `Closes`/`Fixes`/`Resolves`) and `Part of #N` for partial or docs-only PRs.
   UI changes need before/after screenshots of disposable windows.
   Motion changes need a short video.
   Follow [Capture evidence](docs/AI-CONTRIBUTIONS.md#capture-evidence) before handoff.
-  Use `verify-miri upload --pr <N> --body-file <complete-description.md> <files>` to publish the description with `gh --attach`.
+  Use `verify-miri upload --repo <owner/repo> --pr <N> --body-file <complete-description.md> <files>` to publish the description with `gh --attach`.
+  For the engine fork, pass `--repo samanyudas/paneru`.
   Verify the attachments on GitHub.
   Never commit PR-only media.
 

@@ -105,6 +105,8 @@ Each drive command logs to `<run>/log.txt` with a timestamp.
 | `V renew --owner "<thread>" --minutes 15` | Extends the lock for a long run. |
 
 Both upload commands publish immediately with `gh --attach`.
+Both default to `samanyudas/miri`.
+For a Paneru fork PR, add `--repo samanyudas/paneru` and use the fork's PR number.
 Review every capture before upload.
 Use distinct filenames and reference them as `![Before](./before.png)` in the Markdown.
 For videos, put `![](./before.mp4)` in its own paragraph.

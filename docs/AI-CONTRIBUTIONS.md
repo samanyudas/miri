@@ -115,7 +115,9 @@ Never capture Sam's apps, the full screen, or a screen region.
    Below the table, name the builds, the action, and what changed.
    For video, put `![](./before.mp4)` and `![](./after.mp4)` in separate paragraphs under their labels.
 5. Review the complete Markdown and verify that the PR description has not changed.
-   Run `V upload --pr <number> --body-file <description.md> <before-path> <after-path>`.
+   Run `V upload --repo <owner/repo> --pr <number> --body-file <description.md> <before-path> <after-path>`.
+   Use `samanyudas/miri` for Miri or `samanyudas/paneru` for the engine fork.
+   Check that the PR number belongs to the selected repository.
    This replaces the entire description immediately.
    For an authorized PR comment, follow the leaving-pr-comments skill and use `--comment-file <comment.md>` instead of `--body-file`.
    This posts a new comment and leaves the description intact.
