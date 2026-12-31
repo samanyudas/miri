@@ -14,7 +14,7 @@ on:
         required: false
       fuzz_seconds:
         description: "Seconds per libFuzzer target"
-        default: "45"
+        default: "600"
         required: false
 
 permissions:
@@ -179,7 +179,7 @@ jobs:
       # then run all 3 fuzzers concurrently (one per core) instead of serially.
       - name: Run time-boxed libFuzzer targets in parallel
         env:
-          FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '45' }}
+          FUZZ_SECONDS: ${{ inputs.fuzz_seconds || '600' }}
         run: |
           cd vendor/paneru
           targets=(fuzz_argv fuzz_wire fuzz_windowset)
