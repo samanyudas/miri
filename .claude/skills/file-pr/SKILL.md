@@ -9,6 +9,8 @@ description: Open or update pull requests for Miri and its Paneru fork, includin
 
 - For Miri app changes and engine pin updates, target `main` in [samanyudas/miri](https://github.com/samanyudas/miri).
 - For engine changes, branch from and target `miri/v0.6.1` in [samanyudas/paneru](https://github.com/samanyudas/paneru).
+  Pass `--repo samanyudas/paneru` to `gh pr` commands for the fork.
+  When creating the PR, also pass `--base miri/v0.6.1` because the fork defaults to a different branch.
   The `testing` branch is for upstream contributions to `karinushka/paneru`.
   Follow the [engine contribution rules](../../../CONTRIBUTING.md#plan-the-change) and read `vendor/paneru/AGENTS.md` for engine checks.
 
