@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `docs/miri-file-pr-skill`
+Updated: 2026-12-31 on branch `test/pin-verification-gaps`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,9 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the remaining open v1 work, such as [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **31 Dec 2026 (`test/pin-verification-gaps`, engine `49fbd6cc`):** Pinned the engine with a fuzz check that compares window IDs ([paneru#308](https://github.com/samanyudas/paneru/pull/308)) and three proofs for the fast layout arithmetic ([paneru#309](https://github.com/samanyudas/paneru/pull/309)).
+  Pull requests now name weakened checks ([#837](https://github.com/samanyudas/miri/pull/837)) and dropped runtime checks ([#839](https://github.com/samanyudas/miri/pull/839)), and the nightly fuzzes each target for ten minutes ([#840](https://github.com/samanyudas/miri/pull/840)).
 
 - **31 Dec 2026 (`docs/miri-file-pr-skill`):** Added the repository [file-pr skill](.claude/skills/file-pr/SKILL.md) for Miri and Paneru fork PRs.
   It covers the fork base branch, the Miri engine pin, and the target repository for evidence in descriptions and comments.
@@ -31,6 +34,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 - **12-28 Dec 2026 (Earlier milestones):** Window overview (`feat/window-overview-809`, [#809](https://github.com/samanyudas/miri/issues/809)), full `miri` CLI control and configuration (`feat/cli-full-control`, [#815](https://github.com/samanyudas/miri/pull/815)), nightly verification fix (`fix/nightly-808`, [#808](https://github.com/samanyudas/miri/issues/808), [engine PR #294](https://github.com/samanyudas/paneru/pull/294), `ce136ada`), selective UI deslop (`refactor/deslop-ui`), post-v0.6.1 upstream testing upgrade ([engine PR #293](https://github.com/samanyudas/paneru/pull/293), `52c3b776`), Paneru v0.6.1 upgrade ([#807](https://github.com/samanyudas/miri/issues/807), [Miri PR #811](https://github.com/samanyudas/miri/pull/811)), and earlier milestones live in `git log`.
 
 ## Next
+
+Draft [paneru#310](https://github.com/samanyudas/paneru/pull/310) adds an engine-crash test and two fixes, and waits for Sam's decision.
+It also names an open gap: an engine that starts while an app is in full screen gives that Space an ordinary strip.
 
 Upstream Paneru [#505](https://github.com/karinushka/paneru/pull/505) remains open and is mergeable at `30e37091` after merging upstream `testing`.
 

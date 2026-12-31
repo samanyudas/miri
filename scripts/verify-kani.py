@@ -47,6 +47,9 @@ KANI_RELEASES: dict[tuple[str, str], tuple[str, str]] = {
 }
 
 EXPECTED_HARNESSES: tuple[str, ...] = (
+    "kani_proofs::verify_div_rem_nonneg_fast_paths_match_plain_division",
+    "kani_proofs::verify_div_rem_nonneg_matches_plain_division_for_screen_sizes",
+    "kani_proofs::verify_checked_mul_small_matches_checked_mul",
     "kani_proofs::verify_round_px_total_and_signed",
     "kani_proofs::verify_viewport_share_finite_and_safe",
     "kani_proofs::verify_effective_stack_limit_count_bounds",
