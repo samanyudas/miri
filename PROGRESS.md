@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `chore/keep-a-changelog`
+Updated: 2026-12-31 on branch `ci/trim-engine-depth-and-cache-sparkle`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -13,6 +13,9 @@ The current milestone is the remaining open v1 work, such as [release delivery (
 
 ## Done
 
+- **31 Dec 2026 (`ci/trim-engine-depth-and-cache-sparkle`):** Dropped unused `fetch-depth: 0` from the `engine` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) and cached `vendor/Sparkle.xcframework` in [.github/actions/prepare-swift-inputs/action.yml](.github/actions/prepare-swift-inputs/action.yml) keyed on `scripts/fetch-sparkle.sh`.
+  Only `swift` in CI and `swift-deep-properties` in Nightly save the cache on `main` to avoid PR branch pollution and concurrent save races with `app`.
+  Added regression coverage in `scripts/tests/test_engine_shards.py` and `scripts/tests/test_build_app.py`.
 - **31 Dec 2026 (`chore/keep-a-changelog`):** Moved [CHANGELOG.md](CHANGELOG.md) to Keep a Changelog 2.0.0 and made it the source of release notes.
   Filled `Unreleased` with the user-visible work merged since v0.1.6.
   Replaced the generator and its workflow with `scripts/changelog.py`.
@@ -63,6 +66,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **31 Dec 2026 (`ci/trim-engine-depth-and-cache-sparkle`):** `make pre-push` passed locally (`check-docs: 0 problem(s)`, 192 harness tests, `shellcheck`, `actionlint`, `check-compat: 0 problem(s)`, `check-swift-invariants: 0 problem(s)`, `swift format lint --strict`, `cargo fmt --check`).
+  Live GitHub Actions verification runs on the pull request and on `main` after merge.
 - **31 Dec 2026 (`chore/keep-a-changelog`):** Every `make pre-push` stage passed.
   A trial `0.1.7` release on a scratch copy moved the `Unreleased` entries, and its Sparkle notes rendered all 24 entries without PR links.
   The changed [Release](.github/workflows/release.yml) workflow has not run yet, so the next release is its first real check.

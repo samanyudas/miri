@@ -33,6 +33,14 @@ class EngineShardsTest(unittest.TestCase):
         self.assertIn("matrix.shard == 'lint-and-lifecycle'", workflow)
         self.assertIn('scripts/run-engine-shard.sh "${{ matrix.shard }}"', workflow)
 
+    def test_ci_engine_job_uses_shallow_submodule_checkout(self):
+        workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+        start = workflow.index("\n  engine:\n")
+        end = workflow.index("\n  app:\n", start)
+        engine_job = workflow[start:end]
+        self.assertIn("submodules: true", engine_job)
+        self.assertNotIn("fetch-depth: 0", engine_job)
+
 
 if __name__ == "__main__":
     unittest.main()
