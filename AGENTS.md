@@ -54,6 +54,7 @@ If your change contradicts an ADR, state it explicitly instead of overriding it.
 | `make verify-paneru-invariants` | Model-checks Paneru focus history, async window writer, capture access, resize-cover morph, and swipe/settling invariants (5 models). |
 | `make verify-kani` | Runs bounded Kani/CBMC pure-math proofs for `binpack_heights` and `ColumnSizing` in `vendor/paneru/crates/paneru-types/src/types/layout_math.rs`. |
 
+[Coordinate checks](docs/AI-CONTRIBUTIONS.md#coordinate-checks) when agents share a Mac.
 Run `cargo` from the repo root (including engine checks from `vendor/paneru/AGENTS.md`) so `rust-toolchain.toml` and `.cargo/config.toml` apply.
 Fix pre-push hook failures instead of skipping them.
 Before any step that touches the real desktop (including `make e2e`), take the [live-test lock](docs/AI-CONTRIBUTIONS.md#take-the-live-test-lock).

@@ -39,6 +39,8 @@ The current milestone is the remaining open v1 work, such as [release delivery (
   Completed a 2-round `sol-loop` review (`gpt-6.2-sol` on `high`, `VERDICT: APPROVE`).
 - **12-28 Dec 2026 (Earlier milestones):** Window overview (`feat/window-overview-809`, [#809](https://github.com/samanyudas/miri/issues/809)), full `miri` CLI control and configuration (`feat/cli-full-control`, [#815](https://github.com/samanyudas/miri/pull/815)), nightly verification fix (`fix/nightly-808`, [#808](https://github.com/samanyudas/miri/issues/808), [engine PR #294](https://github.com/samanyudas/paneru/pull/294), `ce136ada`), selective UI deslop (`refactor/deslop-ui`), post-v0.6.1 upstream testing upgrade ([engine PR #293](https://github.com/samanyudas/paneru/pull/293), `52c3b776`), Paneru v0.6.1 upgrade ([#807](https://github.com/samanyudas/miri/issues/807), [Miri PR #811](https://github.com/samanyudas/miri/pull/811)), and earlier milestones live in `git log`.
 
+- **31 Dec 2026 (`perf/focus-agent-checks`):** Added [guidance for concurrent checks](docs/AI-CONTRIBUTIONS.md#coordinate-checks) and repeat reviews.
+
 ## Next
 
 Upstream Paneru [#505](https://github.com/karinushka/paneru/pull/505) remains open and is mergeable at `30e37091` after merging upstream `testing`.
