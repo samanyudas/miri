@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `chore/gh-attach-evidence`
+Updated: 2026-12-31 on branch `docs/miri-file-pr-skill`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -12,6 +12,10 @@ Reach a working v1 app that manages windows through the bundled engine, as defin
 The current milestone is the remaining open v1 work, such as [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
+
+- **31 Dec 2026 (`docs/miri-file-pr-skill`):** Added the repository [file-pr skill](.claude/skills/file-pr/SKILL.md) for Miri and Paneru fork PRs.
+  It covers the fork base branch, the Miri engine pin, and the target repository for evidence in descriptions and comments.
+  Codex listed the skill as enabled at repository scope through the existing shared skill directory.
 
 - **31 Dec 2026 (PR evidence, `chore/gh-attach-evidence`):** Replaced browser uploads in `verify-miri` with `gh --attach` for complete PR descriptions and new comments.
   The helper stages only the bytes that match each capture manifest.
