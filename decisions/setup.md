@@ -6,7 +6,7 @@ The steps below describe the intended Miri setup experience.
 
 ## Check the requirements
 
-V1 supports Apple silicon Macs running macOS 15.0 or later, as [Supported platforms](release-scope.md#supported-platforms) records.
+Miri supports Apple silicon Macs running macOS 15.0 or later, as [Supported platforms](release-scope.md#supported-platforms) records.
 Intel support is deferred unless Sam needs it.
 
 Multi-finger strip gestures require a built-in trackpad or Magic Trackpad.
@@ -44,7 +44,7 @@ The guided shortcut tutorial is deferred to v2.
 It will explain strip navigation and essential shortcuts using the user's configured bindings.
 The exact shortcut set remains unresolved.
 
-V1 provides permission guidance and a setup checker.
+Miri provides permission guidance and a setup checker.
 When a built-in trackpad or Magic Trackpad is connected, initial setup also recommends a strip gesture and offers a gesture test when conflict detection is unavailable.
 When no trackpad is connected, initial setup leaves strip gestures off and omits the Strip swipe section.
 This setup guidance does not add the deferred guided shortcut tutorial to v1.
@@ -138,13 +138,13 @@ Miri finds each app by the bundle identifier in its signed bundle.
 
 ## Arrange and select displays
 
-V1 supports horizontal, vertical, and mixed physical monitor arrangements that Sam can verify on real hardware.
+Miri supports horizontal, vertical, and mixed physical monitor arrangements that Sam can verify on real hardware.
 Each managed display and native Space has its own strip.
 Scrolling one strip must not change another strip's focus or scroll position.
 
 Off-screen windows must remain on their assigned displays without macOS relocating them.
 The engine keeps a sliver of each hidden column at a free display edge, and tucks it past a free bottom corner at an edge shared with another display.
-Reliable horizontal multi-monitor scrolling blocks the v1 release until it passes the [acceptance checklist](v1-acceptance-checklist.md).
+Reliable horizontal multi-monitor scrolling blocks a release until it passes the [acceptance checklist](multi-monitor-acceptance-checklist.md).
 
 Display changes follow macOS Space migration as recorded in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
 Settings > Layout > **Display changes** offers **When displays change** (`restore`, `keep`, `rules`) and **Reuse layout on a new display**, as [Configuration](configuration.md#display-layout-policy) records.

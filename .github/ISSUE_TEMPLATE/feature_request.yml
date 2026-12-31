@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check [release scope](https://github.com/samanyudas/miri/blob/main/decisions/release-scope.md) and the [v2 roadmap](https://github.com/samanyudas/miri/blob/main/decisions/v2-roadmap.md) first.
-        Some features are deliberately deferred.
+        Check [release scope](https://github.com/samanyudas/miri/blob/main/decisions/release-scope.md) first.
+        Some features are deliberately postponed or dropped.
         Write the title as one plain sentence about what changes for the person using Miri, such as "Each display scrolls its own strip".
         Do not file an issue without a real need and evidence for it.
   - type: textarea
@@ -28,16 +28,6 @@ body:
       label: Requested by
       description: Who asked for this, or the decision or issue it comes from.
       placeholder: Sam, or decisions/release-scope.md, or #142
-    validations:
-      required: true
-  - type: dropdown
-    id: release
-    attributes:
-      label: Release
-      options:
-        - v1
-        - v2
-        - Undecided
     validations:
       required: true
   - type: textarea

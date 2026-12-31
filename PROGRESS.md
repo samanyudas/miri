@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `fix/pin-full-screen-start`
+Updated: 2026-12-31 on branch `docs/one-version-and-agent-rules`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -8,11 +8,14 @@ Keep this file short (<= 140 lines / 20 KB, enforced by `scripts/check-docs.py`)
 
 ## Objective
 
-Reach a working v1 app that manages windows through the bundled engine, as defined in [release scope](decisions/release-scope.md).
-The current milestone is the remaining open v1 work, such as [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
+Ship an app that manages windows through the bundled engine, as defined in [release scope](decisions/release-scope.md).
+Miri has one scope and no v1 or v2 split, and all accepted work lands on `main`.
+The current milestone is the overview follow-up and virtual desktops, then [release delivery (#82)](https://github.com/samanyudas/miri/issues/82), followed by hardware checks, the public release path, and complete acceptance runs.
 
 ## Done
 
+- **31 Dec 2026 (`docs/one-version-and-agent-rules`):** Merged the v2 roadmap into [release scope](decisions/release-scope.md) and removed the v1 and v2 split from the docs.
+  Added Sam's rules for [big tasks](AGENTS.md#plan-big-tasks-first), [specs and code](AGENTS.md#keep-specs-and-code-apart), and [several agents](CONTRIBUTING.md#working-with-several-agents).
 - **31 Dec 2026 (`fix/pin-full-screen-start`, engine `b4d5e74c`):** Pinned the engine with four more fixes for windows that are in full screen when it starts, or that left full screen while it was down ([paneru#314](https://github.com/samanyudas/paneru/pull/314)).
   They came from a late review of paneru#311, and only engine tests cover them.
 - **31 Dec 2026 (`perf/shorter-agent-handoff`):** The session hook prints the active handoff and points to completed work here.
@@ -55,15 +58,23 @@ Upstream Paneru [#505](https://github.com/karinushka/paneru/pull/505) remains op
 Each phase lands as its own PR or PRs.
 Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger.md).
 
-1. Finish the remaining v1 features.
+1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
+   The local branch `proto/virtual-desktops-move3` is a read-only reference.
+   - Overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)): rebase [paneru#296](https://github.com/samanyudas/paneru/pull/296), then pin it in Miri.
+   - Virtual desktops in the engine, with crash recovery, full-screen startup, and gesture handling.
+   - The desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
+   - Desktop switch motion, the four-finger swipe, and an ADR 0002 evaluation of the private SkyLight Space calls.
+   - The Mac app, the `miri` CLI, and the translations.
+   - One hand check by Sam of the trackpad and VoiceOver on `main`.
+2. Finish the remaining features.
    - Record acceptance check S-1 on the frozen release candidate (Sam's hand check of both swipe targets passed on 13 November 2026, `#212`).
    - Run the stack overflow (S-5) and stack limit (S-7) hardware checks, and record them against the frozen release candidate.
    - Verify every Strip gestures checklist item and the settling behavior on a real trackpad.
-2. Finish the remaining v1 release-readiness items in [#82](https://github.com/samanyudas/miri/issues/82).
+3. Finish the remaining release-readiness items in [#82](https://github.com/samanyudas/miri/issues/82).
    The public release path (Developer ID signing, Apple notarization, Cloudflare R2 DMG/appcast hosting, Sparkle 2 updates, and `samanyudas/homebrew-tap`) is built and live-verified on pre-launch `v0.1.1`-`v0.1.6` (`KELVIQ_ENV=sandbox`), including `#642` release-bundle selftests in CI ([run 49857069784](https://github.com/samanyudas/miri/actions/runs/49857069784), [#395](https://github.com/samanyudas/miri/issues/395) closed).
    Before `v1.0.0`, switch `KELVIQ_ENV` to `production` with production Kelviq credentials, wire `miriwm.app` download links, and freeze the `v1.0.0` release candidate ([#82](https://github.com/samanyudas/miri/issues/82)).
-3. Freeze one release candidate, then run the complete app and multi-monitor acceptance checklists on that bundle with Accessibility granted.
-4. Define the engine memory-stability rule, complete the endurance period, and have Sam decide Q6 at the final check before publishing v1.
+4. Freeze one release candidate, then run the complete app and multi-monitor acceptance checklists on that bundle with Accessibility granted.
+5. Define the engine memory-stability rule, complete the endurance period, and have Sam decide Q6 at the final check before publishing `v1.0.0`.
 
 ## Blockers
 

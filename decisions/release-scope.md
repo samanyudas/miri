@@ -1,7 +1,7 @@
 # Release scope
 
 Status: accepted direction from Sam's design interview on 13 and 14 October 2026.
-The [app acceptance checklist](v1-app-acceptance-checklist.md) records checks derived from accepted app behavior.
+The [app acceptance checklist](app-acceptance-checklist.md) records checks derived from accepted app behavior.
 
 ## Product purpose
 
@@ -10,10 +10,10 @@ Its native app interface is designed and built from the ground up for Miri.
 Sam intends to use it daily and release it publicly as free and open-source software.
 The interface addresses Sam's dissatisfaction with Paneru's existing UI.
 
-## V1
+## App and engine
 
-V1 focuses on getting the window manager running through an app.
-Miri bundles a pinned Paneru-based engine.
+Miri runs a window manager through a Mac app.
+It bundles a pinned Paneru-based engine.
 Changes to the engine focus on app integration, isolation, and verified compatibility fixes.
 Compatibility fixes are contributed upstream where possible instead of establishing a permanent Paneru fork.
 Miri pins the latest Paneru release tag, updated to `v0.6.1` (originally `v0.5.2` on 14 October 2026), plus any Miri patches.
@@ -101,7 +101,7 @@ It names the tool to quit and leaves that tool's configuration untouched.
 Miri also refuses to start while **Displays have separate Spaces** is off, because [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md) depends on it.
 Miri explains that changing this setting requires logging out.
 
-V1 includes a setup checker.
+Miri includes a setup checker.
 It reports missing Accessibility permission, **Displays have separate Spaces** turned off, Stage Manager turned on, competing window managers, and macOS gestures that clash with the strip swipe.
 It also reports each macOS tiling option that is on, because macOS tiling moves windows that Miri arranges, including dragged windows ([#43](https://github.com/samanyudas/miri/issues/43)).
 The options are **Drag windows to left or right edge of screen to tile**, **Drag windows to menu bar to fill screen**, and **Hold Option key while dragging windows to tile**.
@@ -111,7 +111,6 @@ The setup checker links to the relevant System Settings page and never changes m
 If a non-gesture setting cannot be inspected, the checker shows **Not checked** with manual instructions.
 An unavailable check is never presented as passed.
 Strip gesture conflicts follow [Strip gestures](#strip-gestures).
-The guided shortcut tutorial is deferred to v2.
 
 ### Configuration
 
@@ -123,16 +122,16 @@ If a migration cannot preserve those values, Miri leaves the file untouched and 
 
 ### Supported platforms
 
-V1 supports Apple silicon Macs running macOS 15.0 or later.
+Miri supports Apple silicon Macs running macOS 15.0 or later.
 Sam chose this minimum on 8 November 2026 in [#369](https://github.com/samanyudas/miri/issues/369), after Miri ran in a macOS 15.7.7 virtual machine.
 Day-to-day validation runs on Sam's Mac with macOS 27.
 A virtual machine cannot check trackpad gestures, multiple displays, display changes, or sleep and wake, so those stay unverified on macOS 15 until someone runs them on a real macOS 15 Mac.
 Every software check passed in a macOS 26.6.2 virtual machine on 8 November 2026, while hardware checks on macOS 15 and macOS 26 remain tracked in [#376](https://github.com/samanyudas/miri/issues/376).
-Intel support is deferred unless Sam needs it.
+Intel support is [postponed](#postponed-work).
 
 ### Multiple monitors
 
-Multi-monitor support is required in v1.
+Multi-monitor support is required.
 Each physical monitor uses the same horizontal scrolling layout as the main display.
 Each native macOS Space on a display has its own scrolling strip, following Paneru's model.
 Window order, focus, and scroll position remain independent on each strip.
@@ -142,12 +141,10 @@ A setting lets the user choose the focused window's strip instead.
 Keyboard commands always act on the focused strip.
 A swipe keeps its strip until it lands, even if focus moves to another display meanwhile, and the window it lands on takes focus ([#212](https://github.com/samanyudas/miri/issues/212)).
 If you move focus to a window outside the swiped strip before it lands, for example with Command-Tab, the strip still lands and your choice keeps focus ([#463](https://github.com/samanyudas/miri/issues/463)).
-Paneru's experimental virtual workspaces stay turned off, with their commands and menu bar indicator hidden.
-Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.
-The earlier reference to "vertically arranged" sets was accidental and does not request additional virtual workspace rows.
+[Virtual desktops](#virtual-desktops) will add more strips within one Space.
 
-V1 supports horizontal, vertical, and mixed physical monitor arrangements that Sam can verify on real hardware.
-Grid arrangements and the maximum display count are deferred to v2.
+Miri supports horizontal, vertical, and mixed physical monitor arrangements that Sam can verify on real hardware.
+Grid arrangements and the maximum display count are [postponed](#postponed-work).
 
 Sam's test Mac is a MacBook Air with an Apple M3 chip.
 It drives the built-in display plus one external display, or two external displays with the lid closed.
@@ -156,11 +153,11 @@ Sam can test with a 24-inch and a 27-inch monitor at university, and a 27-inch m
 Horizontal and vertical arrangements are set in **System Settings > Displays**, so one physical desk setup can test both.
 Disconnection tests include unplugging cables, closing and opening the lid, and sleep and wake cycles.
 Mixed arrangements need three displays, so Sam verifies them last, on a friend's MacBook Pro that drives three displays.
-The [v1 acceptance checklist](v1-acceptance-checklist.md) defines a quick check for everyday iteration and a release check for v1.
-V1 is released only after Sam uses Miri daily for 2 weeks across both locations without a lost window or repeated crashes.
+The [multi-monitor acceptance checklist](multi-monitor-acceptance-checklist.md) defines a quick check for everyday iteration and a release check.
+The first supported release, `v1.0.0`, ships only after Sam uses Miri daily for 2 weeks across both locations without a lost window or repeated crashes.
 A bug that loses windows restarts the 2-week period.
 How this period combines with the checklist's three consecutive full runs is Q6.
-Sam decides Q6 at the final check before publishing v1.
+Sam decides Q6 at the final check before publishing `v1.0.0`.
 Scrolling behavior remains consistent and independent across all connected displays.
 Directional monitor navigation moves focus and windows between displays according to their physical positions.
 Strip scrolling and vertical focus and move stay within the current display.
@@ -174,7 +171,7 @@ Move column to display above or below, the dedicated monitor moves, and ⌃⌥N 
 On 7 November 2026, Sam decided that ⌃⌥⌘⇧← and ⌃⌥⌘⇧→ only move the focused column to the first or last place on its own display and never cross to another display ([#331](https://github.com/samanyudas/miri/issues/331)).
 Scrolling reliability keeps off-screen windows on their assigned displays without macOS relocating them.
 These are distinct requirements.
-Reliable horizontal multi-monitor scrolling is a v1 release blocker.
+Reliable horizontal multi-monitor scrolling is a release blocker.
 Reusing Paneru does not establish that this blocker is resolved.
 
 ### Display changes
@@ -198,7 +195,7 @@ Strip gestures support three fingers, four fingers, and Off.
 Initial setup recommends four fingers but enables it only when the gesture is usable without a macOS conflict.
 Otherwise, strip gestures default to Off.
 The scrolling strip follows finger movement by default, with a persistent setting to reverse its direction.
-Five-finger strip gestures are deferred.
+Five-finger strip gestures are [postponed](#postponed-work).
 When a known conflicting macOS gesture is confirmed, Miri disables its conflicting strip gesture, preserves keyboard window management, and shows manual setup instructions.
 Miri never modifies macOS settings automatically.
 When Miri reads the macOS gesture settings and finds no conflict, the selected strip gesture is on, with no test.
@@ -220,7 +217,7 @@ Keyboard window management continues while retesting is required.
 Sam accepted this behavior on 19 October 2026.
 When the fingers lift, the strip always settles on a column.
 It lands on the column nearest the screen center at the point where the flick would naturally stop, counting momentum, and that column takes focus.
-The strip then moves only as far as needed to show that column fully, as V1 interactions describes.
+The strip then moves only as far as needed to show that column fully, as [Interactions](#interactions) describes.
 A settle never leaves empty space beside a strip that overflows the display, so a flick past either end lands with that end on the screen edge.
 Landing on a stack focuses the window in that stack that was used last.
 A strip that already fits the display slides a little with resistance, then springs back.
@@ -242,10 +239,10 @@ Sam asked on 23 November 2026 for Apple's flick behavior: a trackpad flick towar
 Swiping past either end of a strip that overflows the display stretches it with resistance, as a strip that fits already does.
 The spring, the flick, and the stretch reached `main` with [#527](https://github.com/samanyudas/miri/pull/527) on 24 November 2026.
 
-## V1 interactions
+## Interactions
 
-V1 includes keyboard navigation, column resizing, window stacking, floating windows, and trackpad scrolling.
-V1 provides Bring floating windows to front (⌃⌥⇧F) to surface buried floating windows, plus Focus tiled window, Focus floating window, Cycle preset widths backward, and Equalize column widths (all unbound by default) in Settings, alongside clicking and macOS window switching.
+Miri includes keyboard navigation, column resizing, window stacking, floating windows, and trackpad scrolling.
+Miri provides Bring floating windows to front (⌃⌥⇧F) to surface buried floating windows, plus Focus tiled window, Focus floating window, Cycle preset widths backward, and Equalize column widths (all unbound by default) in Settings, alongside clicking and macOS window switching.
 Fixed-size windows and Miri's settings float automatically.
 Mounted disk image (DMG) installer windows in Finder that open without a toolbar also float automatically so branded installers keep their intended dimensions ([#550](https://github.com/samanyudas/miri/issues/550)).
 Picture-in-Picture windows float automatically, stay above ordinary windows, and take keyboard focus once when they open, if their app is in front when Miri finds the window above ordinary windows.
@@ -262,11 +259,11 @@ Keyboard focus and trackpad or modifier scrolling follow this rule, and the Cent
 Sam replaced the earlier default, which centered the focused column whenever the strip overflowed, on 19 October 2026.
 Settings > Layout also exposes Always center (`options.auto_center`) for users who prefer automatic centering, and New window width (`options.new_window_width`, or Keep app size when omitted), as Sam decided on 16 December 2026.
 **When focusing a column** also offers **Wide displays only** (`options.auto_center = "wide"`), which centers automatically on displays 2:1 or wider and keeps normal reveal on narrower displays ([#586](https://github.com/samanyudas/miri/issues/586)).
-The layout reserves space for the visible macOS Dock without a separate v1 setting.
+The layout reserves space for the visible macOS Dock without a separate Miri setting.
 Miri respects macOS Reduce Motion and provides a setting to disable animation.
 Either Reduce Motion or the disable-animation setting makes strip movement instant.
 Window slides and strip motions follow a critically damped spring (response 0.2 s, landing from rest in about 237 ms at Miri's animation speed) that preserves velocity smoothly across mid-flight target changes, while column resizes follow a short quartic ease-out (~100 ms).
-User-configurable duration and damping controls are deferred to v2.
+User-configurable duration and damping controls are [postponed](#postponed-work).
 Numbered jumps select columns and focus the last-focused window within the selected column.
 Moving the pointer alone does not change focus, and Miri keyboard commands do not move the pointer.
 Clicks, keyboard commands, and macOS window switching still change focus.
@@ -278,15 +275,14 @@ Adding Shift with Left Arrow or Right Arrow moves the focused column to the firs
 Each direction also accepts H, J, K, and L, and W, A, S, and D.
 [Keybinding reference](keybinding%20reference.md) records these bindings.
 Shortcut recording follows [Binding customization](keybinding%20reference.md#binding-customization).
-The minimap is deferred to v2, while the per-column floating tab bar UI is dropped in favor of Settings > Layout > Stacks > **Stack layout** (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock ([#777](https://github.com/samanyudas/miri/issues/777)).
+The minimap is [postponed](#postponed-work), while the per-column floating tab bar UI is dropped in favor of Settings > Layout > Stacks > **Stack layout** (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock ([#777](https://github.com/samanyudas/miri/issues/777)).
 Settings > Window Rules (`#569`) is implemented on `main` for per-app and per-window float/keep-tiled rules, Open in background, display assignment, and initial width (`[windows.*].width`, including `"complement_focused"`).
-Display exclusions, fixed-pixel presets, and animation tuning are also deferred to v2.
+Display exclusions, fixed-pixel presets, and animation tuning are also [postponed](#postponed-work).
 An opt-in focused window border (`decorations.active.border.*`, with color and width controls) is available in Settings > Layout, as Sam decided on 16 December 2026.
-Recording Hyper key chords is v1 work, as Sam decided on 5 November 2026 in [#302](https://github.com/samanyudas/miri/issues/302).
-The switch that moves the pointer to windows that Miri focuses is v1 work, as Sam decided on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
-The switch that focuses the window under the pointer is v1 work, as Sam decided on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
-Inactive-window dimming across all displays, with a Settings option to include or exclude floating and Picture-in-Picture windows, is v1 work, as Sam decided on 3 December 2026.
-Deferral excludes these proposals from v1 without committing to their inclusion in v2.
+Miri records Hyper key chords, as Sam decided on 5 November 2026 in [#302](https://github.com/samanyudas/miri/issues/302).
+A switch moves the pointer to windows that Miri focuses, as Sam decided on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
+A switch focuses the window under the pointer, as Sam decided on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
+Inactive-window dimming covers all displays, with a Settings option to include or exclude floating and Picture-in-Picture windows, as Sam decided on 3 December 2026.
 
 Miri uses the GNU Affero General Public License version 3 or any later version at the recipient's option.
 The SPDX license identifier is `AGPL-3.0-or-later`.
@@ -309,16 +305,15 @@ A window that cannot shrink to the column's width widens the column, so the next
 
 Sam accepted the overflow rule on 20 October 2026 ([#42](https://github.com/samanyudas/miri/issues/42)).
 When the stacked windows cannot shrink further, each lower window overlaps the window above it, but only below that window's top bar.
-A top bar is the window's title bar, toolbar, or navigation bar, and every top bar stays visible.
+A top bar is the window's title bar, toolbar, or navigation bar.
 Miri measures each top bar through Accessibility and uses 52 points when it cannot.
 The stack extends past the bottom of the screen only when even the top bars do not fit.
 The focused window comes to the front and shows its full content.
-When focus leaves it, it returns to its overlapped place in the stack.
-Miri draws no extra cue for an overlapped stack.
-
-Known limitation: when Finder is frontmost with no window, the previously focused stack window can remain above its overlapped place.
-The stack returns to its normal order when focus reaches another managed window.
-Miri does not temporarily activate stack apps to restore the order while Finder has focus.
+When focus leaves the stack, the last-selected window stays in front of its stack mates, with no Settings toggle.
+It keeps its existing on-screen frame, so no other window moves, and it can cover the top bars of the windows below it.
+Sam settled this on 26 November 2026 ([#84](https://github.com/samanyudas/miri/issues/84), [#549](https://github.com/samanyudas/miri/issues/549)).
+Miri draws no overlay on an overlapped stack and shaves no height off its windows.
+The [Miri dock](#miri-dock) identifies stacked columns, even when the front window fills the whole column height.
 
 A stack holds a limited number of windows, and a Stack command that would exceed the limit starts a new column instead.
 Settings > Layout > Stacks exposes **Stack layout** (`[options].stack_layout`): **Split height** (default, dividing column height vertically as described above) or **Full height** (every multi-window column gives the active window 100% column height with no per-column tab bar overlay; [#777](https://github.com/samanyudas/miri/issues/777)).
@@ -438,14 +433,139 @@ Known limitations:
 - Chromium-based browsers can hide their tabs from Accessibility.
   In such a browser, a double-click on a tab also maximizes a tiled window, or restores a floating window that Control-Option-F filled.
 
-## V2
+## Window overview
 
-V2 contains further quality-of-life improvements.
-V2 includes an optional custom Miri dock that can be enabled or disabled.
-The Miri dock is enabled by default.
-The Miri dock dims when inactive-window dimming is enabled and shows all distinct app icons for a multi-app stack with no 3-app cap or `+N` badge.
-The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries and the unified Column Stack Picker for every multi-window column ([#777](https://github.com/samanyudas/miri/issues/777)).
-The [v2 roadmap](v2-roadmap.md) records deferred work and candidate improvements separately.
+On 26 December 2026 Sam chose Option 3 for the window overview in [#574](https://github.com/samanyudas/miri/issues/574) and tracked its acceptance criteria in [#809](https://github.com/samanyudas/miri/issues/809).
+Miri adopts the upstream niri-style overview from [karinushka/paneru#477](https://github.com/karinushka/paneru/pull/477) (live ScreenCaptureKit previews up to 4 concurrent by default via `[overview].live_previews`, snapshots for the remaining cards, and the top-right floating shelf) with five Miri adaptations:
+
+- Remove upstream's automatic `CGRequestScreenCaptureAccess()` prompt on overview close and gate previews behind an off-by-default Settings switch (showing icon and title cards over the desktop wallpaper with no app window captured when off, and nothing at all when ungranted), as evaluated in [ADR 0002](../docs/adr/0002-limit-system-access.md#screen-recording-for-overview-previews).
+- Trigger via a default keyboard shortcut and menu bar control first, keeping the trackpad overview swipe (`[swipe.gesture].overview_fingers`) opt-in in Settings > Gestures with Setup clash checks against Mission Control, App Exposé, and Miri's strip swipe.
+- Show one zoomed-out row per display fitted to the strip (using upstream's Fit-All zoom as a reference instead of multi-row virtual workspace scaling), with a minimum card size and horizontal panning for long strips.
+- Use Miri's existing ScreenCaptureKit capture path for non-streaming snapshots instead of deprecated `CGWindowListCreateImage`.
+- Keep window titles visible on preview cards, respect Reduce Motion and **Animate window movement**, and support VoiceOver, `Return`, and `Escape`.
+
+## Shortcut cheat sheet
+
+An on-demand shortcut cheat sheet HUD shows active Miri shortcuts on the active display without stealing focus or entering the tiling strip ([#801](https://github.com/samanyudas/miri/issues/801), accepted on 25 December 2026).
+Holding exact `⌃⌥` alone for 500 ms while Miri manages windows shows the sheet, keeps it open if `⇧` or `⌘` is added while `⌃⌥` remains held, hides it immediately on release, and cancels the hold on any key press, click, or scroll until both `⌃⌥` keys lift.
+Hold-`⌃⌥` is enabled by default via `[miri].cheat_sheet_hold` in Settings > Shortcuts, turns off while paused, and disables itself automatically while VoiceOver runs.
+A customizable toggle shortcut (`⌃⌥/` by default via `[miri].cheat_sheet_shortcut`) toggles the sheet while Miri manages windows (including under VoiceOver) and dismisses on a second press, `Escape` (intercepted temporarily without stealing focus or leaking `Escape` to the active app), or clicking outside.
+The sheet shows bound shortcuts only, collapses directional aliases and uniform `Jump to column 1-9` rows, hides chords excluded for the active app, respects Reduce Motion, and needs neither Screen Recording nor Input Monitoring permission.
+
+## Command-line tool
+
+On 25 December 2026 Sam accepted a public `miri` CLI ([#802](https://github.com/samanyudas/miri/issues/802)), bundled at `Contents/Resources/bin/miri` and linked by the Homebrew cask, and expanded it on 28 December 2026 to cover full app control and configuration for humans and AI agents.
+Each bundle's `miri` binary keeps `Miri.app` and `Miri Developer.app` isolated per bundle with no `--dev` flag: window commands, queries, and event streams talk directly to the bundle's engine Mach service (`io.github.samanyudas.miri.engine` vs `io.github.samanyudas.miri.dev.engine`), while app lifecycle, UI openers, and live configuration talk to the running app over an owner-only (`0600`) local Unix domain socket (`app.sock`) with offline `config.toml` fallback when the app is closed.
+It exposes allowlisted `miri window ...` commands (fire-and-forget exit `0`), versioned JSON queries (`miri query state|active|on-screen`), live NDJSON streaming (`miri subscribe [--count <N>]`), app lifecycle (`status`, `start`, `stop`, `restart`, `quit`), UI launchers (`open find-window|cheat-sheet|diagnostics|settings [page]`), full `settings` (`schema|list|get|set|reset`), `rules`, and `shortcuts` management, plus Raycast Script Command examples in [docs/cli.md](../docs/cli.md).
+
+## Miri dock
+
+Sam requested a custom Miri dock on 14 October 2026.
+The visual reference is Sam's supplied image, `Screenshot 2026-10-14 at 12.25.28.png`.
+It shows a horizontal row of rounded app-icon entries and a highlighted focused entry.
+
+The Miri dock is enabled by default (`[miri].miri_dock = true`) and can be toggled in Settings > Layout ([#587](https://github.com/samanyudas/miri/issues/587)).
+It frames the visible run of columns in a viewport lens, highlights the focused column, dims off-screen side entries, softens partly visible edge columns, and supports inactive-window dock dimming (`[miri].miri_dock_dim_inactive`) as a separate visual state.
+It supports **Top left**, **Left**, **Right**, and **Bottom** placement (`[miri].miri_dock_placement`) in Settings or via magnetic edge-drag repositioning, pivoting into a vertical side rail on the left and right edges.
+Its visibility mode (`[miri].miri_dock_visibility`) defaults to **Contextual peek** (hidden at rest and while typing; revealed during keyboard or trackpad strip navigation, window drags, and edge hover) with an **Always visible** option.
+The custom Miri dock is separate from the macOS Dock and Miri's app icon within the macOS Dock, and works without Screen Recording permission.
+
+### Strip position
+
+Scott Jenson's desktop UX talk uses spatial memory to help people find windows by where they last saw them.
+At a glance, the dock should show which column has focus, which columns are visible, and what is off-screen to the left and right.
+Prototype the minimap in the dock before deciding whether it needs a separate surface.
+
+### Representation of windows
+
+On 23 December 2026 Sam replaced the earlier split per-app picker and 3-app icon cap with one unified Column Stack Picker ([#777](https://github.com/samanyudas/miri/issues/777)).
+The dock uses one entry per column, in scrolling-strip order.
+A single-window column shows its app icon, focuses the window on click, and shows a hover tooltip.
+A multi-window column (any count, same app or mixed apps, in Split height or Full height mode) shows overlapping cards for a same-app stack or one overlapping icon per distinct app with no 3-app cap and no `+N` special-case UI.
+Clicking an unfocused stacked column focuses that column's active window in one click.
+Hovering any stacked column slot, or clicking it when already focused, opens one unified Column Stack Picker listing every window in that column in stack order, showing each window's app icon, title, and app name when the column mixes apps.
+The picker is a list, which Sam chose over an icon row and window previews on 23 December 2026, because every title is readable at once.
+The focused window's row has an accent tint and an **Active** label, and the header gives the window count, with the app's name when the stack holds one app.
+Clicking any row focuses that exact window in one step.
+If the same app has windows in separate columns, its icon appears in each corresponding column entry.
+This representation preserves column positions while giving every stack one consistent interaction model.
+
+The Miri dock is now implemented with an enable/disable toggle, placement, visibility, hide delay, and inactive dimming controls in Settings > Layout ([#585](https://github.com/samanyudas/miri/issues/585), [#587](https://github.com/samanyudas/miri/issues/587), [#777](https://github.com/samanyudas/miri/issues/777)).
+When a title is too long for the picker, truncate it in the middle and keep the full title available.
+For example, `Miri … fileA.swift` and `Miri … fileB.swift` keep the filenames visible.
+Window selection remains distinguishable when titles are identical or unavailable, adding a secondary stack-position label (alongside the app name in mixed-app columns) to disambiguate same-app entries.
+The picker design respects Miri's screen-capture boundary in [ADR 0002](../docs/adr/0002-limit-system-access.md), which allows only the opt-in edge slices.
+
+## Virtual desktops
+
+Status: accepted, and not on `main` yet ([#852](https://github.com/samanyudas/miri/issues/852)).
+Until it lands, Paneru's virtual workspaces stay turned off, with their commands and menu bar indicator hidden.
+
+A virtual desktop is one of several numbered strips (`Desktop 1` to `Desktop N`) that Miri keeps within one native macOS Space.
+Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.
+On 29 December 2026 Sam brought them back, because Miri cannot add or command native Desktops while SIP is on ([Dropped ideas](#dropped-ideas)).
+Sam settled these rules between 29 and 31 December 2026:
+
+- Each display switches desktops on its own.
+  A swipe acts on the display under the pointer, and a shortcut acts on the focused display.
+- Coming back to a desktop shows it as you left it, with the same column focused at the same place.
+- Empty desktops stay open.
+- A window that enters full screen sits to the right of the desktop it came from, and desktop switching reaches it.
+  A window that is already in full screen when Miri starts sits after Desktop 1, or in its saved place.
+- The four-finger swipe is off until the user turns it on in Settings > Gestures, which checks for a clash with macOS gestures.
+  Shortcuts work from the first day.
+- A four-finger sideways swipe moves the desktops one to one with the fingers.
+  At the first or last desktop it springs back, and it never moves the strip.
+- A switch slides like macOS, in the direction that the desktop bar shows, also to and from a full-screen window.
+  Settings can turn this animation off.
+- The overview shows a bar with a picture of each desktop.
+  Users can add a desktop, rename one with a double-click, reorder desktops by dragging, and drag a window onto a desktop.
+- The menu bar can show the desktop number, and the Miri dock shows desktop pills.
+- Settings > Window Rules can send an app to a chosen desktop.
+- Stopping, quitting, or a crash returns every window to the screen, as [App controls and window recovery](#app-controls-and-window-recovery) requires.
+
+## Postponed work
+
+Miri has one scope and no separate product versions, as Sam decided on 31 December 2026.
+Accepted work lands on `main`, and engine work lands on the fork branch `miri/v0.6.1`.
+Postponed work lands there later, when it is ready, and does not hold up a release.
+Postponing a proposal does not commit Miri to building it.
+
+- The minimap, a separate surface that shows the current position in the strip.
+- A guided tutorial that teaches the strip and essential shortcuts on first run ([#81](https://github.com/samanyudas/miri/issues/81)).
+- Grid monitor arrangements and the maximum supported display count.
+  The target is eight displays, the most that Apple documents for any current Mac.
+  A 3x3 grid needs nine displays and therefore exceeds that limit.
+- Five-finger strip gestures.
+  The pinned engine's acceptance of the finger count does not establish usable hardware behavior.
+- Display exclusions, fixed-pixel presets, and animation tuning, as Sam accepted on 14 October 2026.
+- `miri://` action routes, AppleScript / App Intents, and a TypeScript Raycast Store extension.
+- Intel support, unless Sam needs it.
+
+## Candidates
+
+Each candidate needs an explicit scope decision from Sam before implementation.
+
+- Recheck background drag and drop when changing pointer focus or strip scrolling.
+  Drag a file or text from a visible, unfocused window into another visible window.
+  The drop should reach the destination app without Miri moving either window or scrolling the strip during the drag.
+  Use the Finder-to-TextEdit image drop as a regression check with **Focus window under pointer** both off and on.
+- Gesture controls beyond three fingers, four fingers, Off, and persistent direction reversal.
+- Fixed strip-slot placement rules for window rules.
+
+## Dropped ideas
+
+Sam dropped Paneru's Native Desktop commands (`desktop focus`, `move`, `send`, `create`, `destroy`, `reorder`, `swap`, `pin`, `unpin`, `assign`, and `[windows]` desktop rules) on 26 December 2026 ([#574](https://github.com/samanyudas/miri/issues/574)).
+Starting with macOS 27.3, `WindowManager` rejects the private `SLSBridged*Operation` calls that those commands depend on when SIP is enabled (upstream Paneru `d800f184`), and Miri keeps SIP enabled ([ADR 0002](../docs/adr/0002-limit-system-access.md)).
+Reconsider sending a single window to another native Desktop only if a route that does not rely on `SLSBridged*Operation` passes an [ADR 0002](../docs/adr/0002-limit-system-access.md) evaluation.
+
+Sam dropped the per-column floating tab bar UI on 23 December 2026 ([#777](https://github.com/samanyudas/miri/issues/777), replacing closed [#774](https://github.com/samanyudas/miri/pull/774)).
+Per-column floating overlays duplicate Miri dock, collide with app titlebars and browser tabs, shave column height, and add ongoing frame-sync complexity.
+Instead, Settings > Layout > Stacks offers **Stack layout** (**Split height** default, or **Full height** where every multi-window stack gives the active window 100% column height), paired with the unified Column Stack Picker in Miri dock, `Control-Option-Up/Down` stack cycling, vertical dock scroll, and Find a Window.
+
+Sam dropped the overflow-stack real-window overview ([#80](https://github.com/samanyudas/miri/issues/80)) on 26 November 2026.
+The [Miri dock](#miri-dock), `Control-Option-Up/Down` stack cycling, and Find a Window already let users see and reach hidden stacked windows without moving or resizing live windows.
+Accessibility cannot scale real windows down like Mission Control, so spreading unscaled windows across a display still overlaps heavily and triggers reflows on every open and close.
 
 ## System access
 

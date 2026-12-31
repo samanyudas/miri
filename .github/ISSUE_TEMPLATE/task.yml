@@ -32,7 +32,7 @@ body:
     attributes:
       label: Verification level
       description: Which make targets must pass, and whether hardware or a manual permission grant is required.
-      placeholder: make check, plus the two-display quick check in decisions/v1-acceptance-checklist.md
+      placeholder: make check, plus the two-display quick check in decisions/multi-monitor-acceptance-checklist.md
     validations:
       required: true
   - type: textarea

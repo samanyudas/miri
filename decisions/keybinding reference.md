@@ -216,7 +216,7 @@ These commands belong to macOS or the active application.
 | Lock screen | ⌃⌘Q |
 
 Launch apps through the Dock, Spotlight, Raycast, or Alfred.
-V1 requires directional monitor navigation for focus and window movement, as recorded in [Release scope](release-scope.md).
+Miri requires directional monitor navigation for focus and window movement, as recorded in [Release scope](release-scope.md).
 The directional monitor bindings appear in the navigation table above.
 Clicking a window on another display also changes focus.
 
@@ -317,7 +317,7 @@ Miri adds no second binding for the action.
 Provide a shortcut recorder and allow several bindings per action.
 Respect AZERTY, QWERTZ, and Dvorak layouts.
 Record chords that tools such as Karabiner-Elements send, including a Hyper key chord ([#302](https://github.com/samanyudas/miri/issues/302)).
-Sam moved Hyper key recording into v1 on 5 November 2026.
+Sam accepted Hyper key recording on 5 November 2026.
 Reject a recorded shortcut already assigned to a different Miri action.
 Warn about known macOS shortcut conflicts.
 Never silently replace another binding when recording a shortcut.
