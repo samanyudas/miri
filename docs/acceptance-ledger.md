@@ -1,7 +1,7 @@
 # Acceptance ledger
 
-This ledger is the single record of v1 acceptance results.
-The [app checklist](../decisions/v1-app-acceptance-checklist.md) and the [multi-monitor checklist](../decisions/v1-acceptance-checklist.md) own what each check means.
+This ledger is the single record of acceptance results.
+The [app checklist](../decisions/app-acceptance-checklist.md) and the [multi-monitor checklist](../decisions/multi-monitor-acceptance-checklist.md) own what each check means.
 This file owns only the recorded result for each check.
 
 ## Rules
@@ -62,7 +62,7 @@ S-1 refines the checklist's trackpad item, and S-2 to S-7 come from release scop
 
 ## App acceptance
 
-Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
+Source: [App acceptance](../decisions/app-acceptance-checklist.md).
 
 ### Permission and setup behavior
 
@@ -120,7 +120,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | AS-1 | Record several shortcuts for one action. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): added `ctrl+alt-u` alongside `ctrl+alt-c` for `Centre column`; both centered fixture at `x=-1918`. |
 | AS-2 | Test supported non-US keyboard layouts, including AZERTY, QWERTZ, and Dvorak. | `4dc2b4c4` | `6dfe93e` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261217-002340` on `6dfe93e` and live check on `v0.1.4`, [#658](https://github.com/samanyudas/miri/issues/658) closed as working as designed): switching `Australian -> ABC-AZERTY -> ABC-QWERTZ -> Arabic -> Dvorak` bound all 8 Dvorak letter keys with 0 collisions and all 8 (`W/S/K/J/A/D/H/L`) moved focus cleanly; hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`) passed arrows, AZERTY, QWERTZ, and Arabic. |
 | AS-3 | Upgrade an installation with custom bindings. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): v4->v7 preserved custom `ctrl+alt-h`/`l`, filled unused v7 default, and `Reset to Defaults… -> Replace` restored defaults. |
-| AS-4 | Exercise the v1 bindings in [Keybinding reference](../decisions/keybinding%20reference.md). | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): horizontal/vertical focus, numbered jump (`ctrl+alt-7` restoring stack focus `95101`), resize, stack/unstack, maximize, and monitor navigation passed. |
+| AS-4 | Exercise the bindings in [Keybinding reference](../decisions/keybinding%20reference.md). | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): horizontal/vertical focus, numbered jump (`ctrl+alt-7` restoring stack focus `95101`), resize, stack/unstack, maximize, and monitor navigation passed. |
 | AS-5 | Open a new resizable window. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): new fixture opened at `1276 pt` (50% of 2560 tiling area) while existing fixture kept `1684 pt`. |
 | AS-6 | Adjust column width and window height. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): width `+128 pt` (5% of 2560), height `+70 pt` (5% of 1440). |
 | AS-7 | Open fixed-size windows and Miri's settings. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200` on `v0.1.4` confirmed fixed-size float) + hardware check (Sam, 13 Dec 2026 on `v0.1.3`, `.audit/v0.1.3-acceptance.md`): fixed-size windows, Settings, and Chrome PiP (frontmost and background) passed. |
@@ -128,7 +128,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 | AS-9 | Check the layout with a visible Dock. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): turned Dock auto-hide off; tiled layout reserved Dock space automatically. |
 | AS-10 | Enable macOS Reduce Motion with Miri's disable-animation setting off. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): enabled macOS Reduce Motion with Miri animations on; strip movement became instant. |
 | AS-11 | Turn off Reduce Motion and enable Miri's disable-animation setting. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): Reduce Motion off, unchecking `Animate window movement` wrote `animations = false`. |
-| AS-12 | Check v1 controls and bindings for deferred work. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): no virtual-workspace or tabbed-column controls or bindings in Settings or `config.toml`. |
+| AS-12 | Check the controls and bindings for postponed work. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): no virtual-workspace or tabbed-column controls or bindings in Settings or `config.toml`. |
 | AS-13 | Record a shortcut already assigned to a different Miri action. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): recording `ctrl+alt-f` on `Centre column` showed rejection notice and kept both bindings unchanged. |
 | AS-14 | Record a shortcut with a known macOS conflict. | `c6bc8836` | `0315f4b8` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261216-222200`, `.audit/v0.1.4-acceptance.md`): recording `cmd-c` warned about macOS Copy conflict (`Cancel` / `Use Anyway`) without replacing bindings. |
 | AS-15 | Maximize a tiled window with ⌃⌥F, then move focus to the left and right past it, and swipe the strip past it. | `469d6c02` | `a24b9738` | `27.0.1 (26A434)` | M3 MBA, 2560x1440 + Built-in | **Pass** | Automated observation (`verify-miri` `20261213-175127`) + hardware check (Sam, 13 Dec 2026, `.audit/v0.1.3-acceptance.md`): `⌃⌥F` maximize/focus-past, trackpad swipe past, title-bar double-click restore, and floating double-click Zoom/Fill passed. |
@@ -176,7 +176,7 @@ Source: [App acceptance](../decisions/v1-app-acceptance-checklist.md).
 
 ## Multi-monitor acceptance
 
-Source: [Multi-monitor acceptance](../decisions/v1-acceptance-checklist.md).
+Source: [Multi-monitor acceptance](../decisions/multi-monitor-acceptance-checklist.md).
 
 ### Quick check
 

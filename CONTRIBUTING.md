@@ -20,7 +20,7 @@ The [issue templates](.github/ISSUE_TEMPLATE) set the type label and list the re
 When you file with `gh issue create`, write each required field label from the template as a `###` heading, such as `### Acceptance criteria`.
 
 Each acceptance criterion states an observable result and how to check it.
-Name the automated test, the `make` target, or the manual or hardware check from the [v1 acceptance checklist](decisions/v1-acceptance-checklist.md).
+Name the automated test, the `make` target, or the manual or hardware check from the [multi-monitor acceptance checklist](decisions/multi-monitor-acceptance-checklist.md).
 If you cannot write acceptance criteria yet, file a `decision` issue for the open question, or ask Sam.
 
 An agent files a bug-related issue only after it reproduces the problem on the surface a user sees.
@@ -49,7 +49,7 @@ Sam removes `needs-info` after answering, and the work continues from step 2.
 Discuss a substantial change in an issue first, using the task or feature template.
 The issue states the outcome, acceptance criteria, and the verification level.
 Read [release scope](decisions/release-scope.md) before you propose product behavior.
-Some features are deliberately deferred to v2.
+Some features are deliberately postponed or dropped.
 
 Engine changes start on the fork's `miri/v0.6.1` branch in `samanyudas/paneru`.
 Contribute compatibility fixes upstream where possible, then repin `vendor/paneru`.
@@ -95,7 +95,7 @@ Mark a translation that no native speaker has reviewed, such as a machine draft,
 Mark a literal that reads like text but is never shown, such as a file header, with `// Not interface text` on its line or the line above.
 To see Miri in another language without changing the Mac's, run `verify-miri relaunch --language <code>` during a run.
 
-Window behavior also needs hardware checks from the [v1 acceptance checklist](decisions/v1-acceptance-checklist.md).
+Window behavior also needs hardware checks from the [multi-monitor acceptance checklist](decisions/multi-monitor-acceptance-checklist.md).
 State which displays and arrangement you tested, and state what remains untested.
 
 ## Open a pull request
@@ -155,7 +155,7 @@ GitHub Actions does not manage issue completion, and silence is never evidence o
 2. Record the verified artifact and, for code changes, the exact merged revision and applicable bundled engine pin.
 3. Verify every criterion on that artifact.
    Follow the [evidence standards](docs/AI-CONTRIBUTIONS.md#evidence-standards) and the issue's required verification level.
-   Window behavior needs the relevant native checks and any required [hardware checks](decisions/v1-acceptance-checklist.md).
+   Window behavior needs the relevant native checks and any required [hardware checks](decisions/multi-monitor-acceptance-checklist.md).
    Record Sam's hardware results where required, and distinguish them from automated observations.
 4. Post a concise issue comment with the verified artifact, applicable revisions, commands, observed results, evidence links, and remaining limits.
    If any criterion is incomplete, partial, or unverified, record the gaps and leave the issue open.
@@ -214,6 +214,17 @@ Miri has no supported v1.0.0 release yet, though pre-launch `v0.1.x` validation 
 The release path builds a Developer ID signed and notarized DMG with Sparkle 2 updates hosted on Cloudflare R2 and a Homebrew cask in `samanyudas/homebrew-tap`.
 See [the release guide](docs/release.md) for prerequisites, credential owners, workflow steps, and remaining acceptance gaps.
 Pushing a tag or publishing a release is Sam's decision, and the command guard blocks both for agents.
+
+## Working with several agents
+
+- Use one agent by default.
+  Add agents only for a reason below.
+- A fresh, read-only agent checks every change to engine behavior, recovery, permissions or licensing before merge.
+  The agent that writes the code never edits the TLA+ rules that check it, as [Keep specs and code apart](AGENTS.md#keep-specs-and-code-apart) describes.
+- Split work only when no two agents edit the same file.
+  Engine work stays with one coding agent at a time, and one agent owns `Localizable.xcstrings`.
+- A coordinating agent quotes Sam's decisions word for word in every brief.
+- For a large change, give each reviewer one job: races and recovery, simplicity and scope, or what the user sees.
 
 ## Agent-assisted work
 

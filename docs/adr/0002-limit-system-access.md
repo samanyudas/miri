@@ -48,7 +48,7 @@ A picture freezes the window's contents for the length of a slide, about a quart
 
 ## Screen Recording for overview previews
 
-Sam allowed a third opt-in Screen Recording use for v2 in [#574](https://github.com/samanyudas/miri/issues/574) on 26 December 2026, tracked in [#809](https://github.com/samanyudas/miri/issues/809).
+Sam allowed a third opt-in Screen Recording use in [#574](https://github.com/samanyudas/miri/issues/574) on 26 December 2026, tracked in [#809](https://github.com/samanyudas/miri/issues/809).
 Miri's one-row window overview zooms out a display's strip into window cards and a top-right floating shelf so users can pick a window by sight.
 Without Screen Recording permission, macOS does not expose other apps' window contents.
 
@@ -79,7 +79,7 @@ Fallback:
 
 ## SkyLight window brightness for inactive-window dimming
 
-Sam approved per-window inactive dimming via `SLSSetWindowListBrightness` for v1 on 3 December 2026 after comparing it side by side with Paneru's cutout overlay on macOS 27.
+Sam approved per-window inactive dimming via `SLSSetWindowListBrightness` on 3 December 2026 after comparing it side by side with Paneru's cutout overlay on macOS 27.
 `SLSSetWindowListBrightness` is an undocumented private SkyLight API that darkens individual window backing surfaces inside WindowServer without additional permissions or SIP changes.
 Compared with an `NSFloatingWindowLevel` cutout overlay, it avoids scroll and swipe flicker, preserves rounded corners and shadows, and avoids z-order collisions with floating windows and popovers.
 

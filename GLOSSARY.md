@@ -83,7 +83,7 @@ A strip whose display has disconnected and that waits for its macOS Space to app
 _Avoid_: Lost workspace
 
 **Portable display layout**:
-A v2 layout that follows the user to a different set of physical monitors.
+A layout that follows the user to a different set of physical monitors.
 _Avoid_: Display profile
 
 **Competing window manager**:
@@ -108,5 +108,5 @@ The short multi-monitor test run during everyday development.
 _Avoid_: Smoke test
 
 **Release check**:
-The full multi-monitor test that blocks the v1 release.
+The full multi-monitor test that blocks a release.
 _Avoid_: Quick check, stress test

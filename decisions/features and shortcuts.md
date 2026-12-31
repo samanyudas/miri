@@ -2,8 +2,8 @@
 
 Status: Miri product proposals, with accepted release boundaries recorded separately.
 
-The [release scope](release-scope.md) records accepted v1 and v2 boundaries.
-Features described below do not establish a complete v1 commitment.
+The [release scope](release-scope.md) records what Sam accepted, postponed, and dropped.
+A feature described below is not a commitment to build it.
 Miri's native app interface is designed and built from the ground up for this project.
 The app bundles a pinned Paneru-based engine.
 Implementation and test status lives in [PROGRESS.md](../PROGRESS.md), not in this document.
@@ -23,7 +23,7 @@ The engine keeps a sliver of each hidden column at a free display edge, and tuck
 See [Display arrangement and edge behavior](setup.md#arrange-and-select-displays).
 
 When focus changes, scroll far enough to reveal the focused window.
-Automatic centering follows [V1 interactions](release-scope.md#v1-interactions).
+Automatic centering follows [Interactions](release-scope.md#interactions).
 The proposed `never` automatic centering mode remains unselected.
 
 This layout preserves useful window sizes as more apps open.
@@ -39,7 +39,7 @@ Users switch between stacked windows using `Control-Option-Up/Down`, vertical do
 Per-column floating tab bar overlays are dropped.
 
 Allow users to float or unfloat a window.
-Automatic floating and access to floating windows follow [V1 interactions](release-scope.md#v1-interactions).
+Automatic floating and access to floating windows follow [Interactions](release-scope.md#interactions).
 Settings > Window Rules ([#569](https://github.com/samanyudas/miri/issues/569)) provides per-app and per-window rules for floating, keeping tiled, opening in the background, and target display assignment.
 
 ## Support keyboard, trackpad, and mouse input
@@ -64,28 +64,28 @@ Settings > General > Pointer has a switch, off by default, that focuses the wind
 Settings > General > Pointer also has a switch, off by default, that moves the pointer to windows that Miri focuses ([#360](https://github.com/samanyudas/miri/issues/360)).
 
 The selected default bindings are in [Keybinding reference](keybinding%20reference.md).
-Directional monitor navigation is required in v1, with accepted bindings in the keybinding reference.
+Directional monitor navigation is required, with accepted bindings in the keybinding reference.
 
 ## Provide visual feedback and layout controls
 
-The minimap is deferred to v2, while inactive-window dimming and an opt-in focused window border (`decorations.active.border.*`) are implemented in Settings > Layout.
+The minimap is [postponed](release-scope.md#postponed-work), while inactive-window dimming and an opt-in focused window border (`decorations.active.border.*`) are implemented in Settings > Layout.
 The proposed minimap shows the current position while users navigate, then fades out.
 The fade delay and duration remain unresolved.
 
-V2 includes an optional custom Miri dock that can be enabled or disabled.
+Miri includes an optional custom dock that can be enabled or disabled.
 The Miri dock is enabled by default.
 The Miri dock dims when inactive-window dimming is enabled.
 A stack containing windows from multiple apps shows all distinct app icons in its dock entry with no 3-app cap or `+N` badge, and every multi-window column opens one unified Column Stack Picker on hover or repeat click ([#777](https://github.com/samanyudas/miri/issues/777)).
-The [Miri dock plan](v2-roadmap.md#miri-dock) defines column entries and the unified Column Stack Picker.
+The [Miri dock plan](release-scope.md#miri-dock) defines column entries and the unified Column Stack Picker.
 
 Offer configurable width presets, a maximize toggle, width adjustments, height adjustments, and equal heights within a stack.
-Reserve Dock space as described in [V1 interactions](release-scope.md#v1-interactions).
+Reserve Dock space as described in [Interactions](release-scope.md#interactions).
 Allow separate gaps between windows and at display edges, including zero gaps.
 
 Window slides and strip motions follow the engine's critically damped spring (preserving velocity smoothly across mid-flight target changes, landing from rest in about 237 ms at Miri's animation speed), while column resizes follow a short quartic ease-out (~100 ms).
 Synchronize animation with the display refresh rate.
-User-configurable duration and damping controls are deferred to v2.
-Follow the Reduce Motion and disable-animation behavior in [V1 interactions](release-scope.md#v1-interactions).
+User-configurable duration and damping controls are [postponed](release-scope.md#postponed-work).
+Follow the Reduce Motion and disable-animation behavior in [Interactions](release-scope.md#interactions).
 
 Apply valid settings as users change them.
 Provide the controls in a native settings window.
@@ -98,8 +98,8 @@ Avoid taking focus or scrolling the strip when a background app opens a window.
 Leave native fullscreen windows unmanaged.
 Verify their return to the original column when they leave fullscreen.
 
-Excluding individual displays from management is deferred to v2.
-V1 starts management after Accessibility permission is granted, unless the user left Miri stopped.
+Excluding individual displays from management is [postponed](release-scope.md#postponed-work).
+Miri starts management after Accessibility permission is granted, unless the user left Miri stopped.
 Launch at login is offered and enabled by default.
 
 Use macOS Accessibility permission to move other apps' windows.
@@ -138,21 +138,21 @@ The Dock icon is on by default, and Settings > General can hide it.
 Miri follows that setting every time it starts, however it starts, and every time the setting changes.
 Provide start, stop, restart, update, and diagnostic controls.
 
-V1 includes a setup checker and access to the engine log.
+Miri includes a setup checker and access to the engine log.
 Unavailable checks follow [Conflicts and setup checker](release-scope.md#conflicts-and-setup-checker).
 Diagnostics follow [Privacy and diagnostics](release-scope.md#privacy-and-diagnostics).
 Miri restarts the engine after an isolated crash.
 Three crashes within five minutes stop automatic retries and expose a manual restart control.
 
-The guided shortcut tutorial is deferred to v2.
+The guided shortcut tutorial is [postponed](release-scope.md#postponed-work).
 Choose the shortcuts it teaches when designing that tutorial.
 
-A public `miri` CLI is accepted for v2 ([#802](https://github.com/samanyudas/miri/issues/802)), bundled at `Contents/Resources/bin/miri` and linked by Homebrew.
+Miri has a public `miri` CLI ([#802](https://github.com/samanyudas/miri/issues/802)), bundled at `Contents/Resources/bin/miri` and linked by Homebrew.
 It keeps `Miri` and `Miri Developer` isolated per bundle with no `--dev` flag: allowlisted `miri window ...` commands, `miri query state|active|on-screen`, and `miri subscribe` talk over direct engine Mach IPC, while app lifecycle (`status`, `start`, `stop`, `restart`, `quit`), UI launchers (`open`), and full `settings`, `rules`, and `shortcuts` commands talk to `Miri.app` over an owner-only local Unix socket (`app.sock`) with offline `config.toml` fallback, alongside Raycast Script Command examples in [docs/cli.md](../docs/cli.md).
 `miri://` action routes, AppleScript / App Intents, and a TypeScript Raycast Store extension remain deferred.
 
 ## Open decisions
 
-- Choose the shortcuts taught on first run and the minimap fade timing for v2.
+- Choose the shortcuts taught on first run and the minimap fade timing.
 - Decide later whether deferred automation surfaces (`miri://` action routes, AppleScript / App Intents, or a TypeScript Raycast Store extension) are needed beyond the `miri` CLI.
 - Verify animation, focus, gesture, and window-rule behavior in Miri before treating proposals as tested behavior.

@@ -6,8 +6,7 @@ Miri is a macOS scrolling window manager intended for daily use and public relea
 Its native app interface is designed and built from the ground up for this project.
 The app bundles a pinned Paneru-based engine as a helper process.
 
-The accepted product direction is recorded in [Release scope](decisions/release-scope.md).
-Further quality-of-life candidates are recorded in the [V2 roadmap](decisions/v2-roadmap.md).
+[Release scope](decisions/release-scope.md) records what Miri does, and which work is postponed or dropped.
 
 ## Status
 
@@ -15,7 +14,7 @@ Miri has no supported v1.0.0 release yet, though pre-launch `v0.1.x` validation 
 The app runs from the menu bar, starts and stops the bundled engine, and owns its configuration file.
 It checks macOS setup, recovers stranded windows when the engine stops, and previews redacted diagnostics.
 Development builds have run on Sam's Mac with the built-in display and an external display.
-The full v1 acceptance checklists have not run.
+The full acceptance checklists have not run on a frozen `v1.0.0` candidate.
 [Known limitations](docs/limitations.md) lists every known limitation, with its evidence and workaround.
 [PROGRESS.md](PROGRESS.md) records the current work and next steps.
 

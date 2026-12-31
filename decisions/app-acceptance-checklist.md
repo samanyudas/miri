@@ -1,9 +1,9 @@
-# V1 app acceptance checklist
+# App acceptance checklist
 
 Status: checks derived from Sam's accepted design decisions on 14 October 2026.
 A check passes only with a recorded result for the build under test.
 Implementation status lives in [PROGRESS.md](../PROGRESS.md), and results live in the [acceptance ledger](../docs/acceptance-ledger.md).
-This checklist adds no new product choices and does not alter the [multi-monitor release checklist](v1-acceptance-checklist.md).
+This checklist adds no new product choices and does not alter the [multi-monitor release checklist](multi-monitor-acceptance-checklist.md).
 
 ## Prerequisites and evidence
 
@@ -100,7 +100,7 @@ Never leave windows stranded off-screen.
 3. Upgrade an installation with custom bindings.
    Existing bindings remain unchanged, and new defaults fill only unused keys.
    The explicit reset action selects the current default set.
-4. Exercise the v1 bindings in [Keybinding reference](keybinding%20reference.md).
+4. Exercise the bindings in [Keybinding reference](keybinding%20reference.md).
    Numbered jumps select columns and restore the selected stack's last-focused window.
    Dedicated monitor commands follow physical monitor directions.
 5. Open a new resizable window.
@@ -123,8 +123,8 @@ Never leave windows stranded off-screen.
     Strip movement is instant.
 11. Turn off Reduce Motion and enable Miri's disable-animation setting.
     Strip movement remains instant.
-12. Check v1 controls and bindings for deferred work.
-    Virtual-workspace commands and their indicator remain hidden, and tabbed-column commands are unavailable in v1.
+12. Check the controls and bindings for postponed work.
+    Virtual-workspace commands and their indicator remain hidden, and tabbed-column commands are unavailable.
 13. Record a shortcut already assigned to a different Miri action.
     Miri rejects the conflicting assignment and leaves the existing binding unchanged.
 14. Record a shortcut with a known macOS conflict.

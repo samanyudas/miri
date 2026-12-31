@@ -60,7 +60,7 @@ Miri binds the engine's `window_step_grow` and `window_step_shrink`, which chang
 
 ## Layout behavior and remaining controls
 
-Focus reveal and Dock reservation follow [V1 interactions](release-scope.md#v1-interactions).
+Focus reveal and Dock reservation follow [Interactions](release-scope.md#interactions).
 The stack layout is an engine option, `[options].stack_layout`, which holds `"split"` (default, **Split height**) or `"full_height"` (**Full height**, every multi-window stack gives the active window 100% column height without a per-column tab bar; [#777](https://github.com/samanyudas/miri/issues/777)).
 The stack limit is an engine option, `[options].stack_limit`, which holds a number from 1 or `"fit"` and defaults to `5`.
 In **Split height** mode, Settings labels `"fit"` as **Fit the display** and the engine caps numeric limits at what fits on each display.
@@ -92,15 +92,16 @@ Confirm each additional key against the pinned engine before adding it to Miri's
 The engine defaults `[options].focus_follows_mouse` and `[options].mouse_follows_focus` to `false`.
 A configuration without these keys therefore keeps pointer-driven focus and pointer movement off after a restart or an upgrade.
 Settings > General offers `focus_follows_mouse` as the switch **Focus window under pointer**, which is off by default and gives keyboard focus to the window under the pointer without scrolling the strip.
-Sam moved this switch into v1 on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
+Sam accepted this switch on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
 The engine also accepts `mouse_follows_focus = true`, which moves the pointer onto a window when a Miri command focuses it.
 Such commands include focus shortcuts, Centre column, display focus, display moves, and virtual workspace switches.
 A click, Cmd-Tab, an app bringing its own window forward, focus-follows-mouse, a new or closed window, and engine startup leave the pointer in place.
 Sam chose this rule, niri's, on 7 November 2026 in [#339](https://github.com/samanyudas/miri/issues/339).
 Settings > General offers the key as the switch **Move the pointer to windows that Miri focuses**, which is off by default.
-Sam moved this switch into v1 on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
+Sam accepted this switch on 8 November 2026 in [#360](https://github.com/samanyudas/miri/issues/360).
 
-Inactive-window dimming moved into v1 on 3 December 2026 via WindowServer per-window brightness.
+Sam accepted inactive-window dimming on 3 December 2026.
+It uses WindowServer per-window brightness.
 
 | Key | Default | Behavior |
 | --- | --- | --- |
@@ -120,7 +121,7 @@ Keep pointer movement opt-in.
 
 ## Miri dock
 
-V2 includes a custom Miri dock with an enable or disable control.
+Miri includes a custom dock with an enable or disable control.
 The Miri dock is enabled by default (`[miri].miri_dock = true`) and can be turned off or back on in Settings > Layout without moving or resizing managed windows.
 Dock placement (`[miri].miri_dock_placement`) supports `"top_left"`, `"left"`, `"right"`, and `"bottom"` (default `"bottom"`).
 Horizontal placements render as a strip pill, while vertical placements pivot into a vertical side rail.
@@ -128,7 +129,7 @@ Dragging the dock's handle past the drag threshold reveals magnetic drop pockets
 Dock visibility (`[miri].miri_dock_visibility`) supports `"contextual_peek"` (default) and `"always"`.
 Contextual peek stays hidden at rest and while typing, and appears during keyboard or trackpad strip navigation, window drags, and edge hover.
 When inactive-window dimming is enabled for the dock (`[miri].miri_dock_dim_inactive = true`, default `false`), the dock chrome dims while keeping the focused ring and viewport lens distinguishable from dimmed off-screen slots.
-The [Miri dock plan](v2-roadmap.md#miri-dock) defines column representation and the unified Column Stack Picker for multi-window columns ([#777](https://github.com/samanyudas/miri/issues/777)).
+The [Miri dock plan](release-scope.md#miri-dock) defines column representation and the unified Column Stack Picker for multi-window columns ([#777](https://github.com/samanyudas/miri/issues/777)).
 
 ## Gesture controls
 
@@ -174,9 +175,9 @@ The setup experience is recorded in [Setup](setup.md).
 ## Animation controls
 
 Strip motion follows the display refresh rate.
-Window slides and strip motions follow the critically damped spring (and column resizes a short quartic ease-out) recorded in [V1 interactions](release-scope.md#v1-interactions).
-Configurable spring duration and damping are deferred to v2.
-V1 follows the Reduce Motion and disable-animation behavior in [V1 interactions](release-scope.md#v1-interactions).
+Window slides and strip motions follow the critically damped spring (and column resizes a short quartic ease-out) recorded in [Interactions](release-scope.md#interactions).
+Configurable spring duration and damping are [postponed](release-scope.md#postponed-work).
+Miri follows the Reduce Motion and disable-animation behavior in [Interactions](release-scope.md#interactions).
 The **Animate window movement** switch in Settings > Layout writes `[miri].animations`.
 When the switch is off or Reduce Motion is on, Miri removes `[options].animation_speed`, and the engine then moves windows instantly.
 The following option names, values, and behavior require validation in Miri before adoption.
@@ -209,7 +210,7 @@ One policy covers any number of monitors.
 
 **When displays change** writes `[options].display_layout_policy`:
 
-- `"restore"` (**Restore previous layout**), the default, keeps the v1 behavior in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
+- `"restore"` (**Restore previous layout**), the default, keeps the behavior in [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md).
   Each display gets its columns and stacks back when it reconnects.
 - `"keep"` (**Follow macOS**) leaves windows where macOS puts them and remembers no layout.
 - `"rules"` (**Apply Window Rules**) applies the `[windows]` rules again to open windows after the display change settles, including each rule's `display`.
@@ -291,7 +292,7 @@ Miri checks for updates daily and asks before installing.
 If users enable automatic updates, Miri installs updates silently in the background at startup.
 
 The engine restores its layout after a start or crash restart.
-The minimap remains v2 work, while full-height stacks (`[options].stack_layout`), the unified Miri dock picker, inactive-window dimming, and Settings > Window Rules are implemented on `main` (per-column floating tab bar overlays are dropped; [#777](https://github.com/samanyudas/miri/issues/777)).
+The minimap is [postponed](release-scope.md#postponed-work), while full-height stacks (`[options].stack_layout`), the unified Miri dock picker, inactive-window dimming, and Settings > Window Rules are implemented on `main` (per-column floating tab bar overlays are dropped; [#777](https://github.com/samanyudas/miri/issues/777)).
 
 ## Open configuration decisions
 
