@@ -32,6 +32,7 @@ Run `make compat` from the Miri root to check the pin.
   Put each issue reference on its own line.
   Use `Refs #N` for delivered work and `Part of #N` for partial or documentation-only work.
   In a fork PR, qualify Miri issue references, for example `Part of samanyudas/miri#N`.
+- For a user-visible change, [update the changelog](../../../CONTRIBUTING.md#update-the-changelog).
 - Report observed results, skipped checks and their reasons.
   Keep automated evidence separate from manual permission grants and hardware checks.
   End with the model and harness that made the changes.

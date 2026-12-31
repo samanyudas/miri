@@ -46,7 +46,4 @@ See docs/AI-CONTRIBUTIONS.md#capture-evidence for how to capture window evidence
 - [ ] `make check` passes locally, or the skipped targets are named with the reason.
 - [ ] Behavior that unit tests cannot show was checked end to end, and the observed output is above.
 - [ ] `PROGRESS.md` reflects the state after this PR.
-
-## Release
-
-<!-- User-visible effect, in one sentence for the release notes. Write "none" for internal changes. -->
+- [ ] `CHANGELOG.md` has an entry under `Unreleased`, or nobody can see or feel this change.

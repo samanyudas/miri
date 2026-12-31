@@ -91,7 +91,7 @@ class CiNeedsNativeTest(unittest.TestCase):
         changes = {
             "scripts/tests/test_verify_miri.py": "x\n",
             "scripts/check-swift-invariants.py": "x\n",
-            "scripts/generate-changelog.py": "x\n",
+            "scripts/changelog.py": "x\n",
             ".github/workflows/nightly.yml": "x\n",
             ".github/workflows/release.yml": "x\n",
             ".agents/skills/verify-miri/SKILL.md": "x\n",

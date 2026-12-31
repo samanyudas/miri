@@ -95,7 +95,7 @@ State which displays and arrangement you tested, and state what remains untested
 Use the [template](.github/PULL_REQUEST_TEMPLATE.md).
 Write the title as a conventional commit in plain language, for example `fix(engine): stacked windows no longer go out of reach`.
 Open unfinished work as a draft and name what is missing.
-Leave version bumps and release notes to the maintainer.
+Leave version bumps to the maintainer.
 
 Reference each issue on its own line.
 Use `Refs` only when the pull request delivers what the issue asks for:
@@ -177,6 +177,28 @@ Use these triage labels on GitHub issues (via `gh issue edit`):
 - `ready-for-human`: requires human implementation.
 - `stuck`: blocked by something outside the tracker (such as unavailable hardware); comment with what it waits for and remove `stuck` when cleared.
 - `wontfix`: will not be actioned.
+
+## Update the changelog
+
+[CHANGELOG.md](CHANGELOG.md) follows [Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/) and is the source of the GitHub Release text and the notes in Miri's update window.
+When a pull request changes something people can see or feel, add an entry under `Unreleased` in the same pull request.
+Leave out internal work, such as refactors, tests, CI, and docs.
+For an engine change, add the entry in the Miri pull request that pins it.
+
+Write each entry as a bold headline with the pull request link, then one sentence that says what changed for the person using Miri:
+
+```md
+### Fixed
+
+- **Floating windows stay floating after a restart** ([#745](https://github.com/samanyudas/miri/pull/745))
+  Windows you float by hand no longer return to the tiled strip when Miri or its engine restarts.
+```
+
+- Use only these types, in this order: `Security`, `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`.
+- Use `Fixed` when the old behavior was wrong, and `Changed` when it worked as intended.
+- Start the sentence of a breaking change with `**Breaking:**`.
+- When a fix repairs something that is still unreleased, update that entry instead of adding a new one.
+- Add the pull request number after you open the pull request.
 
 ## Releases
 
