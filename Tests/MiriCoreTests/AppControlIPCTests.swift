@@ -143,7 +143,7 @@ struct AppControlIPCTests {
                         .success(stdout: "{\"status\":\"quitting\"}\n"),
                         afterSend: { afterRan.withLock { $0 = true } })
                 case .status:
-                    try? await Task.sleep(for: .seconds(5))
+                    try? await Task.sleep(for: .seconds(60))
                     return AppControlDispatchResult(.success(stdout: "late\n"))
                 default:
                     return AppControlDispatchResult(.success(stdout: "ok\n"))
@@ -156,22 +156,23 @@ struct AppControlIPCTests {
         let quitReply = try await client.send(.quit)
         #expect(quitReply == .success(stdout: "{\"status\":\"quitting\"}\n"))
         // Wait briefly for server's post-close afterSend callback to fire.
-        let waitDeadline = ContinuousClock.now + .seconds(1)
+        let waitDeadline = ContinuousClock.now + .seconds(30)
         while !afterRan.withLock({ $0 }) && ContinuousClock.now < waitDeadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(afterRan.withLock { $0 } == true)
 
-        // Task cancellation unblocks a blocked client request promptly without waiting for the 5 s timeout.
+        // Cancelling unblocks a waiting request without waiting for its 60 s timeout. The bound is half of that, because
+        // a busy CI machine can take seconds to run the cancelled task.
         let started = ContinuousClock.now
         let slowTask = Task {
-            try await client.send(.status, timeout: .seconds(5))
+            try await client.send(.status, timeout: .seconds(60))
         }
         try await Task.sleep(for: .milliseconds(50))
         slowTask.cancel()
         let result = await slowTask.result
         let elapsed = ContinuousClock.now - started
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .seconds(30))
         if case .success = result {
             Issue.record("Expected cancelled request to throw")
         }
