@@ -7,7 +7,8 @@ The person who opens the pull request is responsible for understanding it and an
 
 Give the agent an issue with an outcome, acceptance criteria, and a verification level.
 The task template asks for each of these.
-Have the agent read [AGENTS.md](../AGENTS.md), [PROGRESS.md](../PROGRESS.md), and the decisions the issue links before it changes code.
+Before the agent changes code, have it follow the [session handoff](../AGENTS.md#session-handoff) in AGENTS.md.
+Have it read the decisions the issue links.
 Resolve product questions with Sam before the agent builds a new subsystem.
 
 ## Evidence standards

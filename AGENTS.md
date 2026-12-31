@@ -19,7 +19,9 @@ The developer's preferences should be able to override anything here.
 
 ## Session handoff
 
-1. Read [PROGRESS.md](PROGRESS.md) (printed by the Claude Code SessionStart hook) and continue from **Next** instead of redoing **Done**.
+1. Read **Objective**, **Next**, and **Blockers** in [PROGRESS.md](PROGRESS.md).
+   The Claude Code SessionStart hook prints these sections.
+   Check **Done** and **Last verification** for prior work on your task before you repeat it.
 2. Before you stop, update `PROGRESS.md`, commit or list every change, and delete temporary files.
 
 ## Non-obvious locations and ownership
