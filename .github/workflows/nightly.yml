@@ -56,9 +56,10 @@ jobs:
           MIRI_PROP_MULTIPLIER: ${{ inputs.multiplier || '10' }}
           MIRI_PROP_SEED: ${{ env.PROP_SEED }}
         run: |
-          mkdir -p "$RUNNER_TEMP/stringsdata"
+          # Keep the compiler arguments identical to the Swift test cache producer in ci.yml.
+          mkdir -p .build/stringsdata
           swift test --filter MiriCorePropertyTests \
-            -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$RUNNER_TEMP/stringsdata"
+            -Xswiftc -emit-localized-strings -Xswiftc -emit-localized-strings-path -Xswiftc "$PWD/.build/stringsdata"
 
   engine-deep-properties:
     name: Engine deep property and fuzz tests

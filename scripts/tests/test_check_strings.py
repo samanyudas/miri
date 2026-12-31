@@ -211,6 +211,13 @@ class SyncStringsPrebuiltTest(unittest.TestCase):
         self.assertIn("-emit-localized-strings-path", workflow)
         self.assertIn("scripts/sync-strings.sh --check --stringsdata .build/stringsdata", workflow)
 
+    def test_nightly_reuses_ci_stringsdata_path(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+        for name in ("ci.yml", "nightly.yml"):
+            with self.subTest(name=name):
+                text = (workflows / name).read_text(encoding="utf-8")
+                self.assertIn('-Xswiftc "$PWD/.build/stringsdata"', text)
+
 
 if __name__ == "__main__":
     unittest.main()
