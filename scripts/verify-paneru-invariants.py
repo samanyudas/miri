@@ -150,16 +150,160 @@ MODELS = {
             ("keep_scrolling_on_keyboard_reposition", "breaks:NoOvershootOrDriftOnCancel"),
         ],
     },
+    "virtual-desktops": {
+        "spec": ROOT / "verification" / "virtual-desktops" / "VirtualDesktops.tla",
+        "invariants": [
+            "NoHiddenWindowShows",
+            "TheDesktopIsAsYouLeftIt",
+            "KeyboardIsWhereTheUserIs",
+            "EachDisplayShowsItsSlot",
+            "FullScreenSitsRightOfItsDesktop",
+            "DesktopsStayUntilClosed",
+            "DesktopsKeepTheUsersOrder",
+            "EveryWindowIsOnItsDesktop",
+            "StoppedMeansEverythingIsBack",
+        ],
+        "properties": [
+            "TheScreenBecomesRight",
+            "EveryWindowComesBack",
+            "HiddenWindowsAreLeftAlone",
+            "ChangesReachTheDisk",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("empty_desktop_skips_parking", "breaks:NoHiddenWindowShows"),
+            ("no_shield", "breaks:NoHiddenWindowShows"),
+            ("check_at_once", "breaks:NoHiddenWindowShows"),
+            ("lift_at_the_check", "breaks:NoHiddenWindowShows"),
+            ("background_exit_not_parked", "breaks:NoHiddenWindowShows"),
+            ("sent_window_not_parked", "breaks:NoHiddenWindowShows"),
+            ("recentre_on_return", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("adopt_focus_during_switch", "breaks:KeyboardIsWhereTheUserIs"),
+            ("click_lost_in_switch", "breaks:KeyboardIsWhereTheUserIs"),
+            ("empty_desktop_keeps_old_focus", "breaks:KeyboardIsWhereTheUserIs"),
+            ("leaving_full_screen_needs_a_window", "breaks:EachDisplayShowsItsSlot"),
+            ("exit_stays_on_last_desktop", "breaks:EachDisplayShowsItsSlot"),
+            ("switch_moves_every_display", "breaks:EachDisplayShowsItsSlot"),
+            ("start_shows_first_desktop", "breaks:EachDisplayShowsItsSlot"),
+            ("start_leaves_full_screen", "breaks:EachDisplayShowsItsSlot"),
+            ("reorder_keeps_active_position", "breaks:EachDisplayShowsItsSlot"),
+            ("full_screen_goes_to_the_end", "breaks:FullScreenSitsRightOfItsDesktop"),
+            ("reorder_leaves_full_screen_behind", "breaks:FullScreenSitsRightOfItsDesktop"),
+            ("start_ignores_full_screen", "breaks:FullScreenSitsRightOfItsDesktop"),
+            ("reap_empty_on_leave", "breaks:DesktopsStayUntilClosed"),
+            ("start_drops_empty_desktops", "breaks:DesktopsStayUntilClosed"),
+            ("unplug_forgets_empty_desktops", "breaks:DesktopsStayUntilClosed"),
+            ("start_sorts_desktops", "breaks:DesktopsKeepTheUsersOrder"),
+            ("close_drops_windows", "breaks:EveryWindowIsOnItsDesktop"),
+            ("reorder_keeps_home_position", "breaks:EveryWindowIsOnItsDesktop"),
+            ("stop_forgets_hidden_desktops", "breaks:StoppedMeansEverythingIsBack"),
+            ("rescue_trusts_the_screen", "breaks:StoppedMeansEverythingIsBack"),
+            ("rescue_uses_the_main_display", "breaks:StoppedMeansEverythingIsBack"),
+            ("no_second_look", "breaks:TheScreenBecomesRight"),
+            ("shield_waits_for_every_app", "breaks:TheScreenBecomesRight"),
+            ("shield_loses_its_clock", "breaks:TheScreenBecomesRight"),
+            ("rescue_tries_once", "breaks:EveryWindowComesBack"),
+            ("fight_the_corner", "breaks:HiddenWindowsAreLeftAlone"),
+            ("save_only_on_quit", "breaks:ChangesReachTheDisk"),
+        ],
+    },
+    "overview": {
+        "spec": ROOT / "verification" / "overview" / "Overview.tla",
+        "invariants": [
+            "OverviewShowsWhereYouAre",
+            "OverviewStaysUntilYouLeave",
+            "YouAreWhereYouWentTo",
+            "KeyboardIsOnYourWindow",
+            "ADroppedCardLandsThere",
+            "ACardInHandNeedsTheOverview",
+            "NamesStayWithTheirDesktop",
+            "BarIsTheUsersBar",
+        ],
+        "properties": [
+            "TheOverviewCatchesUp",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("panel_stays_behind", "breaks:OverviewShowsWhereYouAre"),
+            ("empty_desktop_keeps_old_cards", "breaks:OverviewShowsWhereYouAre"),
+            ("cards_not_refreshed_after_drop", "breaks:OverviewShowsWhereYouAre"),
+            ("close_on_space_change", "breaks:OverviewStaysUntilYouLeave"),
+            ("close_on_empty_desktop", "breaks:OverviewStaysUntilYouLeave"),
+            ("full_screen_ignores_clicks", "breaks:YouAreWhereYouWentTo"),
+            ("full_screen_ignores_swipes", "breaks:YouAreWhereYouWentTo"),
+            ("follow_focus_while_open", "breaks:YouAreWhereYouWentTo"),
+            ("pill_click_by_position", "breaks:YouAreWhereYouWentTo"),
+            ("close_keeps_old_focus", "breaks:KeyboardIsOnYourWindow"),
+            ("click_focuses_the_remembered_window", "breaks:KeyboardIsOnYourWindow"),
+            ("drop_by_position", "breaks:ADroppedCardLandsThere"),
+            ("drop_sends_the_focused_window", "breaks:ADroppedCardLandsThere"),
+            ("close_keeps_the_card_in_hand", "breaks:ACardInHandNeedsTheOverview"),
+            ("name_by_position", "breaks:NamesStayWithTheirDesktop"),
+            ("add_goes_after_the_current_desktop", "breaks:BarIsTheUsersBar"),
+            ("reorder_counts_full_screen_pills", "breaks:BarIsTheUsersBar"),
+            ("never_asks_again", "breaks:TheOverviewCatchesUp"),
+        ],
+    },
+    "gesture-arbitration": {
+        "spec": ROOT / "verification" / "gesture-arbitration" / "GestureArbitration.tla",
+        "invariants": [
+            "FourFingersNeverMoveTheStrip",
+            "ThreeFingersMoveTheStrip",
+            "EachDisplayIsWhereYouSentIt",
+            "FourFingersAreOffUntilYouTurnThemOn",
+            "DesktopsFollowYourFingers",
+            "SlidesFollowTheBar",
+            "NoSlideWhenAnimationIsOff",
+        ],
+        "properties": [
+            "EveryMotionEnds",
+            "TheClashIsNamed",
+        ],
+        "findings_on_none": set(),
+        "mutants": [
+            ("tail_becomes_a_strip_swipe", "breaks:FourFingersNeverMoveTheStrip"),
+            ("flicker_starts_a_new_swipe", "breaks:FourFingersNeverMoveTheStrip"),
+            ("late_finger_keeps_the_strip_pulled", "breaks:FourFingersNeverMoveTheStrip"),
+            ("momentum_moves_the_strip", "breaks:FourFingersNeverMoveTheStrip"),
+            ("edge_swipe_moves_the_strip", "breaks:FourFingersNeverMoveTheStrip"),
+            ("three_fingers_wait_forever", "breaks:ThreeFingersMoveTheStrip"),
+            ("swipe_uses_the_focused_display", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("shortcut_uses_the_pointer", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("edge_swipe_wraps_around", "breaks:EachDisplayIsWhereYouSentIt"),
+            ("ignores_the_setting", "breaks:FourFingersAreOffUntilYouTurnThemOn"),
+            ("on_by_default", "breaks:FourFingersAreOffUntilYouTurnThemOn"),
+            ("catch_starts_from_rest", "breaks:DesktopsFollowYourFingers"),
+            ("edge_gives_no_resistance", "breaks:DesktopsFollowYourFingers"),
+            ("slide_uses_the_macos_space_order", "breaks:SlidesFollowTheBar"),
+            ("finger_reveals_the_wrong_side", "breaks:SlidesFollowTheBar"),
+            ("ignores_the_animation_setting", "breaks:NoSlideWhenAnimationIsOff"),
+            ("waits_for_the_lift_report", "breaks:EveryMotionEnds"),
+            ("edge_stays_pulled", "breaks:EveryMotionEnds"),
+            ("clash_is_checked_once", "breaks:TheClashIsNamed"),
+        ],
+    },
 }
 
-# Heaviest models first (cover-morph has 119k states, capture-access covers slice + cover + overview) so 2 shards balance well.
+# Alternates between the 2 CI shards, so the models that take longest are spread over both.
 HEAVY_MODELS_ORDER = (
     "cover-morph",
     "capture-access",
+    "virtual-desktops",
+    "gesture-arbitration",
     "window-writer",
+    "overview",
     "swipe-settle",
     "focus-history",
 )
+
+
+# Specs with a large state graph and a liveness property, and the most TLC workers each may use.
+C2_SPEC_WORKERS = {
+    "CoverMorph.tla": 4,
+    "VirtualDesktops.tla": 2,
+    "Overview.tla": 2,
+    "GestureArbitration.tla": 2,
+}
 
 
 def select_models(shard: tuple[int, int] | None) -> list[str]:
@@ -181,10 +325,10 @@ def run_tlc(java: str, jar: str, spec: Path, rule: str, kind: str, mutant: str) 
 def run_tlc_rules(
     java: str, jar: str, spec: Path, invariants: list[str], properties: list[str], mutant: str
 ) -> tuple[str, str]:
-    # CoverMorph explores 119k states with a liveness property; C2 + ParallelGC speeds it up cleanly.
-    use_c2 = mutant == "none" and bool(properties) and spec.name == "CoverMorph.tla"
+    # A full run over a large state graph gains from C2 + ParallelGC; a mutant usually stops early.
+    use_c2 = mutant == "none" and bool(properties) and spec.name in C2_SPEC_WORKERS
     jvm_flags = tlc_runner.C2_JVM_FLAGS if use_c2 else tlc_runner.JVM_FLAGS
-    workers = max(1, min(4, os.cpu_count() or 1)) if use_c2 else 1
+    workers = max(1, min(C2_SPEC_WORKERS[spec.name], os.cpu_count() or 1)) if use_c2 else 1
     return tlc_runner.run_tlc_rules(
         java,
         jar,

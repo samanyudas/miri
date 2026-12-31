@@ -1,0 +1,839 @@
+--------------------------- MODULE VirtualDesktops ---------------------------
+(***************************************************************************)
+(* Virtual desktops: several numbered strips ("Desktop 1" to "Desktop N")  *)
+(* within one native macOS Space, with full-screen windows as extra slots  *)
+(* in the same bar.                                                        *)
+(*                                                                         *)
+(* This model is a specification.                                          *)
+(* It was written from Sam's decisions (D1 to D16 in the skill) before     *)
+(* the code existed, so its rules say what must hold, not what the code    *)
+(* does.                                                                   *)
+(*                                                                         *)
+(* The state has four owners, and the rules compare them:                  *)
+(*   - the user: `u...` fields, what the user last asked for               *)
+(*   - macOS and the apps: where windows really are, which Space shows     *)
+(*   - Miri: its memory and its unfinished work                            *)
+(*   - the disk: the saved desktops                                        *)
+(* No field records that something went wrong.                             *)
+(*                                                                         *)
+(* A trace runs in one of three worlds, to keep the state space small:     *)
+(*   - "switch":   one display, writes and Spaces take time, browsers move *)
+(*                 their own windows, macOS reports stale focus            *)
+(*   - "displays": two displays, writes take time, one display unplugs     *)
+(*   - "edit":     one display, writes are instant, the user edits the bar,*)
+(*                 the disk lags behind, windows are full screen at start  *)
+(***************************************************************************)
+EXTENDS Naturals, Sequences, FiniteSets
+
+CONSTANT Mutant  \* "none" is the specification; every other value is one plausible coding mistake.
+
+Mutants == {
+  "none",
+  "empty_desktop_skips_parking",
+  "no_shield",
+  "check_at_once",
+  "lift_at_the_check",
+  "background_exit_not_parked",
+  "sent_window_not_parked",
+  "recentre_on_return",
+  "adopt_focus_during_switch",
+  "click_lost_in_switch",
+  "empty_desktop_keeps_old_focus",
+  "leaving_full_screen_needs_a_window",
+  "exit_stays_on_last_desktop",
+  "switch_moves_every_display",
+  "start_shows_first_desktop",
+  "start_leaves_full_screen",
+  "reorder_keeps_active_position",
+  "full_screen_goes_to_the_end",
+  "reorder_leaves_full_screen_behind",
+  "start_ignores_full_screen",
+  "reap_empty_on_leave",
+  "start_drops_empty_desktops",
+  "unplug_forgets_empty_desktops",
+  "start_sorts_desktops",
+  "close_drops_windows",
+  "reorder_keeps_home_position",
+  "stop_forgets_hidden_desktops",
+  "rescue_trusts_the_screen",
+  "rescue_uses_the_main_display",
+  "no_second_look",
+  "shield_waits_for_every_app",
+  "shield_loses_its_clock",
+  "rescue_tries_once",
+  "fight_the_corner",
+  "save_only_on_quit"
+}
+ASSUME Mutant \in Mutants
+
+Displays == {"A", "B"}            \* A is the main display and never unplugs.
+DesktopList == <<"d1", "d2", "d3", "d4">>
+Desktops == {"d1", "d2", "d3", "d4"}
+WindowList == <<"w1", "w2", "w3">>
+Windows == {"w1", "w2", "w3"}
+Views == {"v0", "v1"}             \* Two scroll positions of a strip.
+MaxEdits == 4                     \* User and accident steps per trace in the "edit" world.
+
+\* Where a window's frame is:
+\*   "v0", "v1"  in its strip, at that scroll position
+\*   "loose"     visible on the display, but not in its strip
+\*   "off"       parked in the corner, out of sight
+\*   "lift"      parked, and macOS pushed it up a little; still out of sight
+\*   "full"      in native full screen, on its own Space
+OnScreen == {"v0", "v1", "loose"}
+Hidden == {"off", "lift"}
+
+VARIABLE s
+vars == <<s>>
+
+(***************************************************************************)
+(* Helpers                                                                 *)
+(***************************************************************************)
+
+Range(q) == {q[i] : i \in 1..Len(q)}
+IndexIn(q, e) == CHOOSE i \in 1..Len(q) : q[i] = e
+Without(q, E) == SelectSeq(q, LAMBDA e : e \notin E)
+DesktopsOf(q) == SelectSeq(q, LAMBDA e : e \in Desktops)
+InsertAfter(q, e, new) ==
+  LET i == IndexIn(q, e) IN SubSeq(q, 1, i) \o <<new>> \o SubSeq(q, i + 1, Len(q))
+
+Running(t) == t.engine = "running"
+
+\* The windows that exist in this trace. Fewer windows where three add nothing.
+Open(t) == {w \in Windows : t.home[w] # "none"}
+Instant(t) == t.world = "edit"
+MaxFullScreen(t) == IF t.world = "edit" THEN 2 ELSE 1
+
+\* The display whose bar holds desktop d.
+DisplayOf(t, d) == IF d \in Range(t.bar["B"]) THEN "B" ELSE "A"
+
+\* The slot that the display really shows: a desktop, or a full-screen window.
+Slot(t, x) == IF t.space[x] = "desk" THEN t.active[x] ELSE t.space[x]
+
+\* The windows of the display's desktops that are not in full screen.
+WindowsOn(t, x) == {w \in Open(t) \ t.fs : DisplayOf(t, t.home[w]) = x}
+
+\* The first window of desktop d, by the assignment `home`, that is not in full screen or gone.
+\* Which neighbour gets the focus is not decided, so user and Miri share this one choice.
+FirstOf(home, gone, d) ==
+  LET left == SelectSeq(WindowList, LAMBDA w : w \notin gone /\ home[w] = d)
+  IN IF left = <<>> THEN "none" ELSE Head(left)
+
+\* Miri's plan for a window: in its strip on the active desktop, parked on any other.
+PlannedPlace(t, w) ==
+  IF t.home[w] = t.active[DisplayOf(t, t.home[w])] THEN t.view[t.home[w]] ELSE "off"
+
+InPlace(t, w) ==
+  /\ t.mon[w] = DisplayOf(t, t.home[w])
+  /\ \/ t.at[w] = PlannedPlace(t, w)
+     \/ t.at[w] = "lift" /\ PlannedPlace(t, w) = "off" /\ Mutant # "fight_the_corner"
+
+\* Miri asks the apps in W to move to their planned places.
+\* A window with an older write still on its way is asked again, even if it looks right.
+Ask(t, W) ==
+  [t EXCEPT !.asked = [w \in Windows |->
+     IF w \in W \cap Open(t) /\ w \notin t.fs /\ ~(t.asked[w] = "none" /\ InPlace(t, w))
+     THEN PlannedPlace(t, w) ELSE t.asked[w]]]
+
+\* The window that Miri gives the keyboard to.
+KeyFor(t) ==
+  LET x == t.lead IN
+  IF t.space[x] # "desk" THEN t.space[x]
+  ELSE IF t.focus[t.active[x]] = "none" /\ Mutant = "empty_desktop_keeps_old_focus" THEN t.key
+  ELSE t.focus[t.active[x]]
+
+\* The "edit" world counts the steps of the user and of accidents.
+Spend(t) == IF t.world = "edit" THEN [t EXCEPT !.budget = @ - 1] ELSE t
+
+\* In the "edit" world every app and every Space change answers at once.
+Land(t) ==
+  IF ~Instant(t) THEN t
+  ELSE LET a == [t EXCEPT
+             !.at = [w \in Windows |-> IF t.asked[w] = "none" THEN t.at[w] ELSE t.asked[w]],
+             !.asked = [w \in Windows |-> "none"],
+             !.space = [x \in Displays |-> IF t.goal[x] = "none" THEN t.space[x] ELSE t.goal[x]],
+             !.goal = [x \in Displays |-> "none"],
+             !.phase = [x \in Displays |-> "idle"],
+             !.cover = [x \in Displays |-> FALSE]]
+       IN [a EXCEPT !.key = KeyFor(a)]
+
+\* Miri shows desktop d on display x.
+\* From a full-screen Space it must first ask macOS for the desktop Space.
+ShowDesktop(t, x, d) ==
+  LET a == [t EXCEPT !.active[x] = d, !.lead = x]
+      emptyD == a.focus[d] = "none"
+      parked == IF Mutant = "empty_desktop_skips_parking" /\ emptyD THEN {} ELSE WindowsOn(a, x)
+      b == Ask(a, parked)
+      stuck == Mutant = "leaving_full_screen_needs_a_window" /\ emptyD
+  IN IF t.space[x] = "desk"
+     THEN [b EXCEPT !.goal[x] = "none",
+                    \* If the shield is still up, because the user turned back towards the desktop
+                    \* before the full-screen Space came, its clock starts again.
+                    !.phase[x] = IF @ \in {"t0", "t1", "t2"} THEN @
+                                 ELSE IF t.cover[x] /\ Mutant # "shield_loses_its_clock" THEN "t0"
+                                 ELSE "move"]
+     ELSE IF stuck THEN [b EXCEPT !.goal[x] = "none", !.phase[x] = "idle"]
+     ELSE [b EXCEPT !.goal[x] = "desk", !.phase[x] = "asking"]
+
+\* Miri asks macOS for the full-screen Space of window w.
+ShowFullScreen(t, x, w) ==
+  IF t.space[x] = w
+  THEN [t EXCEPT !.lead = x, !.goal[x] = "none", !.phase[x] = "move"]
+  ELSE [t EXCEPT !.lead = x, !.goal[x] = w, !.phase[x] = "asking"]
+
+\* The display now shows its desktop Space again, coming from a full-screen Space.
+\* Miri covers the display at once (assumption T1) and starts the clock at +0 ms.
+DesktopSpaceArrives(t, x) ==
+  [t EXCEPT !.space[x] = "desk", !.goal[x] = "none", !.phase[x] = "t0",
+            !.cover[x] = (Mutant # "no_shield")]
+
+\* Bar order for a list of desktops: each desktop, then its full-screen windows.
+RECURSIVE BarFrom(_, _)
+BarFrom(t, order) ==
+  IF order = <<>> THEN <<>>
+  ELSE LET d == Head(order)
+           mine == SelectSeq(WindowList, LAMBDA w : w \in t.fs /\ t.home[w] = d)
+           old == SelectSeq(t.bar["A"] \o t.bar["B"], LAMBDA e : e \in Range(mine))
+           new == Without(mine, Range(old))
+       IN <<d>> \o old \o new \o BarFrom(t, Tail(order))
+
+(***************************************************************************)
+(* What the user expects                                                   *)
+(***************************************************************************)
+
+\* The window that should have the keyboard: the one the user last chose, where the user last acted.
+ExpectedKey(t) ==
+  LET sl == t.uSlot[t.uDisp] IN IF sl \in Windows THEN sl ELSE t.uFocus[sl]
+
+\* A window left desktop d (sent away, or full screen): the user's place there moves on.
+UserLoses(t, d, w) ==
+  IF t.uFocus[d] = w THEN [t EXCEPT !.uFocus[d] = FirstOf(t.uHome, t.fs \cup {w}, d)] ELSE t
+MiriLoses(t, d, w) ==
+  IF t.focus[d] = w THEN [t EXCEPT !.focus[d] = FirstOf(t.home, t.fs \cup {w}, d)] ELSE t
+
+(***************************************************************************)
+(* Layout, disk                                                            *)
+(***************************************************************************)
+
+Layout(t) == [bar |-> t.bar, home |-> t.home, active |-> t.active, focus |-> t.focus, away |-> t.away]
+
+NoAway == [bar |-> <<>>, active |-> "none"]
+
+(***************************************************************************)
+(* Initial states                                                          *)
+(***************************************************************************)
+
+Base(world, apps, fs, home, barA, barB, activeA, activeB) ==
+  LET focus == [d \in Desktops |-> FirstOf(home, fs, d)]
+      fsw == IF fs = {} THEN "none" ELSE CHOOSE w \in fs : TRUE
+      where(w) == IF w \in fs THEN "full"
+                  ELSE IF home[w] \in {activeA, activeB} THEN "v0" ELSE "off"
+  IN [
+    world |-> world,
+    apps |-> apps,               \* "prompt" keeps assumptions T2 and T3, "slow" breaks them.
+    \* The user.
+    uOrder |-> [x \in Displays |-> IF x = "A" THEN DesktopsOf(barA) ELSE DesktopsOf(barB)],
+    uHome |-> home,              \* The desktop each window was put on.
+    uSlot |-> [x \in Displays |-> IF x = "B" THEN activeB ELSE IF fsw = "none" THEN activeA ELSE fsw],
+    uFocus |-> focus,            \* The column the user left focused on each desktop.
+    uView |-> [d \in Desktops |-> "v0"],
+    uDisp |-> "A",               \* The display the user last acted on.
+    \* macOS and the apps.
+    at |-> [w \in Windows |-> where(w)],
+    mon |-> [w \in Windows |-> IF home[w] \in Range(barB) THEN "B" ELSE "A"],
+    pushed |-> {},               \* Windows that lie on another display because theirs was gone.
+    fs |-> fs,
+    space |-> [x \in Displays |-> IF x = "B" \/ fsw = "none" THEN "desk" ELSE fsw],
+    key |-> IF fsw = "none" THEN focus[activeA] ELSE fsw,
+    plugged |-> IF barB = <<>> THEN {"A"} ELSE {"A", "B"},
+    \* Miri.
+    engine |-> "running",        \* "running", "stopping", "stopped", "killed"
+    bar |-> [x \in Displays |-> IF x = "A" THEN barA ELSE barB],
+    home |-> home,
+    active |-> [x \in Displays |-> IF x = "A" THEN activeA ELSE activeB],
+    focus |-> focus,
+    view |-> [d \in Desktops |-> "v0"],
+    lead |-> "A",
+    away |-> NoAway,             \* The bar and the active desktop of an unplugged display.
+    asked |-> [w \in Windows |-> "none"],     \* A frame write that the app has not answered.
+    goal |-> [x \in Displays |-> "none"],     \* A Space that Miri asked macOS for.
+    \* "idle", "asking" (for a Space), "move" (windows are moving), and after a Space change
+    \* "t0" (0 to 48 ms), "t1" (48 to 80 ms), "t2" (80 to 110 ms), and "late" when the shield
+    \* lifted although a slow app has not answered yet.
+    phase |-> [x \in Displays |-> "idle"],
+    cover |-> [x \in Displays |-> FALSE],     \* The shield that hides the display.
+    \* The disk.
+    disk |-> [bar |-> <<>>],
+    \* The bounds of the model: no outside step after `calm`, and few in the "edit" world.
+    calm |-> FALSE,
+    budget |-> IF world = "edit" THEN MaxEdits ELSE 0
+  ]
+
+Homes(a, b, c) == [w \in Windows |-> CASE w = "w1" -> a [] w = "w2" -> b [] w = "w3" -> c]
+
+Init ==
+  \/ \* Desktop 2 has a window, or is empty.
+     \E c \in {"d2", "none"} :
+       s = Base("switch", "prompt", {}, Homes("d1", "d1", c), <<"d1", "d2">>, <<>>, "d1", "none")
+  \/ s = Base("switch", "slow", {}, Homes("d1", "none", "d2"), <<"d1", "d2">>, <<>>, "d1", "none")
+  \/ s = Base("displays", "prompt", {}, Homes("d1", "none", "d3"),
+              <<"d1", "d2">>, <<"d3", "d4">>, "d1", "d3")
+  \/ \* A saved layout, and Miri is not running yet.
+     \* w1 is unknown to Miri, so its desktop is Desktop 1, also when it is already in full screen (D12).
+     \E fs \in {{}, {"w1"}} :
+       LET t == Base("edit", "prompt", fs, Homes("d1", "d1", "d2"),
+                     <<"d1", "d2">>, <<>>, "d2", "none")
+       IN s = [t EXCEPT !.engine = "stopped", !.disk = Layout(t),
+                        !.at = [w \in Windows |-> IF w \in fs THEN "full" ELSE "loose"]]
+
+(***************************************************************************)
+(* The user                                                                *)
+(***************************************************************************)
+
+\* A shortcut, a swipe, or a click on the bar shows a slot on display x (D1, D3, D13).
+SwitchTo(x, slot) ==
+  /\ Running(s)
+  /\ slot \in Range(s.bar[x])
+  /\ slot # s.uSlot[x]
+  /\ LET t == [s EXCEPT !.uSlot[x] = slot, !.uDisp = x]
+         left == Slot(s, x)
+         v == IF Mutant = "recentre_on_return" /\ slot \in Desktops
+              THEN [t EXCEPT !.view[slot] = "v0"] ELSE t
+         r == IF slot \in Windows THEN ShowFullScreen(v, x, slot) ELSE ShowDesktop(v, x, slot)
+         other == IF x = "A" THEN "B" ELSE "A"
+         r2 == IF Mutant = "switch_moves_every_display" /\ slot \in Desktops /\ s.bar[other] # <<>>
+               THEN [ShowDesktop(r, other, s.bar[other][1]) EXCEPT !.lead = x] ELSE r
+         r3 == IF Mutant = "reap_empty_on_leave" /\ left \in Desktops /\ s.focus[left] = "none"
+                  /\ \A w \in Windows : s.home[w] # left
+               THEN [r2 EXCEPT !.bar[x] = Without(@, {left})] ELSE r2
+     IN s' = Land(Spend(r3))
+
+\* The user picks a window: a click, Command-Tab, the Dock, or Find a Window.
+\* A click can land while a switch is still under way, and it wins.
+PickWindow(w) ==
+  /\ Running(s) /\ w \in Open(s)
+  /\ s.world # "edit" /\ s.apps = "prompt"
+  /\ w \notin s.fs
+  /\ LET x == DisplayOf(s, s.home[w])
+         d == s.home[w]
+         visible == Slot(s, x) = d /\ s.space[x] = "desk" /\ ~s.cover[x] /\ s.at[w] \in OnScreen
+         t == [s EXCEPT !.uSlot[x] = s.uHome[w], !.uDisp = x, !.uFocus[s.uHome[w]] = w]
+         lost == Mutant = "click_lost_in_switch" /\ s.phase[x] # "idle"
+         m == IF lost THEN [t EXCEPT !.lead = x] ELSE [t EXCEPT !.focus[d] = w, !.lead = x]
+     IN /\ ExpectedKey(s) # w
+        /\ ~s.cover[x]
+        /\ s' = IF visible /\ s.goal[x] = "none"
+                THEN [m EXCEPT !.key = w]
+                ELSE ShowDesktop(m, x, d)
+
+\* The user scrolls the strip of the current desktop.
+Scroll(x, v) ==
+  /\ Running(s)
+  /\ s.world = "switch" /\ s.apps = "prompt"
+  /\ s.phase[x] = "idle" /\ s.space[x] = "desk"
+  /\ \A w \in WindowsOn(s, x) : s.asked[w] = "none" /\ InPlace(s, w)
+  /\ LET d == s.active[x] IN
+     /\ d = "d1" /\ s.uFocus[d] # "none"
+     /\ v # s.uView[d]
+     /\ s' = [s EXCEPT !.uView[d] = v, !.view[d] = v,
+                       !.at = [w \in Windows |-> IF w \notin s.fs /\ s.home[w] = d THEN v ELSE s.at[w]]]
+
+\* The user sends a window to another desktop of its display, and goes along or stays (D9).
+MoveWindow(w, d, follow) ==
+  /\ Running(s) /\ s.world = "edit"
+  /\ LET x == DisplayOf(s, s.home[w])
+         from == s.home[w]
+     IN
+     /\ w \notin s.fs
+     /\ Slot(s, x) = from /\ s.space[x] = "desk" /\ ~s.cover[x] /\ s.goal[x] = "none"
+     /\ d \in Range(DesktopsOf(s.bar[x])) /\ d # from
+     /\ LET u0 == [s EXCEPT !.uHome[w] = d]
+            u1 == UserLoses(u0, from, w)
+            u2 == IF follow \/ u1.uFocus[d] = "none" THEN [u1 EXCEPT !.uFocus[d] = w] ELSE u1
+            u3 == [u2 EXCEPT !.uSlot[x] = IF follow THEN d ELSE @, !.uDisp = x]
+            m0 == [u3 EXCEPT !.home[w] = d]
+            m1 == MiriLoses(m0, from, w)
+            m2 == IF follow \/ m1.focus[d] = "none" THEN [m1 EXCEPT !.focus[d] = w] ELSE m1
+            m3 == IF follow THEN ShowDesktop(m2, x, d)
+                  ELSE IF Mutant = "sent_window_not_parked"
+                  THEN [m2 EXCEPT !.lead = x, !.phase[x] = "move"]
+                  ELSE [Ask(m2, {w}) EXCEPT !.lead = x, !.phase[x] = "move"]
+        IN s' = Land(Spend(m3))
+
+\* The user adds a desktop at the end of the bar.
+AddDesktop ==
+  /\ Running(s) /\ s.world = "edit"
+  /\ LET used == Range(s.bar["A"]) \cup Range(s.uOrder["A"])
+         free == SelectSeq(<<"d1", "d2", "d3">>, LAMBDA d : d \notin used)
+     IN /\ free # <<>>
+        /\ LET d == Head(free) IN
+           s' = Spend([s EXCEPT !.uOrder["A"] = Append(@, d), !.uFocus[d] = "none",
+                                !.bar["A"] = Append(@, d), !.focus[d] = "none"])
+
+\* The user closes a desktop.
+\* Its windows go to another desktop of the display; which one is not decided, so any can be it.
+CloseDesktop(d, into) ==
+  /\ Running(s) /\ s.world = "edit"
+  /\ d # into
+  /\ {d, into} \subseteq Range(s.uOrder["A"]) /\ {d, into} \subseteq Range(s.bar["A"])
+  /\ LET folded(h) == [w \in Windows |-> IF h[w] = d THEN into ELSE h[w]]
+         u == [s EXCEPT !.uOrder["A"] = Without(@, {d}), !.uHome = folded(s.uHome),
+                        !.uSlot["A"] = IF @ = d THEN into ELSE @,
+                        !.uFocus[into] = IF @ = "none" THEN s.uFocus[d] ELSE @, !.uFocus[d] = "none"]
+         m == [u EXCEPT !.home = IF Mutant = "close_drops_windows" THEN @ ELSE folded(s.home),
+                        !.focus[into] = IF @ = "none" THEN s.focus[d] ELSE @, !.focus[d] = "none",
+                        !.active["A"] = IF @ = d THEN into ELSE @]
+         b == [m EXCEPT !.bar["A"] = BarFrom(m, Without(DesktopsOf(s.bar["A"]), {d}))]
+     IN s' = Land(Spend(Ask(b, WindowsOn(b, "A"))))
+
+\* The user drags the desktops into another order (D7).
+\* Each desktop is an identity, so its windows and its full-screen slots go with it.
+Reorder(order) ==
+  /\ Running(s) /\ s.world = "edit"
+  /\ LET now == DesktopsOf(s.bar["A"])
+         \* The desktop that takes the old position of d.
+         inPlaceOf(d) == IF d \in Range(now) THEN order[IndexIn(now, d)] ELSE d
+     IN
+     /\ Len(order) = Len(now) /\ Range(order) = Range(now) /\ order # now
+     /\ now = s.uOrder["A"]
+     /\ LET t == [s EXCEPT !.uOrder["A"] = order]
+            m == [t EXCEPT
+                   !.bar["A"] = IF Mutant = "reorder_leaves_full_screen_behind"
+                                THEN [i \in 1..Len(@) |-> IF @[i] \in Windows THEN @[i] ELSE inPlaceOf(@[i])]
+                                ELSE BarFrom(s, order),
+                   !.active["A"] = IF Mutant = "reorder_keeps_active_position" THEN inPlaceOf(@) ELSE @,
+                   !.home = IF Mutant = "reorder_keeps_home_position"
+                            THEN [w \in Windows |-> inPlaceOf(@[w])] ELSE @]
+        IN s' = Land(Spend(Ask(m, WindowsOn(m, "A"))))
+
+\* The user stops management or quits Miri.
+\* Every window goes back on its display, also from hidden desktops (D15).
+AskAllBack(t, W) ==
+  [t EXCEPT !.engine = "stopping",
+            !.asked = [w \in Windows |-> IF w \in (W \cap Open(t)) \ t.fs THEN "loose" ELSE t.asked[w]],
+            !.cover = [x \in Displays |-> FALSE],
+            !.phase = [x \in Displays |-> "idle"], !.goal = [x \in Displays |-> "none"]]
+
+Stop ==
+  /\ Running(s) /\ s.world # "displays"
+  /\ LET W == IF Mutant = "stop_forgets_hidden_desktops"
+              THEN {w \in Windows : PlannedPlace(s, w) # "off"} ELSE Windows
+     IN s' = Land([AskAllBack(Spend(s), W) EXCEPT !.disk = IF s.world = "switch" THEN @ ELSE Layout(s)])
+
+(***************************************************************************)
+(* macOS, the apps, and accidents                                          *)
+(***************************************************************************)
+
+\* A window of the current desktop enters native full screen (D3).
+\* Its slot goes directly to the right of its desktop.
+EnterFullScreen(w) ==
+  /\ Running(s) /\ s.world # "displays"
+  /\ w \in Open(s) \ s.fs /\ Cardinality(s.fs) < MaxFullScreen(s)
+  /\ s.space["A"] = "desk" /\ s.home[w] = s.active["A"]
+  /\ s.phase["A"] \in {"idle", "move", "late"}
+  /\ LET d == s.home[w]
+         u0 == [s EXCEPT !.fs = @ \cup {w}, !.at[w] = "full", !.asked[w] = "none",
+                         !.space["A"] = w, !.key = w, !.uSlot["A"] = w]
+         m == MiriLoses(UserLoses(u0, d, w), d, w)
+     IN s' = Land([Spend(m) EXCEPT !.phase["A"] = "move",
+                    !.bar["A"] = IF Mutant = "full_screen_goes_to_the_end"
+                                 THEN Append(@, w) ELSE InsertAfter(@, d, w)])
+
+\* A full-screen window leaves full screen at any time, for example with Escape in a video.
+\* macOS puts it back on the desktop Space, visible.
+\* If the user was on it, the user sees its desktop with that window focused.
+ExitFullScreen(w) ==
+  /\ Running(s)
+  /\ w \in s.fs
+  /\ LET d == s.home[w]
+         watching == s.uSlot["A"] = w
+         u0 == [s EXCEPT !.fs = @ \ {w}, !.at[w] = "loose", !.mon[w] = "A",
+                         !.bar["A"] = Without(@, {w})]
+         u1 == IF watching THEN [u0 EXCEPT !.uSlot["A"] = s.uHome[w], !.uFocus[s.uHome[w]] = w]
+               ELSE IF u0.uFocus[s.uHome[w]] = "none" THEN [u0 EXCEPT !.uFocus[s.uHome[w]] = w] ELSE u0
+         m1 == IF watching \/ u1.focus[d] = "none" THEN [u1 EXCEPT !.focus[d] = w] ELSE u1
+         m2 == IF ~watching THEN m1
+               ELSE IF Mutant = "exit_stays_on_last_desktop" THEN [m1 EXCEPT !.goal["A"] = "desk"]
+               ELSE [m1 EXCEPT !.active["A"] = d, !.goal["A"] = "desk"]
+         m3 == IF Mutant = "background_exit_not_parked" /\ ~watching THEN m2
+               ELSE Ask(m2, WindowsOn(m2, "A"))
+         \* macOS closes the Space that the display shows, or the exit happens on another Space.
+         m4 == IF s.space["A"] = w
+               THEN LET a == DesktopSpaceArrives(m3, "A")
+                    IN IF ~watching /\ s.goal["A"] \in Windows
+                       THEN [a EXCEPT !.goal["A"] = s.goal["A"], !.phase["A"] = "asking", !.cover["A"] = TRUE]
+                       ELSE a
+               ELSE IF m3.space["A"] = "desk"
+               THEN [m3 EXCEPT !.goal["A"] = IF watching THEN "none" ELSE @,
+                               !.phase["A"] = IF @ = "idle" \/ (watching /\ @ = "asking")
+                                              THEN IF m3.cover["A"] THEN "t0" ELSE "move" ELSE @]
+               ELSE [m3 EXCEPT !.phase["A"] = IF watching THEN "asking" ELSE @]
+     IN s' = Land(Spend(m4))
+
+\* A window enters full screen while Miri is not running (D12).
+EnterFullScreenWhileStopped(w) ==
+  /\ s.engine = "stopped" /\ s.world = "edit"
+  /\ s.fs = {} /\ s.space["A"] = "desk"
+  /\ s' = UserLoses([Spend(s) EXCEPT !.fs = {w}, !.at[w] = "full", !.space["A"] = w, !.key = w, !.uSlot["A"] = w],
+                    s.uHome[w], w)
+
+\* macOS shows the Space that Miri asked for. This can take any time.
+SpaceArrives(x) ==
+  /\ Running(s)
+  /\ s.phase[x] = "asking" /\ s.goal[x] # "none"
+  /\ s' = IF s.goal[x] = "desk" THEN DesktopSpaceArrives(s, x)
+          ELSE [s EXCEPT !.space[x] = s.goal[x], !.goal[x] = "none", !.phase[x] = "move", !.cover[x] = FALSE]
+
+\* An app moves its hidden window back on screen without being asked, and says nothing.
+\* A prompt browser does this only within 48 ms of a Space change (assumption T2).
+AppMovesItsWindow(w) ==
+  /\ Running(s) /\ s.world = "switch"
+  /\ w \in Open(s) \ s.fs /\ s.at[w] \in Hidden
+  /\ s.home[w] # s.active["A"]
+  /\ s.space["A"] = "desk"
+  /\ s.apps = "prompt" => s.phase["A"] = "t0"
+  /\ s' = [s EXCEPT !.at[w] = "loose"]
+
+\* An app answers a frame write.
+\* macOS can keep a parked window a little higher than asked, every time.
+AppAnswers(w, place) ==
+  /\ s.asked[w] # "none"
+  /\ \/ place = s.asked[w]
+     \/ place = "lift" /\ s.asked[w] = "off" /\ w = "w1" /\ s.apps = "slow"
+  /\ LET own == IF s.home[w] \in Range(s.bar["B"] \o s.away.bar) THEN "B" ELSE "A"
+         gone == own \notin s.plugged
+         wrong == Mutant = "rescue_uses_the_main_display" /\ s.engine = "stopping"
+     IN s' = [s EXCEPT !.at[w] = place, !.asked[w] = "none",
+                       !.mon[w] = IF gone \/ wrong THEN "A" ELSE own,
+                       !.pushed = IF gone THEN @ \cup {w} ELSE @ \ {w}]
+
+\* A slow app refuses a frame write.
+AppRefuses(w) ==
+  /\ s.apps = "slow" /\ s.asked[w] # "none"
+  /\ s' = [s EXCEPT !.asked[w] = "none"]
+
+\* While a switch is under way, macOS reports focus on another window by itself (assumption T4).
+MacMovesTheKeyboard(w) ==
+  /\ Running(s) /\ s.world = "switch" /\ s.apps = "prompt"
+  /\ s.phase["A"] # "idle"
+  /\ w \in Open(s) \ s.fs /\ w # s.key
+  /\ s' = IF Mutant = "adopt_focus_during_switch" /\ s.home[w] = s.active["A"]
+          THEN [s EXCEPT !.key = w, !.focus[s.home[w]] = w]
+          ELSE [s EXCEPT !.key = w]
+
+\* The engine dies at any moment, also in the middle of a switch.
+\* macOS removes its shield (assumption T5), and a write that is on its way can still land.
+\* After a crash the user gets the desktops that were saved last.
+Kill ==
+  /\ s.engine \in {"running", "stopping"}
+  /\ LET t == [s EXCEPT !.engine = "killed",
+                        !.cover = [x \in Displays |-> FALSE],
+                        !.phase = [x \in Displays |-> "idle"], !.goal = [x \in Displays |-> "none"],
+                        \* Only the "edit" world has a disk that lags.
+                        !.disk = IF s.world = "displays" /\ s.engine = "running" THEN Layout(s) ELSE @]
+         k == t.disk
+         live(d, w) == IF w = "none" \/ w \in s.fs \/ k.home[w] # d
+                       THEN FirstOf(k.home, s.fs, d) ELSE w
+     IN s' = IF s.world # "edit" THEN t
+             ELSE [Spend(t) EXCEPT !.uOrder["A"] = DesktopsOf(k.bar["A"]), !.uHome = k.home,
+                            !.uSlot["A"] = IF s.space["A"] = "desk" THEN k.active["A"] ELSE s.space["A"],
+                            !.uFocus = [d \in Desktops |-> live(d, k.focus[d])]]
+
+\* What Miri does to a layout when display B is gone, and when it is back.
+\* The desktops of B wait at the end of A's bar (a proposal, see the open questions).
+FoldB(t) ==
+  LET kept == IF Mutant = "unplug_forgets_empty_desktops"
+              THEN SelectSeq(t.bar["B"], LAMBDA d : \E w \in Windows : t.home[w] = d) ELSE t.bar["B"]
+  IN [t EXCEPT !.away = [bar |-> kept, active |-> t.active["B"]],
+               !.bar = [x \in Displays |-> IF x = "A" THEN t.bar["A"] \o kept ELSE <<>>],
+               !.active["B"] = "none", !.lead = "A"]
+UnfoldB(t) ==
+  LET own == Without(t.bar["A"], Range(t.away.bar))
+  IN [t EXCEPT !.bar = [x \in Displays |-> IF x = "A" THEN own ELSE t.away.bar],
+               !.active = [x \in Displays |-> IF x = "B" THEN t.away.active
+                                              ELSE IF t.active["A"] \in Range(own) THEN t.active["A"] ELSE own[1]],
+               !.away = NoAway]
+
+\* Display B disconnects at any moment. macOS pushes its windows onto A, visible.
+Unplug ==
+  /\ s.world = "displays" /\ "B" \in s.plugged
+  /\ LET moved == {w \in Windows : s.mon[w] = "B"}
+         t == [s EXCEPT !.plugged = {"A"}, !.uDisp = "A",
+                        !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]],
+                        !.mon = [w \in Windows |-> "A"], !.pushed = @ \cup moved]
+         f == FoldB(t)
+     IN s' = IF ~Running(s) THEN t
+             ELSE [Ask(f, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = "A" THEN "move" ELSE "idle"]]
+
+\* When B is back, A cannot go on showing a desktop of B, so it shows one of its own.
+UserUnfoldsB(t) ==
+  [t EXCEPT !.uSlot["A"] = IF t.uOrder["B"] # <<>> /\ @ \in Range(t.uOrder["B"]) THEN t.uOrder["A"][1] ELSE @]
+
+\* Display B is back. Its desktops, also the empty ones, return with the one that was active (D15).
+Replug ==
+  /\ s.world = "displays" /\ "B" \notin s.plugged
+  /\ LET t == [s EXCEPT !.plugged = Displays]
+         b == UnfoldB(UserUnfoldsB(t))
+     IN s' = IF ~Running(s) THEN t
+             ELSE [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
+
+(***************************************************************************)
+(* Miri finishes its work                                                  *)
+(***************************************************************************)
+
+\* Display x has work left: a window that belongs there, or that lies there, has a write to answer.
+Busy(t, x) ==
+  \E w \in Open(t) \ t.fs : t.asked[w] # "none" /\ (w \in WindowsOn(t, x) \/ t.mon[w] = x)
+
+\* An ordinary switch, without a Space change, is still moving windows on display x.
+Moving(t, x) == t.phase[x] = "move" \/ (t.phase[x] = "asking" /\ Busy(t, x))
+
+\* All windows of a switch have answered: the switch is over.
+\* Miri gives the keyboard to the window that the user left there.
+FinishMove(x) ==
+  /\ Running(s) /\ s.phase[x] \in {"move", "late"} /\ ~Busy(s, x)
+  /\ LET t == [s EXCEPT !.phase[x] = "idle"]
+     IN s' = IF s.lead = x THEN [t EXCEPT !.key = KeyFor(t)] ELSE t
+
+\* The clock after a Space change: +48 ms, then the check at +80 ms (D11).
+\* The check looks at where each window really is.
+ClockTicks(x) ==
+  /\ Running(s)
+  /\ \/ /\ s.phase[x] = "t0"
+        /\ s' = [s EXCEPT !.phase[x] = "t1"]
+     \/ /\ s.phase[x] = "t1"
+        /\ LET t == [s EXCEPT !.phase[x] = "t2"]
+           IN s' = IF Mutant = "check_at_once" THEN t   \* It looked at +0 ms, when all was still fine.
+                   ELSE Ask(t, WindowsOn(t, x))
+
+\* The shield lifts at +110 ms.
+\* Prompt apps have answered by then (assumption T3). A slow app does not hold the shield.
+LiftShield(x) ==
+  /\ Running(s) /\ s.phase[x] = "t2"
+  /\ (s.apps = "prompt" /\ Mutant # "lift_at_the_check") => ~Busy(s, x)
+  /\ Mutant = "shield_waits_for_every_app" => \A w \in WindowsOn(s, x) : InPlace(s, w)
+  /\ LET t == [s EXCEPT !.cover[x] = FALSE]
+     IN s' = [t EXCEPT !.phase[x] = IF Busy(t, x) THEN "late" ELSE "idle",
+                       !.key = IF s.lead = x THEN KeyFor(t) ELSE @]
+
+\* Miri notices a window that is not in its place, at any later time, and asks again.
+SecondLook(w) ==
+  /\ Running(s) /\ Mutant # "no_second_look"
+  /\ w \in Open(s) \ s.fs /\ s.asked[w] = "none" /\ ~InPlace(s, w)
+  /\ s.phase[DisplayOf(s, s.home[w])] \in {"idle", "move", "late", "asking"}
+  /\ s' = Ask(s, {w})
+
+\* The Mac app sees that the engine died and brings every window back (D15).
+\* It asks every window, because a park write of the dead engine can still land.
+Rescue ==
+  /\ s.engine = "killed"
+  /\ s' = Land(AskAllBack(s, IF Mutant = "rescue_trusts_the_screen"
+                             THEN {w \in Windows : s.at[w] \notin OnScreen} ELSE Windows))
+
+\* A rescue write failed: ask again.
+RescueAgain(w) ==
+  /\ s.engine = "stopping" /\ Mutant # "rescue_tries_once"
+  /\ w \in Open(s) \ s.fs /\ s.asked[w] = "none" /\ s.at[w] \notin OnScreen
+  /\ Mutant # "stop_forgets_hidden_desktops"
+  /\ s' = [s EXCEPT !.asked[w] = "loose"]
+
+Stopped ==
+  /\ s.engine = "stopping"
+  /\ LET seen == \A w \in Open(s) \ s.fs : s.at[w] \in OnScreen
+         answered == \A w \in Open(s) \ s.fs : s.asked[w] = "none"
+     IN CASE Mutant = "rescue_trusts_the_screen" -> seen
+          [] Mutant = "stop_forgets_hidden_desktops" -> answered
+          [] OTHER -> seen /\ answered
+  /\ s' = [s EXCEPT !.engine = "stopped"]
+
+\* The desktops reach the disk while Miri runs, not only when it quits (D15).
+Save ==
+  /\ Running(s) /\ s.world = "edit" /\ Mutant # "save_only_on_quit"
+  /\ s.disk # Layout(s)
+  /\ s' = [s EXCEPT !.disk = Layout(s)]
+
+\* Miri starts with the saved desktops and looks at which windows are in full screen now.
+Start ==
+  /\ s.engine = "stopped" /\ s.world # "switch"
+  /\ LET k == s.disk
+         keep(q) == CASE Mutant = "start_drops_empty_desktops" ->
+                           SelectSeq(DesktopsOf(q), LAMBDA d : \E w \in Windows : k.home[w] = d)
+                      [] Mutant = "start_sorts_desktops" ->
+                           SelectSeq(DesktopList, LAMBDA d : d \in Range(q))
+                      [] OTHER -> DesktopsOf(q)
+         t0 == [s EXCEPT !.engine = "running", !.home = k.home, !.away = k.away, !.bar = k.bar,
+                         !.active = k.active, !.lead = "A"]
+         t1 == IF Mutant = "start_ignores_full_screen"
+               THEN [t0 EXCEPT !.bar = [x \in Displays |-> keep(k.bar[x])]]
+               ELSE [t0 EXCEPT !.bar = [x \in Displays |-> BarFrom(t0, keep(k.bar[x]))]]
+         t2 == [t1 EXCEPT
+                 !.active = [x \in Displays |->
+                    IF t1.bar[x] = <<>> THEN "none"
+                    ELSE IF Mutant = "start_shows_first_desktop" \/ k.active[x] \notin Range(t1.bar[x])
+                    THEN t1.bar[x][1] ELSE k.active[x]],
+                 !.focus = [d \in Desktops |->
+                    IF k.focus[d] = "none" \/ k.focus[d] \in s.fs THEN FirstOf(k.home, s.fs, d) ELSE k.focus[d]]]
+         \* The displays can have changed while Miri was away.
+         t3 == IF "B" \notin s.plugged /\ t2.bar["B"] # <<>> THEN FoldB(t2)
+               ELSE IF "B" \in s.plugged /\ t2.bar["B"] = <<>> THEN UnfoldB(t2) ELSE t2
+         t4 == IF Mutant = "start_leaves_full_screen" THEN [t3 EXCEPT !.goal["A"] = "desk"] ELSE t3
+         t5 == IF "B" \in s.plugged THEN UserUnfoldsB(t4) ELSE t4
+     IN s' = Land([Ask(t5, Windows) EXCEPT
+                     !.uDisp = "A",
+                     !.phase = [x \in Displays |-> IF x \in s.plugged THEN "move" ELSE "idle"]])
+
+(***************************************************************************)
+(* Behaviour                                                               *)
+(***************************************************************************)
+
+Orders == {<<"d1", "d2">>, <<"d2", "d1">>, <<"d1", "d3">>, <<"d3", "d1">>, <<"d2", "d3">>, <<"d3", "d2">>,
+           <<"d1", "d2", "d3">>, <<"d1", "d3", "d2">>, <<"d2", "d1", "d3">>, <<"d2", "d3", "d1">>,
+           <<"d3", "d1", "d2">>, <<"d3", "d2", "d1">>}
+
+\* The user, and everything that macOS, an app, or an accident does unasked.
+OutsideStep ==
+  \/ \E x \in Displays, slot \in Desktops \cup Windows : SwitchTo(x, slot)
+  \/ \E w \in Windows : PickWindow(w)
+  \/ \E v \in Views : Scroll("A", v)
+  \/ \E w \in Windows, d \in Desktops, follow \in BOOLEAN : MoveWindow(w, d, follow)
+  \/ AddDesktop
+  \/ \E d, into \in Desktops : CloseDesktop(d, into)
+  \/ \E order \in Orders : Reorder(order)
+  \/ Stop
+  \/ \E w \in Windows : EnterFullScreen(w)
+  \/ \E w \in Windows : ExitFullScreen(w)
+  \/ \E w \in Windows : EnterFullScreenWhileStopped(w)
+  \/ \E w \in Windows : AppMovesItsWindow(w)
+  \/ \E w \in Windows : AppRefuses(w)
+  \/ \E w \in Windows : MacMovesTheKeyboard(w)
+  \/ Kill
+  \/ Unplug
+  \/ Replug
+
+Outside == ~s.calm /\ (((s.world = "edit" => s.budget > 0) /\ OutsideStep) \/ Start)
+
+\* From this step on, only answers and Miri's own work happen.
+\* It is left out when all work is done, and in the "switch" world with prompt apps: slow apps
+\* leave the same work unfinished there, and more of it.
+AllGoesCalm ==
+  /\ ~s.calm
+  /\ s.apps = "slow" \/ s.world # "switch"
+  /\ \/ s.engine \in {"killed", "stopping"}
+     \/ /\ Running(s)
+        /\ \/ \E x \in s.plugged : s.phase[x] # "idle" \/ s.cover[x] \/ Slot(s, x) # s.uSlot[x]
+           \/ \E w \in Open(s) \ s.fs : s.asked[w] # "none" \/ ~InPlace(s, w)
+           \/ s.world = "edit" /\ s.disk # Layout(s)
+  /\ s' = [s EXCEPT !.calm = TRUE]
+
+\* Answers and Miri's own work. These must go on.
+Progress ==
+  \/ \E x \in Displays : SpaceArrives(x)
+  \/ \E w \in Windows, place \in OnScreen \cup Hidden : AppAnswers(w, place)
+  \/ \E x \in Displays : FinishMove(x)
+  \/ \E x \in Displays : ClockTicks(x)
+  \/ \E x \in Displays : LiftShield(x)
+  \/ \E w \in Windows : SecondLook(w)
+  \/ Rescue
+  \/ \E w \in Windows : RescueAgain(w)
+  \/ Stopped
+  \/ Save
+
+Next == Outside \/ AllGoesCalm \/ Progress
+Spec == Init /\ [][Next]_vars /\ WF_vars(s.calm /\ Progress)
+
+(***************************************************************************)
+(* Rules                                                                   *)
+(***************************************************************************)
+
+\* A display is settled when Miri has no unfinished work on it.
+Settled(x) ==
+  /\ Running(s) /\ x \in s.plugged
+  /\ s.phase[x] = "idle" /\ s.goal[x] = "none" /\ ~Busy(s, x)
+
+\* The desktop windows that the user can see on display x.
+Seen(x) ==
+  IF s.space[x] # "desk" \/ s.cover[x] THEN {}
+  ELSE {w \in Open(s) \ s.fs : s.mon[w] = x /\ s.at[w] \in OnScreen}
+
+\* D5, D11: nothing of a hidden desktop shows.
+\* This holds at every moment, except while an ordinary switch is still moving windows.
+NoHiddenWindowShows ==
+  (Running(s) /\ s.apps = "prompt") =>
+    \A x \in s.plugged : ~Moving(s, x) =>
+      \A w \in Seen(x) : s.uHome[w] = s.active[x]
+
+\* D1, D9: the current desktop shows all its windows, at the scroll position the user left.
+TheDesktopIsAsYouLeftIt ==
+  s.apps = "prompt" => \A x \in Displays : (Settled(x) /\ s.uSlot[x] \in Desktops) =>
+    \A w \in Open(s) \ s.fs : s.uHome[w] = s.uSlot[x] =>
+      s.at[w] = s.uView[s.uSlot[x]] /\ s.mon[w] = x
+
+\* D1, D3, D5: the keyboard is on the column the user left there, on the full-screen window
+\* the user went to, or on nothing when the desktop is empty. Never on a hidden window.
+KeyboardIsWhereTheUserIs ==
+  (Running(s) /\ \A x \in s.plugged : Settled(x)) => s.key = ExpectedKey(s)
+
+\* D1, D3, D13, D15: each display shows the slot that the user last went to on that display.
+EachDisplayShowsItsSlot ==
+  \A x \in Displays : Settled(x) => Slot(s, x) = s.uSlot[x]
+
+\* D3, D12: every full-screen window has one slot, to the right of the desktop it came from.
+FullScreenSitsRightOfItsDesktop ==
+  Running(s) =>
+    /\ {e \in Range(s.bar["A"]) : e \in Windows} = s.fs
+    /\ \A w \in s.fs :
+         LET i == IndexIn(s.bar["A"], w)
+             left == DesktopsOf(SubSeq(s.bar["A"], 1, i - 1))
+         IN left # <<>> /\ left[Len(left)] = s.uHome[w]
+
+\* While display B is gone, its desktops have no bar of their own to compare.
+BarsAreComparable == Running(s) /\ (s.uOrder["B"] = <<>> \/ "B" \in s.plugged)
+
+\* D12, D15: a desktop exists until the user closes it, also when it is empty.
+DesktopsStayUntilClosed ==
+  BarsAreComparable => \A x \in Displays : Range(DesktopsOf(s.bar[x])) = Range(s.uOrder[x])
+
+\* D7, D15: the desktops are in the order the user gave them.
+DesktopsKeepTheUsersOrder ==
+  BarsAreComparable => \A x \in Displays :
+    LET kept == SelectSeq(s.uOrder[x], LAMBDA d : d \in Range(s.bar[x]))
+    IN SelectSeq(s.bar[x], LAMBDA e : e \in Range(kept)) = kept
+
+\* D7, D9, D15: every window is on the desktop the user put it on, and the user can reach that desktop.
+EveryWindowIsOnItsDesktop ==
+  Running(s) => \A w \in Open(s) :
+    /\ s.home[w] = s.uHome[w]
+    /\ \E x \in s.plugged : s.home[w] \in Range(s.bar[x])
+
+\* D15: once Miri has stopped, for any reason, every window is on screen on its display.
+StoppedMeansEverythingIsBack ==
+  s.engine = "stopped" =>
+    /\ \A w \in Open(s) \ s.fs : s.at[w] \in OnScreen
+    /\ \A w \in Open(s) \ s.fs : s.mon[w] \in s.plugged
+    /\ \A w \in Open(s) \ (s.fs \cup s.pushed) : s.mon[w] = "B" <=> s.uHome[w] \in Range(s.uOrder["B"])
+    /\ \A x \in Displays : ~s.cover[x]
+
+\* The rules below say what must become true, and stay true, once the user, the apps,
+\* and macOS stop doing things on their own. That can happen in any state.
+NeverCalm == []~s.calm
+
+\* D5, D11, D15: also with slow apps and refused writes, the display ends up uncovered,
+\* on the right slot, with the right windows, and nothing of a hidden desktop.
+TheScreenIsRight ==
+  Running(s) => \A x \in s.plugged :
+    /\ Settled(x) /\ ~s.cover[x] /\ Slot(s, x) = s.uSlot[x]
+    /\ \A w \in Seen(x) : s.uHome[w] = s.active[x]
+    /\ s.uSlot[x] \in Desktops => \A w \in Open(s) \ s.fs : s.uHome[w] = s.uSlot[x] => w \in Seen(x)
+TheScreenBecomesRight == NeverCalm \/ <>[]TheScreenIsRight
+
+\* D15: after a crash or a stop, the rescue always finishes.
+EveryWindowComesBack == NeverCalm \/ <>[](s.engine \in {"running", "stopped"})
+
+\* D5, D16: a hidden window that macOS holds a little higher is still hidden.
+\* Miri leaves it alone, and does not write to it again and again.
+HiddenWindowsAreLeftAlone == NeverCalm \/ <>[](\A w \in Open(s) : s.asked[w] = "none")
+
+\* D15: a change to the desktops is saved while Miri runs, so a crash loses at most the last one.
+ChangesReachTheDisk == NeverCalm \/ <>[]((Running(s) /\ s.world = "edit") => s.disk = Layout(s))
+
+=============================================================================

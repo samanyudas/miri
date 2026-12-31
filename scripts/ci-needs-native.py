@@ -36,7 +36,10 @@ VERIFY_PANERU_PREFIXES = (
     "verification/capture-access/",
     "verification/cover-morph/",
     "verification/focus-history/",
+    "verification/gesture-arbitration/",
+    "verification/overview/",
     "verification/swipe-settle/",
+    "verification/virtual-desktops/",
     "verification/window-writer/",
 )
 VERIFY_ENGINE_LIFECYCLE_FILES = {"scripts/verify-engine-lifecycle.py"}

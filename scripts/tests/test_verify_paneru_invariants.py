@@ -198,6 +198,13 @@ s = [ writerAlive |-> FALSE,
             },
         )
 
+    def test_every_desktop_model_rule_has_a_mutant(self):
+        for name in ("virtual-desktops", "overview", "gesture-arbitration"):
+            cfg = verify.MODELS[name]
+            broken = {mode.split(":", 1)[1] for _, mode in cfg["mutants"]}
+            self.assertEqual(broken, set(cfg["invariants"] + cfg["properties"]), name)
+            self.assertEqual(cfg["findings_on_none"], set(), name)
+
     def test_capture_access_model_tracks_overview_refusal_findings(self):
         cfg = verify.MODELS["capture-access"]
         self.assertIn("NoOverviewCaptureAfterRefusal", cfg["invariants"])
