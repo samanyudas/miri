@@ -121,6 +121,9 @@ Keep a change to existing checks out of a refactoring or feature pull request, u
 In the description, list each assertion, invariant, proof, or test condition that the pull request removes or loosens, and say why Miri no longer needs it.
 If it removes or loosens none, a test cleanup says so.
 
+The app's own checks need the same care.
+When a change skips a check, reuses state, or trusts a cached value to save time, say which fact makes that safe, and put that fact in a test or a proof.
+
 ## Review and merge
 
 Sam can read the diff and the verification evidence of any pull request.
