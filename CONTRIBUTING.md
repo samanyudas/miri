@@ -74,6 +74,10 @@ First it rejects new commits that add a screen recording, or an image outside `a
 | `make e2e` | The packaged app and engine run a real Accessibility observation through Launch Services, and with the Accessibility grant, the app recovers a stranded fixture window. |
 | `make package` | Miri Developer packs into a DMG that mounts with valid signatures. |
 
+Local Cargo development and test builds keep line numbers for backtraces.
+To inspect variables in a debugger, run `CARGO_PROFILE_DEV_DEBUG=full make engine-test`.
+Changing this setting recompiles the affected crates.
+
 `make e2e` reports `observed-ungranted` on a Mac without the Accessibility grant, which is a pass.
 It never establishes which permission entry controls the engine.
 Proving permission attribution on a signed bundle requires manually toggling Miri in **System Settings > Privacy & Security** and comparing before-and-after checks.
