@@ -44,7 +44,8 @@ These variables are unset in the `release` environment today and fall back to th
 1. Confirm `main` passes CI and pins the reviewed `vendor/paneru` commit on `miri/v0.6.1`.
 2. Run `python3 scripts/changelog.py release 1.0.0` with the new version, review the entries in [`CHANGELOG.md`](../CHANGELOG.md), and merge that change to `main`.
    The command moves the `Unreleased` entries into a dated version and updates the comparison links.
-   Skip this step for a prerelease, which uses the `Unreleased` entries as its notes and leaves them in place.
+   Skip this step for a version with a prerelease suffix, such as `1.0.0-beta.1`, which uses the `Unreleased` entries as its notes and leaves them in place.
+   A plain version such as `1.0.0` always needs this step, even when you mark its GitHub Release as a prerelease.
 3. Run [Release](../.github/workflows/release.yml) via `workflow_dispatch` with the version number (for example `1.0.0`), or push tag `v1.0.0`.
    The `release` job runs on `xcode-27`, stops at once if `CHANGELOG.md` has no entries for the version, builds `Miri.app` and `miri-engine` in release mode without `miri-developer`, signs the app bundle with hardened runtime and timestamps, packages and signs the branded DMG with a timestamp via [`scripts/package-dmg.sh`](../scripts/package-dmg.sh), notarizes and staples the DMG, runs Gatekeeper checks and release selftests, signs the DMG for Sparkle, and creates a Draft GitHub Release with the version's `CHANGELOG.md` entries via [`scripts/changelog.py`](../scripts/changelog.py).
 4. Review the Draft GitHub Release notes against the built artifact.

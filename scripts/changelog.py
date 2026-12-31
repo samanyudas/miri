@@ -34,7 +34,7 @@ def release_notes(text: str, version: str) -> str:
     if notes is None and "-" in version:
         notes = section(text, "Unreleased")
     if not notes:
-        raise ValueError(f"CHANGELOG.md has no entries for {version}. Run: scripts/changelog.py release {version}")
+        raise ValueError(f"CHANGELOG.md has no entries for {version}. See the release steps in docs/release.md.")
     return notes + "\n"
 
 
@@ -53,7 +53,8 @@ def cut_release(text: str, version: str, day: str) -> str:
         f"[{version}]: {REPO_URL}/compare/v{link.group(1)}...v{version}"
     )
     text = text[: link.start()] + links + text[link.end() :]
-    return text.replace("## [Unreleased]\n", f"## [Unreleased]\n\n## [{version}] - {day}\n", 1)
+    headings = f"## [Unreleased]\n\n## [{version}] - {day}\n"
+    return re.sub(r"^## \[Unreleased\][^\n]*\n", headings, text, count=1, flags=re.MULTILINE)
 
 
 def main(argv: list[str] | None = None) -> int:

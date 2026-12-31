@@ -18,13 +18,13 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Full-height stacks** ([#786](https://github.com/samanyudas/miri/pull/786))
   Stacks can now show one window at full height, and Miri Dock lists every window of a stack in one picker.
 - **Automatic pause when another app moves your windows** ([#772](https://github.com/samanyudas/miri/pull/772), [#778](https://github.com/samanyudas/miri/pull/778))
-  Miri pauses when another window manager opens, and stops with a notice if any other app keeps moving your windows back.
+  Miri pauses when it recognizes another window manager opening, and stops with a notice if any other app keeps moving your windows back.
 - **Automatic centering on wide displays only** ([#750](https://github.com/samanyudas/miri/pull/750))
   Settings > Layout can now center the focused window on displays 2:1 or wider and leave narrower displays alone.
 - **One-click license activation** ([#789](https://github.com/samanyudas/miri/pull/789), [#817](https://github.com/samanyudas/miri/pull/817))
   Activate Miri from a link on the purchase page or in your receipt email, without copying the license key.
 - **Prices in your currency** ([#799](https://github.com/samanyudas/miri/pull/799))
-  The license sheet now shows prices in your local currency, and falls back to US dollars when you are offline.
+  The license sheet now shows prices in your local currency, and when you are offline it shows the last saved prices, or US dollars if there are none.
 
 ### Changed
 
@@ -32,19 +32,21 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Miri and its engine use much less CPU while idle and while you scroll the strip.
 - **Newer window engine** ([#811](https://github.com/samanyudas/miri/pull/811), [#812](https://github.com/samanyudas/miri/pull/812))
   The bundled Paneru engine moves from v0.5.3 to a build newer than v0.6.1, with steadier behavior on multiple displays and with apps that resize slowly.
+- **Option-scroll follows your swipe direction** ([#811](https://github.com/samanyudas/miri/pull/811))
+  Scrolling with Option held now moves the strip the same way as a trackpad swipe, so it may go the opposite way from before.
 - **Smooth dimming** ([#768](https://github.com/samanyudas/miri/pull/768))
   Unfocused windows now fade as they dim and brighten, instead of changing in one step.
 - **Simpler Settings pages** ([#787](https://github.com/samanyudas/miri/pull/787), [#813](https://github.com/samanyudas/miri/pull/813), [#818](https://github.com/samanyudas/miri/pull/818))
   Settings has less clutter and clearer wording in all 22 languages, and the License page matches the other pages.
-- **Confirmation before deactivating an expired license** ([#818](https://github.com/samanyudas/miri/pull/818))
-  Miri now asks before it deactivates a license on this Mac from the expired license window.
+- **Confirmation before deactivating an unverified license** ([#818](https://github.com/samanyudas/miri/pull/818))
+  When Miri needs to verify your license online, it now asks before it deactivates the key on this Mac.
 
 ### Fixed
 
 - **Windows stay in reach when apps hang or displays disappear** ([#782](https://github.com/samanyudas/miri/pull/782))
-  Miri keeps track of windows better when an app hangs, goes full screen, or loses its display.
+  Miri keeps track of windows better when an app hangs, goes full screen, or loses its display, and a maximized floating window returns to its column when you tile it again.
 - **Busy apps at startup** ([#757](https://github.com/samanyudas/miri/pull/757))
-  Windows of apps that are busy when Miri starts are now tiled as soon as the app responds.
+  Windows of apps that are busy when Miri starts are now tiled once the app responds, without restarting Miri.
 - **Overlapping windows from slow apps** ([#833](https://github.com/samanyudas/miri/pull/833))
   Two windows no longer end up on top of each other when an app applies a move late.
 - **Accessibility turned off while Miri runs** ([#784](https://github.com/samanyudas/miri/pull/784))

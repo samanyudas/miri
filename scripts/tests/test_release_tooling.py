@@ -223,6 +223,8 @@ class ReleaseToolingTests(unittest.TestCase):
             "[0.2.0]: https://github.com/samanyudas/miri/compare/v0.1.0...v0.2.0\n"
             "[0.1.0]: https://github.com/samanyudas/miri/releases/tag/v0.1.0\n",
         )
+        trailing_space = CHANGELOG_SAMPLE.replace("## [Unreleased]\n", "## [Unreleased] \n")
+        self.assertEqual(CHANGELOG.cut_release(trailing_space, "0.2.0", "2027-01-05"), cut)
         for version, text in (("0.1.0", CHANGELOG_SAMPLE), ("v0.2.0", CHANGELOG_SAMPLE), ("0.3.0", cut)):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 CHANGELOG.cut_release(text, version, "2027-01-05")
