@@ -1307,12 +1307,15 @@ def dock_guard_fixturecap_args(
     state: dict,
     disposable_ids: list[int] | None = None,
     *,
+    engine_pid: int | None = None,
     dock_guard_dir: Path | None = None,
     dock_guard_token: str | None = None,
 ) -> list[str]:
     """Build display, engine-strip, and Dock render-guard flags for `fixturecap`."""
     extra: list[str] = []
     allowed_pids = allowed_dock_display_pids(run, state, disposable_ids)
+    if engine_pid is not None:
+        allowed_pids = sorted({*allowed_pids, engine_pid})
     if allowed_pids:
         extra += ["--allowed-display-pids", ",".join(str(p) for p in allowed_pids)]
     allowed_wids = allowed_dock_window_ids(run, disposable_ids)
@@ -1334,6 +1337,8 @@ def overview_fixturecap_args(run: dict, display: str, disposable_ids: list[int] 
     """Flags that let `fixturecap` draw the engine's open window overview on `display`.
 
     A card shows the title and icon of a window, so the strip there must hold only this run's windows.
+    The engine opens a tiny helper window (`space_hop.rs`) while a display leaves a full-screen window. Its windows
+    may be on the display, but only the ones at the overview's layer are drawn.
     """
     engine = engine_of(test_pid(run))
     if engine is None:
@@ -1345,7 +1350,7 @@ def overview_fixturecap_args(run: dict, display: str, disposable_ids: list[int] 
     )
     return [
         "--pid-layers", f"{engine['pid']}:{OVERVIEW_WINDOW_LAYER}",
-        *dock_guard_fixturecap_args(run, state, disposable_ids),
+        *dock_guard_fixturecap_args(run, state, disposable_ids, engine_pid=engine["pid"]),
     ]
 
 
