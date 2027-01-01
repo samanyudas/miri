@@ -3,14 +3,14 @@
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
 This review covers Paneru `63be4cb7` (published as [paneru#319](https://github.com/samanyudas/paneru/pull/319)) and Miri `30072266` for PR 2c-1 (desktops after a restart and a display change), building on the earlier `d78d8447` / `c67c4f2a` review.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
-All 19 rules pass on `Mutant = "none"` across 238,408 distinct states, with 81 regression mutants and 10 named known-gap replays.
+All 19 rules pass on `Mutant = "none"` across 238,431 distinct states, with 82 regression mutants and 11 named known-gap replays.
 
 ## What the check means
 
 `Mutant = "none"` is the reference, including the planned actions.
 It must pass every rule.
 Each negative run changes one branch and checks a named rule.
-The runner labels the ten paths `known gap` and prints their traces separately from the deliberate faults.
+The runner labels the eleven paths `known gap` and prints their traces separately from the deliberate faults.
 A passing run confirms the expected counterexamples.
 It cannot establish that the Rust and Swift programs pass.
 All times below are possible event schedules or code limits.
@@ -33,10 +33,17 @@ Every other rule keeps its full strength.
   When the display returns, each display has its one desktop again with its windows, order, and focus, while any window the user closed or moved meanwhile stays as the user left it.
 - **One desktop on each display, software display-off (`osMerge = "kept"`):** on 28 October 2026 (`SLSConfigureDisplayEnabled`, `BuiltinSpace::Survives`), macOS kept both Spaces instead of merging them.
   This was never seen on a cable unplug.
-  When macOS keeps both Spaces and shows an empty one while all windows sit together in the other, `ShownSpaceCheck` (`ecs/shown_space.rs`) brings the non-empty Space into view so the display does not look empty.
-  When both Spaces hold windows, the engine does not join them because a frame write cannot move windows between two Spaces of one display, so the unshown Space's windows stay out of view until replug.
+  When macOS keeps both Spaces and one desktop is empty, `ShownSpaceCheck` (`ecs/shown_space.rs`) brings the non-empty Space into view so the display does not look empty and every open window stays on the bar with no rule exception.
+  When both Spaces hold windows, the engine does not join them because a frame write cannot move windows between two Spaces of one display; this is not covered by Sam's approval, so no rule has an exception for it and it is replayed as known gap `mac_keeps_both_spaces` breaking `EveryWindowIsOnItsDesktop`.
 - **Any display has two or more desktops:** nothing changes.
   Each desktop of the gone display stays its own at the end of the staying display's row, also the empty ones, and returns when the display comes back.
+- **Returning display showing a full-screen window (`DeferredB`, approved by Sam on 2 January 2027):**
+  > "You plug the display in, and macOS shows a full-screen window there. Its desktops then stay in the laptop's row until you leave full screen. Reply A or B: A (recommended): accept this, and write it into the rules. B: keep the rule strict, and the coder looks for another way."
+  > "yes, A" (the "yes" answered another question)
+
+  This approval covers only this case.
+  When a returning display comes back showing a full-screen window, the user sees that full-screen window on the returning display while its desktops stay at the end of the other display's bar, and they return to it as soon as the user leaves full screen.
+  The engine cannot move those desktops earlier because macOS Accessibility frame writes can only move a window into the Space a display is currently showing (`ecs/display_homes.rs:835-840`, `ecs/display_homes/rows.rs:391-395`), not into a hidden ordinary Space behind a native full-screen Space without pulling the user out of full screen.
 - **Full-screen window with one desktop on each display (reported for Sam; no unapproved rule added):** `are_several` (`ecs/display_homes/rows.rs:103-109`) ignores `NativeFullscreenMarker` strips, so a full-screen window does not switch to the several-desktops path.
   On unplug, macOS joins ordinary windows into the single desktop while the full-screen window stays in its own full-screen Space right of the joined desktop (`ecs/workspace/row.rs`), and `ShownSpaceCheck::stranded` (`ecs/shown_space.rs:105`) leaves a full-screen Space in view.
   On replug, `DisplayHomes::settle` restores remembered ordinary columns (waiting via `Plan::Wait` and `settle_deferred` if the returning display shows full screen) and macOS moves the full-screen Space back.
@@ -44,7 +51,7 @@ Every other rule keeps its full strength.
 
 ### Invariants touched in 2c-1
 
-Five rule definitions reference `ExpectedHome`, `ExpectedStrip`, `ExpectedBar`, or `SingleKeptBoth` to support Sam's approved single-desktop unplug rule, deferred full-screen return on display B, and multi-display full-screen slots.
+Five rule definitions reference `ExpectedHome`, `ExpectedStrip`, or `ExpectedBar` to support Sam's approved single-desktop unplug rule (1 January 2027), `DeferredB` (2 January 2027), and multi-display full-screen slots.
 All 14 other rules keep their exact text unchanged.
 
 - `NoHiddenWindowShows`: replaced `s.uHome[w] = s.uDesk[x]` with `ExpectedHome(s, w) = s.uDesk[x]`.
@@ -53,11 +60,11 @@ All 14 other rules keep their exact text unchanged.
   Identical whenever `~SingleJoined(s)`.
 - `TheScreenIsRight` (inside `TheScreenBecomesRight`): replaced `s.uHome[w] = s.uDesk[x]` and `s.uHome[w] = s.uSlot[x]` with `ExpectedHome(s, w)`.
   Identical whenever `~SingleJoined(s)`.
-- `EveryWindowIsOnItsDesktop`: replaced `s.home[w] = s.uHome[w]` with `s.home[w] = ExpectedHome(s, w)`, `s.strip = s.uStrip` with `s.strip = ExpectedStrip(s)`, and `\E x \in s.plugged : s.home[w] \in Range(s.bar[x])` with `SingleKeptBoth(s) \/ \E x \in s.plugged : s.home[w] \in Range(s.bar[x])`.
-  Identical whenever `~SingleJoined(s) /\ ~SingleKeptBoth(s)`.
+- `EveryWindowIsOnItsDesktop`: replaced `s.home[w] = s.uHome[w]` with `s.home[w] = ExpectedHome(s, w)` and `s.strip = s.uStrip` with `s.strip = ExpectedStrip(s)`.
+  Identical whenever `~SingleJoined(s)`, with no exception allowing any open window off a plugged display's bar.
 - `FullScreenSlotsStayWhereYouPutThem`: replaced `\A x \in Displays : {e \in Range(s.bar[x]) : e \in Windows} = IF x = "A" THEN s.fs ELSE {} /\ s.bar[x] = ExpectedBar(s, x)` with `UNION {{e \in Range(s.bar[x]) : e \in Windows} : x \in Displays} = s.fs /\ \A x \in Displays : s.bar[x] = ExpectedBar(s, x)`.
   Equivalent on every world where full-screen windows live on A, and allows display B to own a full-screen slot in `DeferredInit`.
-  `ExpectedBar(t, x)` itself changes only under `SingleJoined`, `SingleKeptBoth` / empty-space `osMerge = "kept"`, and `DeferredB` (while B returned in full screen before the user leaves that window).
+  `ExpectedBar(t, x)` itself changes only under `SingleJoined`, empty-one-side `osMerge = "kept"` (`ShownSpaceCheck`), and `DeferredB` (while B returned in full screen before the user leaves that window).
 
 ## Persistence, display changes, and 2c-1 code check (`63be4cb7` / Miri `30072266`)
 
@@ -413,11 +420,12 @@ Eight more mutants check the changes since that review.
 - `empty_strip_drops_visible_float` discards the target even though macOS left the key on a float in view.
   All three float mutants break `CommandsFollowTheKeyboard`.
 
-Six more mutants cover the 2c-1 display-change rule and the three review faults fixed in `f84f54c4`:
+Seven more mutants cover the 2c-1 display-change rule, late-app offline start, and the three review faults fixed in `f84f54c4`:
 
 - `single_unplug_keeps_desktop_2` folds a hidden desktop 2 when each display had only one desktop and macOS merged the Spaces, breaking `DesktopsStayUntilClosed`.
 - `several_unplug_joins` joins the gone display's windows onto desktop 1 although one display had two desktops, breaking `DesktopsStayUntilClosed`.
 - `empty_space_stays_in_view` skips `ShownSpaceCheck` when macOS keeps both Spaces on a single-desktop unplug and shows the empty one, breaking `EachDisplayShowsItsSlot`.
+- `one_desktop_display_loses_its_home` models `ecs/restore/desktops.rs:256` checking per-Space `numbers.len() > 1` instead of session-wide `has_several()` on a start with display B away (one desktop, late app) while A has two desktops, dropping B's desktop and home and breaking `DesktopsStayUntilClosed`.
 - `returning_display_keeps_folded_desktops` copies folded desktops of the laptop into the external display's home during a clamshell-to-laptop swap, so replugging the external display steals the laptop's desktops and breaks `DesktopsStayUntilClosed`.
 - `start_skips_placing_rows` seats saved rows after an offline display change without placing moved strips on their display, breaking `TheDesktopIsAsYouLeftIt`.
 - `deferred_return_never_happens` skips `settle_deferred` when the user leaves a full-screen window on a returning display, breaking `DesktopsStayUntilClosed`.
@@ -426,7 +434,7 @@ Six more mutants cover the 2c-1 display-change rule and the three review faults 
 
 Each replay checks the same rules as the reference.
 Traces 1 and 4 break `KeyboardIsWhereTheUserIs`.
-Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack` and trace 9 breaks `TheScreenBecomesRight`.
+Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack`, trace 9 breaks `TheScreenBecomesRight`, and trace 11 breaks `EveryWindowIsOnItsDesktop`.
 
 1. `hold_refuses_cmd_tab` requires an unanswered hold.
    At 0 switch to empty d2.
@@ -486,6 +494,10 @@ Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `Stop
     Unplug B, replug B with `w2` in view (so `d3` and `d4` wait on A), and exit full screen on `w2` with `SpaceDestroyed` arriving in an earlier frame than `SpaceChanged`.
     `ecs/workspace.rs:805-822,872-877` runs `restore_exited_fullscreen` before queued `DisplayHomes::settle_deferred`, activating `d3` while it is still on A's Space and disturbing A's shown desktop.
     Breaks `EachDisplayShowsItsSlot`.
+11. `mac_keeps_both_spaces` (software display-off, never seen on a cable unplug)
+    Each display has one desktop and both hold windows.
+    When software disables a display (`SLSConfigureDisplayEnabled`, 28 October 2026) and macOS keeps both Spaces instead of merging them, a frame write cannot move windows between two Spaces of one display, so the unshown Space's windows stay out of view until replug.
+    Breaks `EveryWindowIsOnItsDesktop`.
 
 ## Boundary with the other models
 
@@ -510,7 +522,7 @@ Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `Stop
 ## Bounds and remaining work
 
 The three planning worlds remain.
-Seventeen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules, the bounded stop for a competing manager, single-desktop and mixed unplug/replug (`singleDisplays`), symmetric clamshell handoffs and offline starts (`clamshell`), and deferred full-screen return (`deferred`).
+Eighteen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules, the bounded stop for a competing manager, single-desktop and mixed unplug/replug (`singleDisplays`), symmetric clamshell handoffs and offline starts (`clamshell`), offline start with a late app on a one-desktop away display (`lateAway`), and deferred full-screen return (`deferred`).
 `AllGoesCalm` ends outside interference and weak fairness requires work to continue.
 A continuously misbehaving app can still flicker once per second.
 The repeating steps `Stray`, `SecondLook` and `AppAnswers` model that flicker before calm.

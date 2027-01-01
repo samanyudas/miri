@@ -34,6 +34,7 @@ DESKTOP_GAPS = {
     "rival_during_startup": "StoppedMeansEverythingIsBack",
     "surrounded_display": "TheScreenBecomesRight",
     "deferred_exit_space_destroyed_first": "EachDisplayShowsItsSlot",
+    "mac_keeps_both_spaces": "EveryWindowIsOnItsDesktop",
 }
 
 MODELS = {
@@ -296,6 +297,7 @@ MODELS = {
             ("single_unplug_keeps_desktop_2", "breaks:DesktopsStayUntilClosed"),
             ("several_unplug_joins", "breaks:DesktopsStayUntilClosed"),
             ("empty_space_stays_in_view", "breaks:EachDisplayShowsItsSlot"),
+            ("one_desktop_display_loses_its_home", "breaks:DesktopsStayUntilClosed"),
             ("returning_display_keeps_folded_desktops", "breaks:DesktopsStayUntilClosed"),
             ("start_skips_placing_rows", "breaks:TheDesktopIsAsYouLeftIt"),
             ("deferred_return_never_happens", "breaks:DesktopsStayUntilClosed"),
