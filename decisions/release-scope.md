@@ -186,7 +186,10 @@ When the display reconnects, each window returns to the display it was on before
 This applies to unplugging and replugging a display, closing and opening the lid, and sleep and wake.
 Windows that never left their display keep their place, including reordering done while the other display was gone.
 A window opened while a display was gone stays on the display it was opened on, and a window closed meanwhile is forgotten.
-Windows from several Spaces of one display return together to the Space that display shows.
+Windows from several Spaces of one display return to the Space that display shows, on one desktop or on the separate desktops they had.
+With exactly one desktop on each display, the windows of a display that goes away join the desktop in view, as macOS does.
+With several desktops on any display, each desktop of the display that goes away, also an empty one, stays a separate desktop at the end of the row, and goes back when the display returns.
+Sam decided this on 1 January 2027 ([#852](https://github.com/samanyudas/miri/issues/852)).
 If macOS leaves a display showing a Space that holds none of its windows, while they sit together in another Space of that display, Miri focuses one of them so macOS shows that Space, then gives focus back ([#265](https://github.com/samanyudas/miri/issues/265)).
 Settings > Layout > **Display changes** now exposes **When displays change** (`[options].display_layout_policy`: `restore`, `keep`, or `rules`) and **Reuse layout on a new display** (`[options].portable_display_transfer`), as implemented in [#584](https://github.com/samanyudas/miri/issues/584).
 The cable-unplug check passed on 28 October 2026 on engine `e1705af`. Lid close and open, and sleep and wake, passed with stacks on 1 November 2026 on `fabf16d4`, with engine `589b44b` ([#142](https://github.com/samanyudas/miri/issues/142)).
