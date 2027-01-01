@@ -11,22 +11,22 @@ enum RecoverySelftest {
         var strandedNeededRecovery: Bool?
         var recovered: CGRect?
         var recoveredIsReachable: Bool?
-        var summary: WindowRestorer.Summary?
+        var summary: WindowRecovery.Summary?
         var failure: String?
     }
 
     static func run(targetPid: pid_t) -> Report {
         var report = Report(trusted: AccessibilityWindows.isTrusted)
         guard report.trusted else { return report }
-        let displays = AccessibilityWindows.displayVisibleFrames()
-        guard let window = AccessibilityWindows.standardWindows(of: targetPid).first,
+        let displays = AccessibilityWindows.displays()
+        guard let window = AccessibilityWindows.standardWindows(of: targetPid)?.first,
             let original = AccessibilityWindows.frame(of: window)
         else {
             report.failure = String(localized: "The fixture has no standard window.")
             return report
         }
         report.original = original
-        let farRight = displays.map(\.maxX).max() ?? 0
+        let farRight = displays.map(\.visibleFrame.maxX).max() ?? 0
         AccessibilityWindows.setFrame(original.offsetBy(dx: farRight + 2000 - original.minX, dy: 0), of: window)
         report.stranded = AccessibilityWindows.frame(of: window)
         report.strandedNeededRecovery = report.stranded.map {

@@ -390,7 +390,7 @@ struct MiriCorePropertyTests {
                 y: rng.double(in: -2000...2000).rounded(),
                 width: rng.double(in: 100...3000).rounded(),
                 height: rng.double(in: 100...2000).rounded())
-            let recovered = WindowRecovery.target(for: stranded, displays: displays)
+            let recovered = WindowRecovery.target(for: stranded, displays: displays.map { .init($0) })
             #expect(recovered != nil, "stranded window \(stranded) was not recovered")
             if let recovered {
                 let hosting = displays.first {
@@ -403,7 +403,7 @@ struct MiriCorePropertyTests {
                     #expect(recovered.height <= (host.height * WindowRecovery.maximumFraction).rounded(.down) + eps)
                 }
                 // Idempotence: a recovered window is already reachable.
-                #expect(WindowRecovery.target(for: recovered, displays: displays) == nil)
+                #expect(WindowRecovery.target(for: recovered, displays: displays.map { .init($0) }) == nil)
             }
 
             // A window with only a narrow sliver (< 50%) on the secondary display (and no overlap with main)
@@ -420,7 +420,8 @@ struct MiriCorePropertyTests {
                 y: secondary.minY + rng.double(in: 0...300).rounded(),
                 width: winWidth,
                 height: winHeight)
-            let secondaryRecovered = WindowRecovery.target(for: secondaryStranded, displays: [main, secondary])
+            let secondaryRecovered = WindowRecovery.target(
+                for: secondaryStranded, displays: [main, secondary].map { .init($0) })
             #expect(secondaryRecovered != nil, "secondary-sliver window \(secondaryStranded) was not recovered")
             if let secondaryRecovered {
                 #expect(
@@ -433,7 +434,9 @@ struct MiriCorePropertyTests {
                 #expect(
                     secondaryRecovered.height
                         <= (secondary.height * WindowRecovery.maximumFraction).rounded(.down) + eps)
-                #expect(WindowRecovery.target(for: secondaryRecovered, displays: [main, secondary]) == nil)
+                #expect(
+                    WindowRecovery.target(for: secondaryRecovered, displays: [main, secondary].map { .init($0) }) == nil
+                )
             }
 
             let reachable = CGRect(
@@ -441,7 +444,7 @@ struct MiriCorePropertyTests {
                 y: main.minY + rng.double(in: 0...200).rounded(),
                 width: rng.double(in: 200...900).rounded(),
                 height: rng.double(in: 200...600).rounded())
-            #expect(WindowRecovery.target(for: reachable, displays: displays) == nil)
+            #expect(WindowRecovery.target(for: reachable, displays: displays.map { .init($0) }) == nil)
         }
     }
 
@@ -1162,12 +1165,12 @@ struct MiriCorePropertyTests {
                 height: rng.double(in: 100...1200).rounded())
 
             // Duplicating an identical display (mirroring) must never change whether a window needs recovery.
-            let singleTarget = WindowRecovery.target(for: window, displays: [display])
-            let mirroredTarget = WindowRecovery.target(for: window, displays: mirrored)
+            let singleTarget = WindowRecovery.target(for: window, displays: [display].map { .init($0) })
+            let mirroredTarget = WindowRecovery.target(for: window, displays: mirrored.map { .init($0) })
             #expect((singleTarget == nil) == (mirroredTarget == nil))
             if let recovered = mirroredTarget {
                 #expect(recovered.minY >= display.minY)
-                #expect(WindowRecovery.target(for: recovered, displays: mirrored) == nil)
+                #expect(WindowRecovery.target(for: recovered, displays: mirrored.map { .init($0) }) == nil)
             }
 
             // A window whose titlebar lies strictly above the display's visible frame must always be recovered,
@@ -1178,11 +1181,11 @@ struct MiriCorePropertyTests {
                 y: display.minY - WindowRecovery.titleBarHeight - rng.double(in: 1...60).rounded(),
                 width: 600,
                 height: bodyHeight)
-            let recoveredTop = WindowRecovery.target(for: offTop, displays: [display])
+            let recoveredTop = WindowRecovery.target(for: offTop, displays: [display].map { .init($0) })
             #expect(recoveredTop != nil)
             if let recoveredTop {
                 #expect(recoveredTop.minY >= display.minY)
-                #expect(WindowRecovery.target(for: recoveredTop, displays: [display]) == nil)
+                #expect(WindowRecovery.target(for: recoveredTop, displays: [display].map { .init($0) }) == nil)
             }
         }
     }
