@@ -5,6 +5,8 @@ status: accepted
 # Follow macOS Space migration, then send windows back to their display
 
 When a display disconnects, macOS moves Spaces between displays, and Paneru re-attaches each strip to its Space's new display.
+macOS does not keep every Space.
+On Sam's Mac with macOS 27, unplugging the external display moved its two Spaces to the built-in display, destroyed the built-in display's only Space, and merged that Space's windows into one of the two ([#142](https://github.com/samanyudas/miri/issues/142), 28 October 2026).
 Every window stays reachable while the display is gone.
 If re-attachment fails within Paneru's timeout, the strip's windows become floating and stay reachable.
 When the display returns, macOS does not put the windows back where they were.

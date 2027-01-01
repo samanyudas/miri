@@ -9,6 +9,7 @@ Each physical monitor uses the same horizontal scrolling layout as the main disp
 Its window order, focus, and scroll position remain independent of other displays.
 Display ownership is therefore part of the initial layout model.
 The earlier description of "vertically arranged" sets was accidental and does not add a virtual workspace system.
+Virtual desktops came later, as their own decision in [ADR 0011](0011-keep-virtual-desktops-inside-one-macos-space.md), and each display has its own.
 
 Miri supports horizontal, vertical, and mixed monitor arrangements that Sam can verify on real hardware.
 Grid arrangements and the maximum display count are postponed, because Sam cannot verify them without the hardware.
