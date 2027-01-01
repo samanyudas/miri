@@ -626,6 +626,8 @@ struct DefaultBindingsTests {
         ("window_virtualmove_02", "window_virtualmovenum_2"),
         ("window_virtualadd", "window_virtualadd"),
         ("window_virtualclose", "window_virtualclose"),
+        ("window_virtualsendid_42_2", "window_virtualsendid_42_2"),
+        ("window_virtualsendid_+42_02", "window_virtualsendid_42_2"),
         ("mouse_nextdisplay", "mouse_nextdisplay"),
         ("window_step", "window_step_grow"),
         ("window_step_shrink", "window_step_shrink"),
@@ -664,7 +666,9 @@ struct DefaultBindingsTests {
         "window_moveedge_2", "window_displaymove", "window_displaymove_east", "window_displaymove_-1",
         "window_displaysend", "window_displaysend_west", "mouse_display", "mouse_display_east", "mouse_display_-1",
         "showmenu_extra", "hidemenu_extra", "showmenu_", "hidemenu_",
-        "overview_toggle",
+        "overview_toggle", "window_virtualsendid", "window_virtualsendid_42", "window_virtualsendid_0_2",
+        "window_virtualsendid_-1_2", "window_virtualsendid_42_0", "window_virtualsendid_42_east",
+        "window_virtualsendid_42_2_extra", "window_virtualsendid_2147483648_2",
     ])
     func rejectsBindingsKeysTheEngineRejects(key: String) {
         #expect(EngineCommand.canonical(key) == nil)
