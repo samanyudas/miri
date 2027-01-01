@@ -20,19 +20,43 @@
 (* Where a user action waits for Miri to finish, that only delays it, and  *)
 (* TheScreenBecomesRight says that the wait ends.                          *)
 (*                                                                         *)
-(* A trace runs in one of three worlds, to keep the state space small:     *)
+(* A trace runs in one of these worlds, to keep the state space small:     *)
 (*   - "switch":   one display, writes and Spaces take time, browsers move *)
 (*                 their own windows, macOS reports stale focus            *)
 (*   - "displays": two displays, writes take time, one display unplugs     *)
 (*   - "edit":     one display, writes are instant, the user edits the bar,*)
 (*                 the disk lags behind, windows are full screen at start  *)
+(*   - ordinary Space slices: commands, focus, parking and exit (README)    *)
 (***************************************************************************)
-EXTENDS Naturals, Sequences, FiniteSets
+EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANT Mutant  \* "none" is the specification; every other value is one plausible coding mistake.
+CONSTANT Mutant
+\* "none" checks every rule including the reference paths in the small
+\* ordinary-Space worlds below. Each named replay enables just one code gap.
+\* See README.md for the reverse map to aaf55907 and Swift 2919ae63.
 
 Mutants == {
   "none",
+  "add_stays_behind",
+  "empty_heir_resets_view",
+  "query_includes_parked",
+  "cancel_replays_parked_note",
+  "skip_side_parking",
+  "surrounded_display",
+  "follow_saves_centre",
+  "incoming_focus_overwrites_source",
+  "hidden_close_keeps_old_view",
+  "empty_display_keeps_command_target",
+  "close_stops_retry",
+  "float_loses_park",
+  "minimized_exit_checks_selection",
+  "hold_refuses_cmd_tab",
+  "confirmation_ends_hold",
+  "park_after_last_look",
+  "rescue_runs_out_of_time",
+  "rescue_misses_frame",
+  "clash_exhausts_retries",
+  "rival_skips_cleanup",
   "empty_desktop_skips_parking",
   "no_shield",
   "check_at_once",
@@ -96,9 +120,10 @@ MaxEdits == 4                     \* User and accident steps per trace in the "e
 \*   "loose"     visible on the display, but not in its strip
 \*   "off"       parked in the corner, out of sight
 \*   "lift"      parked, and macOS pushed it up a little; still out of sight
+\*   "side"      parked past a side because another display is below
 \*   "full"      in native full screen, on its own Space
 OnScreen == {"v0", "v1", "loose"}
-Hidden == {"off", "lift"}
+Hidden == {"off", "lift", "side"}
 
 VARIABLE s
 vars == <<s>>
@@ -122,7 +147,7 @@ Running(t) == t.engine = "running"
 
 \* The windows that exist in this trace. Fewer windows where three add nothing.
 Open(t) == {w \in Windows : t.uHome[w] # "none"}
-Instant(t) == t.world = "edit"
+Instant(t) == t.world \in {"edit", "commands", "external", "departure", "displayFocus"}
 MaxFullScreen(t) == IF t.world = "edit" THEN 2 ELSE 1
 
 \* The display whose bar holds desktop d.
@@ -160,7 +185,8 @@ Rejoin(strips, from, to, W, first) ==
 
 \* Miri's plan for a window: in its strip on the active desktop, parked on any other.
 PlannedPlace(t, w) ==
-  IF t.home[w] = t.active[DisplayOf(t, t.home[w])] THEN t.view[t.home[w]] ELSE "off"
+  IF t.home[w] = t.active[DisplayOf(t, t.home[w])] THEN t.view[t.home[w]]
+  ELSE IF t.world = "parking" THEN "side" ELSE "off"
 
 InPlace(t, w) ==
   /\ t.mon[w] = DisplayOf(t, t.home[w])
@@ -355,7 +381,7 @@ Base(world, apps, fs, home, barA, barB, activeA, activeB) ==
 
 Homes(a, b, c) == [w \in Windows |-> CASE w = "w1" -> a [] w = "w2" -> b [] w = "w3" -> c]
 
-Init ==
+PlanInit ==
   \/ \* Desktop 2 has a window, or is empty.
      \E c \in {"d2", "none"} :
        s = Base("switch", "prompt", {}, Homes("d1", "d1", c), <<"d1", "d2">>, <<>>, "d1", "none")
@@ -374,6 +400,16 @@ Init ==
      IN \E i \in {t, new} :
           s = [i EXCEPT !.engine = "stopped", !.disk = Layout(i),
                         !.at = [w \in Windows |-> IF w \in i.fs THEN "full" ELSE "loose"]]
+
+(***************************************************************************)
+(* Ordinary Spaces. In commands, w2 has just been confirmed, and the      *)
+(* centre of w3 is closer to the display centre than that of w1.          *)
+(* The empty heir has never been scrolled.                                *)
+(***************************************************************************)
+CommandInit ==
+  LET t == Base("commands", "prompt", {}, Homes("d1", "d1", "d1"), <<"d1", "d2">>, <<>>, "d1", "none")
+  IN s = [t EXCEPT !.focus["d1"] = "w2", !.uFocus["d1"] = "w2", !.key = "w2",
+                   !.view["d1"] = "v1", !.uView["d1"] = "v1", !.at = [w \in Windows |-> "v1"]]
 
 (***************************************************************************)
 (* The user                                                                *)
@@ -432,7 +468,7 @@ Scroll(x, v) ==
 \* The user sends a window to another desktop of its display, and goes along or stays (D9).
 \* It arrives at the right end of that strip.
 MoveWindow(w, d, follow) ==
-  /\ Running(s) /\ s.world = "edit"
+  /\ Running(s) /\ Instant(s)
   /\ LET x == "A"
          from == s.uHome[w]
          mFrom == s.home[w]
@@ -445,7 +481,14 @@ MoveWindow(w, d, follow) ==
             u1 == [u0 EXCEPT !.uHome[w] = d, !.uStrip = Rejoin(@, from, d, {w}, FALSE)]
             u2 == IF follow \/ u1.uFocus[d] = "none" THEN [u1 EXCEPT !.uFocus[d] = w] ELSE u1
             u3 == UserGoes([u2 EXCEPT !.uDisp = x], x, IF follow THEN d ELSE from)
-            m0 == MiriLoses(u3, mFrom, w)
+            \* send computes next before extraction but Follow does not use it.
+            \* At park_other_strips both focus candidates can be the departed window.
+            remaining == Range(s.strip[mFrom]) \ {w}
+            distance(v) == CASE v = "w1" -> 500 [] v = "w2" -> 200 [] OTHER -> 100
+            closest == CHOOSE v \in remaining : \A z \in remaining : distance(v) <= distance(z)
+            m0 == IF s.world = "commands" /\ follow /\ Mutant = "follow_saves_centre"
+                     /\ s.key = w /\ s.focus[mFrom] = w /\ remaining # {}
+                  THEN [u3 EXCEPT !.focus[mFrom] = closest] ELSE MiriLoses(u3, mFrom, w)
             m1 == [m0 EXCEPT !.home[w] = d, !.strip = Rejoin(@, mFrom, d, {w}, first)]
             m2 == IF follow \/ m1.focus[d] = "none" THEN [m1 EXCEPT !.focus[d] = w] ELSE m1
             m3 == IF follow THEN ShowDesktop(m2, x, d)
@@ -454,15 +497,19 @@ MoveWindow(w, d, follow) ==
                   ELSE [Ask(m2, {w}) EXCEPT !.lead = x, !.phase[x] = "move"]
         IN s' = Land(Spend(m3))
 
-\* The user adds a desktop at the end of the bar.
-AddDesktop ==
+\* VirtualAdd selects the new desktop (desktops.rs:221-241). The future
+\* overview button adds without leaving the current slot (Overview.AddDesktop).
+AddDesktop(select) ==
   /\ Running(s) /\ s.world = "edit"
+  /\ ~select \/ s.space["A"] = "desk"
   /\ LET used == Range(s.uBar["A"])
          free == SelectSeq(<<"d1", "d2", "d3">>, LAMBDA d : d \notin used)
      IN /\ free # <<>>
-        /\ LET d == Head(free) IN
-           s' = Spend([s EXCEPT !.uBar["A"] = Append(@, d), !.uFocus[d] = "none",
-                                !.bar["A"] = Append(@, d), !.focus[d] = "none"])
+        /\ LET d == Head(free)
+               t == [s EXCEPT !.uBar["A"] = Append(@, d), !.uFocus[d] = "none", !.uView[d] = "v0",
+                              !.bar["A"] = Append(@, d), !.focus[d] = "none", !.view[d] = "v0"]
+               u == IF select THEN UserGoes(t, "A", d) ELSE t
+           IN s' = Land(Spend(IF select /\ Mutant # "add_stays_behind" THEN ShowDesktop(u, "A", d) ELSE u))
 
 \* The desktop that takes over from desktop d: the one on its left, or on its right for the first one.
 Heir(order, d) == LET i == IndexIn(order, d) IN IF i > 1 THEN order[i - 1] ELSE order[2]
@@ -471,7 +518,7 @@ Heir(order, d) == LET i == IndexIn(order, d) IN IF i > 1 THEN order[i - 1] ELSE 
 \* A full-screen window that came from it belongs to the heir from now on.
 \* The bar is one list that the user orders, so every other slot stays where it is.
 CloseDesktop(d) ==
-  /\ Running(s) /\ s.world = "edit"
+  /\ Running(s) /\ (Instant(s) \/ s.world = "release")
   /\ d \in Range(s.uBar["A"]) \cap Range(s.bar["A"])
   /\ Len(DesktopsOf(s.uBar["A"])) > 1 /\ Len(DesktopsOf(s.bar["A"])) > 1
   /\ LET now == DesktopsOf(s.bar["A"])
@@ -479,23 +526,28 @@ CloseDesktop(d) ==
          uInto == Heir(DesktopsOf(s.uBar["A"]), d)
          into == IF Mutant = "close_sends_windows_right" /\ i < Len(now) THEN now[i + 1] ELSE Heir(now, d)
          folded(h, new) == [w \in Windows |-> IF h[w] = d THEN new ELSE h[w]]
-         u == [s EXCEPT !.uBar["A"] = Without(@, {d}), !.uHome = folded(@, uInto),
+         \* Closing beside an empty desktop keeps the visible strip and
+         \* renumbers it as the heir. Entity identity is not a desktop name.
+         u == [s EXCEPT !.uView[uInto] = IF s.uSlot["A"] = d /\ s.uStrip[uInto] = <<>> THEN s.uView[d] ELSE @,
+                        !.uBar["A"] = Without(@, {d}), !.uHome = folded(@, uInto),
                         !.uStrip = Rejoin(@, d, uInto, Windows, FALSE),
                         !.uSlot["A"] = IF @ = d THEN uInto ELSE @,
                         !.uDesk["A"] = IF @ = d THEN uInto ELSE @,
                         !.uFocus[uInto] = IF @ = "none" THEN s.uFocus[d] ELSE @, !.uFocus[d] = "none"]
-         m == [u EXCEPT !.home = IF Mutant = "close_drops_windows" THEN @ ELSE folded(@, into),
+         m == [u EXCEPT !.view[into] = IF s.active["A"] = d /\ s.strip[into] = <<>> /\ Mutant # "empty_heir_resets_view"
+                                         THEN s.view[d] ELSE @,
+                        !.home = IF Mutant = "close_drops_windows" THEN @ ELSE folded(@, into),
                         !.strip = Rejoin(@, d, into, Windows, Mutant = "closed_windows_go_first"),
                         !.focus[into] = IF @ = "none" THEN s.focus[d] ELSE @, !.focus[d] = "none",
                         !.active["A"] = IF @ = d THEN into ELSE @]
-         b == [m EXCEPT !.bar["A"] = Without(@, {d})]
+         b == [m EXCEPT !.bar["A"] = Without(@, {d}), !.phase["A"] = "move"]
      IN s' = Land(Spend(Ask(b, WindowsOn(b, "A"))))
 
 \* The user tries to close the only desktop. Miri refuses, so in the specification nothing changes.
 CloseOnlyDesktop ==
-  /\ Running(s) /\ s.world = "edit" /\ Mutant = "last_desktop_closes"
+  /\ Running(s) /\ s.world = "edit"
   /\ Len(DesktopsOf(s.uBar["A"])) = 1
-  /\ s' = Spend([s EXCEPT !.bar["A"] = <<>>])
+  /\ s' = IF Mutant = "last_desktop_closes" THEN Spend([s EXCEPT !.bar["A"] = <<>>]) ELSE s
 
 \* The user drags slot e, a desktop or a full-screen window, to place j of the bar (D7).
 \* The bar is one list: only that slot moves. A desktop keeps its windows, also those in full screen.
@@ -617,7 +669,7 @@ AppMovesItsWindow(w) ==
 AppAnswers(w, place) ==
   /\ s.asked[w] # "none"
   /\ \/ place = s.asked[w]
-     \/ place = "lift" /\ s.asked[w] = "off" /\ w = "w1" /\ s.apps = "slow"
+     \/ place = "lift" /\ s.asked[w] = "off" /\ w = "w1" /\ s.apps = "slow" /\ s.world # "exit"
   /\ LET own == IF s.home[w] \in Range(s.bar["B"] \o s.away.bar) THEN "B" ELSE "A"
          gone == own \notin s.plugged
          wrong == Mutant = "rescue_uses_the_main_display" /\ s.engine = "stopping"
@@ -740,27 +792,33 @@ LiftShield(x) ==
 
 \* Miri notices a window that is not in its place, at any later time, and asks again.
 SecondLook(w) ==
+  /\ Mutant # "close_stops_retry" \/ Len(s.bar["A"]) > 1
   /\ Running(s) /\ Mutant # "no_second_look"
   /\ w \in Open(s) \ s.fs /\ s.asked[w] = "none" /\ ~InPlace(s, w)
   /\ s.phase[DisplayOf(s, s.home[w])] \in {"idle", "move", "late", "asking"}
-  /\ s' = Ask(s, {w})
+  /\ s' = IF s.world = "parking" THEN [Ask(s, {w}) EXCEPT !.quick[w] = 0] ELSE Ask(s, {w})
 
-\* The Mac app sees that the engine died and brings every window back (D15).
+\* Abstract D15 contract in the planning worlds. The exit slice below
+\* expands this into SwiftLook, refusals, late writes and the deadline.
 \* It asks every window, because a park write of the dead engine can still land.
 Rescue ==
+  /\ s.world # "exit"
   /\ s.engine = "killed"
   /\ s' = Land(AskAllBack(s, IF Mutant = "rescue_trusts_the_screen"
                              THEN {w \in Windows : s.at[w] \notin OnScreen} ELSE Windows))
 
 \* A rescue write failed: ask again.
 RescueAgain(w) ==
+  /\ s.world # "exit"
   /\ s.engine = "stopping" /\ Mutant # "rescue_tries_once"
   /\ w \in Open(s) \ s.fs /\ s.asked[w] = "none" /\ s.at[w] \notin OnScreen
   /\ Mutant # "stop_forgets_hidden_desktops"
   /\ s' = [s EXCEPT !.asked[w] = "loose"]
 
 Stopped ==
+  /\ s.world # "exit"
   /\ s.engine = "stopping"
+  /\ s.world # "release" \/ s.asked["w1"] = "none"
   /\ LET seen == \A w \in Open(s) \ s.fs : s.at[w] \in OnScreen
          answered == \A w \in Open(s) \ s.fs : s.asked[w] = "none"
      IN CASE Mutant = "rescue_trusts_the_screen" -> seen
@@ -821,7 +879,7 @@ OutsideStep ==
   \/ \E w \in Windows : PickWindow(w)
   \/ \E v \in Views : Scroll("A", v)
   \/ \E w \in Windows, d \in Desktops, follow \in BOOLEAN : MoveWindow(w, d, follow)
-  \/ AddDesktop
+  \/ \E select \in BOOLEAN : AddDesktop(select)
   \/ \E d \in Desktops : CloseDesktop(d)
   \/ CloseOnlyDesktop
   \/ \E e \in Desktops \cup Windows, j \in 1..5 : DragSlot(e, j)
@@ -836,7 +894,9 @@ OutsideStep ==
   \/ Unplug
   \/ Replug
 
-Outside == ~s.calm /\ (((s.world = "edit" => s.budget > 0) /\ OutsideStep) \/ Start)
+Outside ==
+  /\ ~s.calm /\ s.world \in {"edit", "switch", "displays"}
+  /\ ((s.world = "edit" => s.budget > 0) /\ OutsideStep) \/ Start
 
 \* From this step on, only answers and Miri's own work happen.
 \* It is left out when all work is done.
@@ -847,6 +907,7 @@ AllGoesCalm ==
         /\ \/ \E x \in s.plugged : s.phase[x] # "idle" \/ s.goal[x] # "none" \/ s.cover[x] \/ Slot(s, x) # s.uSlot[x]
            \/ \E w \in Open(s) \ s.fs : s.asked[w] # "none" \/ ~InPlace(s, w)
            \/ s.world = "edit" /\ s.disk # Layout(s)
+           \/ s.world = "release" /\ s.kind = "floating" /\ s.at["w1"] \notin OnScreen
   /\ s' = [s EXCEPT !.calm = TRUE]
 
 \* Answers and Miri's own work. These must go on.
@@ -862,8 +923,297 @@ Progress ==
   \/ Stopped
   \/ Save
 
-Next == Outside \/ AllGoesCalm \/ Progress
-Spec == Init /\ [][Next]_vars /\ WF_vars(s.calm /\ Progress)
+(***************************************************************************)
+(* Ordinary Space slices. These use the same user, display, app and engine *)
+(* fields and all the same rules. Only the available events differ.       *)
+(***************************************************************************)
+
+\* Commands get their own frame (systems.rs:1012-1030). After following
+\* w2, return to the source. Also try closing into the empty neighbour.
+FollowOrClose ==
+  /\ s.world = "commands" /\ ~s.calm
+  /\ s.uSlot["A"] = "d1" /\ s.uHome["w2"] = "d1"
+  /\ MoveWindow("w2", "d2", TRUE) \/ CloseDesktop("d1")
+
+ReturnToSource ==
+  /\ s.world \in {"commands","external","departure"} /\ ~s.calm
+  /\ s.world # "departure" \/ "w3" \notin Open(s)
+  /\ SwitchTo("A", "d1")
+
+\* Two windows of one app on d1. The incoming w3 belongs to that same
+\* app on d2. apply_window_focus records it before park_other_strips runs.
+ExternalInit ==
+  s = Base("external", "prompt", {}, Homes("d1","d1","d2"), <<"d1","d2">>, <<>>, "d1", "none")
+
+ExternalFocusFirst ==
+  /\ s.world = "external" /\ ~s.calm /\ s.uSlot["A"] = "d1"
+  /\ LET u == UserGoes(s, "A", "d2")
+         t == [u EXCEPT !.key = "w3"]
+         parked == IF Mutant = "incoming_focus_overwrites_source"
+                   THEN [t EXCEPT !.focus["d1"] = "w2"] ELSE t
+     IN s' = Land(ShowDesktop(parked, "A", "d2"))
+
+\* Two maximized columns. v1 exposes only w3. Once it closes off screen
+\* the nearest survivor needs v0. Staying at v1 would expose neither.
+DepartureInit ==
+  LET t == Base("departure", "prompt", {}, Homes("d1","d1","d1"), <<"d1","d2">>, <<>>, "d2", "none")
+  IN s = [t EXCEPT !.focus["d1"] = "w3", !.uFocus["d1"] = "w3",
+                   !.view["d1"] = "v1", !.uView["d1"] = "v1"]
+
+CloseHiddenWindow ==
+  /\ s.world = "departure" /\ ~s.calm /\ "w3" \in Open(s)
+  /\ LET t == MiriLoses(UserLoses(s, "d1", "w3"), "d1", "w3")
+     IN s' = [t EXCEPT !.uHome["w3"] = "none", !.home["w3"] = "none",
+                       !.uStrip["d1"] = Without(@, {"w3"}), !.strip["d1"] = Without(@, {"w3"}),
+                       !.uView["d1"] = "v0",
+                       !.view["d1"] = IF Mutant = "hidden_close_keeps_old_view" THEN @ ELSE "v0"]
+
+\* The OS can focus the desktop while FocusedMarker still targets B.
+DisplayFocusInit ==
+  LET t == Base("displayFocus", "prompt", {}, Homes("d1","d3","none"),
+                <<"d1","d2">>, <<"d3">>, "d2", "d3")
+  IN s = [commandTarget |-> "none"] @@ t
+
+FocusDisplay(x) ==
+  /\ s.world = "displayFocus" /\ ~s.calm /\ x # s.uDisp
+  /\ LET t == [s EXCEPT !.uDisp = x, !.lead = x]
+     IN s' = [t EXCEPT !.key = KeyFor(t),
+                       !.commandTarget = IF x = "A" /\ Mutant = "empty_display_keeps_command_target"
+                                         THEN @ ELSE KeyFor(t)]
+
+\* Once detached, w1 is outside the tiled domain Open. Keep its actual
+\* frame and check it independently even when both strips are empty.
+ReleaseInit ==
+  s = [kind |-> "tiled"] @@ Base("release", "slow", {}, Homes("d1","none","none"),
+                                 <<"d1","d2">>, <<>>, "d2", "none")
+
+CloseLastExtra ==
+  /\ s.world = "release" /\ ~s.calm /\ s.kind = "tiled" /\ s.uSlot["A"] = "d2"
+  /\ CloseDesktop("d2")
+
+Detach(kind) ==
+  /\ s.world = "release" /\ ~s.calm /\ s.kind = "tiled" /\ s.uSlot["A"] = "d2"
+  /\ s' = [s EXCEPT !.kind = kind,
+                    !.uHome["w1"] = "none", !.home["w1"] = "none",
+                    !.uStrip["d1"] = <<>>, !.strip["d1"] = <<>>,
+                    !.uFocus["d1"] = "none", !.focus["d1"] = "none"]
+
+ShowFormerStrip ==
+  /\ s.world = "release" /\ ~s.calm /\ s.kind # "tiled" /\ Running(s)
+  /\ SwitchTo("A", "d1")
+
+StopWithMinimizedWindow ==
+  /\ s.world = "release" /\ ~s.calm /\ s.kind = "minimized" /\ Running(s)
+  /\ LET skip == Mutant = "minimized_exit_checks_selection" /\ s.active["A"] = "d1"
+     IN s' = [s EXCEPT !.engine = "stopping", !.asked["w1"] = IF skip THEN "none" ELSE "loose"]
+
+ReturnFloatingWindow ==
+  /\ s.world = "release" /\ s.kind = "floating" /\ Mutant # "float_loses_park"
+  /\ s.at["w1"] \in Hidden /\ s.asked["w1"] = "none"
+  /\ s' = [s EXCEPT !.asked["w1"] = "loose"]
+
+\* FocusHold::begin, accepts, release, end_unanswered_hold. Start just after
+\* the command. Focus and placement complete independently. The known windows
+\* are distinct tab groups. An empty desktop can never confirm a target.
+FocusInit ==
+  \E target \in {"none", "d2"} :
+    LET b == Base("focus", "prompt", {}, Homes("d1", target, target), <<"d1","d2">>, <<>>, "d1", "none")
+        t == ShowDesktop(UserGoes(b, "A", "d2"), "A", "d2")
+    IN s = [hold |-> "waiting"] @@ [t EXCEPT !.key = KeyFor(t)]
+
+ConfirmFocus ==
+  /\ s.world = "focus" /\ ~s.calm
+  /\ s.hold = "waiting" /\ s.key # "none" /\ s.at[s.key] \in OnScreen
+  /\ s' = [s EXCEPT !.hold = "confirmed"]
+
+ExpireHold ==
+  /\ s.world = "focus" /\ ~s.calm
+  /\ s.hold = "waiting" /\ s.phase["A"] = "idle"
+  /\ s' = [s EXCEPT !.hold = "released"]
+
+\* A real choice updates user intent even when apply_window_focus refuses
+\* the report and ask_again restores the held focus. MouseDown releases it.
+ChooseWindow(w, click) ==
+  /\ s.world = "focus" /\ ~s.calm
+  /\ w \in Open(s) /\ w # ExpectedKey(s)
+  /\ Mutant # "hold_refuses_cmd_tab" \/ (s.phase["A"] = "idle" /\ s.key = "none")
+  /\ (s.at[w] \in OnScreen /\ s.home[w] = s.active["A"]) \/ ~click
+  /\ LET d == s.home[w]
+         u == UserGoes([s EXCEPT !.uFocus[s.uHome[w]] = w], "A", s.uHome[w])
+         refused == ~click /\ s.hold = "waiting" /\ Mutant = "hold_refuses_cmd_tab"
+         m == [u EXCEPT !.key = w, !.hold = "released", !.focus[d] = w]
+     IN s' = IF refused THEN [u EXCEPT !.key = KeyFor(s)]
+             ELSE IF s.active["A"] = d THEN m ELSE ShowDesktop(m, "A", d)
+
+\* T4 permits an unsolicited focus before the last frame lands. A matching
+\* earlier report may already have ended the hold (triggers.rs:547-555).
+FocusAfterConfirmation ==
+  /\ s.world = "focus" /\ ~s.calm
+  /\ s.hold = "confirmed" /\ s.key = "w2" /\ s.phase["A"] = "move" /\ Busy(s, "A")
+  /\ s.at["w3"] \in OnScreen
+  /\ s' = IF Mutant = "confirmation_ends_hold"
+          THEN [s EXCEPT !.key = "w3", !.focus["d2"] = "w3"]
+          ELSE [s EXCEPT !.key = KeyFor(s)]
+
+FocusStep ==
+  \/ ConfirmFocus \/ ExpireHold \/ FocusAfterConfirmation
+  \/ \E w \in Windows, click \in BOOLEAN : ChooseWindow(w, click)
+
+\* Display B below A fills both bottom corners. park_beside chooses
+\* a free side. A pending write can still leave the old frame visible.
+ParkingInit ==
+  LET b == Base("parking", "slow", {}, Homes("d1","d2","none"), <<"d1","d2">>, <<"d3">>, "d1", "d3")
+      t == [b EXCEPT !.view["d1"] = "v1", !.uView["d1"] = "v1", !.at["w1"] = "v1", !.at["w2"] = "side"]
+  IN s = [quick |-> [w \in Windows |-> 0], note |-> "v0", returned |-> FALSE] @@ t
+
+\* Removal of SelectedVirtualMarker drops LatestSwipe even on an
+\* activation without a keyboard command. A later cancel cannot revive it.
+ParkSwipedStrip ==
+  /\ s.world = "parking" /\ ~s.calm
+  /\ s.active["A"] = "d1" /\ ~s.returned
+  /\ LET t == ShowDesktop(UserGoes(s, "A", "d2"), "A", "d2")
+     IN s' = [t EXCEPT !.note = IF Mutant = "cancel_replays_parked_note" THEN @ ELSE "none"]
+
+CancelAfterReturn ==
+  /\ s.world = "parking" /\ ~s.calm
+  /\ s.active["A"] = "d1" /\ s.phase["A"] = "idle"
+  /\ s.returned /\ s.at["w1"] = "v1" /\ s.key = "w1"
+  /\ s' = IF s.note = "none" THEN s
+          ELSE [s EXCEPT !.note = "none", !.view["d1"] = s.note, !.at["w1"] = s.note]
+
+\* A foreign move can arrive without a report, after the three quick
+\* answers have run out, or during a drag. The timer can still correct it.
+Stray(w, notified) ==
+  /\ s.world = "parking" /\ ~s.calm
+  /\ s.asked[w] = "none" /\ s.at[w] = "side" /\ s.home[w] # s.active["A"]
+  /\ LET t == [s EXCEPT !.at[w] = "loose"]
+     IN s' = IF notified /\ s.quick[w] < 3 THEN [Ask(t, {w}) EXCEPT !.quick[w] = @ + 1] ELSE t
+
+ReturnToSwipedStrip ==
+  /\ s.world = "parking" /\ ~s.calm /\ s.active["A"] = "d2"
+  /\ s' = [ShowDesktop(UserGoes(s, "A", "d1"), "A", "d1") EXCEPT !.returned = TRUE]
+
+ParkingStep ==
+  \/ ParkSwipedStrip \/ ReturnToSwipedStrip \/ CancelAfterReturn
+  \/ \E w \in Windows, notified \in BOOLEAN : Stray(w, notified)
+
+\* A missing side fallback and the real unwrap_or(frame) when both
+\* sides are occupied have the same effect. Only the lower display
+\* receives the window, so the two lateral obstructions need no strips.
+LandOnLowerDisplay(w) ==
+  /\ Mutant \in {"skip_side_parking", "surrounded_display"} /\ s.asked[w] = "side"
+  /\ s' = [s EXCEPT !.asked[w] = "none", !.mon[w] = "B", !.at[w] = "loose"]
+
+(***************************************************************************)
+(* Stop/Quit and exit 78 go through systems/exit.rs. Swift inspects frames *)
+(* after a crash or normal stop. One window on B suffices to distinguish  *)
+(* an old, still pending park from a later return to its own display.     *)
+(***************************************************************************)
+ExitInit ==
+  LET b == Base("exit", "slow", {}, Homes("d3","d1","none"), <<"d1">>, <<"d3","d4">>, "d1", "d3")
+  IN s = [path |-> "live", round |-> 0] @@ ShowDesktop(UserGoes([b EXCEPT !.uDisp = "B"], "B", "d4"), "B", "d4")
+
+BeginExit(path) ==
+  /\ s.world = "exit" /\ ~s.calm
+  /\ Running(s)
+  /\ CASE Mutant = "rival_skips_cleanup" -> path = "rival"
+       [] Mutant = "clash_exhausts_retries" -> path = "clash"
+       [] Mutant \in {"park_after_last_look", "rescue_runs_out_of_time", "rescue_misses_frame"} -> path = "crash"
+       [] OTHER -> TRUE
+  /\ Mutant \notin {"clash_exhausts_retries","rescue_runs_out_of_time","rescue_misses_frame","rival_skips_cleanup"}
+     \/ s.at["w1"] = "off"
+  /\ LET rust == path \in {"stop", "clash"}
+         windows == IF path = "clash" THEN {w \in Open(s) : PlannedPlace(s, w) = "off"} ELSE Open(s)
+         t == IF rust THEN AskAllBack(s, windows)
+              ELSE IF path = "rival" /\ Mutant = "rival_skips_cleanup" THEN [s EXCEPT !.engine = "stopped"]
+              ELSE [s EXCEPT !.engine = "killed"]
+     IN s' = [t EXCEPT !.path = path]
+
+\* The engine checks after 60 ms, up to five times and within one second.
+\* An unreadable frame is dropped immediately. Stop has Swift as a fallback.
+EngineCheck ==
+  /\ s.world = "exit"
+  /\ s.engine = "stopping" /\ s.path \in {"stop","clash"}
+  /\ \A w \in Open(s) : s.asked[w] = "none"
+  /\ LET pending == {w \in Open(s) : s.at[w] \notin OnScreen}
+         exhausted == s.round = 5
+     IN s' = IF s.path = "stop" /\ (pending = {} \/ exhausted)
+             THEN [s EXCEPT !.engine = "killed", !.round = 0]
+             ELSE IF pending = {} \/ (exhausted /\ Mutant = "clash_exhausts_retries")
+             THEN [s EXCEPT !.engine = "stopped"]
+             ELSE [AskAllBack(s, pending) EXCEPT !.round = IF exhausted THEN @ ELSE @ + 1]
+
+\* WindowRestorer.recover -> WindowRecovery.rescue. A look sees a frame,
+\* not the dead writer's queue. The second clean observation can be the last.
+SwiftLook(readable) ==
+  /\ s.world = "exit" /\ (readable \/ ~s.calm)
+  /\ s.engine = "killed"
+  /\ Mutant # "rescue_runs_out_of_time" \/ (s.asked["w1"] = "none" /\ readable /\ s.round <= 10)
+  /\ Mutant # "park_after_last_look" \/ readable
+  /\ LET missing == ~readable /\ Mutant = "rescue_misses_frame"
+         visible == s.at["w1"] \in OnScreen
+         done == ((readable /\ visible) \/ missing) /\ s.round > 0
+         limit == IF Mutant = "rescue_runs_out_of_time" THEN 11 ELSE 10
+         sure == s.asked["w1"] = "none" \/ Mutant = "park_after_last_look"
+     IN s' = IF done /\ sure
+             THEN [s EXCEPT !.engine = "stopped"]
+             ELSE [s EXCEPT !.round = IF @ < limit THEN @ + 1 ELSE @,
+                            !.asked["w1"] = IF readable /\ ~visible THEN "loose" ELSE @]
+
+\* wait() checks the deadline after the last move attempt, even on refusal.
+PatienceEnds ==
+  /\ Mutant = "rescue_runs_out_of_time" /\ s.world = "exit"
+  /\ s.engine = "killed" /\ s.round = 11 /\ s.asked["w1"] = "none"
+  /\ s' = [s EXCEPT !.engine = "stopped"]
+
+RefuseMove(w) ==
+  /\ ~s.calm
+  /\ s.world = "parking" \/ (s.world = "release" /\ Running(s)) \/ (s.world = "exit" /\ w = "w1" /\ s.asked[w] = "loose")
+  /\ AppRefuses(w)
+
+\* Explore all worlds together in the reference and every original mutant.
+\* Replay each new fault only where its source branch runs.
+Init ==
+  CASE Mutant \in {"follow_saves_centre", "empty_heir_resets_view"} -> CommandInit
+    [] Mutant = "incoming_focus_overwrites_source" -> ExternalInit
+    [] Mutant = "hidden_close_keeps_old_view" -> DepartureInit
+    [] Mutant = "empty_display_keeps_command_target" -> DisplayFocusInit
+    [] Mutant \in {"close_stops_retry", "float_loses_park", "minimized_exit_checks_selection"} -> ReleaseInit
+    [] Mutant \in {"hold_refuses_cmd_tab", "confirmation_ends_hold"} -> FocusInit
+    [] Mutant \in {"query_includes_parked", "cancel_replays_parked_note", "skip_side_parking", "surrounded_display"} -> ParkingInit
+    [] Mutant \in {"park_after_last_look", "rescue_runs_out_of_time", "rescue_misses_frame",
+                   "clash_exhausts_retries", "rival_skips_cleanup"} -> ExitInit
+    [] OTHER -> PlanInit \/ CommandInit \/ FocusInit \/ ParkingInit \/ ExitInit
+                \/ ExternalInit \/ DepartureInit \/ DisplayFocusInit \/ ReleaseInit
+
+Work ==
+  \/ Progress
+  \/ \E w \in Windows : LandOnLowerDisplay(w)
+  \/ ReturnFloatingWindow
+  \/ EngineCheck
+  \/ PatienceEnds
+  \/ SwiftLook(TRUE)
+
+Next ==
+  \/ Outside
+  \/ AllGoesCalm
+  \/ Work
+  \/ FollowOrClose
+  \/ ExternalFocusFirst
+  \/ CloseHiddenWindow
+  \/ \E x \in Displays : FocusDisplay(x)
+  \/ CloseLastExtra
+  \/ \E kind \in {"floating","minimized"} : Detach(kind)
+  \/ ShowFormerStrip
+  \/ StopWithMinimizedWindow
+  \/ ReturnToSource
+  \/ FocusStep
+  \/ ParkingStep
+  \/ \E path \in {"stop","clash","crash","rival"} : BeginExit(path)
+  \/ \E w \in Windows : RefuseMove(w)
+  \/ SwiftLook(FALSE)
+
+Spec == Init /\ [][Next]_vars /\ WF_vars(s.calm /\ Work)
 
 (***************************************************************************)
 (* Rules                                                                   *)
@@ -878,6 +1228,14 @@ Settled(x) ==
 Seen(x) ==
   IF s.space[x] # "desk" \/ s.cover[x] THEN {}
   ELSE {w \in Open(s) \ s.fs : s.mon[w] = x /\ s.at[w] \in OnScreen}
+
+\* QueryStateParams and build_query_window_state mask unselected strips
+\* even before the park lands. Seen is physical and never reads this mask.
+OnScreenQueryExcludesHidden ==
+  (Running(s) /\ s.world = "parking") =>
+    \A w \in Open(s) :
+      (s.at[w] \in OnScreen /\ (Mutant = "query_includes_parked" \/ s.home[w] = s.active["A"]))
+        => s.uHome[w] = s.uDesk["A"]
 
 \* D5, D11: nothing of a hidden desktop shows.
 \* This holds at every moment, except while an ordinary switch is still moving windows.
@@ -897,6 +1255,15 @@ TheDesktopIsAsYouLeftIt ==
 \* When the focused column left the desktop, it is on the neighbour on the left, or else on the right.
 KeyboardIsWhereTheUserIs ==
   (Running(s) /\ \A x \in s.plugged : Settled(x)) => s.key = ExpectedKey(s)
+
+\* Check the saved choice even before the return. An incoming focus in
+\* the same Space must not change the source desktop's next focus.
+EachDesktopKeepsItsFocus ==
+  s.world \in {"external","commands","departure"} =>
+    \A d \in Range(s.uBar["A"]) : s.focus[d] = s.uFocus[d]
+
+CommandsFollowTheKeyboard ==
+  s.world = "displayFocus" => s.commandTarget = ExpectedKey(s)
 
 \* D1, D3, D13, D15: each display shows the slot that the user last went to on that display.
 EachDisplayShowsItsSlot ==
@@ -940,6 +1307,7 @@ StoppedMeansEverythingIsBack ==
     /\ \A w \in Open(s) \ s.fs : s.mon[w] \in s.plugged
     /\ \A w \in Open(s) \ (s.fs \cup s.pushed) : s.mon[w] = "B" <=> s.uHome[w] \in Range(s.uBar["B"])
     /\ \A x \in Displays : ~s.cover[x]
+    /\ s.world = "release" => s.at["w1"] \in OnScreen /\ s.mon["w1"] = "A"
 
 \* The rules below say what must become true, and stay true, once the user, the apps,
 \* and macOS stop doing things on their own. That can happen in any state.
@@ -951,8 +1319,15 @@ TheScreenIsRight ==
   Running(s) => \A x \in s.plugged :
     /\ Settled(x) /\ ~s.cover[x] /\ Slot(s, x) = s.uSlot[x]
     /\ \A w \in Seen(x) : s.uHome[w] = s.uDesk[x]
-    /\ s.uSlot[x] \in Desktops => \A w \in Open(s) \ s.fs : s.uHome[w] = s.uSlot[x] => w \in Seen(x)
+    /\ s.uSlot[x] \in Desktops => \A w \in Open(s) \ s.fs : s.uHome[w] = s.uSlot[x] =>
+         w \in Seen(x) /\ s.at[w] = s.uView[s.uSlot[x]]
 TheScreenBecomesRight == <>[](s.calm => TheScreenIsRight)
+
+\* A float by ID removes the window from the strip. Its frame still
+\* has to return to its display after the apps start answering again.
+FloatingWindowComesBack ==
+  <>[]((s.calm /\ s.world = "release" /\ s.kind = "floating") =>
+         s.at["w1"] \in OnScreen /\ s.mon["w1"] = "A")
 
 \* D15: after a crash or a stop, the rescue always finishes.
 EveryWindowComesBack == <>[](s.calm => s.engine \in {"running", "stopped"})
