@@ -82,6 +82,13 @@ public enum EngineWindowOperation: Equatable, Sendable {
     case toggleFloatingLayer
     case snap
     case copyRule
+    case virtual(Direction)
+    /// Zero-based desktop index (`1` on the CLI encodes as `0`), as in `virtualMoveNumber`.
+    case virtualNumber(UInt32)
+    case virtualAdd
+    case virtualClose
+    case virtualMove(Direction, MoveFocus)
+    case virtualMoveNumber(UInt32, MoveFocus)
 }
 
 enum EngineRequest: Equatable, Sendable {

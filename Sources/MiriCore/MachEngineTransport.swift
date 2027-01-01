@@ -816,6 +816,22 @@ enum PaneruWire {
                 .string("snap")
             case .copyRule:
                 .string("copy_rule")
+            case .virtual(let direction):
+                .map([.init(.string("virtual"), .string(direction.rawValue))])
+            case .virtualNumber(let index):
+                .map([.init(.string("virtual_number"), .uint(UInt64(index)))])
+            case .virtualAdd:
+                .string("virtual_add")
+            case .virtualClose:
+                .string("virtual_close")
+            case .virtualMove(let direction, let moveFocus):
+                .map([
+                    .init(.string("virtual_move"), .array([.string(direction.rawValue), .string(moveFocus.rawValue)]))
+                ])
+            case .virtualMoveNumber(let index, let moveFocus):
+                .map([
+                    .init(.string("virtual_move_number"), .array([.uint(UInt64(index)), .string(moveFocus.rawValue)]))
+                ])
             }
         return MessagePack.encode(
             .map([.init(.string(commandTag), .map([.init(.string("window"), encodedOperation)]))]))

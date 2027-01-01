@@ -394,17 +394,6 @@ public enum MiriCLI {
 
     public static let notManagingWindowsMessage = "Miri is not managing windows. Open Miri to see why."
 
-    private static let droppedVirtualVerbs: Set<String> = [
-        "virtual",
-        "virtualfocus",
-        "virtualnum",
-        "virtualadd",
-        "virtualmove",
-        "virtualmovenum",
-        "virtualsend",
-        "virtualsendnum",
-    ]
-
     /// Parses CLI arguments (excluding `argv[0]`) into a validated `MiriCLICommand`.
     public static func parse(arguments: [String]) throws(MiriCLIUsageError) -> MiriCLICommand {
         guard let first = arguments.first else {
@@ -947,6 +936,11 @@ public enum MiriCLI {
                   togglefloatlayer
                   snap
                   copyrule
+                  virtual <west|east|north|south|first|last|1..N>       Show another desktop.
+                  virtualadd                                            Add a desktop and show it.
+                  virtualclose                                          Close this desktop.
+                  virtualmove <west|east|north|south|first|last|1..N>   Move the window and go with it.
+                  virtualsend <west|east|north|south|first|last|1..N>   Send the window and stay here.
 
                 Note:
                   Exit 0 means the command was sent over Mach IPC (fire-and-forget), not that
@@ -1585,10 +1579,6 @@ public enum MiriCLI {
             throw MiriCLIUsageError(
                 message: "The 'tabbeddisplay' command is not supported in Miri.", topic: .window)
         }
-        if droppedVirtualVerbs.contains(verb) {
-            throw MiriCLIUsageError(
-                message: "Virtual workspace command '\(verb)' is not supported in Miri.", topic: .window)
-        }
 
         let args = Array(words.dropFirst())
         let commandName = "window \(verb)"
@@ -1677,6 +1667,27 @@ public enum MiriCLI {
         case "copyrule":
             try requireNoArguments(args, command: commandName)
             return .copyRule
+        case "virtual", "virtualmove", "virtualsend":
+            let target = try requireSingleArgument(args, command: commandName)
+            if parseASCIIUInt64(target) != nil {
+                return desktopOperation(verb, index: try parseDesktopIndex(target, command: commandName))
+            }
+            let direction = try parseDirection(target, command: commandName)
+            switch verb {
+            case "virtualmove": return .virtualMove(direction, .follow)
+            case "virtualsend": return .virtualMove(direction, .stay)
+            default: return .virtual(direction)
+            }
+        case "virtualnum", "virtualmovenum", "virtualsendnum":
+            let number = try requireSingleArgument(args, command: commandName)
+            return desktopOperation(
+                String(verb.dropLast("num".count)), index: try parseDesktopIndex(number, command: commandName))
+        case "virtualadd":
+            try requireNoArguments(args, command: commandName)
+            return .virtualAdd
+        case "virtualclose":
+            try requireNoArguments(args, command: commandName)
+            return .virtualClose
         default:
             throw MiriCLIUsageError(message: "Unknown window command '\(verb)'.", topic: .window)
         }
@@ -1874,6 +1885,23 @@ public enum MiriCLI {
                 topic: .window)
         }
         return id
+    }
+
+    private static func desktopOperation(_ verb: String, index: UInt32) -> EngineWindowOperation {
+        switch verb {
+        case "virtualmove": .virtualMoveNumber(index, .follow)
+        case "virtualsend": .virtualMoveNumber(index, .stay)
+        default: .virtualNumber(index)
+        }
+    }
+
+    private static func parseDesktopIndex(_ raw: String, command: String) throws(MiriCLIUsageError) -> UInt32 {
+        guard let value = parseASCIIUInt64(raw), let number = UInt32(exactly: value), number > 0 else {
+            throw MiriCLIUsageError(
+                message: "Invalid desktop number '\(raw)' for '\(command)'. Desktop numbers start at 1.",
+                topic: .window)
+        }
+        return number - 1
     }
 
     private static func parseASCIIUInt64(_ raw: String) -> UInt64? {

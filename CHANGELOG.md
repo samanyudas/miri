@@ -9,6 +9,9 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Desktops inside one macOS Space** ([#861](https://github.com/samanyudas/miri/pull/861))
+  Press ⌃⌥⌘] or ⌃⌥⌘[ to go to the next or previous desktop, and ⌃⌥⌘1 to ⌃⌥⌘9 to go to one by its number.
+  You can add and close desktops and move windows between them with your own shortcuts or the `miri` command.
 - **Window overview** ([#816](https://github.com/samanyudas/miri/pull/816))
   Press ⌃⌥O to zoom out and see every window of your strip at a glance, then scroll or use the arrow keys to pick one.
   The overview stays open when you switch desktops, and it shows pictures of your windows if you already allow Screen Recording.

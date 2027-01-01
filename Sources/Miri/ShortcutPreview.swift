@@ -91,6 +91,7 @@ private struct SketchView: View {
                         .zIndex(floating ? 1 : 0)
                 }
                 if let box = layout.displays.first {
+                    if sketch.desktops > 1 { desktopBar(in: box) }
                     pickerOverlay(in: box)
                         .opacity(sketch.showsPicker ? 1 : 0)
                         .scaleEffect(sketch.showsPicker ? 1 : 0.94)
@@ -104,6 +105,22 @@ private struct SketchView: View {
                 }
             }
         }
+    }
+
+    /// The numbers of the desktops, with the one on screen in color.
+    private func desktopBar(in box: CGRect) -> some View {
+        let height = box.height * StripSketch.desktopBar
+        return HStack(spacing: 2) {
+            ForEach(1...sketch.desktops, id: \.self) { number in
+                let shown = number == sketch.shownDesktop
+                Text(verbatim: "\(number)")
+                    .font(.system(size: 7.5, weight: .semibold))
+                    .foregroundStyle(shown ? Color.white : Palette.secondaryText)
+                    .frame(width: 12, height: 11)
+                    .background(shown ? Palette.accent : Palette.heroTile, in: .rect(cornerRadius: 3))
+            }
+        }
+        .position(x: box.midX, y: box.minY + height / 2 + 1)
     }
 
     private func pickerOverlay(in box: CGRect) -> some View {

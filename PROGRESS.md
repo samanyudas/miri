@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2027-01-01 on branch `feat/pin-full-screen-and-yield`
+Updated: 2027-01-01 on branch `feat/desktop-shortcuts`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -14,6 +14,8 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
 
 ## Done
 
+- **1 Jan 2027 (`feat/desktop-shortcuts`, [#852](https://github.com/samanyudas/miri/issues/852)):** Added shortcuts and `miri window` commands for desktops inside one macOS Space.
+  ⌃⌥⌘[ and ⌃⌥⌘] go to the previous and next desktop, and ⌃⌥⌘1 to ⌃⌥⌘9 go to one by its number.
 - **1 Jan 2027 (`feat/pin-full-screen-and-yield`, [#852](https://github.com/samanyudas/miri/issues/852), engine `62c9a127`):** Pinned the engine with full-screen windows as stops beside the desktops ([paneru#317](https://github.com/samanyudas/paneru/pull/317)) and the return of hidden windows when another window manager starts ([paneru#318](https://github.com/samanyudas/paneru/pull/318)).
   Keys reach the desktop commands, but Miri sets no shortcut for them yet.
 - **1 Jan 2027 (`fix/menu-bar-press-voiceover`):** A press from VoiceOver on the menu bar icon opens and closes the popover.
@@ -71,7 +73,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
    The local branch `proto/virtual-desktops-move3` is a read-only reference.
    - The overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)) is done, except for Sam's one hand check at the end of this list, which also closes #809.
-   - Next step: the shortcuts, the `miri` commands, the menu bar, the Dock, and Find a Window for desktops (`feat/desktop-shortcuts` and `feat/desktop-surfaces`, both tested live).
+   - Next step: the menu bar, the Dock, Find a Window, and the settings for desktops (`feat/desktop-surfaces`, tested live).
    - Then PR 2c, saved desktops and displays that come back (`feat/desktops-after-restart`), and window rules for a desktop.
    - PR 3, the desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
      PR 3 should also look at two overview cases: it closes on both displays when it is opened on a full-screen app and a display goes to another one, and VoiceOver can press a card in the one moment a display goes to full screen.
@@ -95,6 +97,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **1 Jan 2027 (`feat/desktop-shortcuts`):** In a live run with real keys and the `miri` command, every shortcut and command for desktops did what it says, and 478 Swift tests pass.
 - **1 Jan 2027 (`feat/pin-full-screen-and-yield`, engine `f050add2`, `ea4e4a2d`, and `70e47d5b`):** Live runs on two displays passed 146 of 146 checks of desktops and full-screen windows, and every check of another window manager that starts.
   After the review's two fixes, 59 of 59 checks passed again on one display.
   A Chrome page and the test app left full screen 10 times beside other windows of the same app, and the window kept the keyboard each time.

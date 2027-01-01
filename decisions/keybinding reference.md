@@ -147,7 +147,7 @@ Shortcut cheat sheet toggles a non-activating floating HUD showing your active b
 Its shortcuts live in `[miri].cheat_sheet_shortcut`, where an absent key means ⌃⌥/ and an empty array means no toggle shortcut.
 Pressing it again, pressing Escape, or clicking outside dismisses the sheet without stealing focus or leaking Escape to the active app.
 Holding exact ⌃⌥ alone for 500 ms while managing also shows the sheet when `[miri].cheat_sheet_hold` is `true` (default), keeping it open if ⇧ or ⌘ is added while ⌃⌥ stays held, and closing immediately when ⌃⌥ lifts or any key, click, or scroll runs.
-The sheet hides chords excluded for the active app, collapses directional aliases and uniform column 1-9 jumps, and turns off hold-⌃⌥ automatically while VoiceOver runs while keeping ⌃⌥/ available.
+The sheet hides chords excluded for the active app, collapses directional aliases and uniform 1-9 shortcuts for columns and desktops, and turns off hold-⌃⌥ automatically while VoiceOver runs while keeping ⌃⌥/ available.
 
 ## Width, height, and centering
 
@@ -199,6 +199,40 @@ In **Full height** stack layout, `⌃⌥↑` and `⌃⌥↓` move to the previou
 With **Slide pictures of windows** on, the next window of the stack slides in from below or above, with the curve and length that `⌃⌥←` and `⌃⌥→` have between columns.
 Without it, the next window shows at once.
 
+## Desktops
+
+| Action | Default shortcut |
+| --- | --- |
+| Previous desktop | ⌃⌥⌘[ |
+| Next desktop | ⌃⌥⌘] |
+| Jump to desktop 1 through 9 | ⌃⌥⌘1 through ⌃⌥⌘9 |
+| Add desktop | |
+| Close desktop | |
+| Move window to previous desktop | |
+| Move window to next desktop | |
+| Move window to desktop 1 through 9 | |
+| Send window to previous desktop | |
+| Send window to next desktop | |
+| Send window to desktop 1 through 9 | |
+
+These are Miri's [virtual desktops](release-scope.md#virtual-desktops), not the desktops of Mission Control ([#852](https://github.com/samanyudas/miri/issues/852)).
+Sam decided on 31 December 2026 that these shortcuts work from the first day, and that they act on the focused display.
+An opening bracket `[` means left and a closing bracket `]` means right, as for stacks.
+Previous desktop and Next desktop also go to full-screen windows.
+A full-screen window sits directly to the right of the desktop it came from.
+At either end of this row, the shortcut for the next one in that direction does nothing.
+A number means the desktop with that number and never a full-screen window, as in macOS.
+A number without a desktop does nothing.
+Add desktop puts an empty desktop after the last one and shows it.
+Close desktop moves the windows to the right end of the desktop on its left, or of the one on its right when it is the first.
+The only desktop stays open.
+Move window takes the focused window to the right end of the other desktop and goes along.
+Send window moves the window in the same way, and stays on the current desktop.
+Both act on the focused window alone, also when it is in a stack.
+Both go to desktops only and skip full-screen windows.
+While a full-screen window is in view, Close desktop, Move window, and Send window do nothing.
+Settings > Shortcuts shows these actions in a group of their own.
+
 ## macOS commands used alongside the app
 
 These commands belong to macOS or the active application.
@@ -245,6 +279,11 @@ Any action not listed here maps directly, and the live run confirmed it.
 | Focus display above, left, below, or right | `window_focusdisplay_north`, `_west`, `_south`, `_east` | None. Focus goes to the display's last-focused window when it is visible, otherwise to its most visible window. A display with no visible window gets its desktop focused, so its menu bar becomes active and shows Finder. The pointer stays where it is. |
 | Move column to display above, left, below, or right | `window_movedisplay_north`, `_west`, `_south`, `_east` | None. Focus follows the column. |
 | Send column to next display | `window_nextdisplay` | None. The next display follows screen order, and focus follows the column. |
+| Previous desktop, Next desktop | `window_virtual_west`, `window_virtual_east` | None. |
+| Jump to desktop 1 through 9 | `window_virtualnum_1` through `window_virtualnum_9` | None. |
+| Add desktop, Close desktop | `window_virtualadd`, `window_virtualclose` | None. Listed in Settings without a default shortcut. |
+| Move window to previous desktop, next desktop, or desktop 1 through 9 | `window_virtualmove_west`, `window_virtualmove_east`, `window_virtualmovenum_1` through `window_virtualmovenum_9` | None. Listed in Settings without a default shortcut. |
+| Send window to previous desktop, next desktop, or desktop 1 through 9 | `window_virtualsend_west`, `window_virtualsend_east`, `window_virtualsendnum_1` through `window_virtualsendnum_9` | None. Listed in Settings without a default shortcut. |
 | Shortcut cheat sheet | | Miri's own shortcut, toggling the on-demand shortcut cheat sheet HUD while Miri manages windows ([#801](https://github.com/samanyudas/miri/issues/801)). |
 | Stop window manager | | Miri's own shortcut, because the engine `quit` command ends the engine, and the app treats that exit as a crash and restarts it. |
 | Toggle column between stacked and tabbed | | Dropped in favor of Settings > Layout > Stacks > **Stack layout** (**Split height** / **Full height**) and the unified Column Stack Picker in Miri dock, with no per-column tab bar UI ([#777](https://github.com/samanyudas/miri/issues/777)). |
@@ -308,6 +347,10 @@ Version 7 adds Bring floating windows to front (`window_raise_floating`) with th
 On upgrade from version 6 or earlier, Miri adds ⌃⌥⇧F for Bring floating windows to front when the file does not already bind `window_raise_floating` and ⌃⌥⇧F is free.
 When another binding holds ⌃⌥⇧F, that binding keeps the chord, and Settings reports which action holds it.
 Reset to Defaults writes the version 7 set in every case.
+
+Version 9 adds the shortcuts for Previous desktop, Next desktop, and Jump to desktop 1 through 9 ([#852](https://github.com/samanyudas/miri/issues/852)).
+On upgrade from version 8 or earlier, Miri adds each one whose command the file does not bind and whose chord is free.
+When another binding holds the chord, that binding keeps it, and Settings reports which action holds it.
 
 Before [#106](https://github.com/samanyudas/miri/issues/106), the default for ⌃⌥F was `window_fullwidth`, which made a full-width column with gaps.
 Miri now writes `window_maximize` for a new file or a reset to defaults.

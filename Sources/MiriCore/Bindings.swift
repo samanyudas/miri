@@ -36,7 +36,7 @@ struct DefaultBinding: Sendable {
     /// The accepted defaults from `decisions/keybinding reference.md` that the pinned engine can perform.
     ///
     /// The reference also lists actions this table leaves unbound, because the engine has no command for them or
-    /// the action is app-owned or deferred to v2. `decisions/keybinding reference.md` names each one and the reason.
+    /// the action is app-owned or postponed. `decisions/keybinding reference.md` names each one and the reason.
     static let table: [DefaultBinding] =
         [
             DefaultBinding(
@@ -156,7 +156,34 @@ struct DefaultBinding: Sendable {
                 LocalizedStringResource("Move column to display left"), "window_movedisplay_west"),
             DefaultBinding(
                 LocalizedStringResource("Move column to display right"), "window_movedisplay_east"),
+            DefaultBinding(
+                LocalizedStringResource("Previous desktop"), "window_virtual_west", ctrlAlt("leftbracket", .command),
+                version: 9),
+            DefaultBinding(
+                LocalizedStringResource("Next desktop"), "window_virtual_east", ctrlAlt("rightbracket", .command),
+                version: 9),
         ]
+        + (1...9).map {
+            DefaultBinding(
+                LocalizedStringResource("Jump to desktop \($0)"), "window_virtualnum_\($0)", ctrlAlt("\($0)", .command),
+                version: 9)
+        }
+        + [
+            DefaultBinding(LocalizedStringResource("Add desktop"), "window_virtualadd"),
+            DefaultBinding(LocalizedStringResource("Close desktop"), "window_virtualclose"),
+            DefaultBinding(LocalizedStringResource("Move window to previous desktop"), "window_virtualmove_west"),
+            DefaultBinding(LocalizedStringResource("Move window to next desktop"), "window_virtualmove_east"),
+        ]
+        + (1...9).map {
+            DefaultBinding(LocalizedStringResource("Move window to desktop \($0)"), "window_virtualmovenum_\($0)")
+        }
+        + [
+            DefaultBinding(LocalizedStringResource("Send window to previous desktop"), "window_virtualsend_west"),
+            DefaultBinding(LocalizedStringResource("Send window to next desktop"), "window_virtualsend_east"),
+        ]
+        + (1...9).map {
+            DefaultBinding(LocalizedStringResource("Send window to desktop \($0)"), "window_virtualsendnum_\($0)")
+        }
 
     static let currentVersion = table.map(\.version).max() ?? 0
 

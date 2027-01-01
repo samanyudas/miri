@@ -58,10 +58,10 @@ import Testing
 
     @Test func matchesOtherEngineBindings() throws {
         let shortcuts = Shortcuts(
-            document: try TOMLDocument("[bindings]\nwindow_virtual_2 = \"ctrl+alt+cmd-2\"\n"), layout: us)
+            document: try TOMLDocument("[bindings]\nwindow_snap = \"ctrl+alt+cmd-2\"\n"), layout: us)
         let index = ShortcutSearch(bundle: .main)
-        #expect(index.filterOthers(query: "virtual", shortcuts: shortcuts) == shortcuts.others)
-        #expect(index.filterOthers(query: "vrtual", shortcuts: shortcuts) == shortcuts.others)
+        #expect(index.filterOthers(query: "snap", shortcuts: shortcuts) == shortcuts.others)
+        #expect(index.filterOthers(query: "snp", shortcuts: shortcuts) == shortcuts.others)
         #expect(index.filterOthers(query: "⌃⌥⌘2", shortcuts: shortcuts) == shortcuts.others)
         #expect(index.filterOthers(query: "nonexistent", shortcuts: shortcuts).isEmpty)
     }

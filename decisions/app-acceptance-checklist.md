@@ -124,7 +124,7 @@ Never leave windows stranded off-screen.
 11. Turn off Reduce Motion and enable Miri's disable-animation setting.
     Strip movement remains instant.
 12. Check the controls and bindings for postponed work.
-    Virtual-workspace commands and their indicator remain hidden, and tabbed-column commands are unavailable.
+    Paneru's menu bar indicator for virtual workspaces remains hidden, and tabbed-column commands are unavailable.
 13. Record a shortcut already assigned to a different Miri action.
     Miri rejects the conflicting assignment and leaves the existing binding unchanged.
 14. Record a shortcut with a known macOS conflict.

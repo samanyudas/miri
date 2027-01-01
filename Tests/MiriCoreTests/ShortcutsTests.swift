@@ -101,7 +101,7 @@ import Testing
             [bindings]
             window_focus_west = ["ctrl+alt-leftarrow", "ctrl + alt - h"]
             window_grow = "ctrl+alt-r"
-            window_virtual_2 = "ctrl+alt+cmd-2"
+            window_snap = "ctrl+alt+cmd-2"
             """)
         #expect(
             file.chords(for: focusWest) == [Chord([.control, .option], "leftarrow"), Chord([.control, .option], "h")])
@@ -109,7 +109,7 @@ import Testing
         #expect(file.chords(for: .stop) == [Chord([.control, .option], "q")])
         #expect(
             file.others == [
-                Shortcuts.OtherBinding(key: "window_virtual_2", chords: [Chord([.control, .option, .command], "2")])
+                Shortcuts.OtherBinding(key: "window_snap", chords: [Chord([.control, .option, .command], "2")])
             ])
     }
 
@@ -136,8 +136,8 @@ import Testing
     }
 
     @Test func rejectsAChordACommandOutsideMirisListUses() throws {
-        let file = try shortcuts("[bindings]\nwindow_virtual_2 = \"ctrl+alt+cmd-2\"\n")
-        #expect(throws: ShortcutRejection.usedBy(.other("window_virtual_2"))) {
+        let file = try shortcuts("[bindings]\nwindow_snap = \"ctrl+alt+cmd-2\"\n")
+        #expect(throws: ShortcutRejection.usedBy(.other("window_snap"))) {
             try file.adding(Chord([.control, .option, .command], "2"), to: focusWest)
         }
     }
