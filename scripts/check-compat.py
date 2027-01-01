@@ -2,6 +2,7 @@
 """Check that declared platform, toolchain, and engine versions agree with each other."""
 import hashlib
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -501,6 +502,27 @@ def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
     return problems
 
 
+def engine_text_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
+    """The engine draws texts of the overview and looks up their translations in the app's string catalog."""
+    catalog = json.loads((repo_root / "Localization/Localizable.xcstrings").read_text(encoding="utf-8"))["strings"]
+    problems: list[str] = []
+    for path in sorted((engine_root / "crates").glob("*/src/**/*.rs")):
+        source = path.read_text(encoding="utf-8")
+        if "localizedStringForKey" not in source:
+            continue
+        name = path.relative_to(engine_root)
+        body = re.search(r"fn english\(.*?\n    \}\n", source, re.S)
+        texts = re.findall(r'ns_string!\("([^"]+)"\)', body.group(0)) if body else []
+        if not texts:
+            problems.append(f"cannot find the English texts of the engine in {name}")
+        problems += [
+            f'the engine shows "{text}" from {name}, which Localization/Localizable.xcstrings lacks; '
+            'add it as TRANSLATION.md says under "Add a text that the engine shows"'
+            for text in texts if text not in catalog
+        ]
+    return problems
+
+
 def key_name_problems() -> list[str]:
     engine = (ENGINE / "crates/paneru-engine/src/config/keymap.rs").read_text()
     swift = (ROOT / "Sources/MiriCore/EngineKey.swift").read_text()
@@ -593,6 +615,7 @@ def main() -> int:
     problems += wire_protocol_parity_problems()
     problems += settings_options_parity_problems()
     problems += window_rules_parity_problems()
+    problems += engine_text_problems()
     problems += formal_verification_skills_problems()
 
     for problem in problems:
