@@ -1214,6 +1214,17 @@ struct MiriCLIRunnerTests {
         let configAfterGap = try String(contentsOf: bundle.configURL, encoding: .utf8)
         #expect(configAfterGap.contains("fingers_count = 3"))
 
+        // The engine key says the opposite of the setting.
+        let dropEmpty = await MiriCLI.run(
+            arguments: ["settings", "set", "keep-empty-desktops", "false"], bundleInfo: bundle, appClient: offline)
+        #expect(dropEmpty.exitCode == 0)
+        let showNumber = await MiriCLI.run(
+            arguments: ["settings", "set", "desktop_number_on_switch", "true"], bundleInfo: bundle, appClient: offline)
+        #expect(showNumber.exitCode == 0)
+        let desktopsConfig = try String(contentsOf: bundle.configURL, encoding: .utf8)
+        #expect(desktopsConfig.contains("reap_empty_workspaces = true"))
+        #expect(desktopsConfig.contains("workspace_popup_status = true"))
+
         // The overview swipe is a separate finger count, and leaves the verified strip swipe alone.
         let setOverview = await MiriCLI.run(
             arguments: ["settings", "set", "overview-gesture", "four"], bundleInfo: bundle, appClient: offline)

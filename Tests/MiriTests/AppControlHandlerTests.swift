@@ -318,6 +318,8 @@ import Testing
             .miriDockVisibility: "always",
             .miriDockHideDelayMs: "1500",
             .miriDockDimInactive: "true",
+            .keepEmptyDesktops: "false",
+            .desktopNumberOnSwitch: "true",
             .menuBarDesktopNumber: "true",
             .displayLayoutPolicy: "keep",
             .portableDisplayTransfer: "true",

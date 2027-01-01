@@ -79,6 +79,10 @@ public struct MiriSettings: Equatable, Sendable {
     public var cheatSheetHold = true
     /// Shows the number of the desktop in view beside Miri's menu bar icon while there are two or more desktops.
     public var menuBarDesktopNumber = false
+    /// Whether an empty desktop stays when the user goes to another one.
+    public var keepEmptyDesktops = true
+    /// Shows the number of the new desktop on the screen for a moment after a switch.
+    public var desktopNumberOnSwitch = false
     /// What the engine does with window layouts when a monitor connects or disconnects.
     public var displayLayoutPolicy = DisplayLayoutPolicy.restore
     /// Under the restore policy, carries a replaced monitor's columns and stacks to a different physical monitor that
@@ -214,6 +218,10 @@ public struct MiriSettings: Equatable, Sendable {
             ["options", "display_layout_policy"], from: document, into: &displayLayoutPolicy,
             message: String(localized: "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."))
         try Self.readBool(["options", "portable_display_transfer"], from: document, into: &portableDisplayTransfer)
+        var removesEmptyDesktops = false
+        try Self.readBool(["options", "reap_empty_workspaces"], from: document, into: &removesEmptyDesktops)
+        keepEmptyDesktops = !removesEmptyDesktops
+        try Self.readBool(["decorations", "workspace_popup_status"], from: document, into: &desktopNumberOnSwitch)
     }
 
     public func validate() throws(ConfigurationIssue) {
@@ -367,6 +375,12 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.boolean(mouseFollowsFocus), ["options"], "mouse_follows_focus")
         try set(.string(displayLayoutPolicy.rawValue), ["options"], "display_layout_policy")
         try set(.boolean(portableDisplayTransfer), ["options"], "portable_display_transfer")
+        if !keepEmptyDesktops || result.value(at: ["options", "reap_empty_workspaces"]) != nil {
+            try set(.boolean(!keepEmptyDesktops), ["options"], "reap_empty_workspaces")
+        }
+        if desktopNumberOnSwitch || result.value(at: ["decorations", "workspace_popup_status"]) != nil {
+            try set(.boolean(desktopNumberOnSwitch), ["decorations"], "workspace_popup_status")
+        }
         if animations && !reduceMotion {
             if result.value(at: ["options", "animation_speed"]) == nil {
                 try set(.float(Self.animationSpeed), ["options"], "animation_speed")
