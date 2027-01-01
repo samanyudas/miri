@@ -738,15 +738,17 @@ def cmd_end(args) -> int:
             if CURRENT.exists() and Path(run.get("dir", "")).exists():
                 save_run(run)
         remove_dock_render_guard(run, notify=False)
+    pid = run.get("test_pid")
+    # A test engine that restarted during the run takes the windows of a shown app as new ones and moves them.
+    # So the test build quits first, and the previous build puts the windows back from the session.
+    if not args.keep_test_build and pid and alive(pid) and APP_PATTERN.match(command_of(pid)):
+        quit_app(pid, run, "test build")
     hidden = [app for app in run.get("hidden_apps", []) if alive(app["pid"]) and not app.get("hidden_before")]
     if hidden:
         tool("axdo", "unhide", *(str(app["pid"]) for app in hidden), check=False)
         log(run, f"showed the apps that empty-display hid: {', '.join(app['name'] for app in hidden)}")
-    pid = run.get("test_pid")
     if args.keep_test_build:
         return keep_test_build(run, pid)
-    if pid and alive(pid) and APP_PATTERN.match(command_of(pid)):
-        quit_app(pid, run, "test build")
     previous = run.get("previous_app")
     # The previous build runs whole when `begin` failed before it stopped it, or when an earlier `end` relaunched it.
     back = next((a["pid"] for a in running_apps() if a["bundle"] == previous
