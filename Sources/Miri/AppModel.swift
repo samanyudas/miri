@@ -230,7 +230,12 @@ enum SettingsTab: String, CaseIterable {
         supervisor = EngineSupervisor(
             launcher: ProcessEngineLauncher(paths: paths, log: log),
             recoverWindows: { Self.recoverWindows(clearing: defaults) },
-            resetBrightness: { Self.resetBrightnessAfterConflict(clearing: defaults) })
+            resetBrightness: { Self.resetBrightnessAfterConflict(clearing: defaults) },
+            canReturnHiddenWindows: {
+                EngineLifecycleDecision.canReturnHiddenWindows(
+                    accessibilityTrusted: SetupProbe.accessibilityTrusted,
+                    mayHaveHiddenWindows: WindowRestorer.mayHaveHiddenWindows())
+            })
         supervisor.shouldStart = { [weak self] in
             guard let self else { return false }
             return EngineLifecycleDecision.shouldStartEngine(
@@ -343,6 +348,12 @@ enum SettingsTab: String, CaseIterable {
                     self?.registerApplicationShortcuts()
                     self?.cheatSheet?.refreshIfVisible()
                 }
+            })
+        workspaceObservers.append(
+            workspaceCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.recoverWindowsBehindFullScreen() }
             })
         workspaceObservers.append(
             workspaceCenter.addObserver(
@@ -475,9 +486,20 @@ enum SettingsTab: String, CaseIterable {
         if trusted { defaults.set(false, forKey: Self.recoveryPendingKey) }
     }
 
+    private func recoverWindowsBehindFullScreen() {
+        guard
+            WindowRecovery.shouldLookAgain(
+                missedWindowsBehindFullScreen: WindowRestorer.missedWindowsBehindFullScreen,
+                engineIsRunning: engineState.isRunning, isQuitting: isQuitting,
+                hasCompetingManager: SetupProbe.hasCompetingManager)
+        else { return }
+        Self.recoverWindows(clearing: defaults)
+    }
+
     /// Resets window dimming without moving windows when Miri yields to a competing window manager or clash.
     private static func resetBrightnessAfterConflict(clearing defaults: UserDefaults) {
         WindowRestorer.resetBrightness()
+        WindowRestorer.missedWindowsBehindFullScreen = false
         defaults.set(false, forKey: Self.recoveryPendingKey)
     }
 
@@ -532,8 +554,7 @@ enum SettingsTab: String, CaseIterable {
         setupPoll?.cancel()
         setupPoll = nil
         reloadConfiguration()
-        supervisor.restartManually()
-        syncAccessibilityMonitor()
+        restartEngine()
     }
 
     func stop() {
@@ -620,7 +641,13 @@ enum SettingsTab: String, CaseIterable {
             return
         }
         cancelSetupPoll()
+        restartEngine()
+    }
+
+    private func restartEngine() {
         supervisor.restartManually()
+        // An engine that still ends for another window manager starts no new one. Setup polling does, once it can.
+        if supervisor.isYielding { pollSetupUntilReady() }
         syncAccessibilityMonitor()
     }
 
@@ -809,8 +836,11 @@ enum SettingsTab: String, CaseIterable {
         trustResumeTask?.cancel()
         trustResumeTask = nil
         startBlockers = blockers
+        let wasYielding = supervisor.isYielding
         supervisor.stop(timeout: Self.stopTimeout(for: blockers), recoverWindows: false)
         pollSetupUntilReady()
+        // The notice is already up when the same window manager is found again while the engine ends.
+        guard !wasYielding else { return }
         let formattedNames = ListFormatter.localizedString(byJoining: names)
         showConflictBanner(.competingManager(names: formattedNames))
     }

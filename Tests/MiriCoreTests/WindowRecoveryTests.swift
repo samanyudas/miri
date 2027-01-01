@@ -40,6 +40,30 @@ struct WindowRecoveryTests {
         #expect(target == CGRect(x: 72, y: 69, width: 1296, height: 787))
     }
 
+    @Test func findsWindowsThatMayBelongToAHiddenDesktop() {
+        func mayHaveHidden(_ window: CGRect, on displays: [WindowRecovery.Display]) -> Bool {
+            WindowRecovery.mayHaveHiddenWindows(among: [window], displays: displays)
+        }
+        let inView = CGRect(x: 100, y: 25, width: 1000, height: 875)
+        let inCorner = CGRect(x: 1430, y: 868, width: 1000, height: 875)
+        let atTheSide = CGRect(x: 1430, y: 25, width: 1000, height: 875)
+        #expect(!mayHaveHidden(inView, on: [laptop]))
+        #expect(mayHaveHidden(inCorner, on: [laptop]))
+        #expect(!mayHaveHidden(atTheSide, on: [laptop]))
+        #expect(WindowRecovery.mayHaveHiddenWindows(among: [inView, inCorner], displays: [laptop]))
+        #expect(!WindowRecovery.mayHaveHiddenWindows(among: [], displays: [laptop]))
+
+        // A display below takes both corners, so the engine parks the window at the side.
+        let below = WindowRecovery.Display(CGRect(x: -500, y: 900, width: 2560, height: 1440), menuBar: 25)
+        #expect(mayHaveHidden(atTheSide, on: [laptop, below]))
+        #expect(!mayHaveHidden(inView, on: [laptop, below]))
+        #expect(!mayHaveHidden(CGRect(x: 0, y: 925, width: 1000, height: 1400), on: [laptop, below]))
+
+        // What cannot be read counts as hidden.
+        #expect(WindowRecovery.mayHaveHiddenWindows(among: nil, displays: [laptop]))
+        #expect(WindowRecovery.mayHaveHiddenWindows(among: [], displays: []))
+    }
+
     @Test func ignoresEmptyInput() {
         #expect(
             WindowRecovery.target(
@@ -162,6 +186,91 @@ struct WindowRecoveryTests {
         #expect(
             WindowRecovery.shouldRecoverOnLaunch(
                 stoppedOrphans: true, hadInterruptedSession: true, hasCompetingManager: true))
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func looksAgainAfterFullScreenOnlyWhileNothingElseManagesWindows(missed: Bool, engineIsRunning: Bool) {
+        for isQuitting in [false, true] {
+            for hasCompetingManager in [false, true] {
+                #expect(
+                    WindowRecovery.shouldLookAgain(
+                        missedWindowsBehindFullScreen: missed, engineIsRunning: engineIsRunning,
+                        isQuitting: isQuitting, hasCompetingManager: hasCompetingManager)
+                        == (missed && !engineIsRunning && !isQuitting && !hasCompetingManager))
+            }
+        }
+    }
+
+    @Test func looksForACompetingManagerOnlyAfterItMissedWindows() {
+        var asked = false
+        func hasCompetingManager() -> Bool {
+            asked = true
+            return false
+        }
+        _ = WindowRecovery.shouldLookAgain(
+            missedWindowsBehindFullScreen: false, engineIsRunning: false, isQuitting: false,
+            hasCompetingManager: hasCompetingManager())
+        #expect(!asked)
+    }
+}
+
+extension WindowRecovery.Display {
+    init(_ frame: CGRect, menuBar: CGFloat = 0, dock: CGFloat = 0) {
+        self.init(
+            frame: frame,
+            visibleFrame: CGRect(
+                x: frame.minX, y: frame.minY + menuBar, width: frame.width, height: frame.height - menuBar - dock))
+    }
+}
+
+/// Where the engine parks a window of a hidden desktop on the laptop display.
+private let corner = CGRect(x: 1430, y: 868, width: 800, height: 600)
+
+/// Windows of other apps that refuse a move, obey late, or do not answer for a while.
+private final class FakeApps {
+    var frames: [Int: CGRect]
+    var refusals: [Int: Int] = [:]
+    /// Frames that land soon after the first look, whether or not the rescue still looks then.
+    var late: [Int: CGRect] = [:]
+    var silentLooks = 0
+    /// Looks at which the app lists its windows, but is too slow to say where they are.
+    var framelessLooks = 0
+    let patience = 6
+    private(set) var looks = 0
+    private(set) var moves: [Int: Int] = [:]
+
+    init(_ frames: [Int: CGRect]) { self.frames = frames }
+
+    @discardableResult
+    func rescue(_ display: WindowRecovery.Display) -> WindowRecovery.Summary {
+        var waits = 0
+        defer { frames.merge(late) { _, late in late } }
+        return WindowRecovery.rescue(
+            displays: [display],
+            look: {
+                looks += 1
+                guard looks > silentLooks else { return [nil] }
+                return [frames.map { (window: $0.key, frame: looks > framelessLooks ? $0.value : nil) }]
+            },
+            move: { (window: Int, target: CGRect) in
+                moves[window, default: 0] += 1
+                if let left = refusals[window], left > 0 {
+                    refusals[window] = left - 1
+                    return false
+                }
+                frames[window] = target
+                return true
+            },
+            wait: {
+                frames.merge(late) { _, late in late }
+                late = [:]
+                waits += 1
+                return waits <= patience
+            })
+    }
+
+    func allBack(on display: WindowRecovery.Display) -> Bool {
+        frames.values.allSatisfy(display.visibleFrame.contains)
     }
 }
 

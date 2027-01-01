@@ -10,6 +10,7 @@ import os
     private func supervisor(
         recovered: @escaping () -> Void = {},
         resetBrightness: @escaping () -> Void = {},
+        canReturnHiddenWindows: @escaping () -> Bool = { false },
         shouldStart: @escaping () -> Bool = { true },
         now: @escaping () -> Date = { .now },
         monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
@@ -17,6 +18,7 @@ import os
     ) -> EngineSupervisor {
         EngineSupervisor(
             launcher: launcher, recoverWindows: recovered, resetBrightness: resetBrightness,
+            canReturnHiddenWindows: canReturnHiddenWindows,
             shouldStart: shouldStart, now: now, monotonicNow: monotonicNow, sleep: sleep)
     }
 
@@ -312,7 +314,7 @@ import os
         #expect(brightnessResets == 1)
     }
 
-    @Test func stopWithoutWindowRecoveryKillsImmediatelyAndOnlyResetsBrightness() {
+    @Test func yieldingWithNoHiddenWindowKillsImmediatelyAndOnlyResetsBrightness() {
         var recovered = 0
         var brightnessResets = 0
         let engine = supervisor(
@@ -323,8 +325,112 @@ import os
         #expect(engine.state == .stopped)
         #expect(launcher.engines[0].kills == 1)
         #expect(launcher.engines[0].interrupts == 0)
+        #expect(launcher.engines[0].hiddenWindowRequests == 0)
         #expect(recovered == 0)
         #expect(brightnessResets == 1)
+    }
+
+    @Test func yieldingWithoutAccessibilityKillsImmediately() {
+        let engine = supervisor(canReturnHiddenWindows: {
+            EngineLifecycleDecision.canReturnHiddenWindows(accessibilityTrusted: false, mayHaveHiddenWindows: true)
+        })
+        engine.start()
+        engine.stop(recoverWindows: false)
+        #expect(engine.state == .stopped)
+        #expect(launcher.engines[0].kills == 1)
+        #expect(launcher.engines[0].hiddenWindowRequests == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func yieldingAsksForTheHiddenWindowsAndKillsAHungEngineAfterOneSecond() async {
+        var recovered = 0
+        var brightnessResets = 0
+        let fixedNow = ContinuousClock.now
+        let sleeps = SleepRecorder()
+        let oneSecond = AsyncStream<Void>.makeStream()
+        let engine = supervisor(
+            recovered: { recovered += 1 },
+            resetBrightness: { brightnessResets += 1 },
+            canReturnHiddenWindows: { true },
+            monotonicNow: { fixedNow },
+            sleep: { duration in
+                sleeps.record(duration)
+                for await _ in oneSecond.stream { break }
+            })
+        engine.start()
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        engine.stop(timeout: EngineSupervisor.stopTimeout, recoverWindows: false)
+        #expect(launcher.engines[0].hiddenWindowRequests == 1)
+        #expect(launcher.engines[0].interrupts == 0)
+        #expect(launcher.engines[0].kills == 0)
+        #expect(engine.isYielding)
+        oneSecond.continuation.finish()
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
+        #expect(sleeps.recorded == [.seconds(1)])
+        #expect(launcher.engines[0].kills == 1)
+        #expect(recovered == 0)
+        #expect(brightnessResets == 1)
+        #expect(!engine.isYielding)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSecondStopWhileYieldingChangesNothing() async {
+        var recovered = 0
+        var looks = 0
+        let clock = FakeMonotonicClock()
+        let sleeps = SleepRecorder()
+        let oneSecond = AsyncStream<Void>.makeStream()
+        let engine = supervisor(
+            recovered: { recovered += 1 },
+            canReturnHiddenWindows: {
+                looks += 1
+                // The first windows are back when the second request comes.
+                return looks == 1
+            },
+            monotonicNow: { clock.now() },
+            sleep: { duration in
+                sleeps.record(duration)
+                for await _ in oneSecond.stream { break }
+            })
+        engine.start()
+        let states = AsyncStream<EngineState> { continuation in
+            engine.onChange = { continuation.yield($0) }
+        }
+        engine.stop(recoverWindows: false)
+        clock.advance(by: .milliseconds(600))
+        engine.stop(recoverWindows: false)
+        engine.stop()
+        #expect(launcher.engines[0].hiddenWindowRequests == 1)
+        #expect(launcher.engines[0].interrupts == 0)
+        #expect(launcher.engines[0].kills == 0)
+        oneSecond.continuation.finish()
+        _ = await states.first(where: { @Sendable in $0 == .stopped })
+        // The kill still comes one second after the first request.
+        #expect(sleeps.recorded == [.milliseconds(400)])
+        #expect(launcher.engines[0].kills == 1)
+        #expect(recovered == 0)
+    }
+
+    @Test func restartWhileYieldingStartsNoEngineBesideTheOtherWindowManager() {
+        var recovered = 0
+        let engine = supervisor(
+            recovered: { recovered += 1 }, canReturnHiddenWindows: { true },
+            sleep: { _ in try? await Task.sleep(for: .seconds(60)) })
+        engine.start()
+        // A restart that was already waiting for the engine is dropped too.
+        launcher.engines[0].exitsOnInterrupt = false
+        engine.restartManually()
+        engine.stop(recoverWindows: false)
+        engine.restartManually()
+        #expect(launcher.engines[0].hiddenWindowRequests == 1)
+        #expect(launcher.engines[0].kills == 0)
+        launcher.engines[0].onExit(EngineSupervisor.windowConflictExitCode)
+        #expect(engine.state == .stopped)
+        #expect(launcher.engines.count == 1)
+        #expect(recovered == 0)
+        // Setup polling can start it again once the other window manager is gone.
+        engine.restartManually()
+        #expect(launcher.engines.count == 2)
     }
 
     @Test(.timeLimit(.minutes(1))) func shorterStopTimeoutTightensAnInFlightStop() async {
@@ -627,6 +733,16 @@ struct RotatingLogTests {
         engine.interrupt()
         #expect(try await waitForExit { status } == 0)
         #expect(launcher.log.tail(maximum: 1000).contains("cleaned"))
+    }
+
+    @Test(arguments: [("trap 'exit 78' USR1", 78), (":", SIGUSR1)])
+    func askingForHiddenWindowsEndsTheEngine(handler: String, expected: Int32) async throws {
+        let launcher = try launcher(script: "\(handler)\necho ready\nwhile :; do sleep 0.05; done\n")
+        var status: Int32?
+        let engine = try launcher.launch { status = $0 }
+        try await waitForReady(launcher)
+        engine.returnHiddenWindows()
+        #expect(try await waitForExit { status } == expected)
     }
 
     @Test func killEndsAnEngineThatIgnoresInterrupt() async throws {

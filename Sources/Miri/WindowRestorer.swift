@@ -7,17 +7,27 @@ enum WindowRestorer {
     /// An app that hangs must not hold up Stop or Quit for longer.
     private static let patience: Duration = .seconds(1)
 
+    /// Whether the last recovery ran while a display showed a full-screen window. Accessibility does not list the
+    /// windows behind it, so some can still be in the corner of their display.
+    static var missedWindowsBehindFullScreen = false
+
     @discardableResult
     static func recover(processes: Set<pid_t>? = nil, resetBrightness: Bool = true) -> WindowRecovery.Summary {
         if resetBrightness { self.resetBrightness() }
         guard AccessibilityWindows.isTrusted else { return .init() }
+        missedWindowsBehindFullScreen = false
         let apps = AccessibilityWindows.regularApplications(matching: processes).map(\.processIdentifier)
         let deadline = ContinuousClock.now + patience
         return WindowRecovery.rescue(
             displays: AccessibilityWindows.displays(),
             look: {
                 apps.map { app in
-                    AccessibilityWindows.standardWindows(of: app)?.map { ($0, AccessibilityWindows.frame(of: $0)) }
+                    guard let windows = AccessibilityWindows.windowsIfAnswered(of: app) else { return nil }
+                    if windows.contains(where: AccessibilityWindows.isFullScreen) {
+                        missedWindowsBehindFullScreen = true
+                    }
+                    return windows.filter(AccessibilityWindows.isStandard)
+                        .map { ($0, AccessibilityWindows.frame(of: $0)) }
                 }
             },
             move: { AccessibilityWindows.setFrame($1, of: $0) },
@@ -26,6 +36,22 @@ enum WindowRestorer {
                 Thread.sleep(forTimeInterval: lookInterval)
                 return true
             })
+    }
+
+    /// Whether a window may be in the corner because its desktop is hidden. It asks the window server and no app, so an
+    /// app that hangs cannot hold it up.
+    static func mayHaveHiddenWindows() -> Bool {
+        let frames = windowList()?.compactMap { entry -> CGRect? in
+            guard entry[kCGWindowLayer as String] as? Int == 0,
+                let bounds = entry[kCGWindowBounds as String] as? NSDictionary
+            else { return nil }
+            return CGRect(dictionaryRepresentation: bounds)
+        }
+        return WindowRecovery.mayHaveHiddenWindows(among: frames, displays: AccessibilityWindows.displays())
+    }
+
+    private static func windowList() -> [[String: Any]]? {
+        CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
     }
 
     /// Resets WindowServer brightness on all onscreen windows to normal (`0.0`) so an abrupt engine exit or crash
@@ -43,11 +69,7 @@ enum WindowRestorer {
         else { return }
         let mainConnection = unsafeBitCast(mainConnSym, to: MainConnectionFn.self)
         let setBrightness = unsafeBitCast(setBrightnessSym, to: SetBrightnessFn.self)
-        guard
-            let list = CGWindowListCopyWindowInfo(
-                [.optionAll, .excludeDesktopElements], kCGNullWindowID
-            ) as? [[String: Any]]
-        else { return }
+        guard let list = windowList() else { return }
         let windowIDs: [UInt32] = list.compactMap { entry in
             entry[kCGWindowNumber as String] as? UInt32
         }
