@@ -44,6 +44,9 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Three-finger and four-finger swipes stay apart** ([#856](https://github.com/samanyudas/miri/pull/856))
+  A four-finger swipe no longer moves your windows when the strip swipe uses three fingers, and a fourth finger that joins late puts the strip back.
+  A thumb or palm that rests on the trackpad no longer ends your swipe early, and a scroll right after a swipe now reaches the app you point at.
 - **Windows stay in reach when apps hang or displays disappear** ([#782](https://github.com/samanyudas/miri/pull/782))
   Miri keeps track of windows better when an app hangs, goes full screen, or loses its display, and a maximized floating window returns to its column when you tile it again.
 - **Busy apps at startup** ([#757](https://github.com/samanyudas/miri/pull/757))
