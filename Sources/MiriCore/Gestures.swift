@@ -1,6 +1,6 @@
 import Foundation
 
-/// The strip swipe the user selected, stored in `[miri].strip_gesture`. Five fingers is not a v1 choice.
+/// The strip swipe the user selected, stored in `[miri].strip_gesture`. Five fingers is not a choice.
 public enum StripGesture: String, Sendable {
     case off, three, four
 

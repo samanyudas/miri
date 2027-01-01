@@ -2,7 +2,7 @@ import MiriCore
 import SwiftUI
 
 /// The window Miri opens on first launch. It shows what blocks window management and recommends the strip swipe.
-/// The v2 shortcut tour (#81) is deliberately not here.
+/// The postponed shortcut tour (#81) is deliberately not here.
 struct InitialSetupView: View {
     let model: AppModel
     @Environment(\.presenter) private var presenter
