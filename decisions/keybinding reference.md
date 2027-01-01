@@ -216,9 +216,11 @@ Without it, the next window shows at once.
 | Send window to desktop 1 through 9 | |
 
 These are Miri's [virtual desktops](release-scope.md#virtual-desktops), not the desktops of Mission Control ([#852](https://github.com/samanyudas/miri/issues/852)).
-Sam decided on 29 December 2026 that these shortcuts work from the first day, and that they act on the focused display.
+Sam decided on 31 December 2026 that these shortcuts work from the first day, and that they act on the focused display.
 An opening bracket `[` means left and a closing bracket `]` means right, as for stacks.
-At the first or last desktop, the shortcut for the next one in that direction does nothing.
+Previous desktop and Next desktop also go to full-screen windows.
+A full-screen window sits directly to the right of the desktop it came from.
+At either end of this row, the shortcut for the next one in that direction does nothing.
 A number means the desktop with that number and never a full-screen window, as in macOS.
 A number without a desktop does nothing.
 Add desktop puts an empty desktop after the last one and shows it.
@@ -227,6 +229,8 @@ The only desktop stays open.
 Move window takes the focused window to the right end of the other desktop and goes along.
 Send window moves the window in the same way, and stays on the current desktop.
 Both act on the focused window alone, also when it is in a stack.
+Both go to desktops only and skip full-screen windows.
+While a full-screen window is in view, Close desktop, Move window, and Send window do nothing.
 Settings > Shortcuts shows these actions in a group of their own.
 
 ## macOS commands used alongside the app
