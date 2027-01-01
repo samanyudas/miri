@@ -25,10 +25,16 @@
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
-CONSTANT Mutant  \* "none" is the specification; every other value is one plausible coding mistake.
+CONSTANT Mutant
+\* "none" follows the engine on strip paths. "fix_all" keeps the owner
+\* on replacement and corrects both flicker paths. Each negative run starts there.
 
 Mutants == {
   "none",
+  "fix_all",
+  "lose_all_as_fourth_lands",
+  "promote_thumb_on_return",
+  "defer_first_return_delta",
   "tail_becomes_a_strip_swipe",
   "flicker_starts_a_new_swipe",
   "late_finger_keeps_the_strip_pulled",
@@ -118,7 +124,8 @@ Init ==
       focused |-> "A",           \* The display with the keyboard.
       \* macOS.
       most |-> 0,                \* The most moving fingers macOS reported since the hand came down (Sam's decision A, 31 Dec 2026).
-      gone |-> FALSE,            \* The last report said that no finger is on the trackpad.
+      returnCount |-> 0,         \* Contacts on return, until movement identifies the fingers.
+      gone |-> FALSE,            \* A lift report interrupted or ended the swipe.
       macFour |-> macFour,       \* The macOS gesture "Swipe between full-screen applications" uses four fingers.
       \* Miri.
       four |-> (Mutant = "on_by_default"),
@@ -189,7 +196,7 @@ HandUp(go, reported) ==
   /\ LET x == s.pointer
          beside == Beside(x, s.uSlot[x], Sign(s.push))
          goes == s.world = "swipes" /\ s.hand = 4 /\ s.uFour /\ go /\ beside # "none"
-     IN s' = [s EXCEPT !.hand = 0, !.travel = 0, !.go = go, !.gone = reported,
+     IN s' = [s EXCEPT !.hand = 0, !.returnCount = 0, !.travel = 0, !.go = go, !.gone = reported,
                        !.uSlot[x] = IF goes THEN beside ELSE @,
                        !.uStrip[x] = IF s.hand = StripFingers THEN Clamp(@ - Sign(s.travel), 0, StripEnd) ELSE @]
 
@@ -250,8 +257,11 @@ Dragged(t) ==
 \* With movement, n counts contacts that went along. With m = 0 it also
 \* includes an undecided contact. A report of StripFingers moving can thus
 \* include a stationary contact that stayed behind (Swipe::commit or go_on).
-\* After Flicker, the strip keeps its pull while the extra contact waits.
-\* SwipeSettle separates that wait from the later TouchpadRetouch or cancel.
+\* A matching count after Flicker holds the strip at once. One extra
+\* contact makes Swipe::commit wait for movement. returnCount records
+\* which path the first movement after a zero report can take.
+\* Ordinary Report includes delivery of the delta. EndAfterReturn
+\* separates a thumb in a missing finger's place and a lift before delivery.
 \* The recognition distance restarts, not the user's displacement (travel).
 Report(n, m) ==
   /\ s.hand # 0
@@ -270,6 +280,8 @@ Report(n, m) ==
                                        ELSE IF s.most = 4 THEN @ + m
                                        ELSE IF becomesOver THEN PullFor(s.pointer, s.slot[s.pointer], s.off[s.pointer])
                                        ELSE @,
+                              !.returnCount = IF m # 0 \/ n < StripFingers THEN 0
+                                             ELSE IF s.route = "strip" /\ s.gone THEN n ELSE @,
                               !.gone = FALSE, !.most = nextMost,
                               !.route = IF fresh THEN "none" ELSE @]
                takes == CASE s.world = "strip4" -> FALSE
@@ -332,7 +344,7 @@ FingerRestsOneFrame ==
                          !.strip[s.on] = IF s.route = "strip" THEN Clamp(@ - Sign(s.pull), 0, StripEnd) ELSE @]
           ELSE s
 
-\* macOS says that every finger is gone, although the hand is still there.
+\* macOS loses one or all fingers, although the hand is still there.
 \* It reports the hand again before Miri's pause is over (assumption G2).
 \* Mutant "instant_settle_drops_cancel" models unset strip `animation_speed`
 \* (independent of desktop `animate`): instant settle forgets the landed swipe
@@ -342,7 +354,38 @@ Flicker ==
   /\ IF Mutant = "instant_settle_drops_cancel" /\ s.route = "strip" /\ s.pull # 0
      THEN s' = [s EXCEPT !.gone = TRUE, !.route = "none", !.pull = 0,
                          !.strip[s.on] = Clamp(@ - Sign(s.pull), 0, StripEnd)]
-     ELSE s' = [s EXCEPT !.gone = TRUE]
+     ELSE s' = [s EXCEPT !.gone = TRUE, !.returnCount = 0]
+
+\* Two final input sequences after a loss. The hand moves by m and
+\* lifts. SwipeEnds still checks the actual pull against the user's travel.
+\* R1: the matching count included a thumb. activate made it a Finger,
+\* so the missing finger's movement outnumbers the swipe.
+\* R3: the extra contact stayed still. commit emitted Resumed without a
+\* delta. The lift prevents go_on from sending it on the next report.
+EndAfterReturn(m) ==
+  /\ s.hand = StripFingers /\ s.route = "strip" /\ s.returnCount # 0
+  /\ Abs(s.travel + m) <= 2
+  /\ LET thumb == s.returnCount = StripFingers /\ Mutant \in {"none", "promote_thumb_on_return"}
+         deferred == s.returnCount = OverFingers /\ Mutant \in {"none", "defer_first_return_delta"}
+         travel == s.travel + m
+     IN s' = [s EXCEPT !.hand = 0, !.gone = TRUE, !.calm = TRUE,
+                       !.travel = 0, !.returnCount = 0,
+                       !.uStrip[s.pointer] = Clamp(@ - Sign(travel), 0, StripEnd),
+                       !.route = IF thumb THEN "nothing" ELSE "strip",
+                       !.pull = IF thumb THEN 0 ELSE IF deferred THEN @ ELSE travel]
+
+\* After >40 ms without reports a fourth contact lands while all three
+\* disappear. They return, all four move and lift. TouchpadLost lets the
+\* first pull land. Without Owner::Strip there is no SwipeCancel.
+\* A surviving Finger keeps the owner, including after an exact return.
+LossWithExtra(left) ==
+  /\ s.world = "swipes" /\ ~s.uFour /\ s.hand = 4
+  /\ s.route = "strip" /\ ~s.gone /\ s.pull # 0 /\ s.returnCount # OverFingers
+  /\ LET lost == left = 0 /\ Mutant \in {"none", "lose_all_as_fourth_lands"}
+     IN s' = [s EXCEPT !.hand = 0, !.gone = TRUE, !.calm = TRUE,
+                       !.route = "nothing", !.most = 4, !.travel = 0,
+                       !.returnCount = 0, !.pull = 0,
+                       !.strip[s.on] = IF lost THEN Clamp(@ - Sign(s.pull), 0, StripEnd) ELSE @]
 
 \* macOS also sends scroll events for an outnumbered swipe, during it and after it.
 \* Under G3, Nobody swallows them and NotMiri passes them without strip routing.
@@ -416,6 +459,8 @@ Outside ==
      \/ DriftingPalm
      \/ FingerRestsOneFrame
      \/ Flicker
+     \/ \E m \in {-1, 1} : EndAfterReturn(m)
+     \/ \E left \in 0..3 : LossWithExtra(left)
      \/ \E m \in {-1, 1} : MacSendsScroll(m)
      \/ FocusMoves
      \/ MacSettingChanges

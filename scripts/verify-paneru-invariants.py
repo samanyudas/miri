@@ -173,6 +173,9 @@ MODELS = {
             ("outside_focus_drops_note", "breaks:CancelRestoresAnchorAndFocus"),
             ("reuse_landing_focus", "breaks:CancelRestoresAnchorAndFocus"),
             ("remember_unrequested_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("unrelated_command_drops_note", "breaks:CancelRestoresAnchorAndFocus"),
+            ("reload_resumes_old_count", "breaks:CancelRestoresAnchorAndFocus"),
+            ("replace_note_after_held_landing", "breaks:CancelRestoresAnchorAndFocus"),
             ("delayed_retouch_starts_new_swipe", "breaks:CancelRestoresAnchorAndFocus"),
             ("cancel_in_landing_focus_frame", "breaks:CancelRestoresAnchorAndFocus"),
             ("scroll_before_replacement_touches", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
@@ -319,8 +322,12 @@ MODELS = {
             "EveryMotionEnds",
             "TheClashIsNamed",
         ],
-        "findings_on_none": set(),
+        "findings_on_none": {"FourFingersNeverMoveTheStrip", "ThreeFingersMoveTheStrip"},
         "mutants": [
+            ("fix_all", "all_hold"),
+            ("lose_all_as_fourth_lands", "breaks:FourFingersNeverMoveTheStrip"),
+            ("promote_thumb_on_return", "breaks:ThreeFingersMoveTheStrip"),
+            ("defer_first_return_delta", "breaks:ThreeFingersMoveTheStrip"),
             ("tail_becomes_a_strip_swipe", "breaks:FourFingersNeverMoveTheStrip"),
             ("flicker_starts_a_new_swipe", "breaks:FourFingersNeverMoveTheStrip"),
             ("late_finger_keeps_the_strip_pulled", "breaks:FourFingersNeverMoveTheStrip"),
@@ -444,11 +451,17 @@ def check_all_models(
         rules = [(r, "INVARIANT") for r in cfg["invariants"]] + [
             (r, "PROPERTY") for r in cfg["properties"]
         ]
-        if not cfg["findings_on_none"]:
-            combined_specs.append((name, spec, cfg["invariants"], cfg["properties"], rules, "none"))
-        else:
-            for r, kind in rules:
+        # A known counterexample stops TLC. Check it separately so the
+        # remaining rules can share one complete exploration.
+        findings = cfg["findings_on_none"]
+        for r, kind in rules:
+            if r in findings:
                 single_jobs.append((name, spec, r, kind, "none"))
+        remaining = [(r, kind) for r, kind in rules if r not in findings]
+        if remaining:
+            invariants = [r for r in cfg["invariants"] if r not in findings]
+            properties = [r for r in cfg["properties"] if r not in findings]
+            combined_specs.append((name, spec, invariants, properties, remaining, "none"))
         for mutant, mode in cfg["mutants"]:
             if mode == "all_hold":
                 combined_specs.append((name, spec, cfg["invariants"], cfg["properties"], rules, mutant))

@@ -64,6 +64,9 @@ Mutants == {
   "reuse_landing_focus",
   "remember_unrequested_focus",
   "delayed_retouch_starts_new_swipe",
+  "replace_note_after_held_landing",
+  "unrelated_command_drops_note",
+  "reload_resumes_old_count",
   "cancel_in_landing_focus_frame",
   "scroll_before_replacement_touches",
   "lost_lift_keeps_held_velocity",
@@ -546,7 +549,7 @@ StartSwipe(inputKind, withCover) ==
      IN s' = [s EXCEPT
           !.inputsLeft = @ - 1,
           !.accState = IF inputKind = "gesture" THEN "active"
-                       ELSE IF @ \in {"deciding", "late", "rearming"} THEN "arming" ELSE @,
+                       ELSE IF @ \in {"active", "deciding", "late", "rearming"} THEN "arming" ELSE @,
           !.handOwner = IF inputKind = "gesture" THEN "strip" ELSE @,
           !.scrollClaim = IF inputKind = "gesture" THEN "nobody" ELSE @,
           !.scrollState = nextScrollState,
@@ -579,7 +582,7 @@ StartSwipe(inputKind, withCover) ==
 \* strip's valid range (`maxValidPos`). The stored `settleTarget` does not
 \* change; every frame and `land_unshown_strips` clamp it with `held_to_ends`.
 WindowClosed(newMax) ==
-  /\ (s.swipePhase # "idle" \/ s.retouchReady)
+  /\ (s.swipePhase # "idle" \/ s.retouchReady \/ s.accState = "active")
   /\ s.maxValidPos > 0
   /\ newMax \in 0..(s.maxValidPos - 1)
   /\ s.inputsLeft > 0
@@ -609,7 +612,7 @@ LiftFingers(liftAllAtOnce) ==
      IN s' = [s EXCEPT
           !.accState = "idle",
           !.fingersDown = FALSE,
-          !.retouchReady = (s.swipePhase = "tracking" /\ s.fingersDown),
+          !.retouchReady = s.accState = "active",
           !.staleLift = FALSE,
           !.heldBeforeLift = wasHeld,
           !.hasVelocity = IF wasHeld /\ ~flickBug THEN FALSE ELSE @
@@ -682,7 +685,7 @@ DroppedLiftNewHand ==
 SwipeCancel(newOwner, withLift) ==
   /\ newOwner \in {"too_many", "overview"}
   /\ withLift \in BOOLEAN
-  /\ \/ (s.accState = "active" /\ s.swipePhase = "tracking" /\ s.scrollInput = "gesture")
+  /\ \/ (s.accState = "active" /\ s.handOwner = "strip")
      \/ (s.handOwner = "strip" /\ (s.retouchReady \/ s.accState = "rearming"))
   /\ LET dropOnLand ==
            s.swipePhase = "idle"
@@ -690,7 +693,7 @@ SwipeCancel(newOwner, withLift) ==
               \/ (~s.instantSettle /\ Mutant = "cancel_after_animated_land_dropped")
               \* Net result of a fresh landing reposition removing way_back
               \* in Layout. A delayed fourth finger can hit this exact frame.
-              \/ (s.landingFrame /\ s.accState = "late" /\ newOwner = "too_many"
+              \/ (s.landingFrame /\ newOwner = "too_many"
                   /\ ~withLift /\ EngineOr("cancel_in_landing_focus_frame"))
          dropOnLiftBatch == withLift /\ Mutant = "lift_in_cancel_batch_drops_cancel"
          nextTarget ==
@@ -789,12 +792,23 @@ RetouchContinue ==
           !.coverState = nextCover
         ]
 
-\* Swipe::go_on -> Swipe. Paneru keeps the original LatestSwipe.
+\* go_on includes any deferred movement. After a held landing,
+\* swipe_gesture creates Scrolling but keeps LatestSwipe for that strip
+\* (scroll.rs:1149-1157). No new TouchpadDown.
 ContinueMovement ==
-  /\ s.accState = "active" /\ s.fingersDown /\ s.inputsLeft > 0
-  /\ s.swipePhase = "tracking" /\ s.scrollInput = "gesture"
-  /\ s' = [s EXCEPT !.inputsLeft = @ - 1, !.heldTick = 0,
-                    !.hasVelocity = TRUE, !.stripPos = NextPos(@, s.maxValidPos)]
+  /\ s.accState = "active" /\ s.handOwner = "strip" /\ s.inputsLeft > 0
+  /\ LET replace == s.swipePhase = "idle" /\ Mutant = "replace_note_after_held_landing"
+     IN s' = [s EXCEPT
+          !.inputsLeft = @ - 1, !.accState = "active",
+          !.swipePhase = "tracking", !.scrollInput = "gesture",
+          !.fingersDown = TRUE, !.heldTick = 0, !.heldBeforeLift = FALSE,
+          !.hasVelocity = TRUE, !.stripPos = NextPos(@, s.maxValidPos),
+          !.settleTick = 0, !.settleTarget = NoPos, !.landingFocus = NoFocus,
+          !.coverState = IF @ = "slide" THEN "swipe" ELSE @,
+          !.anchor = IF replace THEN s.stripPos ELSE @,
+          !.startFocus = IF replace THEN NoFocus ELSE @,
+          !.focusAtStart = IF replace THEN s.focus ELSE @
+        ]
 
 \* Fingers held still on trackpad advance toward `HELD_FINGERS_TIMEOUT`.
 HeldTick ==
@@ -813,7 +827,7 @@ SwipePauseToCoast(directSettle) ==
   /\ (directSettle => s.stripSettles)
   /\ (~s.fingersDown \/ (s.heldTick >= HeldFingersLimit /\ Mutant # "drop_held_fingers_timeout"))
   /\ s' = [s EXCEPT
-       !.accState = IF s.fingersDown THEN "idle" ELSE @,
+       \* Timeout ends Scrolling, but the input swipe can remain Active.
        !.swipePhase = IF directSettle THEN "settling" ELSE "coasting",
        !.fingersDown = FALSE,
        !.retouchReady = IF s.fingersDown THEN FALSE ELSE @,
@@ -885,7 +899,7 @@ SettleStep ==
                     !.settleTick = 0,
                     !.stripPos = landPos,
                     !.landingFrame = ~s.instantSettle /\ s.coverState = "none"
-                                     /\ s.accState = "late" /\ s.retouchReady
+                                     /\ (s.accState = "active" \/ (s.accState = "late" /\ s.retouchReady))
                                      /\ s.landingFocus # NoFocus /\ s.landingFocus # s.focus,
                     !.focus = IF s.landingFocus # NoFocus THEN s.landingFocus ELSE @,
                     !.settleTarget = NoPos,
@@ -901,16 +915,34 @@ ChangeAfterWindow ==
   /\ s.inputsLeft > 0
   /\ s' = [s EXCEPT !.inputsLeft = @ - 1, !.accState = "rearming", !.retouchReady = FALSE]
 
+\* A delayed return with four contacts is still Arming. Swipe::fits
+\* cannot see the old count. The user changes three to four after landing,
+\* then all four move. commit resumes instead of beginning a new swipe.
+\* A later five-finger cancel should undo only the four-finger movement.
+ReloadDuringRetouch ==
+  /\ s.accState = "late" /\ s.retouchReady /\ s.swipePhase = "idle"
+  /\ s.inputsLeft > 0
+  /\ LET old == EngineOr("reload_resumes_old_count")
+     IN s' = [s EXCEPT !.inputsLeft = @ - 1, !.accState = "active",
+                       !.retouchReady = FALSE, !.fingersDown = TRUE,
+                       !.swipePhase = "tracking", !.scrollInput = "gesture",
+                       !.coverState = IF @ = "slide" THEN "swipe" ELSE @,
+                       !.anchor = IF old THEN @ ELSE s.stripPos,
+                       !.focusAtStart = IF old THEN @ ELSE s.focus,
+                       !.startFocus = IF old THEN @ ELSE NoFocus,
+                       !.trueAnchor = s.stripPos, !.trueFocus = s.focus,
+                       !.stripPos = NextPos(@, s.maxValidPos), !.hasVelocity = TRUE]
+
 \* The next membership change after 40 ms can end the hand.
 \* This is an input, never a timer.
 ExpireRetouch ==
-  /\ (s.retouchReady \/ s.accState = "rearming") /\ ~s.fingersDown
+  /\ (s.retouchReady \/ s.accState \in {"active", "rearming"}) /\ ~s.fingersDown
   /\ s.accState # "deciding"
   /\ s' = [s EXCEPT
        !.retouchReady = FALSE,
        !.staleLift = FALSE,
-       !.accState = IF @ \in {"late", "rearming"} THEN "idle" ELSE @,
-       !.handOwner = IF s.accState \in {"idle", "late", "rearming"} THEN "undecided" ELSE @
+       !.accState = IF @ \in {"active", "late", "rearming"} THEN "idle" ELSE @,
+       !.handOwner = IF s.accState \in {"active", "idle", "late", "rearming"} THEN "undecided" ELSE @
      ]
 
 \* `lift_covers`: landing `CoverSlide` lifts once windows settle or
@@ -965,7 +997,7 @@ KeyboardCommand(setsManual) ==
           !.inputsLeft = @ - 1,
           \* Once the command supersedes the note, rearming can still
           \* commit a new swipe but cannot take the previous one back.
-          !.accState = IF @ \in {"deciding", "late", "rearming"} /\ ~keepScrolling THEN "arming" ELSE @,
+          !.accState = IF @ \in {"active", "deciding", "late", "rearming"} /\ ~keepScrolling THEN "arming" ELSE @,
           !.swipePhase = nextPhase,
           !.scrollInput = nextInput,
           !.fingersDown = nextFingers,
@@ -1006,7 +1038,7 @@ SpaceOrWorkspaceSwitch ==
      IN s' = [s EXCEPT
           !.inputsLeft = @ - 1,
           !.workspace = 1,
-          !.accState = IF @ \in {"deciding", "late", "rearming"} THEN "arming" ELSE @,
+          !.accState = IF @ \in {"active", "deciding", "late", "rearming"} THEN "arming" ELSE @,
           !.swipePhase = "idle",
           !.scrollInput = "none",
           !.fingersDown = FALSE,
@@ -1152,6 +1184,15 @@ TwoStripFocus(x, column) ==
      IN s' = [t EXCEPT !.inputsLeft = @ - 1,
                        !.twoHandSwipe = IF x = s.twoHandSwipe THEN "no_move" ELSE @]
 
+\* A keyboard command on the focused display while fingers move
+\* the other strip. reset_paging_on_boundary_events clears LatestSwipe
+\* on any Command, even one that does not place the swiped strip.
+TwoStripShortcut ==
+  /\ s.inputsLeft > 0 /\ s.twoHandSwipe \in Strips
+  /\ s.twoPhase[s.twoHandSwipe] = "tracking" /\ s.twoFocus[1] # s.twoHandSwipe
+  /\ s' = [s EXCEPT !.inputsLeft = @ - 1,
+                    !.twoLatestMoved = IF EngineOr("unrelated_command_drops_note") THEN "none" ELSE @]
+
 \* Fingers lift. Even an instant settle goes through focus() before idle.
 TwoStripLift(x) ==
   /\ x \in Strips
@@ -1251,6 +1292,7 @@ SingleNext ==
        \/ (\E owner \in {"too_many", "overview"}, wl \in BOOLEAN : SwipeCancel(owner, wl))
        \/ ReturnWithExtra
        \/ WaitPastWindow
+       \/ ReloadDuringRetouch
        \/ ChangeAfterWindow
        \/ RetouchContinue
        \/ ContinueMovement
@@ -1272,6 +1314,7 @@ TwoStripsNext ==
      \/ (\E x \in Strips : TwoStripLift(x))
      \/ (\E x \in Strips, p \in 0..2 : TwoStripFocus(x, p))
      \/ TwoStripNoMoveTouchDown
+     \/ TwoStripShortcut
      \/ TwoStripCancel
      \/ (\E x \in Strips : TwoStripSettle(x))
      \/ (\E x \in Strips : TwoStripSameFrameLand(x))
