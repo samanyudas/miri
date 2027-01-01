@@ -75,6 +75,9 @@ enum EngineCommand {
         case "virtualfocus": return argument.flatMap(direction).map { [verb, $0] }
         case "virtualnum", "virtualmovenum", "virtualsendnum":
             return argument.flatMap(workspace).map { [verb, $0] }
+        case "virtualsendid":
+            guard words.count == 3, let id = number(words[1], max: UInt64(Int32.max)), id > 0 else { return nil }
+            return workspace(words[2]).map { [verb, String(id), $0] }
         case "virtual", "virtualmove", "virtualsend":
             guard let argument else { return nil }
             // A number selects the `num` form, so `window_virtual_2` is `window_virtualnum_2` (argv.rs line 171).

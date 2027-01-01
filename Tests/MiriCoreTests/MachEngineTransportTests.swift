@@ -251,7 +251,7 @@ struct MessagePackCodecTests {
         }
 
         // Exact bytes produced by `paneru_types::types::wire::MessagePack::encode` (`rmp_serde::to_vec_named`)
-        // generated at engine revision `1d1aa0c0` (including flattened `WindowPresence`).
+        // generated at engine revision `5a444fae` (including flattened `WindowPresence`).
         #expect(PaneruWire.queryStatePayload == hexData("81a55175657279a57374617465"))
         // `{"Command": "overview"}`, with no reply to wait for.
         #expect(try PaneruWire.encodeRequest(.overview) == hexData("81a7436f6d6d616e64a86f76657276696577"))
@@ -268,7 +268,8 @@ struct MessagePackCodecTests {
             _ = try PaneruWire.decodeQueryState(rustError)
         }
 
-        let rustState = hexData(
+        // From engine revision `1d1aa0c0`, before `overview_open` and the `display_id` of a workspace.
+        let olderState = hexData(
             "81a5517565727981a5537461746584a776657273696f6e01a974696d657374616d70ce6553f100"
                 + "a661637469766587aa646973706c61795f696402b36e61746976655f776f726b73706163655f696409"
                 + "b87669727475616c5f776f726b73706163655f6e756d62657201b1666f63757365645f77696e646f775f696437"
@@ -285,22 +286,46 @@ struct MessagePackCodecTests {
                 + "a56672616d6584a178d088a17919a57769647468cd0320a6686569676874cd0258"
                 + "a6636f6c756d6e00a3726f7700a6746162626564c2ab6175746f5f666c6f617473c2"
         )
-        let directState = try PaneruWire.decodeQueryState(rustState)
-        #expect(directState.timestamp == 1_700_000_000)
-        #expect(directState.active.displayId == 2)
-        #expect(directState.active.focusedWindowId == 55)
-        #expect(directState.active.focusedBundleId == "org.miri.fixture")
-        #expect(directState.active.focusedAppName == "Fixture")
-        #expect(directState.active.focusedWindowTitle == "Win 1")
-        let window = try #require(directState.virtualWorkspaces.first?.windows.first)
-        #expect(window.windowId == 55)
-        #expect(window.displayId == 2)
-        #expect(window.focused == true)
-        #expect(window.minimized == false)
-        #expect(window.visible == true)
-        #expect(window.frame == EngineQueryState.Frame(x: -120, y: 25, width: 800, height: 600))
-        #expect(window.autoFloats == false)
-        #expect(window.manualOverride == nil)
+        // The overview is open, and desktop 2 is empty.
+        let rustState = hexData(
+            "81a5517565727981a5537461746585a776657273696f6e01a974696d657374616d70ce6553f100ad6f76657276696577"
+                + "5f6f70656ec3a661637469766587aa646973706c61795f696402b36e61746976655f776f726b73706163655f696409b8"
+                + "7669727475616c5f776f726b73706163655f6e756d62657201b1666f63757365645f77696e646f775f696437b1666f63"
+                + "757365645f62756e646c655f6964b06f72672e6d6972692e66697874757265b0666f63757365645f6170705f6e616d65"
+                + "a746697874757265b4666f63757365645f77696e646f775f7469746c65a557696e2031b27669727475616c5f776f726b"
+                + "7370616365739286a66e756d62657201b36e61746976655f776f726b73706163655f696409aa646973706c61795f6964"
+                + "02a6616374697665c3a573686f776ec3a777696e646f777391de0012a977696e646f775f696437a962756e646c655f69"
+                + "64b06f72672e6d6972692e66697874757265a86170705f6e616d65a746697874757265a57469746c65a557696e2031a4"
+                + "726f6c65a8415857696e646f77a7737562726f6c65b041585374616e6461726457696e646f77a7666f6375736564c3a7"
+                + "76697369626c65c3a8666c6f6174696e67c2a96d696e696d697a6564c2aa646973706c61795f696402a56672616d6584"
+                + "a178d088a17919a57769647468cd0320a6686569676874cd0258a6636f6c756d6e00a3726f7700a6746162626564c2ad"
+                + "636f6c756d6e5f616374697665c3ab6175746f5f666c6f617473c2ab77696474685f7368617265cb3fe0000000000000"
+                + "86a66e756d62657202b36e61746976655f776f726b73706163655f696409aa646973706c61795f696402a66163746976"
+                + "65c2a573686f776ec2a777696e646f777390"
+        )
+        for state in [olderState, rustState] {
+            let directState = try PaneruWire.decodeQueryState(state)
+            #expect(directState.timestamp == 1_700_000_000)
+            #expect(directState.active.displayId == 2)
+            #expect(directState.active.focusedWindowId == 55)
+            #expect(directState.active.focusedBundleId == "org.miri.fixture")
+            #expect(directState.active.focusedAppName == "Fixture")
+            #expect(directState.active.focusedWindowTitle == "Win 1")
+            let window = try #require(directState.virtualWorkspaces.first?.windows.first)
+            #expect(window.windowId == 55)
+            #expect(window.displayId == 2)
+            #expect(window.focused == true)
+            #expect(window.minimized == false)
+            #expect(window.visible == true)
+            #expect(window.frame == EngineQueryState.Frame(x: -120, y: 25, width: 800, height: 600))
+            #expect(window.autoFloats == false)
+            #expect(window.manualOverride == nil)
+        }
+        let desktops = try PaneruWire.decodeQueryState(rustState).virtualWorkspaces
+        #expect(desktops.map(\.number) == [1, 2])
+        #expect(desktops.map(\.nativeWorkspaceId) == [9, 9])
+        #expect(desktops.map(\.shown) == [true, false])
+        #expect(desktops.map(\.windows.count) == [1, 0])
 
         let rustFocused = hexData(
             "81ae77696e646f775f666f637573656484a977696e646f775f696437"
@@ -336,6 +361,15 @@ struct MessagePackCodecTests {
             try JSONSerialization.jsonObject(with: Data(encodedDisplay.utf8)) as? [String: Any])
         #expect(displayJSON["event"] as? String == "display_changed")
         #expect(displayJSON["display_id"] is NSNull)
+
+        // `overview_changed` with `open` true and false, which Miri does not read.
+        for hex in [
+            "81b06f766572766965775f6368616e67656481a46f70656ec3",
+            "81b06f766572766965775f6368616e67656481a46f70656ec2",
+        ] {
+            #expect(try PaneruWire.decodeSubscribeEvent(hexData(hex)) == .layoutChanged)
+            #expect(try PaneruWire.decodeCLISubscribeEvent(hexData(hex)) == nil)
+        }
     }
 
     @Test func paneruWireWindowOperationsMatchRustGoldenMessagePackBytes() throws {
