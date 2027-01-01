@@ -120,11 +120,22 @@ Mutants == {
   "shield_loses_its_clock",
   "rescue_tries_once",
   "fight_the_corner",
+  "single_unplug_keeps_desktop_2",
+  "several_unplug_joins",
+  "empty_space_stays_in_view",
+  "mac_keeps_both_spaces",
+  "one_desktop_display_loses_its_home",
+  "returning_display_keeps_folded_desktops",
+  "start_skips_placing_rows",
+  "deferred_return_never_happens",
+  "deferred_exit_space_destroyed_first",
   "save_only_on_quit"
 }
 ASSUME Mutant \in Mutants
 
-Displays == {"A", "B"}            \* A is the main display and never unplugs.
+Displays == {"A", "B"}
+Other(x) == IF x = "A" THEN "B" ELSE "A"
+StayingDisplay(t) == IF "A" \in t.plugged THEN "A" ELSE "B"
 DesktopList == <<"d1", "d2", "d3", "d4">>
 Desktops == {"d1", "d2", "d3", "d4"}
 WindowList == <<"w1", "w2", "w3">>
@@ -168,7 +179,10 @@ Instant(t) == t.world \in {"edit", "commands", "external", "departure", "display
 MaxFullScreen(t) == IF t.world = "edit" THEN 2 ELSE 1
 
 \* The display whose bar holds desktop d.
-DisplayOf(t, d) == IF d \in Range(t.bar["B"]) THEN "B" ELSE "A"
+DisplayOf(t, d) ==
+  IF d \in Range(t.bar["B"]) THEN "B"
+  ELSE IF d \in Range(t.bar["A"]) THEN "A"
+  ELSE StayingDisplay(t)
 
 \* The slot that the display really shows: a desktop, or a full-screen window.
 Slot(t, x) == IF t.space[x] = "desk" THEN t.active[x] ELSE t.space[x]
@@ -284,11 +298,65 @@ BarFrom(t, order) ==
 (* What the user expects                                                   *)
 (***************************************************************************)
 
+\* Each of the two displays has exactly one desktop (Sam's 1 January 2027 decision "A").
+\* A full-screen window is not a desktop, and a single-display world is excluded.
+SingleDesktopEach(t) ==
+  /\ t.uBar["A"] # <<>> /\ t.uBar["B"] # <<>>
+  /\ Len(DesktopsOf(t.uBar["A"])) = 1 /\ Len(DesktopsOf(t.uBar["B"])) = 1
+
+\* Display B returned while showing a full-screen Space; its desktops wait on A
+\* until the user leaves that full-screen window.
+DeferredB(t) ==
+  /\ t.world = "deferred"
+  /\ "B" \in t.plugged /\ t.space["B"] \in Windows /\ ~t.uReturned
+
+\* One desktop on each display, one display is away, and macOS merged the two Spaces.
+SingleJoined(t) ==
+  /\ SingleDesktopEach(t)
+  /\ Cardinality(t.plugged) = 1
+  /\ (t.world = "singleDisplays" => t.osMerge = "merged")
+
 \* The bar that display x must show: the slots in the user's order.
-\* While display B is gone, its slots are at the end of A's bar, also the empty desktops.
+\* While a display is gone:
+\*   - if any display has 2+ desktops, its slots are at the end of the staying bar, also empty ones;
+\*   - if each display has 1 desktop and macOS merged Spaces, there is no second desktop;
+\*   - if each display has 1 desktop, macOS kept both Spaces, and one desktop is empty,
+\*     the staying display shows the non-empty Space (`ShownSpaceCheck`).
 ExpectedBar(t, x) ==
-  IF "B" \in t.plugged THEN t.uBar[x]
-  ELSE IF x = "A" THEN t.uBar["A"] \o t.uBar["B"] ELSE <<>>
+  IF DeferredB(t) THEN
+    IF x = "A" THEN t.uBar["A"] \o DesktopsOf(t.uBar["B"])
+    ELSE SelectSeq(t.uBar["B"], LAMBDA e : e \in Windows)
+  ELSE IF t.plugged = Displays THEN t.uBar[x]
+  ELSE LET stay == StayingDisplay(t)
+           gone == Other(stay)
+       IN IF x # stay THEN <<>>
+          ELSE IF SingleJoined(t) THEN t.uBar[stay]
+          ELSE IF t.world = "singleDisplays" /\ t.osMerge = "kept"
+                  /\ t.uStrip[FirstDesktop(t.uBar[stay])] = <<>>
+                  /\ t.uStrip[FirstDesktop(t.uBar[gone])] # <<>>
+               THEN t.uBar[gone]
+          ELSE IF t.world = "singleDisplays" /\ t.osMerge = "kept"
+                  /\ t.uStrip[FirstDesktop(t.uBar[gone])] = <<>>
+               THEN t.uBar[stay]
+          ELSE t.uBar[stay] \o t.uBar[gone]
+
+\* The desktop each window belongs to now. Under SingleJoined, windows of the gone
+\* display join the single desktop in view on the staying display.
+ExpectedHome(t, w) ==
+  IF ~SingleJoined(t) THEN t.uHome[w]
+  ELSE LET stay == StayingDisplay(t)
+           dStay == FirstDesktop(t.uBar[stay])
+           dGone == FirstDesktop(t.uBar[Other(stay)])
+       IN IF t.uHome[w] = dGone THEN dStay ELSE t.uHome[w]
+
+\* The strips of each desktop now. Under SingleJoined, the gone display's windows
+\* go to the end of the staying display's strip, in their order.
+ExpectedStrip(t) ==
+  IF ~SingleJoined(t) THEN t.uStrip
+  ELSE LET stay == StayingDisplay(t)
+           dStay == FirstDesktop(t.uBar[stay])
+           dGone == FirstDesktop(t.uBar[Other(stay)])
+       IN [t.uStrip EXCEPT ![dStay] = t.uStrip[dStay] \o t.uStrip[dGone], ![dGone] = <<>>]
 
 \* The user went to a slot of display x. `uDesk` stays the desktop that a full-screen window covers.
 UserGoes(t, x, slot) ==
@@ -296,7 +364,11 @@ UserGoes(t, x, slot) ==
 
 \* The window that should have the keyboard: the one the user last chose, where the user last acted.
 ExpectedKey(t) ==
-  LET sl == t.uSlot[t.uDisp] IN IF sl \in Windows THEN sl ELSE t.uFocus[sl]
+  LET sl == t.uSlot[t.uDisp]
+  IN IF sl \in Windows THEN sl
+     ELSE IF SingleJoined(t) /\ t.uFocus[sl] = "none"
+          THEN t.uFocus[FirstDesktop(t.uBar[Other(t.uDisp)])]
+     ELSE t.uFocus[sl]
 
 \* Window w is leaving desktop d (sent away, or full screen), and is still in its strip.
 \* If it had the focus there, the neighbour on the left gets it, or else the one on the right.
@@ -316,10 +388,12 @@ Layout(t) == [bar |-> t.bar, home |-> t.home, strip |-> t.strip, active |-> t.ac
 \* What a saved layout k means for the windows that exist now, and for those in full screen now.
 \* A window that is not in k, because Miri has never seen it, belongs to the first desktop (D12).
 SavedHome(k, t) ==
-  [w \in Windows |-> IF w \in Open(t) /\ k.home[w] = "none" THEN FirstDesktop(k.bar["A"]) ELSE k.home[w]]
+  LET first == FirstDesktop(IF k.bar["A"] # <<>> THEN k.bar["A"] ELSE k.bar["B"])
+  IN [w \in Windows |-> IF w \in Open(t) /\ k.home[w] = "none" THEN first ELSE k.home[w]]
 SavedStrip(k, t) ==
-  [k.strip EXCEPT ![FirstDesktop(k.bar["A"])] =
-     @ \o SelectSeq(WindowList, LAMBDA w : w \in Open(t) /\ k.home[w] = "none")]
+  LET unseen == SelectSeq(WindowList, LAMBDA w : w \in Open(t) /\ k.home[w] = "none")
+      first == FirstDesktop(IF k.bar["A"] # <<>> THEN k.bar["A"] ELSE k.bar["B"])
+  IN IF unseen = <<>> THEN k.strip ELSE [k.strip EXCEPT ![first] = @ \o unseen]
 
 \* Each new full-screen window gets a slot directly right of its desktop.
 RECURSIVE WithSlots(_, _, _)
@@ -381,7 +455,7 @@ Base(world, apps, fs, home, barA, barB, activeA, activeB) ==
     focus |-> focus,
     view |-> [d \in Desktops |-> "v0"],
     lead |-> "A",
-    away |-> NoAway,             \* The bar and the active desktop of an unplugged display.
+    away |-> [x \in Displays |-> NoAway],    \* The bar and the active desktop of each unplugged display.
     asked |-> [w \in Windows |-> "none"],     \* A frame write that the app has not answered.
     goal |-> [x \in Displays |-> "none"],     \* A Space that Miri asked macOS for.
     \* "idle", "asking" (for a Space), "move" (windows are moving), and after a Space change
@@ -707,12 +781,19 @@ AppAnswers(w, place) ==
   /\ s.asked[w] # "none"
   /\ \/ place = s.asked[w]
      \/ place = "lift" /\ s.asked[w] = "off" /\ w = "w1" /\ s.apps = "slow" /\ s.world # "exit"
-  /\ LET own == IF s.home[w] \in Range(s.bar["B"] \o s.away.bar) THEN "B" ELSE "A"
+  /\ LET own == IF s.home[w] \in Range(s.away["A"].bar) THEN "A"
+                ELSE IF s.home[w] \in Range(s.bar["B"] \o s.away["B"].bar) THEN "B"
+                ELSE "A"
          gone == own \notin s.plugged
+         stay == StayingDisplay(s)
          wrong == Mutant = "rescue_uses_the_main_display" /\ s.engine = "stopping"
+         target == IF Running(s) THEN DisplayOf(s, s.home[w])
+                   ELSE IF gone THEN stay
+                   ELSE IF wrong THEN "A" ELSE own
+         uOwn == IF s.uHome[w] \in Range(s.uBar["B"]) THEN "B" ELSE "A"
      IN s' = [s EXCEPT !.at[w] = place, !.asked[w] = "none",
-                       !.mon[w] = IF gone \/ wrong THEN "A" ELSE own,
-                       !.pushed = IF gone THEN @ \cup {w} ELSE @ \ {w}]
+                       !.mon[w] = target,
+                       !.pushed = IF uOwn \notin s.plugged THEN @ \cup {w} ELSE @ \ {w}]
 
 \* A slow app refuses a frame write.
 AppRefuses(w) ==
@@ -748,49 +829,61 @@ Kill ==
                             !.uSlot["A"] = IF s.space["A"] = "desk" THEN k.active["A"] ELSE s.space["A"],
                             !.uFocus = [d \in Desktops |-> SavedFocus(k, s, d)]]
 
-\* What Miri does to a layout when display B is gone, and when it is back.
-\* The desktops of B wait at the end of A's bar.
-FoldB(t) ==
-  LET filled == SelectSeq(t.bar["B"], LAMBDA d : \E w \in Windows : t.home[w] = d)
-      kept == IF Mutant = "unplug_forgets_empty_desktops" THEN filled ELSE t.bar["B"]
+\* What Miri does to a layout when display `gone` leaves, when `back` returns,
+\* or when `gone` leaves at the same moment `back` returns (e.g. lid closed then
+\* unplug external and open lid). A desktop belongs to one home only.
+Fold(t, gone) ==
+  LET stay == Other(gone)
+      own == Without(t.bar[gone], Range(t.away[stay].bar))
+      filled == SelectSeq(own, LAMBDA d : \E w \in Windows : t.home[w] = d)
+      kept == IF Mutant = "unplug_forgets_empty_desktops" THEN filled ELSE own
       shown == IF Mutant = "unplugged_empty_desktop_is_hidden" THEN filled ELSE kept
-      bar == IF Mutant = "unplugged_desktops_go_first" THEN shown \o t.bar["A"] ELSE t.bar["A"] \o shown
-  IN [t EXCEPT !.away = [bar |-> kept, active |-> t.active["B"]],
-               !.bar = [x \in Displays |-> IF x = "A" THEN bar ELSE <<>>],
-               !.active["B"] = "none", !.lead = "A"]
-UnfoldB(t) ==
-  LET own == Without(t.bar["A"], Range(t.away.bar))
-  IN [t EXCEPT !.bar = [x \in Displays |-> IF x = "A" THEN own ELSE t.away.bar],
-               !.active = [x \in Displays |-> IF x = "B" THEN t.away.active
-                                              ELSE IF t.active["A"] \in Range(own) THEN t.active["A"] ELSE FirstDesktop(own)],
-               !.away = NoAway]
+      bar == IF Mutant = "unplugged_desktops_go_first" THEN shown \o t.bar[stay] ELSE t.bar[stay] \o shown
+      act == IF t.active[gone] \in Range(own) THEN t.active[gone] ELSE FirstDesktop(own)
+  IN [t EXCEPT !.away[gone] = [bar |-> kept, active |-> act],
+               !.bar = [x \in Displays |-> IF x = stay THEN bar ELSE <<>>],
+               !.active[gone] = "none", !.lead = stay]
 
-\* Display B disconnects at any moment. macOS pushes its windows onto A, visible.
-Unplug ==
-  /\ s.world = "displays" /\ "B" \in s.plugged
-  /\ LET moved == {w \in Windows : s.mon[w] = "B"}
-         t == [s EXCEPT !.plugged = {"A"}, !.uDisp = "A",
-                        !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]],
-                        !.mon = [w \in Windows |-> "A"], !.pushed = @ \cup moved]
-         f == FoldB(t)
-     IN s' = IF ~Running(s) THEN t
-             ELSE [Ask(f, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = "A" THEN "move" ELSE "idle"]]
+Unfold(t, back) ==
+  LET stay == Other(back)
+      backBar == t.away[back].bar
+      own == Without(t.bar[stay], Range(backBar))
+      stayAct == IF own = <<>> THEN "none"
+                 ELSE IF t.active[stay] \in Range(own) THEN t.active[stay] ELSE FirstDesktop(own)
+      backAct == IF backBar = <<>> THEN "none"
+                 ELSE IF t.away[back].active \in Range(backBar) THEN t.away[back].active ELSE FirstDesktop(backBar)
+  IN [t EXCEPT !.bar = [x \in Displays |-> IF x = stay THEN own ELSE backBar],
+               !.active = [x \in Displays |-> IF x = back THEN backAct ELSE stayAct],
+               !.away[back] = NoAway]
 
-\* When B is back, A cannot go on showing a desktop of B, so it shows one of its own.
-UserUnfoldsB(t) ==
-  IF t.uSlot["A"] \in Range(t.uBar["B"]) THEN UserGoes(t, "A", FirstDesktop(t.uBar["A"])) ELSE t
+\* Display `gone` leaves while `back` (which was away) returns in the same transition.
+\* Mutant `returning_display_keeps_folded_desktops` copies `back`'s folded desktops into `gone`'s home.
+SwapFold(t, gone, back) ==
+  LET ownGone == IF Mutant = "returning_display_keeps_folded_desktops" THEN t.bar[gone]
+                 ELSE Without(t.bar[gone], Range(t.away[back].bar))
+      filled == SelectSeq(ownGone, LAMBDA d : \E w \in Windows : t.home[w] = d)
+      keptGone == IF Mutant = "unplug_forgets_empty_desktops" THEN filled ELSE ownGone
+      shownGone == IF Mutant = "unplugged_empty_desktop_is_hidden" THEN filled ELSE keptGone
+      backBar == t.away[back].bar
+      newBackBar == IF Mutant = "unplugged_desktops_go_first" THEN shownGone \o backBar ELSE backBar \o shownGone
+      goneAct == IF t.active[gone] \in Range(ownGone) THEN t.active[gone] ELSE FirstDesktop(ownGone)
+      backAct == IF t.away[back].active \in Range(backBar) THEN t.away[back].active ELSE FirstDesktop(backBar)
+  IN [t EXCEPT !.away = [x \in Displays |-> IF x = gone THEN [bar |-> keptGone, active |-> goneAct] ELSE NoAway],
+               !.bar = [x \in Displays |-> IF x = back THEN newBackBar ELSE <<>>],
+               !.active = [x \in Displays |-> IF x = back THEN backAct ELSE "none"],
+               !.lead = back]
 
-\* Display B is back. Its desktops, also the empty ones, return with the one that was active (D15).
-Replug ==
-  /\ s.world = "displays" /\ "B" \notin s.plugged
-  /\ LET t == [s EXCEPT !.plugged = Displays]
-         b == UnfoldB(UserUnfoldsB(t))
-     IN s' = IF ~Running(s) THEN t
-             ELSE [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
-
-(***************************************************************************)
-(* Miri finishes its work                                                  *)
-(***************************************************************************)
+\* When a display returns, the other display cannot keep showing one of its desktops.
+UserUnfolds(t) ==
+  LET a == IF t.plugged = Displays /\ t.uSlot["A"] \in Range(t.uBar["B"])
+           THEN UserGoes(t, "A", FirstDesktop(t.uBar["A"])) ELSE t
+      b == IF t.plugged = Displays /\ a.uSlot["B"] \in Range(a.uBar["A"])
+           THEN UserGoes(a, "B", FirstDesktop(a.uBar["B"])) ELSE a
+      c == IF t.plugged = {"A"} /\ b.uSlot["B"] \in Range(b.uBar["A"])
+           THEN UserGoes(b, "B", FirstDesktop(b.uBar["B"])) ELSE b
+      d == IF t.plugged = {"B"} /\ c.uSlot["A"] \in Range(c.uBar["B"])
+           THEN UserGoes(c, "A", FirstDesktop(c.uBar["A"])) ELSE c
+  IN d
 
 \* Display x has work left: a window that belongs there, or that lies there, has a write to answer.
 Busy(t, x) ==
@@ -798,6 +891,61 @@ Busy(t, x) ==
 
 \* An ordinary switch, without a Space change, is still moving windows on display x.
 Moving(t, x) == t.phase[x] = "move" \/ (t.phase[x] = "asking" /\ Busy(t, x))
+
+IsSettled(t, x) ==
+  /\ Running(t) /\ x \in t.plugged
+  /\ t.phase[x] = "idle" /\ t.goal[x] = "none" /\ ~Busy(t, x)
+
+\* Display B disconnects at any moment in "displays".
+\* In "clamshell", either display (A or B) can disconnect, swap, or reconnect in any order.
+Unplug(gone) ==
+  /\ \/ (s.world = "displays" /\ gone = "B")
+     \/ (s.world = "clamshell" /\ s.budget > 0 /\ (~Running(s) \/ \A x \in s.plugged : IsSettled(s, x)))
+  /\ s.plugged = Displays
+  /\ LET stay == Other(gone)
+         moved == {w \in Windows : s.mon[w] = gone}
+         t == [s EXCEPT !.plugged = {stay}, !.uDisp = stay,
+                        !.budget = IF s.world = "clamshell" THEN @ - 1 ELSE @,
+                        !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]],
+                        !.mon = [w \in Windows |-> stay], !.pushed = @ \cup moved]
+         f == Fold(t, gone)
+     IN s' = IF ~Running(s) THEN t
+             ELSE [Ask(f, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = stay THEN "move" ELSE "idle"]]
+
+\* The gone display is back. Its desktops, also the empty ones, return with the one that was active (D15).
+Replug(back) ==
+  /\ \/ (s.world = "displays" /\ back = "B")
+     \/ (s.world = "clamshell" /\ s.budget > 0 /\ (~Running(s) \/ \A x \in s.plugged : IsSettled(s, x)))
+  /\ s.plugged = {Other(back)}
+  /\ LET t == [s EXCEPT !.plugged = Displays,
+                        !.budget = IF s.world = "clamshell" THEN @ - 1 ELSE @]
+         b == Unfold(UserUnfolds(t), back)
+     IN s' = IF ~Running(s) THEN t
+             ELSE [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
+
+\* Clamshell handoff: the only plugged display (`gone`) leaves as the away display (`back`) returns.
+SwapDisplays(gone) ==
+  /\ s.world = "clamshell" /\ s.budget > 0 /\ s.plugged = {gone}
+  /\ ~Running(s) \/ \A x \in s.plugged : IsSettled(s, x)
+  /\ LET back == Other(gone)
+         t == [s EXCEPT !.plugged = {back}, !.uDisp = back, !.budget = @ - 1,
+                        !.at = [w \in Windows |-> IF w \in Open(s) \ s.fs THEN "loose" ELSE s.at[w]],
+                        !.mon = [w \in Windows |-> back],
+                        !.pushed = {w \in Open(s) \ s.fs : s.uHome[w] \in Range(s.uBar[gone])}]
+         u == UserUnfolds(t)
+         b == SwapFold(u, gone, back)
+     IN s' = IF ~Running(s) THEN u
+             ELSE [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = back THEN "move" ELSE "idle"]]
+
+\* Clean stop in "clamshell" so displays can change while no engine runs before Start.
+ClamshellStop ==
+  /\ s.world = "clamshell" /\ Running(s) /\ s.budget > 0
+  /\ \A x \in s.plugged : IsSettled(s, x)
+  /\ s' = [AskAllBack(s, Windows) EXCEPT !.disk = Layout(s), !.budget = @ - 1]
+
+(***************************************************************************)
+(* Miri finishes its work                                                  *)
+(***************************************************************************)
 
 \* The selected empty strip has siblings. The OS already decided who has
 \* the key. show_active_workspace can only keep or drop the old marker.
@@ -886,12 +1034,14 @@ Save ==
 Start ==
   /\ s.engine = "stopped" /\ s.world # "switch"
   /\ LET k == s.disk
-         t0 == [s EXCEPT !.engine = "running", !.home = SavedHome(k, s), !.strip = SavedStrip(k, s), !.away = k.away, !.bar = k.bar,
-                         !.active = k.active, !.lead = "A"]
+         lead0 == StayingDisplay(s)
+         t0 == [s EXCEPT !.engine = "running", !.home = SavedHome(k, s), !.strip = SavedStrip(k, s),
+                         !.away = k.away, !.bar = k.bar, !.active = k.active, !.lead = lead0]
          saved == SavedBar(k, s)
          unknown == SelectSeq(NewFullScreen(k, s), LAMBDA w : k.home[w] = "none")
          t1 == [t0 EXCEPT !.bar["A"] =
-                  CASE Mutant = "start_drops_empty_desktops" ->
+                  IF k.bar["A"] = <<>> THEN <<>>
+                  ELSE CASE Mutant = "start_drops_empty_desktops" ->
                          SelectSeq(saved, LAMBDA e : e \in Windows \/ \E w \in Windows : k.home[w] = e)
                     [] Mutant = "start_sorts_desktops" ->
                          BarFrom(t0, SelectSeq(DesktopList, LAMBDA d : d \in Range(saved)))
@@ -911,12 +1061,21 @@ Start ==
                     THEN FirstDesktop(t1.bar[x]) ELSE k.active[x]],
                  !.focus = [d \in Desktops |-> SavedFocus(k, s, d)]]
          \* The displays can have changed while Miri was away.
-         t3 == IF "B" \notin s.plugged /\ t2.bar["B"] # <<>> THEN FoldB(t2)
-               ELSE IF "B" \in s.plugged /\ t2.bar["B"] = <<>> THEN UnfoldB(t2) ELSE t2
+         t3 == IF s.plugged = {"A"} THEN
+                 IF t2.away["A"].bar # <<>> THEN SwapFold(t2, "B", "A")
+                 ELSE IF t2.bar["B"] # <<>> THEN Fold(t2, "B") ELSE t2
+               ELSE IF s.plugged = {"B"} THEN
+                 IF t2.away["B"].bar # <<>> THEN SwapFold(t2, "A", "B")
+                 ELSE IF t2.bar["A"] # <<>> THEN Fold(t2, "A") ELSE t2
+               ELSE IF t2.away["B"].bar # <<>> THEN Unfold(t2, "B")
+               ELSE IF t2.away["A"].bar # <<>> THEN Unfold(t2, "A") ELSE t2
          t4 == IF Mutant = "start_leaves_full_screen" THEN [t3 EXCEPT !.goal["A"] = "desk"] ELSE t3
-         t5 == IF "B" \in s.plugged THEN UserUnfoldsB(t4) ELSE t4
-     IN s' = Land([Ask(t5, Windows) EXCEPT
-                     !.uDisp = "A",
+         t5 == UserUnfolds(t4)
+         place == IF Mutant = "start_skips_placing_rows" /\ s.world \in {"displays", "clamshell"}
+                  THEN {w \in Windows : s.mon[w] = DisplayOf(t5, t5.home[w])}
+                  ELSE Windows
+     IN s' = Land([Ask(t5, place) EXCEPT
+                     !.uDisp = lead0,
                      !.phase = [x \in Displays |-> IF x \in s.plugged THEN "move" ELSE "idle"]])
 
 (***************************************************************************)
@@ -941,8 +1100,9 @@ OutsideStep ==
   \/ \E w \in Windows : AppRefuses(w)
   \/ \E w \in Windows : MacMovesTheKeyboard(w)
   \/ Kill
-  \/ Unplug
-  \/ Replug
+  \/ \E x \in Displays : Unplug(x)
+  \/ \E x \in Displays : Replug(x)
+  \/ \E x \in Displays : SwapDisplays(x)
 
 Outside ==
   /\ ~s.calm /\ s.world \in {"edit", "switch", "displays"}
@@ -1375,10 +1535,297 @@ RefuseMove(w) ==
   /\ s.world = "parking" \/ (s.world = "release" /\ Running(s)) \/ (s.world = "exit" /\ w = "w1" /\ s.asked[w] = "loose")
   /\ AppRefuses(w)
 
+SingleDisplaysInit ==
+  \E b \in {
+    \* Both displays have one desktop and windows; B has two windows with w3 focused.
+    [Base("singleDisplays", "prompt", {}, Homes("d1", "d3", "d3"), <<"d1">>, <<"d3">>, "d1", "d3")
+      EXCEPT !.uFocus["d3"] = "w3", !.focus["d3"] = "w3"],
+    \* One desktop on each display, with one of them empty.
+    Base("singleDisplays", "prompt", {}, Homes("none", "none", "d3"), <<"d1">>, <<"d3">>, "d1", "d3"),
+    Base("singleDisplays", "prompt", {}, Homes("d1", "none", "none"), <<"d1">>, <<"d3">>, "d1", "d3"),
+    \* Mixed: one display has two desktops and the other has one (both directions).
+    Base("singleDisplays", "prompt", {}, Homes("d1", "none", "d3"), <<"d1", "d2">>, <<"d3">>, "d1", "d3"),
+    Base("singleDisplays", "prompt", {}, Homes("d1", "none", "d3"), <<"d1">>, <<"d3", "d4">>, "d1", "d3")
+  } :
+    s = [osMerge |-> "merged", doneSingle |-> FALSE,
+         savedSingle |-> [x \in Displays |-> [strip |-> <<>>, focus |-> "none"]]] @@ b
+
+SingleUnplug(gone, merge) ==
+  /\ s.world = "singleDisplays" /\ ~s.calm /\ s.plugged = Displays /\ ~s.doneSingle
+  /\ merge \in (IF ~SingleDesktopEach(s) THEN {"merged"}
+                ELSE IF Mutant = "mac_keeps_both_spaces" THEN {"kept"}
+                ELSE IF s.uStrip[FirstDesktop(s.uBar["A"])] = <<>> \/ s.uStrip[FirstDesktop(s.uBar["B"])] = <<>>
+                     THEN {"merged", "kept"}
+                     ELSE {"merged"})
+  /\ LET stay == Other(gone)
+         dStay == FirstDesktop(s.uBar[stay])
+         dGone == FirstDesktop(s.uBar[gone])
+         moved == {w \in Open(s) : s.mon[w] = gone}
+         t0 == [s EXCEPT !.plugged = {stay}, !.uDisp = stay, !.osMerge = merge,
+                         !.mon = [w \in Windows |-> stay], !.pushed = moved,
+                         !.savedSingle[gone] = [strip |-> s.strip[dGone], focus |-> s.focus[dGone]]]
+     IN IF SingleDesktopEach(s) THEN
+          IF merge = "merged" THEN
+            IF Mutant = "single_unplug_keeps_desktop_2" THEN
+              LET f == Fold([t0 EXCEPT !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]]], gone)
+              IN s' = [Ask(f, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = stay THEN "move" ELSE "idle"]]
+            ELSE
+              LET joinedFocus == IF t0.focus[dStay] = "none" THEN t0.focus[dGone] ELSE t0.focus[dStay]
+                  m == [t0 EXCEPT !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]],
+                                  !.bar = [x \in Displays |-> IF x = stay THEN <<dStay>> ELSE <<>>],
+                                  !.active = [x \in Displays |-> IF x = stay THEN dStay ELSE "none"],
+                                  !.home = [w \in Windows |-> IF s.home[w] = dGone THEN dStay ELSE s.home[w]],
+                                  !.strip = [s.strip EXCEPT ![dStay] = s.strip[dStay] \o s.strip[dGone], ![dGone] = <<>>],
+                                  !.focus = [s.focus EXCEPT ![dStay] = joinedFocus, ![dGone] = "none"],
+                                  !.lead = stay]
+              IN s' = [Ask(m, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = stay THEN "move" ELSE "idle"]]
+          ELSE \* merge = "kept" (software display-off; never seen on a cable unplug)
+            IF s.uStrip[dStay] = <<>> /\ s.uStrip[dGone] # <<>> THEN
+              LET u0 == UserGoes(t0, stay, dGone)
+              IN IF Mutant = "empty_space_stays_in_view" THEN
+                   s' = [u0 EXCEPT !.at = [w \in Windows |-> IF w \in moved THEN "off" ELSE s.at[w]],
+                                   !.bar = [x \in Displays |-> IF x = stay THEN <<dStay>> ELSE <<>>],
+                                   !.active = [x \in Displays |-> IF x = stay THEN dStay ELSE "none"],
+                                   !.lead = stay, !.key = "none"]
+                 ELSE
+                   LET m == [u0 EXCEPT !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]],
+                                       !.bar = [x \in Displays |-> IF x = stay THEN <<dGone>> ELSE <<>>],
+                                       !.active = [x \in Displays |-> IF x = stay THEN dGone ELSE "none"],
+                                       !.lead = stay]
+                   IN s' = [Ask(m, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = stay THEN "move" ELSE "idle"]]
+            ELSE
+              LET m == [t0 EXCEPT !.at = [w \in Windows |-> IF w \in moved THEN "off" ELSE s.at[w]],
+                                  !.bar = [x \in Displays |-> IF x = stay THEN <<dStay>> ELSE <<>>],
+                                  !.active = [x \in Displays |-> IF x = stay THEN dStay ELSE "none"],
+                                  !.lead = stay]
+              IN s' = [m EXCEPT !.key = KeyFor(m)]
+        ELSE \* One display has 2+ desktops: fold normally unless mutant joins.
+          LET t1 == [t0 EXCEPT !.at = [w \in Windows |-> IF w \in moved THEN "loose" ELSE s.at[w]]]
+          IN IF Mutant = "several_unplug_joins" THEN
+               LET m == [t1 EXCEPT !.bar = [x \in Displays |-> IF x = stay THEN s.bar[stay] ELSE <<>>],
+                                   !.active = [x \in Displays |-> IF x = stay THEN s.active[stay] ELSE "none"],
+                                   !.home = [w \in Windows |-> IF s.home[w] \in Range(s.bar[gone]) THEN s.active[stay] ELSE s.home[w]],
+                                   !.strip = Rejoin(s.strip, dGone, s.active[stay], Windows, FALSE),
+                                   !.lead = stay]
+               IN s' = [Ask(m, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = stay THEN "move" ELSE "idle"]]
+             ELSE
+               LET f == Fold(t1, gone)
+               IN s' = [Ask(f, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = stay THEN "move" ELSE "idle"]]
+
+\* While the gone display is away under SingleJoined, the user can close or move one of its windows;
+\* on replug it stays as the user left it.
+SingleCloseWhileAway ==
+  /\ s.world = "singleDisplays" /\ ~s.calm /\ SingleJoined(s) /\ IsSettled(s, StayingDisplay(s))
+  /\ LET stay == StayingDisplay(s)
+         gone == Other(stay)
+         dStay == FirstDesktop(s.uBar[stay])
+         dGone == FirstDesktop(s.uBar[gone])
+     IN /\ "w2" \in Open(s) /\ s.uHome["w2"] = dGone
+        /\ LET u0 == UserLoses(s, dGone, "w2")
+               u1 == [u0 EXCEPT !.uHome["w2"] = "none", !.uStrip[dGone] = Without(@, {"w2"})]
+               m0 == MiriLoses(u1, dStay, "w2")
+               newSavedStrip == Without(s.savedSingle[gone].strip, {"w2"})
+               newSavedFocus == IF s.savedSingle[gone].focus = "w2"
+                                THEN Neighbour(s.savedSingle[gone].strip, {"w2"}, "w2")
+                                ELSE s.savedSingle[gone].focus
+               m1 == [m0 EXCEPT !.home["w2"] = "none", !.strip[dStay] = Without(@, {"w2"}),
+                                !.savedSingle[gone] = [strip |-> newSavedStrip, focus |-> newSavedFocus]]
+           IN s' = [m1 EXCEPT !.key = KeyFor(m1)]
+
+SingleMoveWhileAway ==
+  /\ s.world = "singleDisplays" /\ ~s.calm /\ SingleJoined(s) /\ IsSettled(s, StayingDisplay(s))
+  /\ LET stay == StayingDisplay(s)
+         gone == Other(stay)
+         dStay == FirstDesktop(s.uBar[stay])
+         dGone == FirstDesktop(s.uBar[gone])
+     IN /\ "w2" \in Open(s) /\ s.uHome["w2"] = dGone /\ s.uStrip[dStay] # <<>>
+        /\ LET u0 == UserLoses(s, dGone, "w2")
+               u1 == [u0 EXCEPT !.uHome["w2"] = dStay,
+                                !.uStrip = Rejoin(@, dGone, dStay, {"w2"}, FALSE)]
+               newSavedStrip == Without(s.savedSingle[gone].strip, {"w2"})
+               newSavedFocus == IF s.savedSingle[gone].focus = "w2"
+                                THEN Neighbour(s.savedSingle[gone].strip, {"w2"}, "w2")
+                                ELSE s.savedSingle[gone].focus
+           IN s' = [u1 EXCEPT !.savedSingle[gone] = [strip |-> newSavedStrip, focus |-> newSavedFocus]]
+
+SingleReplug ==
+  /\ s.world = "singleDisplays" /\ ~s.calm /\ Cardinality(s.plugged) = 1
+  /\ LET stay == StayingDisplay(s)
+         back == Other(stay)
+         dStay == FirstDesktop(s.uBar[stay])
+         dBack == FirstDesktop(s.uBar[back])
+     IN /\ IsSettled(s, stay)
+        /\ LET t0 == [s EXCEPT !.plugged = Displays, !.doneSingle = TRUE, !.osMerge = "merged"]
+           IN IF SingleDesktopEach(s) THEN
+                LET rem == s.savedSingle[back].strip
+                    remSet == Range(rem)
+                    stayStrip == Without(s.strip[dStay], remSet)
+                    stayFocus == IF s.focus[dStay] \in remSet THEN FirstOf(stayStrip, {}) ELSE s.focus[dStay]
+                    u0 == UserGoes(UserGoes(t0, stay, dStay), back, dBack)
+                    m == [u0 EXCEPT !.bar = [x \in Displays |-> IF x = stay THEN <<dStay>> ELSE <<dBack>>],
+                                    !.active = [x \in Displays |-> IF x = stay THEN dStay ELSE dBack],
+                                    !.home = [w \in Windows |-> IF w \in remSet THEN dBack ELSE s.home[w]],
+                                    !.strip = [s.strip EXCEPT ![dStay] = stayStrip, ![dBack] = rem],
+                                    !.focus = [s.focus EXCEPT ![dStay] = stayFocus, ![dBack] = s.savedSingle[back].focus],
+                                    !.savedSingle[back] = [strip |-> <<>>, focus |-> "none"]]
+                IN s' = [Ask(m, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
+              ELSE
+                LET b == Unfold(UserUnfolds(t0), back)
+                IN s' = [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
+
+SingleDisplayStep ==
+  \/ \E gone \in Displays, merge \in {"merged", "kept"} : SingleUnplug(gone, merge)
+  \/ SingleCloseWhileAway
+  \/ SingleMoveWhileAway
+  \/ SingleReplug
+
+\* Display B has a full-screen window w2 from d3. B unplugs, replugs showing w2
+\* (with or without the keyboard), and the user then leaves w2 by swiping to
+\* desktops or exiting full screen.
+DeferredInit ==
+  LET b == Base("deferred", "prompt", {"w2"}, Homes("d1", "d3", "d3"),
+                <<"d1", "d2">>, <<"d3", "w2", "d4">>, "d1", "d3")
+  IN s = [uReturned |-> FALSE, repluggedFS |-> FALSE] @@
+         [b EXCEPT !.space = [x \in Displays |-> "desk"],
+                   !.uSlot = [x \in Displays |-> IF x = "A" THEN "d1" ELSE "d3"],
+                   !.uDesk = [x \in Displays |-> IF x = "A" THEN "d1" ELSE "d3"],
+                   !.key = "w1",
+                   !.mon["w2"] = "B"]
+
+DeferredUnplugB ==
+  /\ s.world = "deferred" /\ ~s.calm /\ s.plugged = Displays /\ ~s.repluggedFS
+  /\ LET t == [s EXCEPT !.plugged = {"A"}, !.uDisp = "A",
+                        !.at["w3"] = "loose", !.mon["w3"] = "A", !.mon["w2"] = "A",
+                        !.pushed = {"w3"}]
+         f == Fold(t, "B")
+     IN s' = [Ask(f, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = "A" THEN "move" ELSE "idle"]]
+
+DeferredReplugBInFS(getsKey) ==
+  /\ s.world = "deferred" /\ ~s.calm /\ s.plugged = {"A"} /\ ~s.repluggedFS /\ IsSettled(s, "A")
+  /\ s' = [s EXCEPT !.plugged = Displays, !.repluggedFS = TRUE, !.uReturned = FALSE,
+                    !.space["B"] = "w2", !.mon["w2"] = "B",
+                    !.uSlot["B"] = "w2", !.uDesk["B"] = "d3",
+                    !.uDisp = IF getsKey THEN "B" ELSE "A",
+                    !.lead = IF getsKey THEN "B" ELSE "A",
+                    !.key = IF getsKey THEN "w2" ELSE "w1",
+                    !.bar["A"] = <<"d1", "d2", "d3", "d4">>,
+                    !.bar["B"] = <<"w2">>,
+                    !.away["B"] = [bar |-> <<"d3", "d4">>, active |-> "d3"]]
+
+DeferredLeaveFS ==
+  /\ s.world = "deferred" /\ ~s.calm /\ s.repluggedFS /\ ~s.uReturned /\ s.space["B"] = "w2"
+  /\ Mutant # "deferred_exit_space_destroyed_first"
+  /\ LET u == UserGoes([s EXCEPT !.uReturned = TRUE, !.space["B"] = "desk"], "B", "d3")
+     IN IF Mutant = "deferred_return_never_happens" THEN s' = u
+        ELSE LET m == [u EXCEPT !.bar["A"] = <<"d1", "d2">>,
+                                !.bar["B"] = <<"d3", "w2", "d4">>,
+                                !.active["B"] = "d3",
+                                !.away["B"] = NoAway]
+             IN s' = [Ask(m, Windows) EXCEPT !.phase["B"] = "move"]
+
+\* Rare known limit from review-2c-1/delta.rs: SpaceDestroyed arrives before SpaceChanged
+\* while B's desktops are still deferred on A, so restore_exited_fullscreen activates d3 on A.
+DeferredExitFS ==
+  /\ s.world = "deferred" /\ ~s.calm /\ s.repluggedFS /\ ~s.uReturned /\ s.space["B"] = "w2"
+  /\ LET u0 == [s EXCEPT !.uReturned = TRUE, !.fs = {}, !.space["B"] = "desk",
+                         !.at["w2"] = "loose", !.mon["w2"] = "B",
+                         !.uBar["B"] = <<"d3", "d4">>, !.uFocus["d3"] = "w2"]
+         u == UserGoes(u0, "B", "d3")
+     IN IF Mutant = "deferred_exit_space_destroyed_first" THEN
+          s' = [u EXCEPT !.bar["B"] = <<>>, !.active["A"] = "d3", !.focus["d3"] = "w2"]
+        ELSE IF Mutant = "deferred_return_never_happens" THEN
+          s' = [u EXCEPT !.bar["B"] = <<>>, !.focus["d3"] = "w2"]
+        ELSE LET m == [u EXCEPT !.bar["A"] = <<"d1", "d2">>,
+                                !.bar["B"] = <<"d3", "d4">>,
+                                !.active["B"] = "d3",
+                                !.focus["d3"] = "w2",
+                                !.away["B"] = NoAway]
+             IN s' = [Ask(m, Windows) EXCEPT !.phase["B"] = "move"]
+
+DeferredStep ==
+  \/ DeferredUnplugB
+  \/ \E getsKey \in BOOLEAN : DeferredReplugBInFS(getsKey)
+  \/ DeferredLeaveFS
+  \/ DeferredExitFS
+
+ClamshellInit ==
+  s = [Base("clamshell", "prompt", {}, Homes("d1", "none", "d3"),
+            <<"d1", "d2">>, <<"d3", "d4">>, "d1", "d3") EXCEPT !.budget = 4]
+
+ClamshellStep ==
+  /\ s.world = "clamshell" /\ ~s.calm
+  /\ \/ \E x \in Displays : Unplug(x)
+     \/ \E x \in Displays : Replug(x)
+     \/ \E x \in Displays : SwapDisplays(x)
+     \/ ClamshellStop
+     \/ Start
+
+\* Start with display B away where A has two desktops and B has one desktop whose
+\* app opens late, then B replugs (in either order with the late app).
+\* Mutant `one_desktop_display_loses_its_home` models `restore/desktops.rs:256`
+\* checking per-Space `numbers.len() > 1` instead of session-wide `has_several()`.
+LateAwayInit ==
+  LET saved == Base("lateAway", "prompt", {}, Homes("d1", "none", "d3"),
+                    <<"d1", "d2">>, <<"d3">>, "d1", "d3")
+      b == Base("lateAway", "prompt", {}, Homes("d1", "none", "none"),
+                <<"d1", "d2">>, <<"d3">>, "d1", "d3")
+  IN s = [lateOpen |-> FALSE] @@
+         [b EXCEPT !.engine = "stopped",
+                   !.plugged = {"A"},
+                   !.uDisp = "A",
+                   !.disk = Layout(saved),
+                   !.at = [w \in Windows |-> IF w = "w1" THEN "loose" ELSE "off"],
+                   !.mon = [w \in Windows |-> "A"],
+                   !.bar = [x \in Displays |-> IF x = "A" THEN <<"d1", "d2">> ELSE <<>>],
+                   !.active = [x \in Displays |-> IF x = "A" THEN "d1" ELSE "none"]]
+
+LateAwayStart ==
+  /\ s.world = "lateAway" /\ s.engine = "stopped" /\ ~s.calm
+  /\ LET lost == Mutant = "one_desktop_display_loses_its_home"
+         m == [s EXCEPT !.engine = "running",
+                        !.bar["A"] = IF lost THEN <<"d1", "d2">> ELSE <<"d1", "d2", "d3">>,
+                        !.bar["B"] = <<>>,
+                        !.active = [x \in Displays |-> IF x = "A" THEN "d1" ELSE "none"],
+                        !.away["B"] = IF lost THEN NoAway ELSE [bar |-> <<"d3">>, active |-> "d3"],
+                        !.lead = "A"]
+     IN s' = [Ask(m, Windows) EXCEPT !.phase = [x \in Displays |-> IF x = "A" THEN "move" ELSE "idle"]]
+
+LateAppOpens ==
+  /\ s.world = "lateAway" /\ Running(s) /\ ~s.calm /\ ~s.lateOpen
+  /\ \A x \in s.plugged : IsSettled(s, x)
+  /\ LET lost == Mutant = "one_desktop_display_loses_its_home"
+         u == [s EXCEPT !.lateOpen = TRUE,
+                        !.uHome["w3"] = "d3", !.uStrip["d3"] = <<"w3">>, !.uFocus["d3"] = "w3"]
+         \* In `one_desktop_display_loses_its_home`, pass 2 creates d3 on A with no folded home for B.
+         barA == IF lost /\ "d3" \notin Range(s.bar["A"]) /\ "d3" \notin Range(s.bar["B"])
+                 THEN Append(s.bar["A"], "d3") ELSE s.bar["A"]
+         on == IF "d3" \in Range(s.bar["B"]) THEN "B" ELSE "A"
+         m == [u EXCEPT !.bar["A"] = barA,
+                        !.home["w3"] = "d3", !.strip["d3"] = <<"w3">>, !.focus["d3"] = "w3",
+                        !.at["w3"] = "loose", !.mon["w3"] = on,
+                        !.pushed = IF "B" \notin s.plugged THEN {"w3"} ELSE {}]
+     IN s' = [Ask(m, {"w3"}) EXCEPT !.phase[on] = "move"]
+
+LateAwayReplug ==
+  /\ s.world = "lateAway" /\ Running(s) /\ ~s.calm /\ s.plugged = {"A"} /\ IsSettled(s, "A")
+  /\ LET t0 == [s EXCEPT !.plugged = Displays]
+         b == IF s.away["B"].bar = <<>> THEN t0 ELSE Unfold(UserUnfolds(t0), "B")
+     IN s' = [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
+
+LateAwayStep ==
+  \/ LateAwayStart
+  \/ LateAppOpens
+  \/ LateAwayReplug
+
 \* Explore all worlds together in the reference and every original mutant.
 \* Replay each new fault only where its source branch runs.
 Init ==
-  CASE Mutant \in {"follow_saves_centre", "empty_heir_resets_view"} -> CommandInit
+  CASE Mutant \in {"single_unplug_keeps_desktop_2", "several_unplug_joins",
+                   "empty_space_stays_in_view", "mac_keeps_both_spaces"} -> SingleDisplaysInit
+    [] Mutant = "one_desktop_display_loses_its_home" -> LateAwayInit
+    [] Mutant \in {"returning_display_keeps_folded_desktops", "start_skips_placing_rows"} -> ClamshellInit
+    [] Mutant \in {"deferred_return_never_happens", "deferred_exit_space_destroyed_first"} -> DeferredInit
+    [] Mutant \in {"follow_saves_centre", "empty_heir_resets_view"} -> CommandInit
     [] Mutant \in {"incoming_focus_overwrites_source","missed_departure"} -> ExternalInit
     [] Mutant = "return_loses_keyboard" -> NativeInit
     [] Mutant = "late_video_takes_keyboard" -> VisitInit
@@ -1395,7 +1842,8 @@ Init ==
     [] Mutant \in {"rival_runs_out_of_time", "rival_moves_every_window", "rival_skips_cleanup", "rival_during_startup"} -> RivalInit
     [] Mutant \in {"park_after_last_look", "rescue_runs_out_of_time", "rescue_misses_frame",
                    "clash_exhausts_retries"} -> ExitInit
-    [] OTHER -> PlanInit \/ CommandInit \/ FocusInit \/ ParkingInit \/ ExitInit \/ RivalInit
+    [] OTHER -> PlanInit \/ SingleDisplaysInit \/ DeferredInit \/ ClamshellInit \/ LateAwayInit
+                \/ CommandInit \/ FocusInit \/ ParkingInit \/ ExitInit \/ RivalInit
                 \/ ExternalInit \/ DepartureInit \/ DisplayFocusInit \/ SpaceFocusInit \/ ReleaseInit \/ NativeInit
                 \/ VisitInit \/ PositionsInit \/ SpaceWaitInit
 
@@ -1413,6 +1861,10 @@ Next ==
   \/ Outside
   \/ AllGoesCalm
   \/ Work
+  \/ SingleDisplayStep
+  \/ DeferredStep
+  \/ ClamshellStep
+  \/ LateAwayStep
   \/ BeginRival
   \/ NativeStep
   \/ FollowOrClose
@@ -1463,12 +1915,12 @@ OnScreenQueryExcludesHidden ==
 NoHiddenWindowShows ==
   (Running(s) /\ s.apps = "prompt") =>
     \A x \in s.plugged : ~Moving(s, x) =>
-      \A w \in Seen(x) : s.uHome[w] = s.uDesk[x]
+      \A w \in Seen(x) : ExpectedHome(s, w) = s.uDesk[x]
 
 \* D1, D9: the current desktop shows all its windows, at the scroll position the user left.
 TheDesktopIsAsYouLeftIt ==
   s.apps = "prompt" => \A x \in Displays : (Settled(x) /\ s.uSlot[x] \in Desktops) =>
-    \A w \in Open(s) \ s.fs : s.uHome[w] = s.uSlot[x] =>
+    \A w \in Open(s) \ s.fs : ExpectedHome(s, w) = s.uSlot[x] =>
       s.at[w] = s.uView[s.uSlot[x]] /\ s.mon[w] = x
 
 \* D1, D3, D5: the keyboard is on the column the user left there, on the full-screen window
@@ -1500,9 +1952,9 @@ EachDisplayShowsItsSlot ==
 \* full-screen window. That slot opens directly right of its desktop, and one that Miri has never seen
 \* opens right of the first desktop. After that it moves only when the user drags it, also over a restart.
 FullScreenSlotsStayWhereYouPutThem ==
-  Running(s) => \A x \in Displays :
-    /\ {e \in Range(s.bar[x]) : e \in Windows} = IF x = "A" THEN s.fs ELSE {}
-    /\ s.bar[x] = ExpectedBar(s, x)
+  Running(s) =>
+    /\ UNION {{e \in Range(s.bar[x]) : e \in Windows} : x \in Displays} = s.fs
+    /\ \A x \in Displays : s.bar[x] = ExpectedBar(s, x)
 
 \* D12, D15: a desktop exists until the user closes it, also when it is empty,
 \* and also in the bar of the other display while its own is gone.
@@ -1523,9 +1975,9 @@ DesktopsKeepTheUsersOrder ==
 EveryWindowIsOnItsDesktop ==
   Running(s) =>
     /\ \A w \in Open(s) :
-         /\ s.home[w] = s.uHome[w]
+         /\ s.home[w] = ExpectedHome(s, w)
          /\ \E x \in s.plugged : s.home[w] \in Range(s.bar[x])
-    /\ s.strip = s.uStrip
+    /\ s.strip = ExpectedStrip(s)
 
 \* Check even a request to move w2, before the app can answer it.
 RivalMovesOnlyParked ==
@@ -1549,8 +2001,8 @@ StoppedMeansEverythingIsBack ==
 TheScreenIsRight ==
   Running(s) => \A x \in s.plugged :
     /\ Settled(x) /\ ~s.cover[x] /\ Slot(s, x) = s.uSlot[x]
-    /\ \A w \in Seen(x) : s.uHome[w] = s.uDesk[x]
-    /\ s.uSlot[x] \in Desktops => \A w \in Open(s) \ s.fs : s.uHome[w] = s.uSlot[x] =>
+    /\ \A w \in Seen(x) : ExpectedHome(s, w) = s.uDesk[x]
+    /\ s.uSlot[x] \in Desktops => \A w \in Open(s) \ s.fs : ExpectedHome(s, w) = s.uSlot[x] =>
          w \in Seen(x) /\ s.at[w] = s.uView[s.uSlot[x]]
 TheScreenBecomesRight == <>[](s.calm => TheScreenIsRight)
 
