@@ -38,6 +38,8 @@ public enum EngineState: Equatable, Sendable {
     var pid: Int32 { get }
     /// Asks the engine to exit so its cleanup runs.
     func interrupt()
+    /// Asks the engine to bring back the windows of hidden desktops, to move nothing else, and to exit.
+    func returnHiddenWindows()
     func kill()
 }
 
@@ -77,6 +79,7 @@ public enum EngineState: Equatable, Sendable {
     private let launcher: any EngineLauncher
     private let recoverWindows: () -> Void
     private let resetBrightness: () -> Void
+    private let canReturnHiddenWindows: () -> Bool
     public var shouldStart: () -> Bool
     private var process: (any EngineProcess)?
     private var policy = CrashPolicy()
@@ -87,6 +90,8 @@ public enum EngineState: Equatable, Sendable {
     private var stopRequested = false
     private var skipRecoveryOnExit = false
     public var isStopping: Bool { process != nil && stopRequested }
+    /// The engine is ending for another window manager.
+    public var isYielding: Bool { process != nil && skipRecoveryOnExit }
     private var activeStopDeadline: ContinuousClock.Instant?
     private var pendingKill: Task<Void, Never>?
     private var stopCompletions: [() -> Void] = []
@@ -101,6 +106,7 @@ public enum EngineState: Equatable, Sendable {
         launcher: any EngineLauncher,
         recoverWindows: @escaping () -> Void,
         resetBrightness: @escaping () -> Void = {},
+        canReturnHiddenWindows: @escaping () -> Bool = { false },
         shouldStart: @escaping () -> Bool = { true },
         now: @escaping () -> Date = Date.init,
         monotonicNow: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
@@ -109,6 +115,7 @@ public enum EngineState: Equatable, Sendable {
         self.launcher = launcher
         self.recoverWindows = recoverWindows
         self.resetBrightness = resetBrightness
+        self.canReturnHiddenWindows = canReturnHiddenWindows
         self.shouldStart = shouldStart
         self.now = now
         self.monotonicNow = monotonicNow
@@ -135,10 +142,12 @@ public enum EngineState: Equatable, Sendable {
         }
     }
 
-    /// Starts the engine after the user asks, resetting the crash count.
+    /// Starts the engine after the user asks, resetting the crash count. While `isYielding`, it starts nothing, so
+    /// that no engine runs beside the other window manager.
     public func restartManually() {
         policy.reset()
         permissionRevokedPolicy.reset()
+        guard !isYielding else { return }
         if process != nil {
             stop()
             restartAfterStop = true
@@ -147,8 +156,10 @@ public enum EngineState: Equatable, Sendable {
         }
     }
 
-    /// Asks the engine to exit, kills it after a timeout, then recovers windows unless `recoverWindows` is `false`
-    /// (for example when yielding to a competing window manager). `completion` runs once it has exited.
+    /// Asks the engine to exit, kills it after a timeout, then recovers windows. `completion` runs once it has exited.
+    ///
+    /// With `recoverWindows: false`, it yields to another window manager and recovers nothing. The engine gets at most
+    /// `revocationStopTimeout` to bring back the windows of hidden desktops, and no time when it has none to bring back.
     public func stop(
         timeout: Duration = EngineSupervisor.stopTimeout,
         recoverWindows shouldRecover: Bool = true,
@@ -163,15 +174,19 @@ public enum EngineState: Equatable, Sendable {
             return
         }
         let alreadyStopping = stopRequested
+        let alreadyYielding = isYielding
         stopRequested = true
         if let completion { stopCompletions.append(completion) }
         if !shouldRecover {
             skipRecoveryOnExit = true
-            running.kill()
+            if !alreadyYielding {
+                if canReturnHiddenWindows() { running.returnHiddenWindows() } else { running.kill() }
+            }
         } else if !alreadyStopping {
             running.interrupt()
         }
-        let newDeadline = monotonicNow().advanced(by: timeout)
+        let limit = shouldRecover ? timeout : min(timeout, Self.revocationStopTimeout)
+        let newDeadline = monotonicNow().advanced(by: limit)
         guard !alreadyStopping || activeStopDeadline.map({ newDeadline < $0 }) == true else { return }
         activeStopDeadline = newDeadline
         pendingKill?.cancel()
