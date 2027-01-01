@@ -19,6 +19,11 @@ MODEL = ROOT / "verification" / "engine-lifecycle"
 SPEC = MODEL / "EngineLifecycle.tla"
 
 INVARIANTS = [
+    "RivalStopBounded",
+    "RivalGoneAtDeadline",
+    "RivalSkipsRecovery",
+    "RivalNeverRestarts",
+    "RivalShowsNotice",
     "StopStands",
     "LicenseStands",
     "TrustStands",
@@ -45,6 +50,13 @@ PROPERTIES = [
 ]
 # Each mutant changes one step of the model the way a plausible code change would, and must break its rule.
 MUTANTS = {
+    "rival_never_kills": "RivalGoneAtDeadline",
+    "rival_defers_recovery": "RivalSkipsRecovery",
+    "rival_waits_without_bound": "RivalStopBounded",
+    "rival_waits_when_empty": "RivalStopBounded",
+    "rival_recovers_every_window": "RivalSkipsRecovery",
+    "rival_restarts": "RivalNeverRestarts",
+    "rival_omits_notice": "RivalShowsNotice",
     "restart_without_waiting": "OneEngine",
     "stop_reports_stopped_early": "StoppedMeansNoEngine",
     "no_kill_timer": "QuitFinishes",
@@ -192,6 +204,13 @@ FIELDS = [
     "leaseCheckPending",
     "recoveryPending",
     "monitorMode",
+    "rival",
+    "parked",
+    "skipRecovery",
+    "generalRecoveryAfterRival",
+    "survivedRivalDeadline",
+    "missedRivalNotice",
+    "restartArmed",
     "stopDeadline",
     "stopUntightened",
     "polling",

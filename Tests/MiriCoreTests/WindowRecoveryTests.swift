@@ -40,6 +40,30 @@ struct WindowRecoveryTests {
         #expect(target == CGRect(x: 72, y: 69, width: 1296, height: 787))
     }
 
+    @Test func findsWindowsThatMayBelongToAHiddenDesktop() {
+        func mayHaveHidden(_ window: CGRect, on displays: [WindowRecovery.Display]) -> Bool {
+            WindowRecovery.mayHaveHiddenWindows(among: [window], displays: displays)
+        }
+        let inView = CGRect(x: 100, y: 25, width: 1000, height: 875)
+        let inCorner = CGRect(x: 1430, y: 868, width: 1000, height: 875)
+        let atTheSide = CGRect(x: 1430, y: 25, width: 1000, height: 875)
+        #expect(!mayHaveHidden(inView, on: [laptop]))
+        #expect(mayHaveHidden(inCorner, on: [laptop]))
+        #expect(!mayHaveHidden(atTheSide, on: [laptop]))
+        #expect(WindowRecovery.mayHaveHiddenWindows(among: [inView, inCorner], displays: [laptop]))
+        #expect(!WindowRecovery.mayHaveHiddenWindows(among: [], displays: [laptop]))
+
+        // A display below takes both corners, so the engine parks the window at the side.
+        let below = WindowRecovery.Display(CGRect(x: -500, y: 900, width: 2560, height: 1440), menuBar: 25)
+        #expect(mayHaveHidden(atTheSide, on: [laptop, below]))
+        #expect(!mayHaveHidden(inView, on: [laptop, below]))
+        #expect(!mayHaveHidden(CGRect(x: 0, y: 925, width: 1000, height: 1400), on: [laptop, below]))
+
+        // What cannot be read counts as hidden.
+        #expect(WindowRecovery.mayHaveHiddenWindows(among: nil, displays: [laptop]))
+        #expect(WindowRecovery.mayHaveHiddenWindows(among: [], displays: []))
+    }
+
     @Test func ignoresEmptyInput() {
         #expect(
             WindowRecovery.target(
@@ -162,6 +186,31 @@ struct WindowRecoveryTests {
         #expect(
             WindowRecovery.shouldRecoverOnLaunch(
                 stoppedOrphans: true, hadInterruptedSession: true, hasCompetingManager: true))
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func looksAgainAfterFullScreenOnlyWhileNothingElseManagesWindows(missed: Bool, engineIsRunning: Bool) {
+        for isQuitting in [false, true] {
+            for hasCompetingManager in [false, true] {
+                #expect(
+                    WindowRecovery.shouldLookAgain(
+                        missedWindowsBehindFullScreen: missed, engineIsRunning: engineIsRunning,
+                        isQuitting: isQuitting, hasCompetingManager: hasCompetingManager)
+                        == (missed && !engineIsRunning && !isQuitting && !hasCompetingManager))
+            }
+        }
+    }
+
+    @Test func looksForACompetingManagerOnlyAfterItMissedWindows() {
+        var asked = false
+        func hasCompetingManager() -> Bool {
+            asked = true
+            return false
+        }
+        _ = WindowRecovery.shouldLookAgain(
+            missedWindowsBehindFullScreen: false, engineIsRunning: false, isQuitting: false,
+            hasCompetingManager: hasCompetingManager())
+        #expect(!asked)
     }
 }
 

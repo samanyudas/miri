@@ -34,6 +34,29 @@ public enum WindowRecovery {
     /// Recovered windows are at most this fraction of the visible display area, like the engine's own exit cleanup.
     static let maximumFraction = 0.9
 
+    /// The engine asks for 10 points of a hidden desktop's window to stay on its display, and macOS keeps up to 32.
+    static let hiddenWindowSliver: CGFloat = 40
+
+    /// Whether one of these windows may belong to a hidden desktop, judged by its place alone. A window of the shown
+    /// desktop can lie at the same place, so `true` is a guess and `false` is certain.
+    /// - Parameter windows: The frames of all windows, or `nil` when they could not be read.
+    public static func mayHaveHiddenWindows(among windows: [CGRect]?, displays: [Display]) -> Bool {
+        guard let windows, !displays.isEmpty else { return true }
+        let frames = displays.map(\.frame)
+        return frames.contains { display in
+            // With a display below, the engine can park a window at a side edge, as it does with the columns out of view.
+            let hasDisplayBelow = frames.contains {
+                abs($0.minY - display.maxY) <= 1 && $0.minX < display.maxX && $0.maxX > display.minX
+            }
+            return windows.contains { window in
+                let shown = window.intersection(display)
+                guard !shown.isEmpty else { return false }
+                return window.minY >= display.maxY - hiddenWindowSliver
+                    || (hasDisplayBelow && shown.width <= hiddenWindowSliver)
+            }
+        }
+    }
+
     /// Returns the frame a window should move to, or `nil` when it is already reachable.
     /// - Parameters:
     ///   - window: The window's current frame.
@@ -107,6 +130,17 @@ public enum WindowRecovery {
         stoppedOrphans: Bool, hadInterruptedSession: Bool, hasCompetingManager: Bool
     ) -> Bool {
         stoppedOrphans || (hadInterruptedSession && !hasCompetingManager)
+    }
+
+    /// Returns whether Miri should run window recovery again when a display shows another Space.
+    ///
+    /// Accessibility does not list the windows behind a full-screen window, so a recovery at that time misses them. An
+    /// engine that runs brings them back itself.
+    public static func shouldLookAgain(
+        missedWindowsBehindFullScreen: Bool, engineIsRunning: Bool, isQuitting: Bool,
+        hasCompetingManager: @autoclosure () -> Bool
+    ) -> Bool {
+        missedWindowsBehindFullScreen && !engineIsRunning && !isQuitting && !hasCompetingManager()
     }
 
     private static func unionArea(of rect: CGRect, on displays: [CGRect]) -> Double {
