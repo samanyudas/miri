@@ -44,6 +44,8 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Menu bar popover with VoiceOver** ([#859](https://github.com/samanyudas/miri/pull/859))
+  A press from VoiceOver or another accessibility tool on Miri's menu bar icon now opens and closes the popover.
 - **Windows return to their own display after a crash** ([#857](https://github.com/samanyudas/miri/pull/857))
   When the window engine stops unexpectedly, Miri now returns a stranded window to the display it was on, and asks slow apps again for up to one second.
 - **Three-finger and four-finger swipes stay apart** ([#856](https://github.com/samanyudas/miri/pull/856))
