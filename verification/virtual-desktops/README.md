@@ -1,7 +1,7 @@
 # Desktops in one ordinary Space
 
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-This review covers Paneru `d978feb8` and Miri `4635a224`.
+This review covers Paneru `73da1e3b` and Miri `1e16e477`.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
 The final changes address all six findings from the first review.
 The regression mutants preserve the old failures separately from nine remaining counterexamples.
@@ -48,7 +48,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
 ### Selection and membership
 
 - `Base`, `Slot`, `DisplayOf`, `WindowsOn`
-  `ecs/workspace.rs:1196-1215,1276-1295,1524ff` distinguishes one active workspace from the selected strip of each native Space.
+  `ecs/workspace.rs:1196-1215,1276-1295,1549ff` distinguishes one active workspace from the selected strip of each native Space.
   Duplicate entities for the same Space and index coalesce.
   `ecs/display.rs:1155-1226` compacts indices without changing desktop order.
 - `Outside`, `SwitchTo`, `UserGoes`
@@ -83,7 +83,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   The model retains the first survivor of this order for individual columns.
   An incoming focus on another strip cannot replace that survivor.
 - `ShowDesktop`, `Scroll`, `ParkSwipedStrip`, `ReturnToSwipedStrip`, `CancelAfterReturn`
-  `ecs/workspace.rs:1306-1380,1433-1515` saves the destination of a swipe, reposition or slide, otherwise the current origin.
+  `ecs/workspace.rs:1334-1400,1460-1544` saves the destination of a swipe, reposition or slide, otherwise the current origin.
   It saves the seen window and its horizontal position once, then removes motion.
   An arriving, inherited or displaced focus gets the minimum correction to bring it into view and a follow-up snap.
   An unchanged focus keeps the saved origin even if the user scrolled it away.
@@ -91,15 +91,17 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   `SwipeSettle.TwoStripPark` also tests an unrelated note.
 - `FocusDisplay`, `CommandsFollowTheKeyboard`
   `commands/display.rs:458-493` changes display.
-  `ecs/workspace.rs:1418-1432` clears focus on a switch to an empty strip.
-  When an already selected empty strip with siblings becomes active, it removes a marker whose frame centre is on another display.
-  An in-view float can keep focus.
-- `SpaceFocusInit`, `FinishMove`, `CommandsFollowTheKeyboard`
-  The OS has taken the keyboard from a tiled window on a different Space of this display.
-  The already selected strip is empty and has no visible floating window.
-  The settled command target must be empty even if the old frame centre lies on this display.
-  The model checks the marker explicitly because the OS key alone already looks correct.
-  `ecs/maximize.rs:202-215` consumes the marker.
+  `ecs/workspace.rs:1447-1448` clears focus on a switch to an empty strip.
+- `SpaceFocusInit`, `FinishMove`, `EmptyStripTarget`, `CommandsFollowTheKeyboard`
+  When an already selected empty strip with siblings becomes active, `ecs/workspace.rs:1431-1458` clears the command target if any strip contains the old window.
+  A float keeps focus only if its centre is on this display and macOS lists it in the active Space (`ecs/workspace.rs:1312-1329`).
+  A missing frame or failed lookup clears the marker.
+  `manager.rs:665-667,1057-1103` asks for Space membership including minimized windows.
+  The check assumes a previously focused float with a readable frame and a current listing.
+  It does not test a simultaneous minimize or an unavailable WindowServer sample.
+  The model gives the keyboard to the visible float alone and checks the marker separately because `ecs/maximize.rs:202-215` consumes it.
+  The other cases cover a tile or float on another Space of this display and a listed float centred on the other display.
+  Paneru's `tests/suite/desktop_focus.rs:607-672` exercises both kinds of window on another Space and the visible float.
 - `InvisibleHelper`, `LostWindow`
   `ecs.rs:848-854`, `ecs/triggers/spawn.rs:769-798` and `ecs/triggers.rs:517-591` exclude a float that opened unordered and is still unordered when any strip has a nonzero index.
   The marker alone does not exclude an ordered window and a failed ordering query is not proof of invisibility.
@@ -242,7 +244,7 @@ An ordinary switch or a successful read is the control unless indicated.
   A missing list keeps it trying.
   This requires only a temporarily busy app during crash recovery.
 
-Five more mutants check the changes since that review.
+Eight more mutants check the changes since that review.
 
 - `forget_park_on_request` breaks `ParkedUntilSeen` by clearing the mark at the request while the actual frame remains in the corner.
 - `return_loses_keyboard` breaks `KeyboardIsWhereTheUserIs` by returning w2 to d1 but focusing w1 instead.
@@ -252,8 +254,12 @@ Five more mutants check the changes since that review.
   At 0 a tiled window on Space B has the keyboard.
   Return to empty d2 on Space A of the same display.
   At the next settled frame, maximize still acts on B if the old marker survives.
-  At `d978feb8`, `ecs/workspace.rs:1419-1432` checks only the frame centre and `ecs/maximize.rs:202-215` consumes that marker.
-  This needs a second Space and no unusual timing.
+  The old check used only the frame centre, so a second Space was sufficient.
+  `ecs/workspace.rs:1435-1458` now drops that marker.
+- `float_ignores_space` keeps the target of a float whose centre is here but whose Space is hidden.
+- `float_ignores_display` keeps the target of a listed float centred on the other display.
+- `empty_strip_drops_visible_float` discards the target even though macOS left the key on a float in view.
+  All three float mutants break `CommandsFollowTheKeyboard`.
 
 ## Other counterexamples
 

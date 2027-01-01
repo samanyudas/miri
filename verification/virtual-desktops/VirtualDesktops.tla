@@ -33,7 +33,7 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 CONSTANT Mutant
 \* "none" checks every rule including the reference paths in the small
 \* ordinary-Space worlds below. Each named replay enables just one code gap.
-\* See README.md for the reverse map to d978feb8 and Swift 4635a224.
+\* See README.md for the reverse map to 73da1e3b and Miri 1e16e477.
 
 Mutants == {
   "none",
@@ -48,6 +48,9 @@ Mutants == {
   "hidden_close_keeps_old_view",
   "empty_display_keeps_command_target",
   "same_display_keeps_other_space_target",
+  "float_ignores_space",
+  "float_ignores_display",
+  "empty_strip_drops_visible_float",
   "close_stops_retry",
   "float_loses_park",
   "minimized_exit_checks_selection",
@@ -773,14 +776,24 @@ Busy(t, x) ==
 \* An ordinary switch, without a Space change, is still moving windows on display x.
 Moving(t, x) == t.phase[x] = "move" \/ (t.phase[x] = "asking" /\ Busy(t, x))
 
+\* The selected empty strip has siblings. The OS already decided who has
+\* the key. show_active_workspace can only keep or drop the old marker.
+EmptyStripTarget(t) ==
+  LET here == t.mon["w2"] = "A"
+      keep == IF Mutant = "same_display_keeps_other_space_target" THEN here
+              ELSE ~t.tiled /\ (here \/ Mutant = "float_ignores_display")
+                   /\ (t.listed \/ Mutant = "float_ignores_space")
+                   /\ Mutant # "empty_strip_drops_visible_float"
+  IN IF keep THEN t.commandTarget ELSE "none"
+
 \* All windows of a switch have answered: the switch is over.
 \* Miri gives the keyboard to the window that the user left there.
 FinishMove(x) ==
   /\ Running(s) /\ s.phase[x] \in {"move", "late"} /\ ~Busy(s, x)
   /\ LET t == [s EXCEPT !.phase[x] = "idle"]
-         landed == IF s.lead = x THEN [t EXCEPT !.key = KeyFor(t)] ELSE t
-     IN s' = IF s.world = "spaceFocus" /\ Mutant # "same_display_keeps_other_space_target"
-             THEN [landed EXCEPT !.commandTarget = "none"] ELSE landed
+     IN s' = IF s.world = "spaceFocus"
+             THEN [t EXCEPT !.commandTarget = EmptyStripTarget(t)]
+             ELSE IF s.lead = x THEN [t EXCEPT !.key = KeyFor(t)] ELSE t
 
 \* The clock after a Space change: +48 ms, then the check at +80 ms (D11).
 \* The check looks at where each window really is.
@@ -1013,14 +1026,19 @@ FocusDisplay(x) ==
                        !.commandTarget = IF x = "A" /\ Mutant = "empty_display_keeps_command_target"
                                          THEN @ ELSE KeyFor(t)]
 
-\* macOS has just reactivated the Space containing empty d2. It took
-\* the key from w2, a tile on another Space of this same display. Its
-\* centre is still inside display A. FinishMove samples the marker after
-\* show_active_workspace. No floating window is in view in this case.
+\* macOS reactivates empty d2. w2 is outside its strips. Only the
+\* visible float still has the key. Keep the expected owner independent
+\* of the engine's tests of strip membership, frame and Space listing.
 SpaceFocusInit ==
-  LET t == Base("spaceFocus", "prompt", {}, Homes("d1","none","none"),
-                <<"d1","d2">>, <<>>, "d2", "none")
-  IN s = [commandTarget |-> "w2"] @@ [t EXCEPT !.phase["A"] = "move"]
+  \E old \in {"otherSpaceTile","otherSpaceFloat","otherDisplayFloat","visibleFloat"} :
+    LET other == old = "otherDisplayFloat"
+        t == Base("spaceFocus", "prompt", {}, Homes("d1","none","none"),
+                  <<"d1","d2">>, IF other THEN <<"d3">> ELSE <<>>, "d2", IF other THEN "d3" ELSE "none")
+        owner == IF old = "visibleFloat" THEN "w2" ELSE "none"
+    IN s = [commandTarget |-> "w2", tiled |-> old = "otherSpaceTile",
+            listed |-> old \in {"otherDisplayFloat","visibleFloat"}] @@
+           [t EXCEPT !.phase["A"] = "move", !.key = owner, !.uFocus["d2"] = owner,
+                     !.mon["w2"] = IF other THEN "B" ELSE "A"]
 
 \* An input helper opens unordered and is still unordered at its focus
 \* report. With multiple desktops the marker must stay where it was.
@@ -1252,7 +1270,8 @@ Init ==
   CASE Mutant \in {"follow_saves_centre", "empty_heir_resets_view"} -> CommandInit
     [] Mutant \in {"incoming_focus_overwrites_source","missed_departure"} -> ExternalInit
     [] Mutant = "return_loses_keyboard" -> NativeInit
-    [] Mutant = "same_display_keeps_other_space_target" -> SpaceFocusInit
+    [] Mutant \in {"same_display_keeps_other_space_target","float_ignores_space",
+                   "float_ignores_display","empty_strip_drops_visible_float"} -> SpaceFocusInit
     [] Mutant = "hidden_close_keeps_old_view" -> DepartureInit
     [] Mutant \in {"empty_display_keeps_command_target","invisible_helper_takes_focus"} -> DisplayFocusInit
     [] Mutant \in {"close_stops_retry", "float_loses_park", "minimized_exit_checks_selection",
