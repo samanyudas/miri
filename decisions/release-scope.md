@@ -98,6 +98,9 @@ A successful manual restart resets the count.
 
 Miri refuses to start window management while a competing window manager runs, including standalone Paneru.
 It names the tool to quit and leaves that tool's configuration untouched.
+When a competing window manager starts while Miri manages windows, Miri brings back the windows of hidden desktops, moves no other window, and stops within about one second.
+With no hidden window, it stops at once.
+Sam decided this on 1 January 2027.
 Miri also refuses to start while **Displays have separate Spaces** is off, because [ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md) depends on it.
 Miri explains that changing this setting requires logging out.
 

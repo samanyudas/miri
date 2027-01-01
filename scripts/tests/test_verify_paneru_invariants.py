@@ -77,15 +77,17 @@ s = [ writerAlive |-> FALSE,
             return "breaks", f"Invariant {rule} is violated."
 
         results = verify.check_all_models("java", "jar", runner=fake_runner, single_runner=fake_single)
-        expected_combined = sum(1 for cfg in verify.MODELS.values() if not cfg["findings_on_none"]) + sum(
+        expected_combined = len(verify.MODELS) + sum(
             1 for cfg in verify.MODELS.values() for _, mode in cfg["mutants"] if mode == "all_hold"
         )
         self.assertEqual(len(combined_calls), expected_combined)
-        expected_single_none = sum(
-            len(cfg["invariants"]) + len(cfg["properties"])
-            for cfg in verify.MODELS.values()
-            if cfg["findings_on_none"]
-        )
+        expected_single_none = sum(len(cfg["findings_on_none"]) for cfg in verify.MODELS.values())
+        for cfg in verify.MODELS.values():
+            rules = set(cfg["invariants"] + cfg["properties"])
+            combined = {m: set(inv + prop) for spec, inv, prop, m in combined_calls if spec == cfg["spec"].name}
+            self.assertEqual(combined["none"], rules - cfg["findings_on_none"])
+            if cfg["findings_on_none"]:
+                self.assertEqual(combined["fix_all"], rules)
         expected_single_mutants = sum(
             1 for cfg in verify.MODELS.values() for _, mode in cfg["mutants"] if mode != "all_hold"
         )
@@ -112,8 +114,7 @@ s = [ writerAlive |-> FALSE,
         expected_unbatched_none = {
             (cfg["spec"].name, r)
             for cfg in verify.MODELS.values()
-            if cfg["findings_on_none"]
-            for r in cfg["invariants"] + cfg["properties"]
+            for r in cfg["findings_on_none"]
         }
         fallback_calls = [(s, r) for s, r, m in single_calls if m == "none" and (s, r) not in expected_unbatched_none]
         ww_rules = verify.MODELS["window-writer"]["invariants"] + verify.MODELS["window-writer"]["properties"]
@@ -185,17 +186,68 @@ s = [ writerAlive |-> FALSE,
         self.assertIn("swipe-settle", verify.MODELS)
         cfg = verify.MODELS["swipe-settle"]
         self.assertEqual(cfg["spec"].name, "SwipeSettle.tla")
-        self.assertEqual(cfg["invariants"], ["NoOvershootOrDriftOnCancel"])
+        self.assertEqual(
+            cfg["invariants"],
+            [
+                "NoOvershootOrDriftOnCancel",
+                "CancelRestoresAnchorAndFocus",
+                "ScrollHasOneOwnerAndBalancedEnd",
+                "HeldFingersNeverFlick",
+            ],
+        )
         self.assertEqual(cfg["properties"], ["SettlingEventuallyIdle"])
+        self.assertEqual(
+            cfg["findings_on_none"],
+            {"CancelRestoresAnchorAndFocus", "ScrollHasOneOwnerAndBalancedEnd", "HeldFingersNeverFlick"},
+        )
+        runs = dict(cfg["mutants"])
+        self.assertEqual(runs["fix_all"], "all_hold")
+        self.assertEqual(runs["earlier_cancel_refocuses_new_strip"], "breaks:CancelRestoresAnchorAndFocus")
+        self.assertEqual(runs["cancel_in_landing_focus_frame"], "breaks:CancelRestoresAnchorAndFocus")
+        self.assertEqual(runs["scroll_before_replacement_touches"], "breaks:ScrollHasOneOwnerAndBalancedEnd")
+        self.assertEqual(runs["lost_lift_keeps_held_velocity"], "breaks:HeldFingersNeverFlick")
         mutant_names = {name for name, _ in cfg["mutants"]}
         self.assertEqual(
             mutant_names,
             {
+                "fix_all",
+                "earlier_cancel_refocuses_new_strip",
                 "drop_held_fingers_timeout",
                 "wedge_settle_ease",
                 "keep_manual_offset_on_swipe",
                 "orphan_cover_swipe_on_cancel",
                 "keep_scrolling_on_keyboard_reposition",
+                "stale_anchor_on_cancel",
+                "unclamped_anchor_on_cancel",
+                "unclamped_land_on_space_switch",
+                "dropped_lift_merges_next_swipe",
+                "instant_settle_drops_cancel",
+                "cancel_after_animated_land_dropped",
+                "retouch_after_settle_resets_anchor",
+                "cancel_hits_earlier_strip_after_vertical",
+                "cancel_hits_other_strip",
+                "other_strip_landing_clobbers_note",
+                "outside_focus_drops_note",
+                "reuse_landing_focus",
+                "remember_unrequested_focus",
+                "unrelated_command_drops_note",
+                "reload_resumes_old_count",
+                "replace_note_after_held_landing",
+                "delayed_retouch_starts_new_swipe",
+                "cancel_in_landing_focus_frame",
+                "scroll_before_replacement_touches",
+                "lost_lift_keeps_held_velocity",
+                "cancel_lands_like_lift",
+                "cancel_ignores_earlier_focus",
+                "same_batch_cancel_aborts_settle",
+                "lift_and_cancel_in_batch_aborts_settle",
+                "double_cancel_in_batch_aborts_settle",
+                "lift_in_cancel_batch_drops_cancel",
+                "cancel_never_settles",
+                "all_lift_after_hold_flicks",
+                "swallow_app_scroll_end",
+                "stale_claim_steals_app_momentum",
+                "persistent_palm_steals_two_finger_scroll",
             },
         )
 
@@ -214,9 +266,19 @@ s = [ writerAlive |-> FALSE,
     def test_every_desktop_model_rule_has_a_mutant(self):
         for name in ("virtual-desktops", "overview", "gesture-arbitration"):
             cfg = verify.MODELS[name]
-            broken = {mode.split(":", 1)[1] for _, mode in cfg["mutants"]}
+            broken = {mode.split(":", 1)[1] for _, mode in cfg["mutants"] if mode.startswith("breaks:")}
             self.assertEqual(broken, set(cfg["invariants"] + cfg["properties"]), name)
-            self.assertEqual(cfg["findings_on_none"], set(), name)
+            if name != "gesture-arbitration":
+                self.assertEqual(cfg["findings_on_none"], set(), name)
+
+    def test_gesture_losses_and_return_regressions_run_separately(self):
+        cfg = verify.MODELS["gesture-arbitration"]
+        self.assertEqual(cfg["findings_on_none"], {"ThreeFingersMoveTheStrip", "FourFingersNeverMoveTheStrip"})
+        runs = dict(cfg["mutants"])
+        self.assertEqual(runs["fix_all"], "all_hold")
+        self.assertEqual(runs["lose_all_as_fourth_lands"], "breaks:FourFingersNeverMoveTheStrip")
+        for mutant in ("promote_thumb_on_return", "defer_first_return_delta"):
+            self.assertEqual(runs[mutant], "breaks:ThreeFingersMoveTheStrip")
 
     def test_capture_access_model_tracks_overview_refusal_findings(self):
         cfg = verify.MODELS["capture-access"]

@@ -170,9 +170,14 @@ public struct ProcessEngineLauncher: EngineLauncher {
 
     func interrupt() { process.interrupt() }
 
-    func kill() {
+    /// An engine that does not know this signal ends at once.
+    func returnHiddenWindows() { send(SIGUSR1) }
+
+    func kill() { send(SIGKILL) }
+
+    private func send(_ signal: Int32) {
         guard process.isRunning else { return }
-        Darwin.kill(process.processIdentifier, SIGKILL)
+        Darwin.kill(process.processIdentifier, signal)
     }
 }
 
@@ -181,12 +186,14 @@ extension EngineSupervisor {
         launcher: ProcessEngineLauncher,
         recoverWindows: @escaping () -> Void,
         resetBrightness: @escaping () -> Void = {},
+        canReturnHiddenWindows: @escaping () -> Bool,
         shouldStart: @escaping () -> Bool = { true }
     ) {
         self.init(
             launcher: launcher as any EngineLauncher,
             recoverWindows: recoverWindows,
             resetBrightness: resetBrightness,
+            canReturnHiddenWindows: canReturnHiddenWindows,
             shouldStart: shouldStart)
     }
 }

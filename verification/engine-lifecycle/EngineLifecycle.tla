@@ -8,9 +8,9 @@
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANT Mutant  \* "none" checks the code as it is. Other values break one rule on purpose.
+CONSTANT Mutant  \* "none" models the reviewed code. Other values break one rule on purpose.
 
-Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping", "cancel_blocks_recovery_probe", "quit_drops_trust_monitor", "license_stop_ignores_revocation", "conflict_restarts", "no_competing_monitor", "missing_permission_fails", "missing_permission_drops_recovery"}
+Mutants == {"none", "restart_without_waiting", "stop_reports_stopped_early", "no_kill_timer", "activate_ignores_stopped", "supervisor_ignores_license", "license_keeps_poll", "supervisor_ignores_trust", "no_trust_monitor", "layout_ignores_quitting", "license_recovery_ignores_stopping", "cancel_blocks_recovery_probe", "quit_drops_trust_monitor", "license_stop_ignores_revocation", "conflict_restarts", "no_competing_monitor", "missing_permission_fails", "missing_permission_drops_recovery", "rival_never_kills", "rival_waits_without_bound", "rival_recovers_every_window", "rival_restarts", "rival_waits_when_empty", "rival_omits_notice", "rival_defers_recovery"}
 ASSUME Mutant \in Mutants
 
 Ids == 1..3        \* Process identities. An identity is reused only after the process is gone.
@@ -45,6 +45,8 @@ Init == \E saved, trustRevokedAtLaunch, licenseAtLaunch \in BOOLEAN :
     proc |-> 0,                   \* process, or 0 for nil
     stopRequested |-> FALSE,
     skipRecovery |-> FALSE,
+    parked |-> FALSE,             \* Sampled when the competitor is detected.
+    rival |-> FALSE,              \* Stop for a competitor, through delivery of the exit.
     completions |-> <<>>,         \* stopCompletions: "quitReply"
     restartArmed |-> FALSE,       \* pendingRestart exists and is not cancelled
     stopDeadline |-> "none",      \* activeStopDeadline / pendingKill: "none", "normal" (3 s), "revocation" (1 s)
@@ -59,6 +61,9 @@ Init == \E saved, trustRevokedAtLaunch, licenseAtLaunch \in BOOLEAN :
     permRevokedExits |-> {},      \* Subset of exitQueued that exited with permissionRevokedExitCode (77).
     conflictExits |-> {},         \* Subset of exitQueued that exited with windowConflictExitCode (78).
     \* Ghost variables. They change no behavior.
+    generalRecoveryAfterRival |-> FALSE,
+    missedRivalNotice |-> FALSE,
+    survivedRivalDeadline |-> FALSE,
     wantsStopped |-> saved,       \* Your last Start, Stop, or Restart was a Stop.
     launchedWhileStopped |-> FALSE,
     launchedWhileUnlicensed |-> FALSE,
@@ -151,13 +156,19 @@ SupStop(t, deadline, c, ok) ==
                                 !.stopUntightened = nextUntightened,
                                 !.engine = IF Mutant = "stop_reports_stopped_early" THEN "stopped" ELSE @])
 
-\* Hands-off stop(timeout:recoverWindows: false), Engine.swift. Kills immediately and skips window repositioning.
+\* Sam's "A", 1 January 2027. Show the notice and cancel restarts.
+\* Only parked windows may return. Kill at once without trust or possible parked windows,
+\* otherwise by one second even if an app hangs. Never run general recovery.
+\* The existing one-second revocation timer also bounds this stop.
 SupStopHandsOff(t, deadline, ok) ==
-  LET stopped == SupStop(t, deadline, "none", ok)
+  LET bound == IF Mutant = "rival_waits_without_bound" THEN deadline ELSE "revocation"
+      stopped == SupStop(t, bound, "none", ok)
+      u == [stopped EXCEPT !.rival = TRUE, !.skipRecovery = Mutant # "rival_recovers_every_window",
+                           !.restartAfterStop = @ \/ Mutant = "rival_restarts"]
   IN IF t.proc = 0 THEN stopped
-     ELSE [stopped EXCEPT !.skipRecovery = TRUE,
-                          !.alive = @ \ {t.proc},
-                          !.exitQueued = IF t.proc \in t.alive THEN @ \cup {t.proc} ELSE @]
+     ELSE IF t.rival \/ (t.parked /\ ~t.trustRevoked) \/ Mutant = "rival_waits_when_empty" THEN u
+     ELSE [u EXCEPT !.alive = @ \ {t.proc},
+                    !.exitQueued = IF t.proc \in t.alive THEN @ \cup {t.proc} ELSE @]
 
 \* enforceLicenseBlock(), AppModel.swift. Stops running or restarting engines and notifies the gate UI.
 EnforceLicenseBlock(t, ok) ==
@@ -177,7 +188,10 @@ EnforceAccessibilityRevoked(t, ok) ==
   ELSE IF SetupBlocked(t)
   THEN LET base == [t EXCEPT !.blockersShown = TRUE, !.stopUntightened = FALSE, !.polling = TRUE]
        IN IF CompetingManager(t)
-          THEN SupStopHandsOff(base, StopDeadlineForTrust(t), ok)
+          THEN LET u == SupStopHandsOff(base, StopDeadlineForTrust(t), ok)
+                   \* showConflictBanner(.competingManager(...)) follows the stop call.
+                   notice == IF Mutant = "rival_omits_notice" THEN "none" ELSE "competing"
+               IN IF t.rival THEN u ELSE [u EXCEPT !.missedRivalNotice = @ \/ notice # "competing"]
           ELSE SupStop(base, StopDeadlineForTrust(t), "none", ok)
   ELSE SyncMonitor(t)
 
@@ -221,7 +235,9 @@ SupStart(t, ok) ==
 \* restartManually(), Engine.swift.
 RestartManually(t, ok) ==
   LET u == [t EXCEPT !.crashes = 0, !.permExits = 0] IN
-  IF Mutant = "restart_without_waiting" /\ u.proc # 0
+  \* A fresh request can use setup polling once this stop has finished.
+  IF u.rival THEN SyncMonitor([u EXCEPT !.polling = TRUE, !.blockersShown = TRUE])
+  ELSE IF Mutant = "restart_without_waiting" /\ u.proc # 0
   THEN Launch(SupStop(u, "normal", "none", ok), ok)
   ELSE IF u.proc # 0 THEN [SupStop(u, "normal", "none", ok) EXCEPT !.restartAfterStop = TRUE] ELSE SupStart(u, ok)
 
@@ -257,8 +273,11 @@ AppStart(t, ok) ==
 Exited(t, permRevoked, conflictExit, ok) ==
   LET isConflict == ~t.stopRequested /\ conflictExit
       skipRec == t.skipRecovery \/ isConflict
-      u == [t EXCEPT !.proc = 0, !.stopDeadline = "none", !.stopUntightened = FALSE, !.skipRecovery = FALSE,
-                     !.recoveryPending = IF skipRec \/ ~t.trustRevoked THEN FALSE ELSE t.recoveryPending] IN
+      pending == IF t.rival /\ Mutant = "rival_defers_recovery" THEN t.recoveryPending
+                 ELSE IF skipRec \/ ~t.trustRevoked THEN FALSE ELSE t.recoveryPending
+      u == [t EXCEPT !.generalRecoveryAfterRival = @ \/ (t.rival /\ (~skipRec \/ pending)),
+                     !.rival = FALSE, !.parked = FALSE, !.proc = 0, !.stopDeadline = "none",
+                     !.stopUntightened = FALSE, !.skipRecovery = FALSE, !.recoveryPending = pending] IN
   IF u.stopRequested
   THEN LET w == RunAll(SyncMonitor([u EXCEPT !.stopRequested = FALSE, !.engine = "stopped", !.completions = <<>>,
                                              !.restartAfterStop = FALSE]), u.completions, ok)
@@ -349,17 +368,23 @@ LayoutChanges == s.app \in {"open", "quitting"} /\ \E ok \in BOOLEAN :
             ELSE RestartManually(s, ok)
        ELSE s)
 
-\* checkAccessibilityTrust(), AppModel.swift. Runs every 500 ms while monitorMode = "activeEngine"
+\* Sample WindowRecovery.mayHaveHiddenWindows once. Rechecking never resets the deadline.
+AtDetection(parked) ==
+  IF Open /\ ~s.stoppedByUser /\ ~s.licenseBlocked
+     /\ CompetingManager(s) /\ s.proc \in s.alive /\ ~s.rival
+  THEN [s EXCEPT !.parked = parked] ELSE s
+
+\* checkAccessibilityTrust(), AppModel.swift. Runs every second while monitorMode = "activeEngine"
 \* (running, restarting, or an in-flight Quit stop) and on com.apple.accessibility.api.
 CheckAccessibilityTrust ==
   Mutant # "no_trust_monitor"
   /\ s.monitorMode = "activeEngine"
   /\ s.trustRevoked
   /\ ((Open /\ s.engine \in {"running", "restarting"}) \/ (s.app = "quitting" /\ s.proc # 0 /\ s.stopRequested))
-  /\ \E ok \in BOOLEAN : Step(HandleUntrustedWhileActive(s, ok))
+  /\ \E ok, parked \in BOOLEAN : Step(HandleUntrustedWhileActive(AtDetection(parked), ok))
 
 \* checkCompetingManagers(), AppModel.swift. Runs on NSWorkspace.didLaunchApplicationNotification
-\* and every 2 s while monitorMode = "activeEngine" to stop Miri hands-off when a competing WM launches.
+\* and every fourth one-second tick while monitorMode = "activeEngine" to stop Miri hands-off when a competing WM launches.
 CheckCompetingManager ==
   Mutant # "no_competing_monitor"
   /\ Open
@@ -368,7 +393,7 @@ CheckCompetingManager ==
   /\ ~s.stoppedByUser
   /\ ~s.licenseBlocked
   /\ s.engine \in {"running", "restarting"}
-  /\ \E ok \in BOOLEAN : Step(EnforceAccessibilityRevoked(s, ok))
+  /\ \E ok, parked \in BOOLEAN : Step(EnforceAccessibilityRevoked(AtDetection(parked), ok))
 
 \* pendingRecovery poll tick when in-process AXIsProcessTrusted() is TRUE, AppModel.swift.
 \* Requires an armed pendingRecovery monitor; recovers pending windows (when no competing manager blocks)
@@ -472,14 +497,15 @@ ExitDelivered == s.app # "quit" /\ \E i \in s.exitQueued : \E ok \in BOOLEAN :
 \* whenever either the active-engine monitor was dropped or a trust check already ran without tightening it.
 KillTimerFires ==
   s.app # "quit" /\ s.stopDeadline # "none"
-  /\ Step(IF s.proc \in s.alive
-          THEN [s EXCEPT !.stopDeadline = "none",
-                         !.stopUntightened = FALSE,
+  /\ LET expired == [s EXCEPT !.stopDeadline = "none", !.stopUntightened = FALSE]
+         after == IF s.proc \notin s.alive \/ (s.rival /\ Mutant = "rival_never_kills")
+                  THEN expired
+                  ELSE [expired EXCEPT
                          !.normalKillWhileUntrusted = @ \/ (s.stopDeadline = "normal" /\ s.trustRevoked
                                                             /\ (~s.stopUntightened \/ s.monitorMode # "activeEngine")),
                          !.alive = @ \ {s.proc},
                          !.exitQueued = @ \cup {s.proc}]
-          ELSE [s EXCEPT !.stopDeadline = "none", !.stopUntightened = FALSE])
+     IN Step([after EXCEPT !.survivedRivalDeadline = @ \/ (s.rival /\ s.proc \in after.alive)])
 
 \* pendingRestart wakes after restartDelay, Engine.swift.
 RestartTimerFires == s.app # "quit" /\ s.restartArmed /\ \E ok \in BOOLEAN :
@@ -568,6 +594,13 @@ RevocationStopProtected ==
   /\ ((s.app \in {"open", "quitting"} /\ s.proc \in s.alive /\ s.trustRevoked
        /\ s.stopRequested /\ ~s.stopUntightened)
       => s.stopDeadline = "revocation")
+
+\* Only parked windows justify waiting. The fair timer kills even a hung engine.
+RivalStopBounded == (s.rival /\ s.proc \in s.alive) => (s.parked /\ s.stopDeadline = "revocation")
+RivalGoneAtDeadline == ~s.survivedRivalDeadline
+RivalSkipsRecovery == ~s.generalRecoveryAfterRival /\ (s.rival => s.skipRecovery)
+RivalNeverRestarts == s.rival => (~s.restartAfterStop /\ ~s.restartArmed)
+RivalShowsNotice == ~s.missedRivalNotice
 
 \* A quit always finishes.
 QuitFinishes == s.app = "quitting" ~> s.app = "quit"

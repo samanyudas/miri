@@ -16,8 +16,8 @@ From the repository root:
 make verify-engine-lifecycle
 ```
 
-It runs `scripts/verify-engine-lifecycle.py --mutants` and takes about 3 seconds after the first run, which downloads the tools.
-It checks 18,726 distinct states.
+It runs `scripts/verify-engine-lifecycle.py --mutants`.
+It checks 25,854 distinct states.
 The first run downloads TLC 1.7.4 and a Temurin 21 Java runtime, both pinned by SHA-256, into `~/.cache/miri/verification` via `scripts/tlc_runner.py`.
 Set `JAVA` and `TLA2TOOLS` to use your own Java 11 or later and `tla2tools.jar` instead.
 
@@ -56,6 +56,11 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 | `QuitFinishes` | A quit always finishes. | Quit hangs. |
 | `BlockedPollStops` | Setup polling does not stay stuck behind the license gate. | Setup polling keeps running forever after a 14-day offline lease expires until a license is activated or verified. |
 | `BlockedEngineStops` | When Accessibility or setup becomes blocked while the engine runs or restarts, Miri stops it. | The engine stays running with its event tap active after Accessibility permission is revoked mid-session ([#654](https://github.com/samanyudas/miri/issues/654)). |
+| `RivalStopBounded` | Only parked windows justify waiting and the active deadline must be at most one second. | The managers can compete for longer than Sam allowed. |
+| `RivalGoneAtDeadline` | The engine is gone when that timer fires, even if an app never answers. | A hung app keeps the engine alive. |
+| `RivalSkipsRecovery` | The stop skips general recovery and leaves none pending after exit. | Miri moves windows under the other manager. |
+| `RivalNeverRestarts` | The stop arms no restart and queues none for the exit callback. | Miri resumes competing with the new manager. |
+| `RivalShowsNotice` | Miri shows the competing manager notice when it requests the stop. | The user cannot tell why Miri stopped. |
 | `CompetingManagerStops` | When a competing window manager appears while the engine runs or restarts, Miri stops it. | Miri keeps fighting a competing window manager instead of stopping cleanly into Waiting for setup. |
 | `BlockedPollResumes` | Once a blocking setup check clears while Miri waits for setup, Miri leaves polling and resumes management. | Re-enabling Accessibility permission while Miri waits for setup leaves management stuck stopped. |
 | `PendingRecoveryCompletes` | Once Accessibility trust returns in process or out of process behind macOS 27's live-PID cache while stranded windows await recovery and no competing manager runs, Miri recovers those windows even after Cancel Automatic Start without restarting management. | Clicking Cancel Automatic Start while Accessibility is revoked leaves parked windows stranded after Accessibility is re-enabled ([#723](https://github.com/samanyudas/miri/issues/723)). |
@@ -63,8 +68,32 @@ Each rule is a TLA+ definition at the end of `verification/engine-lifecycle/Engi
 
 ### Status
 
-All 21 rules currently hold across 18,726 distinct states and all 17 negative mutants break their targeted rules.
+All 26 reference rules hold across 25,854 distinct states and all 24 negative mutants break their targeted rules.
 Earlier findings surfaced by the model (in-flight stop/restart races, license-gate and setup-poll races, mid-session Accessibility revocation, and recovery after Cancel Automatic Start) were fixed in [#234](https://github.com/samanyudas/miri/issues/234)-[#236](https://github.com/samanyudas/miri/issues/236), [#241](https://github.com/samanyudas/miri/pull/241), [#645](https://github.com/samanyudas/miri/pull/645), [#654](https://github.com/samanyudas/miri/issues/654), [#710](https://github.com/samanyudas/miri/pull/710), and [#731](https://github.com/samanyudas/miri/pull/731), and remain guarded by the negative mutants in `scripts/verify-engine-lifecycle.py`.
+
+### Stop for another window manager
+
+On 1 January 2027 Sam answered "A" to returning just the parked windows before stopping within about one second.
+At Miri `c67c4f2a`, `Sources/MiriCore/Engine.swift:163-202` sends one request or kills the engine immediately.
+The [desktop action map](../../../verification/virtual-desktops/README.md#when-another-window-manager-starts) records the signal, the startup race and the one-second limit.
+
+`AtDetection` samples whether WindowServer frames suggest any window may be parked.
+That sample stays fixed through the exit callback.
+`SupStopHandsOff` cancels scheduled restarts and kills immediately if the sample is negative or Accessibility trust is absent.
+Otherwise it uses the existing one-second deadline, called `revocation` in the model.
+Repeated detection sends no second signal or notice.
+An earlier deadline still wins.
+A normal exit and a stalled engine are both possible.
+The fair `KillTimerFires` action models the deadline independently of app responses.
+The model checks the chosen deadline and the resulting process set, without measuring real time or the delay before detection.
+A new request while the stop is in progress goes through setup polling after exit.
+The stop itself schedules no restart, and a running competitor still blocks setup.
+`Exited` skips general recovery and clears the pending flag even if Accessibility is unavailable.
+
+`rival_waits_without_bound` uses the longer normal timeout and `rival_waits_when_empty` waits with no parked windows.
+`rival_never_kills` lets the engine survive the timer.
+`rival_recovers_every_window` enables ordinary cleanup and `rival_defers_recovery` leaves recovery pending.
+`rival_restarts` queues a restart and `rival_omits_notice` suppresses the notice.
 
 ## Read the result
 
@@ -106,16 +135,22 @@ Advance `sync-commit` below only to a commit already on `main` (never an unmerge
 
 Source revision last reviewed (`sync-commit`): `4d1321a1`.
 
+Engine exit review (`sync-commit`): `d78d8447` in Paneru, paired with the Swift recovery and stop diff `d45259f3..c67c4f2a`.
+The source revision above belongs to the Miri repository.
+`Exited` tracks the synchronous callback and the pending flag.
+[Virtual desktop recovery](../../../verification/virtual-desktops/README.md) checks window placement inside the callback, including exit 78 and the separate hands-off stop.
+A cleared flag alone does not establish that every window returned.
+
 ### Modeled code
 
 The model describes these core lifecycle areas:
 
-- `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `isStopping`, `permissionRevokedExitCode`, `start()`, `restartManually()`, `stop(timeout:completion:)`, and `exited(status:)`).
-- `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` and `RunningEngine.kill()`.
-- `Sources/MiriCore/AppLifecyclePolicy.swift`: `AccessibilityMonitorMode`, `AccessibilityRevocationAction`, `EngineLifecycleDecision` (`shouldStartEngine`, `shouldRestartOnKeyboardLayoutChange`, `stopTimeout`, `accessibilityMonitorMode`, `revocationAction`, `menuIconTarget`), `AccessibilityTrustTracker`, and `AccessibilityRelaunchPolicy`.
+- `Sources/MiriCore/Engine.swift`: `CrashPolicy`, `EngineState`, and `EngineSupervisor` (`shouldStart`, `isStopping`, `permissionRevokedExitCode`, `start()`, `restartManually()`, `stop(timeout:recoverWindows:completion:)`, and `exited(status:)`).
+- `Sources/MiriCore/EngineProcess.swift`: `ProcessEngineLauncher.launch(onExit:)` `RunningEngine.returnHiddenWindows()` and `RunningEngine.kill()`.
+- `Sources/MiriCore/AppLifecyclePolicy.swift`: `AccessibilityMonitorMode`, `AccessibilityRevocationAction`, `EngineLifecycleDecision` (`shouldStartEngine`, `shouldRestartOnKeyboardLayoutChange`, `canReturnHiddenWindows`, `stopTimeout`, `accessibilityMonitorMode`, `revocationAction`, `menuIconTarget`), `AccessibilityTrustTracker`, and `AccessibilityRelaunchPolicy`.
 - `Sources/MiriCore/KelviqLicense.swift` and `Sources/MiriCore/LicenseManager.swift`: `LicenseAccessState.isAllowedToRun`, 14-day offline lease evaluation, `reconcileGate()`, `checkLease()`, `activate(key:)`, `validate(silentOnNetworkError:)`, and `deactivate()`.
 - `Sources/MiriCore/SetupChecker.swift` and `Sources/Miri/SetupProbe.swift`: `SetupProbe.accessibilityTrusted`, `SetupProbe.hasCompetingManager`, `probeAccessibilityTrustOutOfProcess()`, and `relaunchCurrentApp()`.
-- `Sources/Miri/AppModel.swift`, `Sources/Miri/AppModelConfiguration.swift`, and `Sources/Miri/AppModelSetup.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `syncAccessibilityMonitor()`, `handleAccessibilityTrustChange()`, `checkAccessibilityTrust()`, `enforceAccessibilityRevoked()`, `scheduleTrustResume()`, `refreshSetup()`, `pollSetupUntilReady()`, `probeAccessibilityRegrantOutOfProcess(trigger:)`, and `cancelSetupPoll()`.
+- `Sources/Miri/AppModel.swift`, `Sources/Miri/AppModelConfiguration.swift`, and `Sources/Miri/AppModelSetup.swift`: `launch(findWindow:)`, `handleLicenseGateChange(_:)`, `enforceLicenseBlock()`, `isLicenseBlockingStart`, `registerApplicationShortcuts()`, `keyboardLayoutChanged()`, `start()`, `stop()`, `stopFromShortcut()`, `restart()`, `prepareToQuit(completion:)`, `syncAccessibilityMonitor()`, `handleAccessibilityTrustChange()`, `checkAccessibilityTrust()`, `enforceAccessibilityRevoked()`, `enforceCompetingManager`, `scheduleTrustResume()`, `refreshSetup()`, `pollSetupUntilReady()`, `probeAccessibilityRegrantOutOfProcess(trigger:)`, and `cancelSetupPoll()`.
 - `Sources/Miri/App.swift`: `MiriEntry.main()` (`--accessibility-trust-probe`), `applicationDidFinishLaunching`, `applicationShouldTerminate`, and `quitOnTerminationSignal()`.
 - `Sources/Miri/ApplicationShortcuts.swift`: the Carbon hot key handler that calls `stopFromShortcut()`.
 - `Sources/Miri/AppPresentation.swift`, `Sources/Miri/WindowPresenter.swift`, `Sources/Miri/LicenseGateView.swift`, `Sources/Miri/LicenseSettings.swift`, `Sources/Miri/Views.swift`, `Sources/Miri/SettingsWindow.swift`, `Sources/Miri/GeneralSettings.swift`, `Sources/Miri/DiagnosticsSettings.swift`, and `Sources/Miri/InitialSetup.swift`: status text, license-gate window redirection, and the conditions that enable Start, Stop, or Restart in the menu bar, Settings, and setup.
