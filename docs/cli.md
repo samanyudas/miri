@@ -141,6 +141,7 @@ Hyphens and underscores are accepted interchangeably in keys and enum values (fo
 | `miri_dock_visibility` | `layout` | `enum` | `contextual_peek \| always` |
 | `miri_dock_hide_delay_ms` | `layout` | `int` | `200...3000` |
 | `miri_dock_dim_inactive` | `layout` | `bool` | `true \| false` |
+| `menu_bar_desktop_number` | `layout` | `bool` | `true \| false` |
 | `display_layout_policy` | `layout` | `enum` | `restore \| keep \| rules` |
 | `portable_display_transfer` | `layout` | `bool` | `true \| false` |
 | `cheat_sheet_hold` | `shortcuts` | `bool` | `true \| false` |

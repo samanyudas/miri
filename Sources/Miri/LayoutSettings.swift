@@ -260,6 +260,19 @@ struct LayoutSettings: View {
                     }
                 }
             }
+            SettingsSection(String(localized: "Desktops")) {
+                SettingsRow(
+                    title: String(localized: "Show desktop number in menu bar"),
+                    detail: String(
+                        localized: "Shows the number beside Miri's icon when there are two or more desktops.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Show desktop number in menu bar"),
+                        isOn: model.setting(\.menuBarDesktopNumber)
+                    )
+                    .accessibilityIdentifier("miri.layout.desktops.menu_bar_number")
+                }
+            }
             SettingsSection(String(localized: "Display changes")) {
                 SettingsRow(
                     title: String(localized: "When displays change"),

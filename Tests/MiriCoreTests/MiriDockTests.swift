@@ -537,7 +537,7 @@ struct MiriDockTests {
         #expect(onScreen == .onScreenChanged(focusedWindowId: 20))
 
         let windows = try PaneruWire.decodeSubscribeEvent(MessagePack.encode(.string("windows_changed")))
-        #expect(windows == .layoutChanged)
+        #expect(windows == .desktopsChanged)
     }
 
     @Test func treatsEdgeParkedWindowsAsOffScreenEvenWhenEngineReportsVisibleTrue() {

@@ -449,12 +449,12 @@ struct DirectMessagePackDecodeTests {
                         .init(.string("active"), activeWire),
                     ]))
             ]))
-        #expect(try PaneruWire.decodeSubscribeEvent(windowsChangedBytes) == .layoutChanged)
+        #expect(try PaneruWire.decodeSubscribeEvent(windowsChangedBytes) == .desktopsChanged)
         #expect(try PaneruWire.decodeCLISubscribeEvent(windowsChangedBytes) == .windowsChanged(active: expectedActive))
 
         let stripChangedBytes = MessagePack.encode(
             .map([.init(.string("virtual_workspace_changed"), .map([.init(.string("active"), activeWire)]))]))
-        #expect(try PaneruWire.decodeSubscribeEvent(stripChangedBytes) == .layoutChanged)
+        #expect(try PaneruWire.decodeSubscribeEvent(stripChangedBytes) == .desktopsChanged)
         #expect(try PaneruWire.decodeCLISubscribeEvent(stripChangedBytes) == .stripChanged(active: expectedActive))
 
         let titleChangedBytes = MessagePack.encode(

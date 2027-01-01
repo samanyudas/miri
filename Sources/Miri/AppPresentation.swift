@@ -87,6 +87,11 @@ extension AppModel {
         }
     }
 
+    /// The desktop whose number stands beside the menu bar icon, or `nil` while there is no number to show.
+    var menuBarDesktop: VirtualDesktop? {
+        settings.menuBarDesktopNumber ? desktops.first(where: \.isInView) : nil
+    }
+
     var menuIcon: Image {
         if EngineLifecycleDecision.menuIconTarget(
             engineState: engineState,

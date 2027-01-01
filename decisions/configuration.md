@@ -39,6 +39,7 @@ The initial default installation also backs up the file before adding its versio
 | When a window closes, focus | Left | `[options].focus_on_close`, `"left"` or `"right"`. Falls back to the opposite side at the end of a strip. |
 | Show peeking windows on shared display edges | Off | `[options].shared_edge_slices`, `true` or `false`. Absent means off. |
 | New window width | `0.5` of the display's tiling area | `[options].new_window_width`, a ratio above 0 and up to 1, of the width inside the display padding, as the width presets use. Miri writes it when the key is absent. A `[windows]` rule's `width` wins. |
+| Show desktop number in menu bar | Off | `[miri].menu_bar_desktop_number`, `true` or `false`. The number shows only while the display with the keyboard has two or more desktops. |
 | When displays change | Restore previous layout | `[options].display_layout_policy`, `"restore"`, `"keep"`, or `"rules"`. Absent means `"restore"`. See [Window rules and displays](#window-rules-and-displays). |
 | Reuse layout on a new display | Off | `[options].portable_display_transfer`, `true` or `false`. Absent means off. It applies only under `"restore"`. |
 

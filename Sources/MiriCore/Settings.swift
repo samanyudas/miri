@@ -77,6 +77,8 @@ public struct MiriSettings: Equatable, Sendable {
     public var miriDockDimInactive = false
     /// Shows the on-demand shortcut cheat sheet when holding Control-Option.
     public var cheatSheetHold = true
+    /// Shows the number of the desktop in view beside Miri's menu bar icon while there are two or more desktops.
+    public var menuBarDesktopNumber = false
     /// What the engine does with window layouts when a monitor connects or disconnects.
     public var displayLayoutPolicy = DisplayLayoutPolicy.restore
     /// Under the restore policy, carries a replaced monitor's columns and stacks to a different physical monitor that
@@ -109,6 +111,7 @@ public struct MiriSettings: Equatable, Sendable {
             into: &miriDockHideDelayMs, issue: Self.dockHideDelayIssue)
         try Self.readBool(["miri", "miri_dock_dim_inactive"], from: document, into: &miriDockDimInactive)
         try Self.readBool(["miri", "cheat_sheet_hold"], from: document, into: &cheatSheetHold)
+        try Self.readBool(["miri", "menu_bar_desktop_number"], from: document, into: &menuBarDesktopNumber)
         try Self.readBool(["miri", "dim_inactive_windows"], from: document, into: &dimInactiveWindows)
         try Self.readInt(
             ["miri", "dim_inactive_percent"], in: Self.dimInactivePercentRange, from: document,
@@ -286,6 +289,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.integer(Int64(miriDockHideDelayMs)), ["miri"], "miri_dock_hide_delay_ms")
         try set(.boolean(miriDockDimInactive), ["miri"], "miri_dock_dim_inactive")
         try set(.boolean(cheatSheetHold), ["miri"], "cheat_sheet_hold")
+        try set(.boolean(menuBarDesktopNumber), ["miri"], "menu_bar_desktop_number")
         let wasMiriDimEnabled = result.value(at: ["miri", "dim_inactive_windows"]) == .boolean(true)
         try set(.boolean(dimInactiveWindows), ["miri"], "dim_inactive_windows")
         try set(.integer(Int64(dimInactivePercent)), ["miri"], "dim_inactive_percent")

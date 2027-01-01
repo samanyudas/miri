@@ -328,7 +328,7 @@ struct MessagePackCodecTests {
                     windows: []))
 
         let rustDisplay = hexData("81af646973706c61795f6368616e67656481aa646973706c61795f6964c0")
-        #expect(try PaneruWire.decodeSubscribeEvent(rustDisplay) == .layoutChanged)
+        #expect(try PaneruWire.decodeSubscribeEvent(rustDisplay) == .desktopsChanged)
         let decodedDisplay = try #require(try PaneruWire.decodeCLISubscribeEvent(rustDisplay))
         #expect(decodedDisplay == .displayChanged(displayId: nil))
         let encodedDisplay = try #require(MiriCLI.encodeSubscribeEvent(decodedDisplay))

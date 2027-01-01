@@ -674,7 +674,7 @@ final class MiriDockController {
             scheduleRefresh(throttle: true)
         case .cheatSheetHold:
             break
-        case .layoutChanged:
+        case .desktopsChanged, .layoutChanged:
             scheduleRefresh(throttle: true)
         }
     }

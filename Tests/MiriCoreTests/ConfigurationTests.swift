@@ -262,6 +262,19 @@ struct ConfigurationStoreTests {
         #expect(saved.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
     }
 
+    @Test func desktopSettingsKeepTheirDefaultsUntilTheUserChangesThem() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(!store.settings.menuBarDesktopNumber)
+
+        try store.update(reduceMotion: false) { $0.menuBarDesktopNumber = true }
+        let relaunched = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        relaunched.load(reduceMotion: false)
+        #expect(relaunched.issue == nil)
+        #expect(relaunched.settings.menuBarDesktopNumber)
+        #expect(try TOMLDocument(contents()).value(at: ["miri", "menu_bar_desktop_number"]) == .boolean(true))
+    }
+
     @Test func overviewPicturesAreOnAndTheSwipeIsOffUntilTheUserChangesThem() throws {
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         store.load(reduceMotion: false)

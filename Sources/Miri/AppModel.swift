@@ -86,7 +86,6 @@ enum SettingsTab: String, CaseIterable {
     var settings = MiriSettings() {
         didSet {
             showDockIcon(settings.showInDock)
-            syncEngineEventSubscription()
             miriDock?.sync()
             cheatSheet?.sync()
         }
@@ -94,6 +93,8 @@ enum SettingsTab: String, CaseIterable {
     var settingsPage: SettingsTab {
         didSet { defaults.set(settingsPage.rawValue, forKey: SettingsTab.defaultsKey) }
     }
+    /// The desktops of the display with the keyboard, or empty when it has one.
+    private(set) var desktops: [VirtualDesktop] = []
     private(set) var screenNames: [String] = NSScreen.screens.map(\.localizedName)
     var configurationIssue: ConfigurationIssue?
     var shortcuts: Shortcuts?
@@ -145,6 +146,7 @@ enum SettingsTab: String, CaseIterable {
     @ObservationIgnored let applicationShortcuts = ApplicationShortcuts()
     @ObservationIgnored private var engineEventSubscription: Task<Void, Never>?
     @ObservationIgnored private var engineEventSubscriptionPID: Int32?
+    @ObservationIgnored private var desktopsRefresh: Task<Void, Never>?
     @ObservationIgnored private var miriDock: MiriDockController?
     @ObservationIgnored var cheatSheet: CheatSheetController?
     @ObservationIgnored var isRecordingShortcut = false {
@@ -574,9 +576,7 @@ enum SettingsTab: String, CaseIterable {
     }
 
     private func syncEngineEventSubscription() {
-        guard case .running(let pid) = engineState, !isQuitting,
-            settings.miriDock || settings.cheatSheetHold
-        else {
+        guard case .running(let pid) = engineState, !isQuitting else {
             stopEngineEventSubscription()
             return
         }
@@ -598,18 +598,41 @@ enum SettingsTab: String, CaseIterable {
                 self.handleEngineEvent(event)
             }
         }
+        refreshDesktops()
     }
 
     private func stopEngineEventSubscription() {
         engineEventSubscription?.cancel()
         engineEventSubscription = nil
         engineEventSubscriptionPID = nil
+        desktopsRefresh?.cancel()
+        desktops = []
+    }
+
+    /// Asks the engine for the desktops once a run of events ends, so a moving strip costs one question.
+    private func refreshDesktops() {
+        desktopsRefresh?.cancel()
+        let client = engineClient
+        desktopsRefresh = Task { [weak self] in
+            do {
+                // Delay: waits for the events to end, and each new event starts the wait again.
+                try await Task.sleep(for: .milliseconds(30))
+                let desktops = try await client.queryState().desktopsToShow
+                guard !Task.isCancelled, let self, self.desktops != desktops else { return }
+                self.desktops = desktops
+            } catch {
+                // The next event asks again.
+            }
+        }
     }
 
     private func handleEngineEvent(_ event: MiriDockEngineEvent) {
         switch event {
         case .cheatSheetHold(let visible, let shift, let command):
             cheatSheet?.handleHoldEvent(visible: visible, shift: shift, command: command)
+        case .desktopsChanged:
+            refreshDesktops()
+            miriDock?.handleEngineEvent(event)
         case .windowFocused, .onScreenChanged, .layoutChanged:
             miriDock?.handleEngineEvent(event)
         }

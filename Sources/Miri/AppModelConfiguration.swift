@@ -164,6 +164,28 @@ extension AppModel {
         }
     }
 
+    func goToDesktop(_ desktop: VirtualDesktop) {
+        sendDesktopOperation(desktop.goTo)
+    }
+
+    /// Adds a desktop after the last one and goes there.
+    func addDesktop() {
+        sendDesktopOperation(.virtualAdd)
+    }
+
+    private func sendDesktopOperation(_ operation: EngineWindowOperation) {
+        guard case .running = engineState else { return }
+        let client = engineClient
+        let log = self.log
+        Task {
+            do {
+                try await client.sendWindowOperation(operation)
+            } catch {
+                log.append(Data("Miri: \(operation) failed: \(error.localizedDescription)\n".utf8))
+            }
+        }
+    }
+
     private func handleStoreFailure(_ issue: ConfigurationIssue) {
         reloadConfiguration()
         configurationIssue = configurationIssue ?? issue
