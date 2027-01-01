@@ -37,6 +37,18 @@ DESKTOP_GAPS = {
     "mac_keeps_both_spaces": "EveryWindowIsOnItsDesktop",
 }
 
+OVERVIEW_GAPS = {
+    "space_switch_gives_up": "TheOverviewCatchesUp",
+    "app_steals_keyboard": "OverviewStaysUntilYouLeave",
+    "in_view_pill_keeps_old_selection": "KeyboardIsOnYourWindow",
+    "same_desktop_report_steals_focus": "KeyboardIsOnYourWindow",
+}
+
+MODEL_GAPS = {
+    "virtual-desktops": DESKTOP_GAPS,
+    "overview": OVERVIEW_GAPS,
+}
+
 MODELS = {
     "focus-history": {
         "spec": ROOT / "verification" / "focus-history" / "FocusLifecycle.tla",
@@ -339,6 +351,7 @@ MODELS = {
         ],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in OVERVIEW_GAPS.items()),
             ("panel_stays_behind", "breaks:OverviewShowsWhereYouAre"),
             ("empty_desktop_keeps_old_cards", "breaks:OverviewShowsWhereYouAre"),
             ("cards_not_refreshed_after_drop", "breaks:OverviewShowsWhereYouAre"),
@@ -362,6 +375,10 @@ MODELS = {
             ("full_screen_pill_cannot_be_dragged", "breaks:BarIsTheUsersBar"),
             ("reorder_takes_full_screen_along", "breaks:BarIsTheUsersBar"),
             ("never_asks_again", "breaks:TheOverviewCatchesUp"),
+            ("click_old_cards_during_space_switch", "breaks:OverviewStaysUntilYouLeave"),
+            ("other_display_click_leaves_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("app_report_moves_place_while_open", "breaks:YouAreWhereYouWentTo"),
+            ("close_into_empty_loses_focus", "breaks:KeyboardIsOnYourWindow"),
         ],
     },
     "gesture-arbitration": {
@@ -605,7 +622,7 @@ def main() -> int:
         findings_seen = 0
         rules_total = len(cfg["invariants"]) + len(cfg["properties"])
         mutants_ok = 0
-        gaps = DESKTOP_GAPS if model_name == "virtual-desktops" else {}
+        gaps = MODEL_GAPS.get(model_name, {})
         mutants_total = sum(1 for path, mode in cfg["mutants"] if mode != "all_hold" and path not in gaps)
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name != model_name:
