@@ -35,10 +35,11 @@ Sam decided this on 1 January 2027 in [#852](https://github.com/samanyudas/miri/
   Empty desktops stay too, and all of them go back with their order when the display returns.
 
 macOS does the joining: it destroys one of the two Spaces and moves its windows into the other.
-On Sam's Mac with macOS 27, it did this when the external display was unplugged on 28 October 2026 ([#142](https://github.com/samanyudas/miri/issues/142)) and on 2 November 2026, when all 13 windows were in one Space afterwards ([#265](https://github.com/samanyudas/miri/issues/265)).
-No recorded unplug with one desktop on each display has kept both Spaces.
+On Sam's Mac with macOS 27, it did this when Sam pulled the cable of the external display on 28 October 2026 ([#142](https://github.com/samanyudas/miri/issues/142)) and on 2 November 2026, when all 13 windows were in one Space afterwards ([#265](https://github.com/samanyudas/miri/issues/265)).
+No recorded cable unplug has kept both Spaces.
+macOS kept both on 28 October 2026 when a test turned the external display off in software ([engine PR #75](https://github.com/samanyudas/paneru/pull/75)).
 The engine does not join the windows of two Spaces itself, because a frame write cannot move a window between two Spaces of one display.
-If macOS ever keeps both Spaces and shows an empty one, the engine brings the other windows into view with the focus step described above.
+If macOS keeps both Spaces and shows an empty one, the engine brings the other windows into view with the focus step described above.
 If both Spaces hold windows, they stay where they are, and the windows of one are out of view until the display returns or the user goes to that Space.
 
 ## What the engine remembers
