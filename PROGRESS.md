@@ -99,7 +99,7 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
-- **1 Jan 2027 (`feat/pin-desktops-in-one-space`, engine `d978feb8`, one commit before the final code of paneru#316):** A live run with throwaway windows on two displays passed all 127 checks of several desktops in one Space, and 30 checks of empty desktops passed again on the final code.
+- **1 Jan 2027 (`feat/pin-desktops-in-one-space`, engine `d978feb8`, one commit before the final code of paneru#316):** A live run with throwaway windows on two displays passed all 127 checks of several desktops in one Space, and 64 of them passed again on the final code.
   It covered switching, sending, Command-Tab, closing and hiding, floating windows, full screen, a killed engine, and a quit.
   The test sent the commands itself, because no key or swipe reaches a second desktop yet.
 - **1 Jan 2027 (`feat/pin-finger-counts`, engines `3c8d1387` and `6a7710c0`, one commit before and after the final code of paneru#315):** A live `verify-miri` run on two displays passed every check of the focus shortcuts, the wheel, the two-finger scroll with and without Option, and the overview.
