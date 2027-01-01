@@ -1,22 +1,112 @@
 # Desktops in one ordinary Space
 
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-This review covers Paneru `fc0867ce` and `d78d8447` with Miri `c67c4f2a`.
+This review covers Paneru `63be4cb7` (published as [paneru#319](https://github.com/samanyudas/paneru/pull/319)) and Miri `30072266` for PR 2c-1 (desktops after a restart and a display change), building on the earlier `d78d8447` / `c67c4f2a` review.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
-The pair adds states and steps for full-screen windows and the stop for another window manager.
-All 19 rule texts remain unchanged.
-The regression mutants preserve the old failures separately from nine counterexamples.
+All 19 rules pass on `Mutant = "none"` across 238,408 distinct states, with 81 regression mutants and 10 named known-gap replays.
 
 ## What the check means
 
 `Mutant = "none"` is the reference, including the planned actions.
 It must pass every rule.
 Each negative run changes one branch and checks a named rule.
-The runner labels the nine paths `known gap` and prints their traces separately from the deliberate faults.
+The runner labels the ten paths `known gap` and prints their traces separately from the deliberate faults.
 A passing run confirms the expected counterexamples.
 It cannot establish that the Rust and Swift programs pass.
 All times below are possible event schedules or code limits.
 The review used source and TLC, without running the app or the supplied Rust and Swift reproductions.
+
+## Rule change in 2c-1 (1 January 2027)
+
+When an external display is unplugged and each display has exactly one desktop, the earlier model folded the gone display's desktop as desktop 2 on the display that stayed.
+On 1 January 2027 Sam approved changing that rule to Option A:
+
+> "Reply A or keep B for one desktop on each display when you unplug one: A (recommended): its windows join the desktop you see, which is closer to what macOS does. Replying "A" also allows me to change the TLA+ rule to match. Keep B: its windows wait on desktop 2."
+> "A"
+
+This approval covers only the case where each of two displays has exactly one desktop (`SingleDesktopEach`).
+Every other rule keeps its full strength.
+
+- **One desktop on each display, cable unplug (`osMerge = "merged"`):** macOS destroys one of the two Spaces and moves its windows into the other (seen in every recorded cable unplug on Sam's Mac, `#142` and `#265`).
+  The gone display's windows go to the end of the strip of the desktop in view, in their order.
+  There is no second desktop, also when one of the two desktops is empty.
+  When the display returns, each display has its one desktop again with its windows, order, and focus, while any window the user closed or moved meanwhile stays as the user left it.
+- **One desktop on each display, software display-off (`osMerge = "kept"`):** on 28 October 2026 (`SLSConfigureDisplayEnabled`, `BuiltinSpace::Survives`), macOS kept both Spaces instead of merging them.
+  This was never seen on a cable unplug.
+  When macOS keeps both Spaces and shows an empty one while all windows sit together in the other, `ShownSpaceCheck` (`ecs/shown_space.rs`) brings the non-empty Space into view so the display does not look empty.
+  When both Spaces hold windows, the engine does not join them because a frame write cannot move windows between two Spaces of one display, so the unshown Space's windows stay out of view until replug.
+- **Any display has two or more desktops:** nothing changes.
+  Each desktop of the gone display stays its own at the end of the staying display's row, also the empty ones, and returns when the display comes back.
+- **Full-screen window with one desktop on each display (reported for Sam; no unapproved rule added):** `are_several` (`ecs/display_homes/rows.rs:103-109`) ignores `NativeFullscreenMarker` strips, so a full-screen window does not switch to the several-desktops path.
+  On unplug, macOS joins ordinary windows into the single desktop while the full-screen window stays in its own full-screen Space right of the joined desktop (`ecs/workspace/row.rs`), and `ShownSpaceCheck::stranded` (`ecs/shown_space.rs:105`) leaves a full-screen Space in view.
+  On replug, `DisplayHomes::settle` restores remembered ordinary columns (waiting via `Plan::Wait` and `settle_deferred` if the returning display shows full screen) and macOS moves the full-screen Space back.
+  However, if the full-screen window exits full screen while its display is away, `remember` (`ecs/display_homes.rs:773`) skipped fullscreen strips so it stays on the staying display after replug.
+
+### Invariants touched in 2c-1
+
+Five rule definitions reference `ExpectedHome`, `ExpectedStrip`, `ExpectedBar`, or `SingleKeptBoth` to support Sam's approved single-desktop unplug rule, deferred full-screen return on display B, and multi-display full-screen slots.
+All 14 other rules keep their exact text unchanged.
+
+- `NoHiddenWindowShows`: replaced `s.uHome[w] = s.uDesk[x]` with `ExpectedHome(s, w) = s.uDesk[x]`.
+  When `~SingleJoined(s)` (every single-display world, both displays plugged, or any display having 2+ desktops), `ExpectedHome(s, w)` equals `s.uHome[w]`, so the rule is identical everywhere outside Sam's approved case.
+- `TheDesktopIsAsYouLeftIt`: replaced `s.uHome[w] = s.uSlot[x]` with `ExpectedHome(s, w) = s.uSlot[x]`.
+  Identical whenever `~SingleJoined(s)`.
+- `TheScreenIsRight` (inside `TheScreenBecomesRight`): replaced `s.uHome[w] = s.uDesk[x]` and `s.uHome[w] = s.uSlot[x]` with `ExpectedHome(s, w)`.
+  Identical whenever `~SingleJoined(s)`.
+- `EveryWindowIsOnItsDesktop`: replaced `s.home[w] = s.uHome[w]` with `s.home[w] = ExpectedHome(s, w)`, `s.strip = s.uStrip` with `s.strip = ExpectedStrip(s)`, and `\E x \in s.plugged : s.home[w] \in Range(s.bar[x])` with `SingleKeptBoth(s) \/ \E x \in s.plugged : s.home[w] \in Range(s.bar[x])`.
+  Identical whenever `~SingleJoined(s) /\ ~SingleKeptBoth(s)`.
+- `FullScreenSlotsStayWhereYouPutThem`: replaced `\A x \in Displays : {e \in Range(s.bar[x]) : e \in Windows} = IF x = "A" THEN s.fs ELSE {} /\ s.bar[x] = ExpectedBar(s, x)` with `UNION {{e \in Range(s.bar[x]) : e \in Windows} : x \in Displays} = s.fs /\ \A x \in Displays : s.bar[x] = ExpectedBar(s, x)`.
+  Equivalent on every world where full-screen windows live on A, and allows display B to own a full-screen slot in `DeferredInit`.
+  `ExpectedBar(t, x)` itself changes only under `SingleJoined`, `SingleKeptBoth` / empty-space `osMerge = "kept"`, and `DeferredB` (while B returned in full screen before the user leaves that window).
+
+## Persistence, display changes, and 2c-1 code check (`63be4cb7` / Miri `30072266`)
+
+### Action map for 2c-1
+
+- **Save (`Save`):** `ecs/state.rs:1363-1402` (`save_soon`, 1 s quiet / 5 s max, `Names::LastSave` asks no app), `ecs/state.rs:1316-1329` (`periodic_state_save`, 5 min), and `ecs/state.rs:1404-1448` (`cleanup_on_exit`).
+  `ecs.rs:344-347` gates `save_soon` on `not(Initializing)`, `not(restore::is_restoring)`, and `not(conflict_tripped)`.
+  All three save paths check `env.displays_change()` (`DisplayReconcileState::is_reconciling()`), so nothing is saved during a display change, also at quit or every 5 minutes.
+  `DisplayHomes::away` (`ecs/display_homes.rs:208-228`) saves folded away rows into `PaneruState.displays`.
+- **Start and late apps (`Start`):** `ecs/restore.rs`, `ecs/restore/desktops.rs`, `ecs/restore/rows.rs`, and `DisplayHomes::resume` / `complete` (`ecs/display_homes.rs:230-272`).
+  `restore/desktops.rs` restores saved desktops per Space (including empty ones) and keeps `SessionRestore` open for 2 minutes (`LATE_APPS`, `ecs/restore.rs:48`) for apps that had no windows at startup, calling `ask_late_app_for_focus` (`ecs/restore.rs:1314-1334`) if a late app is frontmost.
+  `load_rows` (`ecs/restore/rows.rs:51-147`) places full-screen stops and calls `DisplayHomes::resume` (then `complete` on later passes).
+- **Fold, unfold, and deferred full-screen return (`Unplug`, `Replug`, `SwapDisplays`, `SingleDisplayStep`, `DeferredStep`):** `ecs/display_homes/rows.rs` (`are_several`, `HomeRow::of`, `seat_rows`, `Seats::of`), `ecs/display_homes.rs` (`settle`, `settle_rows`, `settle_deferred`), `ecs/workspace.rs:581-585` (queues `settle_deferred` even on the "already active" early return), and `ecs/shown_space.rs:99-108` (`ShownSpaceCheck`).
+  `HomeRow::of` excludes `stops_away` so each desktop belongs to one display home across lid-close then external-unplug handoffs (`clamshell` world).
+  `seat_rows` calls `refresh_moved_strip` (`ecs/display.rs:1341-1353`) for every strip whose parent display changed, covering normal display passes, `DisplayHomes::resume`, and `settle_deferred`.
+- **Yield and full-screen return fixes (`6fa51d0d`, `2d64356f`, `ebabe7ae`, `45bca23a`, `dc2689b8`):**
+  `ecs/systems/exit.rs:61-100` (`ExitDesk::left_in_the_corner`) checks WindowServer frames (`ShownFrames`) so a recently-shown window keeping `Parked` is not moved on yield, matching `RivalMovesOnlyParked`.
+  `manager/window_writer.rs:658-666` (`Mailbox::cancel`) and `ecs/systems/exit.rs:164,209-212` cancel queued writes before yielding and wait for any in-flight AX call within the 1 s budget without breaking `WindowWriter.tla` invariants.
+  `ecs/workspace/full_screen.rs:107-155` (`window_with_the_keyboard`) asks the frontmost app for its focused window on full-screen return, and `ecs/workspace/focus_hold.rs:93-97,179-189` (`FocusHold::falls_to`) falls back to the last-used heir if a full-screen window closes during a hold.
+  `ecs/restore.rs:1156-1170` marks unseen restored anchors and resumes `FocusHistory` for active restored Spaces.
+
+### Differences found against `63be4cb7`
+
+None of the rules were weakened to fit these differences.
+
+1. **Per-Space `several` check on offline display change (`ecs/restore/desktops.rs:256-271`) - model / Sam's decision is right.**
+   `SavedDesktops::place` sets `let several = space.numbers.len() > 1;` (checking only the current Space) instead of `self.has_several()` (checking the whole session, matching `are_several` in `ecs/display_homes/rows.rs:103`).
+   - *Steps (2 displays, empty desktop on gone display):* Display A has 2 desktops (`d1` with `w1`, `d2` empty); Display B has 1 empty desktop (`d3`).
+     Quit Miri, unplug B (macOS destroys B's Space), start Miri.
+     `SavedDesktops::place` sees `several == false` and `goal(&windows) == None` for B and skips B, dropping `d3` (breaks `DesktopsStayUntilClosed`) and leaving B with no home in `DisplayHomes::resume`.
+   - *Steps (2 displays, late app on gone display):* Display A has 2 desktops (`d1`, `d2`); Display B has 1 desktop (`d3`) holding a slow app's window.
+     Quit Miri, unplug B, start Miri before the slow app opens.
+     Pass 1 skips B and `DisplayHomes::resume` drops B's empty home; when the slow app opens later, `DisplayHomes::complete` has no folded home for B, so `d3` never returns to B on replug.
+   - *Steps (3 displays):* Display A has 1 desktop (`w1`), Display B has 1 desktop (`w2`), Display C has 2 desktops.
+     Quit Miri, unplug B (macOS moves `w2` into A's Space), start Miri.
+     For B, `!several && here == 1` triggers `join_first`, joining `w2` onto A's desktop 1 even though C has 2 desktops.
+2. **One-desktop-per-display replug does not restore focus on the returning display (`ecs/display_homes.rs:150-156,1095-1155`) - spec is right.**
+   `RememberedStrip` stores columns and widths but not `DesktopFocus`.
+   *Steps:* Each display has 1 desktop; B has `[w1, w2]` with `w2` focused.
+   Unplug B (`Merge::DropsExternal`, destroying B's Space), then replug B (macOS creates a new Space with a fresh empty `DesktopFocus`).
+   `apply` inserts `[w1, w2]` without restoring focus `w2`, so focusing B falls back to `w1`.
+3. **Clean quit during startup grace period (`ecs.rs:348-351`, `ecs/state.rs:1404-1448`) - minor gap vs `notes-2c-1.md`.**
+   `save_soon` guards on `not(restore::is_restoring)`, but `cleanup_on_exit` guards only on `Initializing` and `env.displays_change()`.
+   *Steps:* Start Miri; after `finish_setup` clears `Initializing` but before all startup windows match during the ~3 s restore grace period, quit Miri cleanly.
+   `cleanup_on_exit` overwrites the saved session with the partial layout.
+4. **Documented known limits in `paneru#319` / ADR 0008 (not weakened in the model):**
+   With 1 desktop on each display, `DisplayHomes::away` only saves folded multi-desktop homes, so restarting Miri while a display is away forgets which windows belonged to it; and if macOS destroys A's Space while Miri is off (`Merge::DropsBuiltin`), `restore/desktops.rs:254` puts the moved windows last (`[B, A]`) rather than the gone display's windows last.
+   Under `display_layout_policy` `keep` and `rules`, macOS decides display ownership on replug (model covers default `restore` policy only).
+   In `review-2c-1/delta.rs`, limit 1 is replayed below as `deferred_exit_space_destroyed_first`; limit 2 (unplug wide display, quit, start on wide display alone in clamshell -> startup resize around parked x scrolls second window off the edge in `ecs/layout/placement.rs:1327-1342`) depends on pixel-width arithmetic outside the model's abstract `v0`/`v1` views.
 
 ## Rule changes in 2b-1
 
@@ -323,11 +413,20 @@ Eight more mutants check the changes since that review.
 - `empty_strip_drops_visible_float` discards the target even though macOS left the key on a float in view.
   All three float mutants break `CommandsFollowTheKeyboard`.
 
+Six more mutants cover the 2c-1 display-change rule and the three review faults fixed in `f84f54c4`:
+
+- `single_unplug_keeps_desktop_2` folds a hidden desktop 2 when each display had only one desktop and macOS merged the Spaces, breaking `DesktopsStayUntilClosed`.
+- `several_unplug_joins` joins the gone display's windows onto desktop 1 although one display had two desktops, breaking `DesktopsStayUntilClosed`.
+- `empty_space_stays_in_view` skips `ShownSpaceCheck` when macOS keeps both Spaces on a single-desktop unplug and shows the empty one, breaking `EachDisplayShowsItsSlot`.
+- `returning_display_keeps_folded_desktops` copies folded desktops of the laptop into the external display's home during a clamshell-to-laptop swap, so replugging the external display steals the laptop's desktops and breaks `DesktopsStayUntilClosed`.
+- `start_skips_placing_rows` seats saved rows after an offline display change without placing moved strips on their display, breaking `TheDesktopIsAsYouLeftIt`.
+- `deferred_return_never_happens` skips `settle_deferred` when the user leaves a full-screen window on a returning display, breaking `DesktopsStayUntilClosed`.
+
 ## Other counterexamples
 
 Each replay checks the same rules as the reference.
 Traces 1 and 4 break `KeyboardIsWhereTheUserIs`.
-Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack` and trace 9 breaks `TheScreenBecomesRight`.
+Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack` and trace 9 breaks `TheScreenBecomesRight`.
 
 1. `hold_refuses_cmd_tab` requires an unanswered hold.
    At 0 switch to empty d2.
@@ -382,6 +481,11 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMean
    `ecs/layout/placement.rs:2202-2251` has no free edge and the fallback can land on B again.
    This needs the obstructed geometry.
    `skip_side_parking` instead tests a deliberately ignored free side.
+10. `deferred_exit_space_destroyed_first` (`review-2c-1/delta.rs`, known limit in `paneru#319`)
+    Display B has a full-screen window `w2` from desktop `d3`.
+    Unplug B, replug B with `w2` in view (so `d3` and `d4` wait on A), and exit full screen on `w2` with `SpaceDestroyed` arriving in an earlier frame than `SpaceChanged`.
+    `ecs/workspace.rs:805-822,872-877` runs `restore_exited_fullscreen` before queued `DisplayHomes::settle_deferred`, activating `d3` while it is still on A's Space and disturbing A's shown desktop.
+    Breaks `EachDisplayShowsItsSlot`.
 
 ## Boundary with the other models
 
@@ -406,7 +510,7 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMean
 ## Bounds and remaining work
 
 The three planning worlds remain.
-Fourteen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules and the bounded stop for a competing manager.
+Seventeen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules, the bounded stop for a competing manager, single-desktop and mixed unplug/replug (`singleDisplays`), symmetric clamshell handoffs and offline starts (`clamshell`), and deferred full-screen return (`deferred`).
 `AllGoesCalm` ends outside interference and weak fairness requires work to continue.
 A continuously misbehaving app can still flicker once per second.
 The repeating steps `Stray`, `SecondLook` and `AppAnswers` model that flicker before calm.
@@ -419,7 +523,7 @@ The exit traces omit this later rescue.
 The one-window exit schedules assume trust, a listed standard window and a connected display.
 They do not model simultaneous death of Miri and the engine.
 
-`Save`, `Start`, `Unplug`, `Replug` and the fold and unfold of B, including its empty desktops, need 2c.
+`Save`, `Start`, `Unplug`, `Replug`, `SwapDisplays`, `SingleDisplayStep`, and `DeferredStep` now check 2c-1 (`63be4cb7` / Miri `30072266`), with the three differences above reported for follow-up.
 The overview starts in 3a, with `DragSlot` and naming in 3b.
 `ClockTicks`, `LiftShield`, slides and desktop swipes need 4.
 Settings still need 5.

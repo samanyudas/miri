@@ -48,7 +48,7 @@ The script's exit status:
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 12,504 | 9 invariants (2 known findings), 1 liveness property | 15 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 191,409 | 4 invariants (3 known findings), 1 liveness property | 37 |
-| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 236,403 | 14 invariants, 5 liveness properties (reference), 9 known gaps | 75 |
+| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 238,408 | 14 invariants, 5 liveness properties (reference), 10 known gaps | 81 |
 | `overview` | `verification/overview/Overview.tla` | 482,652 | 8 invariants, 1 liveness property | 23 |
 | `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 273,524 | 7 invariants (2 known findings), 2 step properties, 2 liveness properties | 41 |
 
@@ -235,7 +235,7 @@ To check this after a change, make a copy in which Miri ignores one user action,
 | D12 | Empty desktops stay open. A window already in full screen when Miri starts sits after Desktop 1, or in its saved place. |
 | D13 | Each display switches on its own. A swipe moves the display under the pointer, and a shortcut moves the focused display. |
 | D14 | Shortcuts work from the first day. The four-finger swipe is off until the user turns it on, with a clash check. |
-| D15 | Stopping, quitting, or a crash returns every window to its display. Desktops, also empty ones, and the active desktop of each display survive restarts, sleep, and display changes. |
+| D15 | Stopping, quitting, or a crash returns every window to its display. Desktops, also empty ones, and the active desktop of each display survive restarts, sleep, and display changes. Exception approved by Sam on 1 January 2027 ("A"): when each display has exactly one desktop and one display goes away, its windows join the end of the strip of the desktop in view in their order with no second desktop (also when one is empty), and return when the display comes back; when any display has two or more desktops, nothing changes and each desktop of the gone display stays its own at the end of the row. |
 | D16 | Rules check real state, not flags that only the bug sets. |
 
 ### Details that follow from the tested prototype
@@ -249,9 +249,10 @@ These details come from that prototype and from his answers of that day, and the
 - The last desktop cannot be closed.
 - When the focused window leaves a desktop and the user stays, the neighbour on its left gets the focus, or the one on its right when there is none on the left.
   It is not the column that slides into the free place.
-- While a display is gone, its desktops sit at the end of the bar of the remaining display.
+- While a display is gone and any display has two or more desktops, its desktops sit at the end of the bar of the remaining display.
   The empty ones are there too.
   They return when the display is back.
+  When each display has exactly one desktop, macOS joins the windows onto the desktop in view (no second desktop), and they return when the display is back (Sam's 1 January 2027 decision "A").
 - The bar is one list of desktops and full-screen windows.
   Dragging a slot moves only that slot, and its place is saved.
 - A window that leaves full screen returns to the desktop it came from, wherever its slot was.
@@ -279,17 +280,17 @@ After each pull request, a fresh spec agent checks the code against the rules an
 | `NoHiddenWindowShows` | 2b-1, 2b-2, 4 | The engine rechecks parked windows 80 ms after desktops reappear. The shield needs 4. |
 | `TheDesktopIsAsYouLeftIt` | 2b-1, 2b-2 | The origin returns unless a changed focus or position needs exposure. |
 | `KeyboardIsWhereTheUserIs` | 2b-1, 2b-2 | A newer choice overrides the returning video. The Finder and late focus limits remain. |
-| `EachDisplayShowsItsSlot` | 2b-1, 2b-2, 2c | Missed departures and refused choices can select the wrong desktop, with restart and display recovery due in 2c. |
-| `FullScreenSlotsStayWhereYouPutThem` | 2b-2, 2c, 3b | Each display keeps a row including videos. Persistence needs 2c and dragging needs 3b. |
-| `DesktopsStayUntilClosed` | 2b-1, 2c | Empty desktops stay by default on connected displays, with restart and display changes due in 2c. |
-| `DesktopsKeepTheUsersOrder` | 2b-1, 2c, 3b | Add appends and close compacts, with restart and display changes due in 2c and reordering in 3b. |
-| `EveryWindowIsOnItsDesktop` | 2b-1, 2b-2, 2c, 3b | A closing column updates the saved positions of videos. Persistence needs 2c and card drops need 3b. |
+| `EachDisplayShowsItsSlot` | 2b-1, 2b-2, 2c | Missed departures, refused choices, and `deferred_exit_space_destroyed_first` (rare `SpaceDestroyed`-before-`SpaceChanged` on deferred fullscreen return) can select the wrong desktop; restart and display recovery checked at `63be4cb7`. |
+| `FullScreenSlotsStayWhereYouPutThem` | 2b-2, 2c, 3b | Each display keeps a row including videos and persists them over restarts and display changes (`63be4cb7`). Dragging needs 3b. |
+| `DesktopsStayUntilClosed` | 2b-1, 2c | Empty desktops stay over restarts and display changes (`63be4cb7`), except `restore/desktops.rs:256` checks per-Space `numbers.len() > 1` instead of session-wide `has_several()`, dropping a lone empty desktop on an unplugged display when another display has 2+ desktops. |
+| `DesktopsKeepTheUsersOrder` | 2b-1, 2c, 3b | Add appends, close compacts, and restarts and display changes keep order (`63be4cb7`, subject to the `restore/desktops.rs:256` per-Space check). Reordering needs 3b. |
+| `EveryWindowIsOnItsDesktop` | 2b-1, 2b-2, 2c, 3b | A closing column updates saved video positions; restarts, late apps, and display changes keep desktop membership (`63be4cb7`, with the `restore/desktops.rs:256` gap for 1-desktop gone display when another has 2+ desktops, and 1-desktop replug focus gap). Card drops need 3b. |
 | `StoppedMeansEverythingIsBack` | 2b-1 | Marked windows include floats and minimized windows, with five exit counterexamples including startup and the one-second limit. |
-| `RivalMovesOnlyParked` | After 2b-2 | Exit 78 moves only marked windows when the supervisor signals the engine. |
-| `TheScreenBecomesRight` | 2b-1, 2b-2, 4 | Retries survive the last close but a surrounded display can defeat parking, with the shield due in 4. |
+| `RivalMovesOnlyParked` | After 2b-2 | Exit 78 cancels queued writes and checks WindowServer frames so only parked windows left in the corner move (`63be4cb7`). |
+| `TheScreenBecomesRight` | 2b-1, 2b-2, 4 | Retries survive the last close and `seat_rows` lays out moved strips (`63be4cb7`), while a surrounded display can defeat parking; the shield is due in 4. |
 | `EveryWindowComesBack` | 2b-1 | Cleanup terminates under bounded calls even when the stopped-state rule catches a window left behind. |
 | `HiddenWindowsAreLeftAlone` | 2b-1 | Near-corner moves within 40 points on both axes stop correction. |
-| `ChangesReachTheDisk` | 2c | not built yet |
+| `ChangesReachTheDisk` | 2c | `save_soon` writes 1 s after quiet or 5 s max without asking apps and skips saves while displays change (`63be4cb7`); `cleanup_on_exit` does not yet guard on `restore::is_restoring`. |
 | `OverviewShowsWhereYouAre` | 3a, and 3b after a card drop | not built yet |
 | `OverviewStaysUntilYouLeave` | 3a | not built yet |
 | `YouAreWhereYouWentTo` | 3a | not built yet |
@@ -340,9 +341,9 @@ The implementation needs observable frames, a usable edge and eventual cooperati
 
 ### `virtual-desktops` (`VirtualDesktops.tla`)
 
-The [action map and timed counterexamples](../../../verification/virtual-desktops/README.md) compare Paneru `d78d8447` and Miri `c67c4f2a` with the decisions.
+The [action map and timed counterexamples](../../../verification/virtual-desktops/README.md) compare Paneru `63be4cb7` (2c-1, building on `d78d8447`) and Miri `30072266` with the decisions.
 Here `none` is the reference and must satisfy all 19 rules.
-The runner prints nine isolated paths as `known gap` and requires each to break its own rule.
+The runner prints ten isolated paths as `known gap` and requires each to break its own rule.
 It counts these separately from deliberate faults.
 The [decision of 1 January 2027](../../../verification/virtual-desktops/README.md#when-another-window-manager-starts) adds a bounded stop for a competing manager.
 Only this stop assumes the apps answer within about one second.
@@ -395,7 +396,7 @@ stateDiagram-v2
 | `HiddenWindowsAreLeftAlone` | Miri does not write again and again to a parked window that macOS holds a little higher (D5, D16). |
 | `ChangesReachTheDisk` | A change to the desktops is saved while Miri runs, not only at quit (D15). |
 
-Mutants: `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_desktop_1` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
+Mutants: `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_desktop_1` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `single_unplug_keeps_desktop_2` (`DesktopsStayUntilClosed`), `several_unplug_joins` (`DesktopsStayUntilClosed`), `empty_space_stays_in_view` (`EachDisplayShowsItsSlot`), `returning_display_keeps_folded_desktops` (`DesktopsStayUntilClosed`), `start_skips_placing_rows` (`TheDesktopIsAsYouLeftIt`), `deferred_return_never_happens` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
 
 ### `overview` (`Overview.tla`)
 
@@ -519,12 +520,12 @@ Source revision last reviewed (`sync-commit`): `d78d8447fd8661c9bb20a60294674cf4
   `HeldFingersNeverFlick` tests that speed after `TouchpadLost` without computing the next column.
 - The desktop bar in `Overview.tla`, the persistence paths in `VirtualDesktops.tla`, and desktop swipes and settings in `GestureArbitration.tla` remain specifications.
   For everything not yet built, a pass says that the decisions fit together, not that Miri follows them.
-- `VirtualDesktops.tla` has three planning worlds plus fourteen small worlds for commands, external focus, hidden closure, display focus, same-display Space focus, the focus hold, parking, detachment, the watched full-screen return, delayed return, saved positions, pending Space switch, exit and the stop for a competing manager.
+- `VirtualDesktops.tla` has three planning worlds plus seventeen small worlds for commands, external focus, hidden closure, display focus, same-display Space focus, the focus hold, parking, detachment, the watched full-screen return, delayed return, saved positions, pending Space switch, exit, the stop for a competing manager, single-desktop and mixed display unplug/replug (`singleDisplays`), symmetric clamshell handoffs and offline starts (`clamshell`), and deferred full-screen return (`deferred`).
   "switch" has one display, two desktops, up to three windows, and at most one full-screen window.
   Its slow apps have two windows and no clicks or scrolling.
-  "displays" has two displays with two desktops and one window each, no full-screen windows, and only crashes, not clean stops.
+  "displays" has two displays with two desktops and one window each, no full-screen windows, and only crashes, not clean stops; "clamshell" adds symmetric A/B unplug, swap, replug, and clean stops with offline display changes up to 4 steps.
   "edit" has one display with up to three desktops, three windows, and two full-screen windows, instant writes, and 4 steps by the user or by accidents per trace (`MaxEdits`).
-- `VirtualDesktops.tla` does not cover: a full-screen window on a display that disconnects, bar edits while a display is gone or a switch is under way, a move to a desktop of another display, arbitrary window opens and closes beyond the hidden-close and missed-departure cases, a full-screen window that leaves full screen while Miri is not running, and a crash of the Mac app together with the engine.
+- `VirtualDesktops.tla` does not cover: bar edits while a display is gone or a switch is under way, a move to a desktop of another display, arbitrary window opens and closes beyond the hidden-close, single-desktop-away, and missed-departure cases, a full-screen window that leaves full screen while Miri is not running, pixel-width startup scroll geometry across different display widths (`review-2c-1/delta.rs` #2), and a crash of the Mac app together with the engine.
   It also leaves out a crash before Miri has saved a window for the first time, when that window is not in full screen.
   It treats sleep, wake, and the lid as display changes.
   The reference uses the neighbour rule on full-screen entry and on send with follow.
