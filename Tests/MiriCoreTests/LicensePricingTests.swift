@@ -267,12 +267,15 @@ private func makePricingSnapshot(
         productID: nil,
         enforcementActive: true
     )
+    // The real timer could retry between two steps of this test on a busy Mac.
+    let timers = FakeTimerScheduler()
     let store = LicensePricingStore(
         configuration: config,
         cache: cache,
         transport: transport,
         now: { clock.current },
-        locale: { Locale(identifier: "de_DE") }
+        locale: { Locale(identifier: "de_DE") },
+        scheduleTimer: { interval, handler in timers.schedule(interval: interval, handler: handler) }
     )
 
     // Layer 2: cached local currency renders immediately on launch.
@@ -349,11 +352,14 @@ private func makePricingSnapshot(
         productID: nil,
         enforcementActive: true
     )
+    // The real timer could retry between two steps of this test on a busy Mac.
+    let timers = FakeTimerScheduler()
     let prodStore = LicensePricingStore(
         configuration: prodConfig,
         cache: sandboxCache,
         transport: transport,
-        locale: { Locale(identifier: "en_US") }
+        locale: { Locale(identifier: "en_US") },
+        scheduleTimer: { interval, handler in timers.schedule(interval: interval, handler: handler) }
     )
     #expect(prodStore.cachedPricing == nil)
     #expect(prodStore.priceLabel(for: .oneMac) == "$13.99")
