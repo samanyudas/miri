@@ -291,8 +291,8 @@ private enum PickerListMode: Equatable {
     private(set) var previewWindowId: Int32?
 
     private var search: WindowSearch?
-    private var peerColumnsByDisplay: [String?: [[WindowSearch.Window]]] = [:]
-    private var displayBounds: [(name: String, frame: CGRect, isMain: Bool)] = []
+    private var peerColumnsByStrip: [WindowSearch.Strip: [[WindowSearch.Window]]] = [:]
+    private var displayBounds: [(id: UInt32?, name: String, frame: CGRect, isMain: Bool)] = []
     private var thumbnailCache: [Int32: NSImage] = [:]
     private var thumbnailTask: Task<Void, Never>?
     private var hoverBaselineLocation: NSPoint? = NSEvent.mouseLocation
@@ -323,7 +323,7 @@ private enum PickerListMode: Equatable {
             let state = try await client.queryState()
             guard !Task.isCancelled else { return }
             search = WindowSearch(state: state, excludingBundle: Bundle.main.bundleIdentifier)
-            peerColumnsByDisplay = buildPeerColumns(for: search?.matching("") ?? [])
+            peerColumnsByStrip = Self.buildPeerColumns(for: search?.matching("") ?? [])
             totalWindowCount = search?.totalCount ?? 0
             failed = false
         } catch {
@@ -332,7 +332,7 @@ private enum PickerListMode: Equatable {
             let line = "Miri: picker queryState failed: \(detail)\n"  // Not interface text
             log.append(Data(line.utf8))
             search = nil
-            peerColumnsByDisplay = [:]
+            peerColumnsByStrip = [:]
             totalWindowCount = 0
             failed = true
         }
@@ -390,7 +390,13 @@ private enum PickerListMode: Equatable {
         return !display.isMain
     }
 
-    private func resolvedDisplay(for window: WindowSearch.Window) -> (name: String, frame: CGRect, isMain: Bool)? {
+    private func resolvedDisplay(
+        for window: WindowSearch.Window
+    ) -> (id: UInt32?, name: String, frame: CGRect, isMain: Bool)? {
+        // The engine knows the display of a window on another desktop, which waits out of sight.
+        if let id = window.displayId, let match = displayBounds.first(where: { $0.id == id }) {
+            return match
+        }
         guard let frame = window.frame, !displayBounds.isEmpty else {
             return displayBounds.first
         }
@@ -406,14 +412,14 @@ private enum PickerListMode: Equatable {
     }
 
     func peerColumns(for window: WindowSearch.Window) -> [[WindowSearch.Window]] {
-        peerColumnsByDisplay[displayName(for: window)] ?? []
+        peerColumnsByStrip[window.strip] ?? []
     }
 
-    private func buildPeerColumns(for windows: [WindowSearch.Window]) -> [String?: [[WindowSearch.Window]]] {
-        let tiledByDisplay = Dictionary(grouping: windows.filter { !$0.floating && !$0.minimized }) {
-            displayName(for: $0)
-        }
-        return tiledByDisplay.mapValues { peers in
+    private static func buildPeerColumns(
+        for windows: [WindowSearch.Window]
+    ) -> [WindowSearch.Strip: [[WindowSearch.Window]]] {
+        let tiledByStrip = Dictionary(grouping: windows.filter { !$0.floating && !$0.minimized }, by: \.strip)
+        return tiledByStrip.mapValues { peers in
             let byColumn = Dictionary(grouping: peers) { $0.column ?? 0 }
             return byColumn.keys.sorted().compactMap { col in
                 byColumn[col]?.sorted { ($0.stackRow ?? 0) < ($1.stackRow ?? 0) }
@@ -487,11 +493,12 @@ private enum PickerListMode: Equatable {
         }
     }
 
-    private static func resolveDisplays() -> [(name: String, frame: CGRect, isMain: Bool)] {
+    private static func resolveDisplays() -> [(id: UInt32?, name: String, frame: CGRect, isMain: Bool)] {
         guard let primary = NSScreen.screens.first else { return [] }
         let mainMaxY = primary.frame.maxY
         return NSScreen.screens.enumerated().map { index, screen in
             (
+                id: AccessibilityWindows.displayID(for: screen),
                 name: screen.localizedName,
                 frame: AccessibilityWindows.axFrame(for: screen.frame, mainMaxY: mainMaxY),
                 isMain: index == 0
@@ -757,6 +764,11 @@ private struct WindowPickerView: View {
                             .fill(Palette.green)
                             .frame(width: 6, height: 6)
                             .accessibilityLabel(String(localized: "Active"))
+                    }
+                    if window.isOnAnotherDesktop, let desktop = window.desktop {
+                        pickerPill(
+                            desktop.name, foreground: Palette.accentText, background: Palette.accentTint,
+                            border: .clear, monospacedDigits: true)
                     }
                     locationPill(for: window)
                     if let index, index < 9 {
@@ -1030,6 +1042,9 @@ private struct WindowPickerView: View {
         if let display = session.displayName(for: window) {
             parts.append(display)
         }
+        if let desktop = window.desktop {
+            parts.append(desktop.name)
+        }
         if window.minimized {
             parts.append(String(localized: "Minimized"))
         } else if window.floating {
@@ -1040,7 +1055,7 @@ private struct WindowPickerView: View {
             } else {
                 parts.append(String(localized: "Col \(column)"))
             }
-            if !window.visible {
+            if !window.visible && !window.isOnAnotherDesktop {
                 parts.append(String(localized: "Off-screen"))
             }
         }

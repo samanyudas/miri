@@ -1,6 +1,12 @@
 import Foundation
 
 public struct WindowSearch: Sendable {
+    /// Names the strip that holds a window.
+    public struct Strip: Hashable, Sendable {
+        let space: UInt64
+        let number: UInt32
+    }
+
     public struct Window: Equatable, Identifiable, Sendable {
         public let windowId: Int32
         public let bundleId: String
@@ -17,8 +23,14 @@ public struct WindowSearch: Sendable {
         /// Number of windows in this column when tiled, or `0` when floating.
         public let stackCount: Int
         public let frame: EngineQueryState.Frame?
+        public let displayId: UInt32?
+        public let strip: Strip
+        /// The desktop that holds the window, or `nil` when its display has one desktop.
+        public let desktop: VirtualDesktop?
 
         public var id: Int32 { windowId }
+
+        public var isOnAnotherDesktop: Bool { desktop?.isInView == false }
 
         /// True when the window title repeats the app name verbatim, so the UI can omit the duplicate subtitle.
         public var repeatsAppName: Bool {
@@ -35,8 +47,7 @@ public struct WindowSearch: Sendable {
     }
 
     private struct ColumnKey: Hashable {
-        let nativeWorkspaceId: UInt64
-        let workspaceNumber: UInt32
+        let strip: Strip
         let column: UInt32
     }
 
@@ -48,8 +59,11 @@ public struct WindowSearch: Sendable {
         var seen: Set<Int32> = []
         var entries: [(workspace: EngineQueryState.Workspace, window: EngineQueryState.Window)] = []
         var columnCounts: [ColumnKey: Int] = [:]
+        var desktops: [Strip: VirtualDesktop] = [:]
 
         for workspace in state.virtualWorkspaces {
+            let strip = Strip(space: workspace.nativeWorkspaceId, number: workspace.number)
+            desktops[strip] = state.desktopsToShow(inSpace: strip.space).first { $0.number == strip.number }
             for window in workspace.windows {
                 guard window.column != nil || window.floating || window.minimized,
                     window.bundleId != bundleId,
@@ -57,11 +71,7 @@ public struct WindowSearch: Sendable {
                 else { continue }
                 entries.append((workspace, window))
                 if let col = window.column, !window.floating, !window.minimized {
-                    let key = ColumnKey(
-                        nativeWorkspaceId: workspace.nativeWorkspaceId,
-                        workspaceNumber: workspace.number,
-                        column: col)
-                    columnCounts[key, default: 0] += 1
+                    columnCounts[ColumnKey(strip: strip, column: col), default: 0] += 1
                 }
             }
         }
@@ -81,17 +91,13 @@ public struct WindowSearch: Sendable {
             }
             .map { entry in
                 let window = entry.window
-                let workspace = entry.workspace
+                let strip = Strip(space: entry.workspace.nativeWorkspaceId, number: entry.workspace.number)
                 let isFloating = window.floating
                 let isMinimized = window.minimized
                 let colZero = (isFloating || isMinimized) ? nil : window.column
                 let count: Int
                 if let colZero {
-                    let key = ColumnKey(
-                        nativeWorkspaceId: workspace.nativeWorkspaceId,
-                        workspaceNumber: workspace.number,
-                        column: colZero)
-                    count = columnCounts[key] ?? 1
+                    count = columnCounts[ColumnKey(strip: strip, column: colZero)] ?? 1
                 } else {
                     count = 0
                 }
@@ -113,12 +119,19 @@ public struct WindowSearch: Sendable {
                     column: colZero.map { Int($0) + 1 },
                     stackRow: stackRow,
                     stackCount: count,
-                    frame: window.frame)
+                    frame: window.frame,
+                    displayId: window.displayId,
+                    strip: strip,
+                    desktop: desktops[strip])
             }
     }
 
     public func matching(_ query: String) -> [Window] {
-        FuzzyTextSearch.rank(windows, query: query) { [$0.title, $0.appName, "\($0.appName) \($0.title)"] }
+        FuzzyTextSearch.rank(windows, query: query) { window in
+            let fields = [window.title, window.appName, "\(window.appName) \(window.title)"]
+            guard let desktop = window.desktop?.name else { return fields }
+            return fields + [desktop, "\(window.appName) \(window.title) \(desktop)"]
+        }
     }
 
     /// Groups `windows` by app in order of first appearance so search ranking stays intact across groups.

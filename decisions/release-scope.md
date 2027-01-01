@@ -508,7 +508,8 @@ Status: accepted, and partly on `main` ([#852](https://github.com/samanyudas/mir
 Users can switch, add, and close desktops and send windows to them with [shortcuts](keybinding%20reference.md#desktops) and the [`miri` command](../docs/cli.md#window-commands).
 The menu bar popover lists the desktops of the display with the keyboard, goes to one with a click, and adds one.
 The Miri dock shows a small pill for each desktop of its display, and a click goes there.
-The four-finger swipe, the sliding animation, the desktop bar in the overview, and the window rules for a desktop are not there yet.
+Find a Window marks a window on another desktop with the name of that desktop, finds the windows of a desktop by that name, and goes to the desktop of the chosen window.
+The four-finger swipe, the sliding animation, the desktop bar in the overview, the window rules for a desktop, and sending a window to a desktop from Find a Window are not there yet.
 
 A virtual desktop is one of several numbered strips (`Desktop 1` to `Desktop N`) that Miri keeps within one native macOS Space.
 Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.
