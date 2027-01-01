@@ -126,6 +126,15 @@ public enum EngineLifecycleDecision {
         !isQuitting && engineIsRunning && !stoppedByUser && !isLicenseBlockingStart && !hasStartBlockers
     }
 
+    /// Whether the engine gets time to bring back the windows of hidden desktops before another window manager takes
+    /// over. Without Accessibility it cannot move them.
+    public static func canReturnHiddenWindows(
+        accessibilityTrusted: Bool,
+        mayHaveHiddenWindows: @autoclosure () -> Bool
+    ) -> Bool {
+        accessibilityTrusted && mayHaveHiddenWindows()
+    }
+
     public static func stopTimeout(accessibilityTrusted: Bool) -> Duration {
         accessibilityTrusted ? EngineSupervisor.stopTimeout : EngineSupervisor.revocationStopTimeout
     }

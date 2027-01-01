@@ -47,10 +47,10 @@ The script's exit status:
 | `window-writer` | `verification/window-writer/WindowWriter.tla` | 218,736 | 7 invariants | 10 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 12,504 | 9 invariants (2 known findings), 1 liveness property | 15 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
-| `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 261 | 1 invariant, 1 liveness property | 5 |
-| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 222,960 | 9 invariants, 4 liveness properties | 47 |
+| `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 191,409 | 4 invariants (3 known findings), 1 liveness property | 37 |
+| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 236,403 | 14 invariants, 5 liveness properties (reference), 9 known gaps | 75 |
 | `overview` | `verification/overview/Overview.tla` | 482,652 | 8 invariants, 1 liveness property | 23 |
-| `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 321,466 | 7 invariants, 2 step properties, 2 liveness properties | 26 |
+| `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 273,524 | 7 invariants (2 known findings), 2 step properties, 2 liveness properties | 41 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
 
@@ -138,20 +138,39 @@ Mutants: `unveil_before_width_fits` (`NeverUnveilWiderThanPresented`), `stale_tu
 
 ### `swipe-settle` (`SwipeSettle.tla`)
 
-Models trackpad gesture arming (`SwipeAccumulator`), continuous `Scrolling` (`ScrollInput::{Gesture, Wheel}`, `RETOUCH_WINDOW`, `HELD_FINGERS_TIMEOUT`), `SettleEase`, `ManualStripOffset` clearing, `CoverSwipe` to `CoverSlide` handoff, and interrupts from workspace switches, config reloads, keyboard commands, and Mission Control.
+See the [action map and counterexamples](../../../verification/swipe-settle/README.md) for [Paneru PR #315](https://github.com/samanyudas/paneru/pull/315).
+`SwipeSettle` follows hand ownership, scroll claims, lifts, cancellation, coasting, settling and cover handoff.
+A matching return within 40 ms promotes all contacts immediately, even a stationary thumb.
+An early return with an extra contact resets the recognition distance and leaves the strip free to land.
+If the original fingers move alone, `Swipe::commit` emits `Resumed` on the same axis.
+`Gestures::step_strip` then sends `TouchpadRetouch`, even after 40 ms.
+The next movement includes the commit frame only if the hand keeps moving before it lifts.
+If the extra contact moves along, `SwipeCancel` returns to the first anchor.
+A change in hand membership after 40 ms clears `Swipe.ended`.
+
+If the strip lands under resting fingers, continued movement keeps the first note for that strip.
+Only a new Down or a gesture beginning without a note for that strip writes a new note.
+A landing records `landed_on` only when its own strip requests focus.
+The first focus change within that strip consumes the exception.
+Focus elsewhere preserves the note.
+The model checks both orders of deferred focus requests from the same frame.
+A touch that moves no strip must leave every strip unchanged.
 Miri strips `[swipe.gesture].paging` in `Sources/MiriCore/Settings.swift`, so paging mode is intentionally omitted.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
     Idle --> TrackingFingers: Continuous swipe commits or wheel tick
-    TrackingFingers --> TrackingFingers: Retouch within RETOUCH_WINDOW
+    TrackingFingers --> TrackingFingers: Resumed
     TrackingFingers --> Coasting: Lift, idle pause, or HELD_FINGERS_TIMEOUT
-    TrackingFingers --> Settling: Lift directly to SettleEase
-    Coasting --> Settling: Enter SettleEase onto landing column
+    TrackingFingers --> Settling: Lift directly to SettleEase or SwipeCancel
+    Coasting --> Settling: Enter SettleEase onto landing column or SwipeCancel
     Coasting --> Idle: Inertia decays below threshold
-    Settling --> TrackingFingers: Fingers catch mid-settle
+    Settling --> TrackingFingers: Resumed or a new hand catches
+    Settling --> Settling: SwipeCancel back to anchor
     Settling --> Idle: SettleEase lands and cover lifts
+    Idle --> Settling: SwipeCancel after landing
+    Idle --> TrackingFingers: Resumed or continued movement after landing
     TrackingFingers --> Idle: Keyboard command, Space switch, or Mission Control
     Coasting --> Idle: Keyboard command, Space switch, or Mission Control
     Settling --> Idle: Keyboard command, Space switch, or Mission Control
@@ -160,9 +179,31 @@ stateDiagram-v2
 | Rule | It means |
 | --- | --- |
 | `NoOvershootOrDriftOnCancel` | Interrupting or cancelling a swipe or settle never leaves an orphaned `ManualStripOffset` under active scrolling, a stale `CoverSwipe` without an active scroll, or uncovered `Scrolling` fighting a deliberate `RepositionMarker`. |
-| `SettlingEventuallyIdle` | Every active swipe, coasting phase, `SettleEase`, or `CoverSwipe`/`CoverSlide` handoff eventually settles or cancels back to idle with no cover left up, even if `TouchpadUp` is dropped. |
+| `CancelRestoresAnchorAndFocus` | Cancel restores the previous target and focus within current bounds, even after retouch, landing, closure or Space switch, and leaves other strips alone. |
+| `ScrollHasOneOwnerAndBalancedEnd` | A continuous trackpad scroll keeps one owner from begin to the end of its momentum, an app that received `Began` or `MomentumBegin` always receives its matching end before the scroll finishes (even if a swipe took over mid-scroll), and a persistent palm from an earlier swipe never steals a fresh two-finger scroll. |
+| `HeldFingersNeverFlick` | Fingers that held still before lifting (including when all fingers lift in one report) carry no flick velocity once lifted. |
+| `SettlingEventuallyIdle` | Every active swipe, coasting phase, `SettleEase`, `SwipeCancel`, or `CoverSwipe`/`CoverSlide` handoff eventually settles or cancels back to idle with no cover left up (in both single-strip and two-strip worlds), even if a lift is dropped or `auto_center`/fullscreen is active. |
 
-Mutants: `drop_held_fingers_timeout` (`SettlingEventuallyIdle`), `wedge_settle_ease` (`SettlingEventuallyIdle`), `keep_manual_offset_on_swipe` (`NoOvershootOrDriftOnCancel`), `orphan_cover_swipe_on_cancel` (`NoOvershootOrDriftOnCancel`), `keep_scrolling_on_keyboard_reposition` (`NoOvershootOrDriftOnCancel`).
+Mutants: `drop_held_fingers_timeout` (`SettlingEventuallyIdle`), `wedge_settle_ease` (`SettlingEventuallyIdle`), `keep_manual_offset_on_swipe` (`NoOvershootOrDriftOnCancel`), `orphan_cover_swipe_on_cancel` (`NoOvershootOrDriftOnCancel`), `keep_scrolling_on_keyboard_reposition` (`NoOvershootOrDriftOnCancel`), `stale_anchor_on_cancel` (`CancelRestoresAnchorAndFocus`), `unclamped_anchor_on_cancel` (`CancelRestoresAnchorAndFocus`), `unclamped_land_on_space_switch` (`CancelRestoresAnchorAndFocus`), `dropped_lift_merges_next_swipe` (`CancelRestoresAnchorAndFocus`), `instant_settle_drops_cancel` (`CancelRestoresAnchorAndFocus`), `cancel_after_animated_land_dropped` (`CancelRestoresAnchorAndFocus`), `retouch_after_settle_resets_anchor` (`CancelRestoresAnchorAndFocus`), `cancel_hits_earlier_strip_after_vertical` (`CancelRestoresAnchorAndFocus`), `cancel_hits_other_strip` (`CancelRestoresAnchorAndFocus`), `other_strip_landing_clobbers_note` (`CancelRestoresAnchorAndFocus`), `cancel_lands_like_lift` (`CancelRestoresAnchorAndFocus`), `cancel_ignores_earlier_focus` (`CancelRestoresAnchorAndFocus`), `same_batch_cancel_aborts_settle` (`CancelRestoresAnchorAndFocus`), `lift_and_cancel_in_batch_aborts_settle` (`CancelRestoresAnchorAndFocus`), `double_cancel_in_batch_aborts_settle` (`CancelRestoresAnchorAndFocus`), `lift_in_cancel_batch_drops_cancel` (`CancelRestoresAnchorAndFocus`), `cancel_never_settles` (`SettlingEventuallyIdle`), `all_lift_after_hold_flicks` (`HeldFingersNeverFlick`), `swallow_app_scroll_end` (`ScrollHasOneOwnerAndBalancedEnd`), `stale_claim_steals_app_momentum` (`ScrollHasOneOwnerAndBalancedEnd`), `persistent_palm_steals_two_finger_scroll` (`ScrollHasOneOwnerAndBalancedEnd`).
+
+Additional mutants for `CancelRestoresAnchorAndFocus` are `outside_focus_drops_note`, `reuse_landing_focus`, `remember_unrequested_focus`, `delayed_retouch_starts_new_swipe` and `replace_note_after_held_landing`.
+The existing `other_strip_landing_clobbers_note` now writes a wrong focus target before deferred commands run.
+
+At `73da1e3b`, `Mutant = "none"` breaks three invariants on six paths.
+The runner checks each known finding separately and checks the remaining engine rules together.
+Each replay below isolates one failure so the other failures cannot satisfy its check.
+`fix_all` checks all five rules over 144,623 states with only those six paths corrected.
+Each negative run starts from that reference and enables one fault.
+A new failure in the shared transitions fails the reference even when the same rule has a known finding.
+
+| Replay | Broken rule |
+| --- | --- |
+| `earlier_cancel_refocuses_new_strip` | `CancelRestoresAnchorAndFocus` |
+| `cancel_in_landing_focus_frame` | `CancelRestoresAnchorAndFocus` |
+| `unrelated_command_drops_note` | `CancelRestoresAnchorAndFocus` |
+| `reload_resumes_old_count` | `CancelRestoresAnchorAndFocus` |
+| `scroll_before_replacement_touches` | `ScrollHasOneOwnerAndBalancedEnd` |
+| `lost_lift_keeps_held_velocity` | `HeldFingersNeverFlick` |
 
 ## The virtual desktop specifications
 
@@ -181,12 +222,12 @@ To check this after a change, make a copy in which Miri ignores one user action,
 | Id | Decision |
 | --- | --- |
 | D1 | Coming back to a desktop shows the same column, focused, at the same place. |
-| D2 | A four-finger swipe never moves the strip, also at the first or last desktop. Only three fingers move it. |
+| D2 | A four-finger swipe never moves the strip, also at the first or last desktop. Only three fingers move it. Exception approved by Sam on 31 December 2026 ("A"): only fingers that move count, so a fourth finger or thumb that touches without moving never blocks a three-finger swipe (nor a fifth contact a four-finger strip swipe); four fingers that really swipe still never move the strip. |
 | D3 | A window that enters full screen opens directly right of the desktop it came from, and switching reaches it and leaves it. After that the user can drag its slot anywhere in the bar. |
 | D4 | The overview works on a full-screen window. It shows only that window's card, and every pill of the desktop bar and every swipe works from there. |
 | D5 | Nothing of a hidden desktop shows on the current desktop, also when the current one is empty. |
 | D6 | A slide goes in the direction that the bar shows, also to and from a full-screen window. |
-| D7 | A setting turns the desktop animation off, and then a four-finger swipe switches without a slide. Users reorder the bar by dragging any slot. |
+| D7 | A desktop slides only when the desktop animation setting is on, Reduce Motion is off, and macOS allows Screen Recording. Miri never asks for Screen Recording because of this setting; otherwise the switch is instant. Users reorder the bar by dragging any slot. |
 | D8 | A double-click renames a desktop. |
 | D9 | Users add desktops in the overview, and drag a window from one desktop to another. |
 | D10 | The overview stays open when the desktop changes, and shows the new desktop's windows. |
@@ -230,18 +271,24 @@ After each pull request, a fresh spec agent checks the code against the rules an
 
 | Rule | PR | Status |
 | --- | --- | --- |
-| `NoHiddenWindowShows` | 4, see below | not built yet |
-| `TheDesktopIsAsYouLeftIt` | 2b | not built yet |
-| `KeyboardIsWhereTheUserIs` | 2b | not built yet |
-| `EachDisplayShowsItsSlot` | 2b, and 2c after a restart or a display change | not built yet |
-| `FullScreenSlotsStayWhereYouPutThem` | 2b, 2c after a restart or a display change, and 3b after a drag | not built yet |
-| `DesktopsStayUntilClosed` | 2b, and 2c after a restart or a display change | not built yet |
-| `DesktopsKeepTheUsersOrder` | 2b, and 2c after a restart or a display change | not built yet |
-| `EveryWindowIsOnItsDesktop` | 2b, and 2c after a restart or a display change | not built yet |
-| `StoppedMeansEverythingIsBack` | 2b | not built yet |
-| `TheScreenBecomesRight` | 2b without the shield, and 4 with it | not built yet |
-| `EveryWindowComesBack` | 2b | not built yet |
-| `HiddenWindowsAreLeftAlone` | 2b | not built yet |
+| `EachDesktopKeepsItsFocus` | 2b-1 | Each strip retains its own choice across incoming focus, send and hidden close. |
+| `ParkedUntilSeen` | 2b-1 | The engine retains the mark across a move request or detachment until it sees the window back. |
+| `CommandsFollowTheKeyboard` | 2b-1 | Empty displays ignore the invisible input helper. On return to an empty desktop, only a float centred on this display and listed in this Space can keep focus. |
+| `FloatingWindowComesBack` | 2b-1 | A parked float returns when its frame is observable and its app responds. |
+| `OnScreenQueryExcludesHidden` | 2b-1 | Both query paths exclude unselected tiled windows, including during a pending move. |
+| `NoHiddenWindowShows` | 2b-1, 2b-2, 4 | The engine rechecks parked windows 80 ms after desktops reappear. The shield needs 4. |
+| `TheDesktopIsAsYouLeftIt` | 2b-1, 2b-2 | The origin returns unless a changed focus or position needs exposure. |
+| `KeyboardIsWhereTheUserIs` | 2b-1, 2b-2 | A newer choice overrides the returning video. The Finder and late focus limits remain. |
+| `EachDisplayShowsItsSlot` | 2b-1, 2b-2, 2c | Missed departures and refused choices can select the wrong desktop, with restart and display recovery due in 2c. |
+| `FullScreenSlotsStayWhereYouPutThem` | 2b-2, 2c, 3b | Each display keeps a row including videos. Persistence needs 2c and dragging needs 3b. |
+| `DesktopsStayUntilClosed` | 2b-1, 2c | Empty desktops stay by default on connected displays, with restart and display changes due in 2c. |
+| `DesktopsKeepTheUsersOrder` | 2b-1, 2c, 3b | Add appends and close compacts, with restart and display changes due in 2c and reordering in 3b. |
+| `EveryWindowIsOnItsDesktop` | 2b-1, 2b-2, 2c, 3b | A closing column updates the saved positions of videos. Persistence needs 2c and card drops need 3b. |
+| `StoppedMeansEverythingIsBack` | 2b-1 | Marked windows include floats and minimized windows, with five exit counterexamples including startup and the one-second limit. |
+| `RivalMovesOnlyParked` | After 2b-2 | Exit 78 moves only marked windows when the supervisor signals the engine. |
+| `TheScreenBecomesRight` | 2b-1, 2b-2, 4 | Retries survive the last close but a surrounded display can defeat parking, with the shield due in 4. |
+| `EveryWindowComesBack` | 2b-1 | Cleanup terminates under bounded calls even when the stopped-state rule catches a window left behind. |
+| `HiddenWindowsAreLeftAlone` | 2b-1 | Near-corner moves within 40 points on both axes stop correction. |
 | `ChangesReachTheDisk` | 2c | not built yet |
 | `OverviewShowsWhereYouAre` | 3a, and 3b after a card drop | not built yet |
 | `OverviewStaysUntilYouLeave` | 3a | not built yet |
@@ -252,20 +299,23 @@ After each pull request, a fresh spec agent checks the code against the rules an
 | `NamesStayWithTheirDesktop` | 3b | not built yet |
 | `BarIsTheUsersBar` | 3a, and 3b after a reorder | not built yet |
 | `TheOverviewCatchesUp` | 3a | not built yet |
-| `FourFingersNeverMoveTheStrip` | 2a | not built yet |
-| `ThreeFingersMoveTheStrip` | 2a | not built yet |
-| `EachDisplayIsWhereYouSentIt` | 2b | not built yet |
-| `FourFingersAreOffUntilYouTurnThemOn` | 2a for "off by default", and 4 and 5 for "until you turn them on" | not built yet |
+| `FourFingersNeverMoveTheStrip` | 2a | A fourth finger can leave the strip moved if it lands as all three fingers disappear after more than 40 ms without reports. |
+| `CancelRestoresAnchorAndFocus` | 2a | The first note survives a held landing, but cancellation can still fail in the next focus frame, on refocus by an older cancel, after a shortcut on another display or when the finger setting changes during an interrupted swipe. |
+| `ScrollHasOneOwnerAndBalancedEnd` | 2a | Miri can swallow a two-finger scroll that arrives before its touches 40 to 120 ms after a missed lift. |
+| `HeldFingersNeverFlick` | 2a | A swipe can flick after a hold if the next hand reveals a missed lift before the two-second timeout. |
+| `ThreeFingersMoveTheStrip` | 2a | A still thumb can take a missing finger’s place and cause a cancel, or an extra contact can delay the last movement until the hand has lifted. |
+| `EachDisplayIsWhereYouSentIt` | 2b-1, 2b-2, 4, 5 | Shortcuts follow the focused display through the row. Pointer swipes need 4. |
+| `FourFingersAreOffUntilYouTurnThemOn` | 2a for the default, 4 and 5 for the setting | At `73da1e3b` there is no desktop swipe action yet. |
 | `OnlyFourFingersMoveTheDesktops` | 4 | not built yet |
 | `DesktopsFollowYourFingers` | 4 | not built yet |
 | `SlidesFollowTheBar` | 4 | not built yet |
 | `ShortcutsSlide` | 4 | not built yet |
 | `NoSlideWhenAnimationIsOff` | 4 | not built yet |
-| `EveryMotionEnds` | 2a for the strip, and 4 for the desktops | not built yet |
+| `EveryMotionEnds` | 2a for the strip, 4 for desktops | The strip reaches rest at `73da1e3b`, while desktop motion remains a specification. |
 | `TheClashIsNamed` | 5 | not built yet |
 
 `NoHiddenWindowShows` needs the shield, which arrives in PR 4.
-PR 2b must already look at the windows at +80 ms after a full-screen Space goes away, and park strays again, without the shield.
+PR 2b-2 looks at the windows at +80 ms after a full-screen Space goes away, and parks strays again, without the shield.
 Until PR 4, a browser window of a hidden desktop can flash during that time.
 TLC confirms that every other `virtual-desktops` rule holds without the shield: all of them pass with `Mutant = "no_shield"`.
 
@@ -281,13 +331,28 @@ Measure each one on the real product.
 | T3 | A prompt app answers a frame write within the 30 ms between the check and the lift. | `NoHiddenWindowShows` |
 | T4 | A focus report that macOS sends by itself comes while the switch is still under way. A later report is a choice of the user, such as Command-Tab. | `KeyboardIsWhereTheUserIs` |
 | T5 | macOS removes the shield when the engine process dies. | `StoppedMeansEverythingIsBack` |
-| G1 | macOS reports all four fingers at least once before the hand lifts. | `FourFingersNeverMoveTheStrip` |
+| G1 | macOS reports all four moving fingers at least once before the hand lifts. | `FourFingersNeverMoveTheStrip` |
 | G2 | A false "all fingers gone" report is shorter than the pause after which Miri ends a swipe, and a person's next swipe starts after that pause. | `FourFingersNeverMoveTheStrip` |
 | G3 | Miri can recognize the scroll events that macOS sends for a four-finger swipe. | `FourFingersNeverMoveTheStrip` |
 
-When an app breaks T2 or T3, `TheScreenBecomesRight` still holds: Miri finds the window later and parks it again.
+The reference requires eventual correction even if an app breaks T2 or T3.
+The implementation needs observable frames, a usable edge and eventual cooperation from the app.
 
 ### `virtual-desktops` (`VirtualDesktops.tla`)
+
+The [action map and timed counterexamples](../../../verification/virtual-desktops/README.md) compare Paneru `d78d8447` and Miri `c67c4f2a` with the decisions.
+Here `none` is the reference and must satisfy all 19 rules.
+The runner prints nine isolated paths as `known gap` and requires each to break its own rule.
+It counts these separately from deliberate faults.
+The [decision of 1 January 2027](../../../verification/virtual-desktops/README.md#when-another-window-manager-starts) adds a bounded stop for a competing manager.
+Only this stop assumes the apps answer within about one second.
+`rival_during_startup` replays an early exit with leftover parked windows and `rival_runs_out_of_time` replays one app outlasting the bound.
+Both break `StoppedMeansEverythingIsBack`.
+The former immediate kill, `rival_skips_cleanup`, must now fail as a regression mutant.
+The review also checks a delayed video return, a closed column, a transient display change, arrival after a user choice and return from the Dock.
+`rival_moves_every_window` breaks `RivalMovesOnlyParked`.
+The action map lists the eight regression mutants for R1 to R6 and eight more for the park mark, the full-screen return, the input helper, Finder and the command target after a Space change.
+The other five new faults are `add_stays_behind` (`EachDisplayShowsItsSlot`), `empty_heir_resets_view` (`TheDesktopIsAsYouLeftIt`), `query_includes_parked` (`OnScreenQueryExcludesHidden`), and `cancel_replays_parked_note` and `skip_side_parking` (`TheScreenBecomesRight`).
 
 Models switching, parking, the shield and its clock, full-screen slots, the order of the bar, stop, crash and rescue, the saved desktops, and display changes.
 
@@ -310,6 +375,11 @@ stateDiagram-v2
 
 | Rule | It means |
 | --- | --- |
+| `EachDesktopKeepsItsFocus` | A desktop keeps its own window or the surviving neighbour when focus moves elsewhere, including before the return. |
+| `ParkedUntilSeen` | In the close and detach cases a window still in the corner keeps its mark. |
+| `CommandsFollowTheKeyboard` | A command on an empty desktop targets the focused float in view, or nothing if the old focus is elsewhere. |
+| `FloatingWindowComesBack` | A hidden window floated by ID eventually returns to its display. |
+| `OnScreenQueryExcludesHidden` | A query for on-screen windows excludes tiled windows of hidden desktops even before a park lands. |
 | `NoHiddenWindowShows` | The user never sees a window of a hidden desktop, except while an ordinary switch is still moving windows (D5, D11). |
 | `TheDesktopIsAsYouLeftIt` | A settled desktop shows all its windows at the scroll position the user left (D1, D9). |
 | `KeyboardIsWhereTheUserIs` | The keyboard is on the column the user left there, on the full-screen window, or on nothing when the desktop is empty. When that column left the desktop, it is on the neighbour on the left, or else on the right (D1, D5). |
@@ -319,7 +389,8 @@ stateDiagram-v2
 | `DesktopsKeepTheUsersOrder` | The desktops are in the order the user gave them. While a display is gone, its desktops come last in the other bar (D7, D15). |
 | `EveryWindowIsOnItsDesktop` | Every window is on the desktop the user put it on, with the columns in the user's order, and that desktop is in the bar of a connected display. The windows of a closed desktop are at the end of the strip on its left, or on its right for the first desktop, and a sent window is at the right end. A window that left full screen is on the desktop it came from (D7, D9, D15). |
 | `StoppedMeansEverythingIsBack` | When Miri has stopped for any reason, every window is on screen on its display, and no shield is left (D15). |
-| `TheScreenBecomesRight` | Also with slow apps and refused writes, the shield lifts and the display ends up right (D5, D11, D15). |
+| `RivalMovesOnlyParked` | During and after the stop for a competing manager, a visible window stays where it was and receives no move request. |
+| `TheScreenBecomesRight` | Also with slow apps and refused writes, the shield lifts and the display ends up on the right slot with its windows at the expected scroll position (D1, D5, D11, D15). |
 | `EveryWindowComesBack` | A stop or a rescue always finishes (D15). |
 | `HiddenWindowsAreLeftAlone` | Miri does not write again and again to a parked window that macOS holds a little higher (D5, D16). |
 | `ChangesReachTheDisk` | A change to the desktops is saved while Miri runs, not only at quit (D15). |
@@ -346,24 +417,32 @@ Mutants: `panel_stays_behind` (`OverviewShowsWhereYouAre`), `empty_desktop_keeps
 
 ### `gesture-arbitration` (`GestureArbitration.tla`)
 
-Models three against four fingers, uneven landing and lifting, both ends of the bar, two displays, the settings, and the direction of a slide.
-`swipe-settle` checks how one strip swipe tracks and settles, and has none of these.
+Models three against four fingers (and a `strip4` world where four fingers move the strip and three and five never do, with desktop swipes off), uneven landing and lifting, resting and drifting palms, both ends of the bar, two displays, the settings, and the direction of a slide.
+The [action map and counterexamples](../../../verification/gesture-arbitration/README.md) separate strip routing from the future desktop actions.
+`swipe-settle` checks the effect of a cancel after routing, including across two displays.
 
 | Rule | It means |
 | --- | --- |
-| `FourFingersNeverMoveTheStrip` | Once macOS has reported four fingers, the strip is where three fingers last left it (D2). |
-| `ThreeFingersMoveTheStrip` | Three fingers do move the strip of the display under the pointer (D2). |
+| `FourFingersNeverMoveTheStrip` | Once more fingers than the strip takes (four on a three-finger strip, five on a four-finger strip) have moved with the hand, the strip is where the strip swipe last left it; a stationary extra contact that never moved is no finger (D2, Sam's 31 December 2026 decision "A"). |
+| `ThreeFingersMoveTheStrip` | Configured strip fingers (three in `swipes`, four in `strip4`) move the strip of the display under the pointer, including after a stationary extra contact touched and left (with or without a lost moment in between), after a 1-frame resting blip on a real finger, and with a palm staying across hands after a lost lift report, while fewer fingers never move it (D2, Sam's 31 December 2026 decision "A"). |
 | `EachDisplayIsWhereYouSentIt` | A swipe moves the display under the pointer by one slot, a shortcut moves the focused display, and nothing else changes (D2, D3, D13, D14). |
 | `FourFingersAreOffUntilYouTurnThemOn` | Four fingers move the desktops only while the user has the setting on (D14). |
 | `OnlyFourFingersMoveTheDesktops` | While the setting is off, fingers never displace a desktop on the display. While it is on, only four fingers do. A slide that is still running goes to its end (D2, D14). |
 | `DesktopsFollowYourFingers` | With the animation on, the desktops move as far as the fingers. Past either end they move less than the fingers, and never the other way (D2). |
 | `SlidesFollowTheBar` | The two slots in view lie side by side as in the bar (D6). |
 | `ShortcutsSlide` | With the animation on, a shortcut slides to its desktop and does not jump (D6, D7). |
-| `NoSlideWhenAnimationIsOff` | With the animation off, or Reduce Motion on, a desktop never leaves its place, also not under the fingers (D7). |
+| `NoSlideWhenAnimationIsOff` | With the animation off, Reduce Motion on, or Screen Recording denied, a desktop never leaves its place, also not under the fingers (D7). |
 | `EveryMotionEnds` | Every swipe and slide ends at rest, also when macOS never reports the lift (D2). |
 | `TheClashIsNamed` | While four fingers are on in Miri and in macOS, the settings page names the clash (D14). |
 
-Mutants: `tail_becomes_a_strip_swipe` (`FourFingersNeverMoveTheStrip`), `flicker_starts_a_new_swipe` (`FourFingersNeverMoveTheStrip`), `late_finger_keeps_the_strip_pulled` (`FourFingersNeverMoveTheStrip`), `momentum_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `edge_swipe_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `three_fingers_wait_forever` (`ThreeFingersMoveTheStrip`), `swipe_uses_the_focused_display` (`EachDisplayIsWhereYouSentIt`), `shortcut_uses_the_pointer` (`EachDisplayIsWhereYouSentIt`), `edge_swipe_wraps_around` (`EachDisplayIsWhereYouSentIt`), `swipe_only_catches_a_slide` (`EachDisplayIsWhereYouSentIt`), `swipe_needs_the_animation` (`EachDisplayIsWhereYouSentIt`), `ignores_the_setting` (`FourFingersAreOffUntilYouTurnThemOn`), `on_by_default` (`FourFingersAreOffUntilYouTurnThemOn`), `fingers_drag_while_turned_off` (`OnlyFourFingersMoveTheDesktops`), `three_fingers_drag_the_desktop_too` (`OnlyFourFingersMoveTheDesktops`), `catch_starts_from_rest` (`DesktopsFollowYourFingers`), `edge_gives_no_resistance` (`DesktopsFollowYourFingers`), `edge_gives_way_backwards` (`DesktopsFollowYourFingers`), `slide_uses_the_macos_space_order` (`SlidesFollowTheBar`), `finger_reveals_the_wrong_side` (`SlidesFollowTheBar`), `shortcut_never_slides` (`ShortcutsSlide`), `ignores_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `fingers_ignore_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `waits_for_the_lift_report` (`EveryMotionEnds`), `edge_stays_pulled` (`EveryMotionEnds`), `clash_is_checked_once` (`TheClashIsNamed`).
+Mutants: `tail_becomes_a_strip_swipe` (`FourFingersNeverMoveTheStrip`), `flicker_starts_a_new_swipe` (`FourFingersNeverMoveTheStrip`), `late_finger_keeps_the_strip_pulled` (`FourFingersNeverMoveTheStrip`), `momentum_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `edge_swipe_moves_the_strip` (`FourFingersNeverMoveTheStrip`), `late_finger_resets_most` (`FourFingersNeverMoveTheStrip`), `dropped_lift_merges_next_swipe` (`FourFingersNeverMoveTheStrip`), `instant_settle_drops_cancel` (`FourFingersNeverMoveTheStrip`), `five_moves_four_finger_strip` (`FourFingersNeverMoveTheStrip`), `three_fingers_wait_forever` (`ThreeFingersMoveTheStrip`), `palm_blocks_three_fingers` (`ThreeFingersMoveTheStrip`), `drifting_palm_cancels_strip` (`ThreeFingersMoveTheStrip`), `lost_lift_blocks_next_hand` (`ThreeFingersMoveTheStrip`), `three_moves_four_finger_strip` (`ThreeFingersMoveTheStrip`), `brushing_touch_blocks_three_fingers` (`ThreeFingersMoveTheStrip`), `stationary_extra_cancels_after_flicker` (`ThreeFingersMoveTheStrip`), `resting_blip_ends_swipe` (`ThreeFingersMoveTheStrip`), `persistent_palm_blocks_next_swipe` (`ThreeFingersMoveTheStrip`), `swipe_uses_the_focused_display` (`EachDisplayIsWhereYouSentIt`), `shortcut_uses_the_pointer` (`EachDisplayIsWhereYouSentIt`), `edge_swipe_wraps_around` (`EachDisplayIsWhereYouSentIt`), `swipe_only_catches_a_slide` (`EachDisplayIsWhereYouSentIt`), `swipe_needs_the_animation` (`EachDisplayIsWhereYouSentIt`), `ignores_the_setting` (`FourFingersAreOffUntilYouTurnThemOn`), `on_by_default` (`FourFingersAreOffUntilYouTurnThemOn`), `fingers_drag_while_turned_off` (`OnlyFourFingersMoveTheDesktops`), `three_fingers_drag_the_desktop_too` (`OnlyFourFingersMoveTheDesktops`), `catch_starts_from_rest` (`DesktopsFollowYourFingers`), `edge_gives_no_resistance` (`DesktopsFollowYourFingers`), `edge_gives_way_backwards` (`DesktopsFollowYourFingers`), `slide_uses_the_macos_space_order` (`SlidesFollowTheBar`), `finger_reveals_the_wrong_side` (`SlidesFollowTheBar`), `shortcut_never_slides` (`ShortcutsSlide`), `ignores_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `fingers_ignore_the_animation_setting` (`NoSlideWhenAnimationIsOff`), `waits_for_the_lift_report` (`EveryMotionEnds`), `edge_stays_pulled` (`EveryMotionEnds`), `clash_is_checked_once` (`TheClashIsNamed`).
+
+The engine run has three known contact paths at `73da1e3b`.
+`lose_all_as_fourth_lands` breaks `FourFingersNeverMoveTheStrip`.
+At rest the same discrepancy breaks `ThreeFingersMoveTheStrip`, which checks the final position after every hand.
+`promote_thumb_on_return` and `defer_first_return_delta` each break `ThreeFingersMoveTheStrip` on a legitimate strip swipe.
+`fix_all` corrects these three paths and must pass all eleven rules over 263,308 states.
+Each negative run starts from this reference and enables one fault.
 
 ## Read the result
 
@@ -394,20 +473,26 @@ When you change Paneru focus history, async window-writer, capture-access, overv
 2. Update `MODELS` in `scripts/verify-paneru-invariants.py` if you add a rule or mutant.
 3. Run `make verify-paneru-invariants` and `make harness-tests`.
 
+For virtual desktops, compare the Swift rescue paths in the [action map](../../../verification/virtual-desktops/README.md) with the Miri revision recorded there as well.
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `0d536b35dee497689db24e2ddad3e9bab413ede2` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `d78d8447fd8661c9bb20a60294674cf43e54d181` (`vendor/paneru`).
 
 ### Modeled code
 
-- `virtual-desktops`, `overview`, and `gesture-arbitration`: no source paths yet, because no code exists.
-  A fresh spec agent adds the paths, and checks the models against the code, when the code for [#852](https://github.com/samanyudas/miri/issues/852) lands.
+- `virtual-desktops` commands, selection and focus: `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/desktops.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/focus_hold.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/commands/display.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/config.rs`, `vendor/paneru/crates/paneru-engine/src/config/schema.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/spawn.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/maximize.rs`.
+- Full-screen stops and Space changes use `vendor/paneru/crates/paneru-engine/src/ecs/workspace/row.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/full_screen.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/space_switch.rs`, `vendor/paneru/crates/paneru-engine/src/manager/space_hop.rs`.
+- A competing manager triggers cleanup through `vendor/paneru/src/main.rs`, `vendor/paneru/crates/paneru-engine/src/parent_watch.rs`, `vendor/paneru/crates/paneru-engine/src/lib.rs`, `vendor/paneru/crates/paneru-engine/src/events.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/conflict.rs`.
+- Parking, position and exit: `vendor/paneru/crates/paneru-engine/src/ecs/workspace/parking.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/frame_update.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/exit.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs`.
+- Membership and queries: `vendor/paneru/crates/paneru-engine/src/manager.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout_ops.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/restore.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/state.rs`, `vendor/paneru/crates/paneru-engine/src/commands/query.rs`, `vendor/paneru/crates/paneru-types/src/types/argv.rs` and `vendor/paneru/crates/paneru-types/src/types/commands.rs`.
+- `overview` desktop bar: planned for PR 3.
+- `gesture-arbitration`: `vendor/paneru/crates/paneru-engine/src/platform/input/gesture.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, and `vendor/paneru/crates/paneru-engine/src/events.rs` for the PR 2a strip-isolation rules (`Gestures`, `Hand`, `Owner`, `Scroll`, `ScrollClaim`, `claim_of_many`, `can_move_strip`, `Contacts`, `Role`, `Sign`, `Role::after`, `are_replaced`, `is_outnumbered`, `Lead`, `Swipe::sample`, `Swipe::activate`, `Swipe::commit`, `Swipe::go_on`, `SwipeSampleOutcome::Resumed`, `SwipeCancel`, `TouchpadLost`, `TouchpadRetouch`, `LatestSwipe`, `SwipeNote`, `SwipeNote::take_back`); ordinary command routing uses `Desktops::in_view`, while swipes and settings need PR 4 and 5.
 - `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
 - `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
 - `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/live.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, `vendor/paneru/crates/paneru-engine/src/slice_screen.rs`, and `vendor/paneru/crates/paneru-engine/src/screen_capture.rs` (`SliceAccess`, `CaptureAccess`, `CaptureEpoch`, `Overview::open`, `Overview::close`, `Overview::sync_previews`, `Overview::receive`, `Overview::follow`, `Overview::keeps_keyboard`, `Overview::reconcile`, `Session::follow_settings`, `Session::settle_scroll`, `Session::photograph`, `Session::set_live`, `Session::drop_photos`, `OverviewScreen::has_panel`, `OverviewScreenOS`, `Live::poll`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, `keep_cover_photos`, `refresh_configuration_trigger`, `PreflightCache`, `ShareableCache`, and `RecentPhotoCache`).
 - `cover-morph`: `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover/resize.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/maximize.rs` (`CoverMorph`, `Stage`, `cover_resizes`, `start_waiting_morphs`, `refresh_morph_pictures`, `apply_morph_replies`, `unveil_ready_pictures`, `lift_morphs`, `hold_frames`, and `undo_refused_maximize`).
-- `swipe-settle`: `vendor/paneru/crates/paneru-engine/src/ecs.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/animation.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs` (`SwipeAccumulator`, `swipe_gesture`, `swiping_timeout`, `land_unshown_strips`, `settle_strip`, `SettleEase`, `ManualStripOffset`, `CoverSwipe`, `reconcile_scroll_and_reposition`, input demux, reposition completion, and layout ordering).
+- `swipe-settle`: `vendor/paneru/crates/paneru-engine/src/ecs.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/events.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/gesture.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/animation.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs` (`Gestures`, `Hand`, `Owner`, `Scroll`, `ScrollClaim`, `claim_of_many`, `can_move_strip`, `Contacts`, `Role`, `Sign`, `Role::after`, `are_replaced`, `is_outnumbered`, `Lead`, `Swipe::sample`, `Swipe::activate`, `Swipe::commit`, `Swipe::go_on`, `SwipeSampleOutcome::Resumed`, `SwipeCancel`, `TouchpadLost`, `TouchpadRetouch`, `Touch`, `LatestSwipe`, `SwipeNote`, `SwipeNote::take_back`, `SwipeNote::way_back`, `SwipeNote::landed_on`, `drop_note_on_focus`, `drop_note_of_unshown_strip`, `collect_swipe_batch`, `lift_fingers`, `touch_down`, `settle_place`, `held_to_ends`, `resolve_settle_target`, `focus`, `swipe_gesture`, `swiping_timeout`, `land_unshown_strips`, `settle_strip`, `SettleEase`, `ManualStripOffset`, `CoverSwipe`, `reconcile_scroll_and_reposition`, input demux, reposition completion, and layout ordering).
 
 ## What the check does not cover
 
@@ -417,23 +502,45 @@ Source revision last reviewed (`sync-commit`): `0d536b35dee497689db24e2ddad3e9ba
   Wallpaper capture was removed from the overview in favor of `NSVisualEffectView` live blur, so overview window previews (still photos across shown and `beside` panels plus live streams on the shown desktop) are the only Screen Recording captures in the overview.
   It does not yet model `ShareableCache` lookup coalescing across a config reload in `screen_capture.rs`, where a post-reload ask that joins an in-flight pre-reload lookup returning `Refused` could receive that refusal under the new epoch.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
-- `SwipeSettle.tla` abstracts wall-clock timeouts (`HELD_FINGERS_TIMEOUT`, `SettleEase`) into 2-tick counters, workspaces to `{0, 1}`, and user/environment inputs to `MaxInputs = 3` per trace.
-- The three virtual desktop specifications have no code to compare with yet, so a pass says that the decisions fit together, not that Miri follows them.
-- `VirtualDesktops.tla` splits its traces into three worlds.
+- `SwipeSettle.tla` uses three columns, two workspaces, one continuous scroll stream and a budget of three inputs per trace.
+  It checks cross-display cancellation separately from single-strip motion, window closure and scroll ownership.
+  It represents contact classification and timing by outcomes and intervals.
+  It omits touch coordinates, velocity arithmetic, easing curves, arbitrary batch orderings and the native focus response.
+  `CancelRestoresAnchorAndFocus` includes the first frame after a focus-changing landing with animation and `window_landing` enabled.
+  The model replays the supplied effect of a fresh `RepositionMarker` on an uncovered strip.
+  It does not derive that marker from geometry or predict which frame macOS delivers.
+  A cancel one frame later can return normally.
+  An older cancel can also return focus to the newer strip and erase its undo note.
+  A shortcut on the other display can clear the note even if it leaves the swiped strip alone.
+  A change from three to four fingers while the hand waits after a flicker can resume the three-finger swipe and undo it on the next cancel.
+  `ScrollHasOneOwnerAndBalancedEnd` includes a two-finger begin before replacement touches after a missed lift.
+  The model uses a representative 80 ms delay and does not measure how often that order occurs.
+  A missed lift can leave flick speed after a hold when a new hand arrives before the two-second timeout.
+  `HeldFingersNeverFlick` tests that speed after `TouchpadLost` without computing the next column.
+- The desktop bar in `Overview.tla`, the persistence paths in `VirtualDesktops.tla`, and desktop swipes and settings in `GestureArbitration.tla` remain specifications.
+  For everything not yet built, a pass says that the decisions fit together, not that Miri follows them.
+- `VirtualDesktops.tla` has three planning worlds plus fourteen small worlds for commands, external focus, hidden closure, display focus, same-display Space focus, the focus hold, parking, detachment, the watched full-screen return, delayed return, saved positions, pending Space switch, exit and the stop for a competing manager.
   "switch" has one display, two desktops, up to three windows, and at most one full-screen window.
   Its slow apps have two windows and no clicks or scrolling.
   "displays" has two displays with two desktops and one window each, no full-screen windows, and only crashes, not clean stops.
   "edit" has one display with up to three desktops, three windows, and two full-screen windows, instant writes, and 4 steps by the user or by accidents per trace (`MaxEdits`).
-- `VirtualDesktops.tla` does not cover: a full-screen window on a display that disconnects, bar edits while a display is gone or a switch is under way, a move to a desktop of another display, windows that open or close, a full-screen window that leaves full screen while Miri is not running, and a crash of the Mac app together with the engine.
+- `VirtualDesktops.tla` does not cover: a full-screen window on a display that disconnects, bar edits while a display is gone or a switch is under way, a move to a desktop of another display, arbitrary window opens and closes beyond the hidden-close and missed-departure cases, a full-screen window that leaves full screen while Miri is not running, and a crash of the Mac app together with the engine.
   It also leaves out a crash before Miri has saved a window for the first time, when that window is not in full screen.
   It treats sleep, wake, and the lid as display changes.
-  It also uses the neighbour rule for the focus when a window enters full screen, or when the user goes along with a sent window.
+  The reference uses the neighbour rule on full-screen entry and on send with follow.
+  The follow regression mutant reconstructs the old nearest-column fallback.
   It covers only the default of the "Keep empty desktops" setting, which is on.
 - `Overview.tla` has one display, two or three desktops, three windows, one of which goes in and out of full screen, and 2 drops, additions, reorders, or names per trace (`MaxEdits`).
   The columns of a desktop always have the same order there, so `VirtualDesktops.tla` checks where they arrive.
   It does not cover closing a desktop, desktop pictures, the look of the cards, keyboard navigation, VoiceOver, or how fast the overview changes.
 - `GestureArbitration.tla` has a fixed bar per display, whole and half desktop widths, two strip positions, and at most one display that slides while animation is on.
+  Its `strip4` world checks the four-finger strip configuration (`[swipe.gesture].fingers_count = 4`, desktop swipe off: four move the strip, three and five never do), while `swipes` checks the three-finger strip with four-finger desktop swipes from decision D2.
+  A still thumb arriving before a missing finger returns can make that finger count as one too many.
+  With an extra contact on return, the deciding movement waits for a later report and can be lost at lift.
+  After a pause longer than 40 ms without reports, the trackpad can lose all three fingers as a fourth lands, leaving no strip owner to cancel.
+  These are final input sequences in the model.
+  It represents the order of reports and the effect on position without calculating contact identities, physical distances or the time between frames.
   It does not check that a four-finger swipe slides on from where the fingers let go: a build that jumps to the new desktop at the lift passes, so the live test of PR 4 must show that slide.
-  It does not cover a resting palm, vertical swipes, the direction setting, slide speed and easing, or what macOS does with a swipe while its own four-finger gesture is still on.
+  It does not cover physical travel distances and speeds in mm (such as `ARM_DISTANCE_MM`, `MIN_FINGER_ARM_MM`, `ALONG_RATIO`, `UNDO_RATIO`, and palm-drift thresholds), exact wall-clock durations (such as 40 ms `RETOUCH_WINDOW`, 60 ms `RECENT_MOTION_WINDOW` and 120 ms `SCROLL_BEGINS_WITHIN`), vertical swipes, the direction setting, slide speed and easing, or what macOS does with a swipe while its own four-finger gesture is still on.
 - A pass covers these models, not the Rust implementation directly.
   Keep each model in step with `vendor/paneru/`, or the pass means nothing.

@@ -232,7 +232,12 @@ enum SettingsTab: String, CaseIterable {
         supervisor = EngineSupervisor(
             launcher: ProcessEngineLauncher(paths: paths, log: log),
             recoverWindows: { Self.recoverWindows(clearing: defaults) },
-            resetBrightness: { Self.resetBrightnessAfterConflict(clearing: defaults) })
+            resetBrightness: { Self.resetBrightnessAfterConflict(clearing: defaults) },
+            canReturnHiddenWindows: {
+                EngineLifecycleDecision.canReturnHiddenWindows(
+                    accessibilityTrusted: SetupProbe.accessibilityTrusted,
+                    mayHaveHiddenWindows: WindowRestorer.mayHaveHiddenWindows())
+            })
         supervisor.shouldStart = { [weak self] in
             guard let self else { return false }
             return EngineLifecycleDecision.shouldStartEngine(
@@ -551,8 +556,7 @@ enum SettingsTab: String, CaseIterable {
         setupPoll?.cancel()
         setupPoll = nil
         reloadConfiguration()
-        supervisor.restartManually()
-        syncAccessibilityMonitor()
+        restartEngine()
     }
 
     func stop() {
@@ -660,7 +664,13 @@ enum SettingsTab: String, CaseIterable {
             return
         }
         cancelSetupPoll()
+        restartEngine()
+    }
+
+    private func restartEngine() {
         supervisor.restartManually()
+        // An engine that still ends for another window manager starts no new one. Setup polling does, once it can.
+        if supervisor.isYielding { pollSetupUntilReady() }
         syncAccessibilityMonitor()
     }
 
@@ -849,8 +859,11 @@ enum SettingsTab: String, CaseIterable {
         trustResumeTask?.cancel()
         trustResumeTask = nil
         startBlockers = blockers
+        let wasYielding = supervisor.isYielding
         supervisor.stop(timeout: Self.stopTimeout(for: blockers), recoverWindows: false)
         pollSetupUntilReady()
+        // The notice is already up when the same window manager is found again while the engine ends.
+        guard !wasYielding else { return }
         let formattedNames = ListFormatter.localizedString(byJoining: names)
         showConflictBanner(.competingManager(names: formattedNames))
     }

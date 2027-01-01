@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
     private var experiment: PermissionExperiment?
     lazy var presenter = WindowPresenter(model: model)
+    private var menuBarPress: NSObject?
     private var didFinishLaunching = false
     private var pendingURLs: [URL] = []
     private var quitting = false
@@ -82,6 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openSetup = { [weak self] in self?.presenter.showSettings(.setup) }
         model.launch { [weak self] in self?.presenter.windowPicker.show() }
         startControlServer()
+        if #available(macOS 27.0, *) {
+            let press = MenuBarPress()
+            menuBarPress = press
+            // SwiftUI creates the menu bar item during this same launch step.
+            DispatchQueue.main.async { press.attach() }
+        }
         presenter.applyLicenseGate(model.license.gateState)
         didFinishLaunching = true
         if !pendingURLs.isEmpty {

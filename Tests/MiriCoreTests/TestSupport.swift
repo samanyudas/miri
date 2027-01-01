@@ -113,6 +113,7 @@ extension SetupObservation {
     let pid: Int32
     let onExit: @MainActor (Int32) -> Void
     var interrupts = 0
+    var hiddenWindowRequests = 0
     var kills = 0
     /// When true, the fake exits as soon as it is interrupted, like an engine whose cleanup finishes.
     var exitsOnInterrupt = true
@@ -126,6 +127,8 @@ extension SetupObservation {
         interrupts += 1
         if exitsOnInterrupt { onExit(0) }
     }
+
+    func returnHiddenWindows() { hiddenWindowRequests += 1 }
 
     func kill() {
         kills += 1
