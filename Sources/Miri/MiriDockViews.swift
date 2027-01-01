@@ -39,6 +39,8 @@ enum DockMotion {
     var highlightedPocket: MiriDockPlacement?
     var openPickerColumn: MiriDockColumn?
     var pressedColumnIndex: UInt32?
+    /// The number of the desktop pill under a pressed mouse button.
+    var pressedDesktop: UInt32?
     var shouldAnimate = false
     var maxStripSpan: CGFloat = 1100
 
@@ -57,12 +59,14 @@ struct MiriDockActions {
     let iconForBundle: (String) -> NSImage
     let activateColumn: (MiriDockColumn) -> Void
     let focusWindow: (Int32) -> Void
+    let goToDesktop: (VirtualDesktop) -> Void
     let onContentSizeChange: () -> Void
     let setPointerInsideDock: (Bool) -> Void
     let setPointerInsidePicker: (Bool) -> Void
     let setDockScrollClipFrame: (CGRect?) -> Void
     let setSlotHitFrame: (CGRect, UInt32) -> Void
     let clearStaleSlotHitFrames: (Set<UInt32>) -> Void
+    let setDesktopHitFrame: (CGRect, UInt32) -> Void
     let setHoveredColumn: (MiriDockColumn) -> Void
     let clearHoveredColumn: (UInt32) -> Void
     let setPickerScrollClipFrame: (CGRect?) -> Void
@@ -279,43 +283,51 @@ struct MiriDockView: View {
         let layout = isVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
         let estimatedSlotSpan = MiriDockGeometry.estimatedStripSpan(
             columns: state.snapshot.columns, placement: activePlacement)
-        let needsScroll = estimatedSlotSpan > state.maxStripSpan
+        let maxStripSpan = max(
+            240, state.maxStripSpan - MiriDockGeometry.desktopsSpan(count: state.snapshot.desktops.count))
+        let needsScroll = estimatedSlotSpan > maxStripSpan
         return layout {
             dragHandle
-            if needsScroll {
-                ScrollViewReader { proxy in
-                    ScrollView(isVertical ? .vertical : .horizontal, showsIndicators: false) {
-                        slotsContainer
-                    }
-                    .frame(
-                        maxWidth: isVertical ? nil : state.maxStripSpan,
-                        maxHeight: isVertical ? state.maxStripSpan : nil
-                    )
-                    .onGeometryChange(for: CGRect.self) { proxy in
-                        proxy.frame(in: .global)
-                    } action: { rect in
-                        actions.setDockScrollClipFrame(rect)
-                    }
-                    .onAppear {
-                        if let focusedCol = state.snapshot.columns.first(where: \.isFocused) {
-                            proxy.scrollTo(focusedCol.id, anchor: .center)
+            if !state.snapshot.desktops.isEmpty {
+                desktopPills
+                if !state.snapshot.columns.isEmpty { desktopDivider }
+            }
+            if !state.snapshot.columns.isEmpty {
+                if needsScroll {
+                    ScrollViewReader { proxy in
+                        ScrollView(isVertical ? .vertical : .horizontal, showsIndicators: false) {
+                            slotsContainer
                         }
-                    }
-                    .onChange(of: state.snapshot.focusedWindowId) { _, _ in
-                        if let focusedCol = state.snapshot.columns.first(where: \.isFocused) {
-                            if state.shouldAnimate {
-                                withAnimation(DockMotion.easeOut(DockMotion.visibilityDuration)) {
-                                    proxy.scrollTo(focusedCol.id, anchor: .center)
-                                }
-                            } else {
+                        .frame(
+                            maxWidth: isVertical ? nil : maxStripSpan,
+                            maxHeight: isVertical ? maxStripSpan : nil
+                        )
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .global)
+                        } action: { rect in
+                            actions.setDockScrollClipFrame(rect)
+                        }
+                        .onAppear {
+                            if let focusedCol = state.snapshot.columns.first(where: \.isFocused) {
                                 proxy.scrollTo(focusedCol.id, anchor: .center)
                             }
                         }
+                        .onChange(of: state.snapshot.focusedWindowId) { _, _ in
+                            if let focusedCol = state.snapshot.columns.first(where: \.isFocused) {
+                                if state.shouldAnimate {
+                                    withAnimation(DockMotion.easeOut(DockMotion.visibilityDuration)) {
+                                        proxy.scrollTo(focusedCol.id, anchor: .center)
+                                    }
+                                } else {
+                                    proxy.scrollTo(focusedCol.id, anchor: .center)
+                                }
+                            }
+                        }
                     }
+                } else {
+                    slotsContainer
+                        .onAppear { actions.setDockScrollClipFrame(nil) }
                 }
-            } else {
-                slotsContainer
-                    .onAppear { actions.setDockScrollClipFrame(nil) }
             }
         }
         .padding(.horizontal, isVertical ? Self.chromePadding : Self.dockCrossPadding)
@@ -356,6 +368,34 @@ struct MiriDockView: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Miri Dock"))
+    }
+
+    private var desktopPills: some View {
+        let layout =
+            isVertical
+            ? AnyLayout(VStackLayout(spacing: MiriDockGeometry.desktopPillSpacing))
+            : AnyLayout(HStackLayout(spacing: MiriDockGeometry.desktopPillSpacing))
+        return layout {
+            ForEach(state.snapshot.desktops) { desktop in
+                DockDesktopPillView(
+                    desktop: desktop,
+                    isPressed: state.pressedDesktop == desktop.number,
+                    shouldAnimate: state.shouldAnimate,
+                    actions: actions)
+            }
+        }
+        // As thick as the column slots, so the dock keeps its size on an empty desktop.
+        .frame(
+            minWidth: isVertical ? MiriDockGeometry.iconSize + MiriDockGeometry.slotHorizontalPadding * 2 : nil,
+            minHeight: isVertical ? nil : MiriDockGeometry.iconSize + MiriDockGeometry.slotVerticalPadding * 2)
+    }
+
+    private var desktopDivider: some View {
+        Capsule(style: .continuous)
+            .fill(Color.primary.opacity(0.16))
+            .frame(width: isVertical ? 20 : 1, height: isVertical ? 1 : 20)
+            .padding(isVertical ? .vertical : .horizontal, 2)
+            .accessibilityHidden(true)
     }
 
     private var dragHandle: some View {
@@ -495,6 +535,48 @@ struct MiriDockView: View {
             slotFrames.removeAll()
             actions.clearStaleSlotHitFrames([])
         }
+    }
+}
+
+private struct DockDesktopPillView: View {
+    let desktop: VirtualDesktop
+    let isPressed: Bool
+    let shouldAnimate: Bool
+    let actions: MiriDockActions
+    @State private var isHovered = false
+
+    /// Only an empty desktop has no fill, so its number stays as readable as the others.
+    private var fill: Color {
+        if desktop.isInView { return Palette.accentFill }
+        return Color.primary.opacity(isHovered ? 0.09 : (desktop.isEmpty ? 0 : 0.05))
+    }
+
+    var body: some View {
+        Button {
+            actions.goToDesktop(desktop)
+        } label: {
+            Text(verbatim: String(desktop.number))
+                .font(.system(size: 12, weight: desktop.isInView ? .semibold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(desktop.isInView ? .white : Palette.primaryText)
+                .padding(.horizontal, 4)
+                .frame(minWidth: MiriDockGeometry.desktopPillSize, minHeight: MiriDockGeometry.desktopPillSize)
+                .background(fill, in: .rect(cornerRadius: 7, style: .continuous))
+                .scaleEffect(isPressed && shouldAnimate ? 0.94 : 1)
+                .animation(shouldAnimate ? DockMotion.easeOut(DockMotion.pressDuration) : nil, value: isPressed)
+                .animation(shouldAnimate ? DockMotion.easeOut() : nil, value: isHovered)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { rect in
+            actions.setDesktopHitFrame(rect, desktop.number)
+        }
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(desktop.name)
+        .accessibilityAddTraits(desktop.isInView ? .isSelected : [])
+        .accessibilityIdentifier("miri.dock.desktop.\(desktop.number)")
     }
 }
 

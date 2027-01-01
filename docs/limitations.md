@@ -110,5 +110,5 @@ Each one has an open issue with the next investigation step.
 ## Postponed
 
 Miri leaves out tabbed columns, the minimap, display exclusions, fixed-pixel presets, animation tuning, five-finger gestures, and the guided shortcut tutorial.
-[Virtual desktops](../decisions/release-scope.md#virtual-desktops) work with shortcuts, the `miri` command, and the menu bar only, until the rest of that feature lands.
+[Virtual desktops](../decisions/release-scope.md#virtual-desktops) work with shortcuts, the `miri` command, the menu bar, and the Miri dock only, until the rest of that feature lands.
 [Release scope](../decisions/release-scope.md#postponed-work) owns the list of postponed work.

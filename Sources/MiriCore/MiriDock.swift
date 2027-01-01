@@ -11,10 +11,13 @@ public struct MiriDockSnapshot: Equatable, Sendable {
     public let visibleColumnRange: ClosedRange<Int>?
     /// Horizontal origin of the strip's leading column, used to detect mid-swipe scrolling without flashing on title changes.
     public let leadingFrameX: Int?
+    /// The desktops to offer as pills, or empty when the display has one.
+    public let desktops: [VirtualDesktop]
 
     public init(
         displayId: UInt32?, nativeWorkspaceId: UInt64?, focusedWindowId: Int32?,
-        columns: [MiriDockColumn], visibleColumnRange: ClosedRange<Int>?, leadingFrameX: Int? = nil
+        columns: [MiriDockColumn], visibleColumnRange: ClosedRange<Int>?, leadingFrameX: Int? = nil,
+        desktops: [VirtualDesktop] = []
     ) {
         self.displayId = displayId
         self.nativeWorkspaceId = nativeWorkspaceId
@@ -22,16 +25,25 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         self.columns = columns
         self.visibleColumnRange = visibleColumnRange
         self.leadingFrameX = leadingFrameX
+        self.desktops = desktops
     }
 
     public static let empty = MiriDockSnapshot(
         displayId: nil, nativeWorkspaceId: nil, focusedWindowId: nil, columns: [], visibleColumnRange: nil,
         leadingFrameX: nil)
 
+    /// Whether the dock has something to show. An empty desktop still shows the pills that lead away from it.
+    public var hasContent: Bool { !columns.isEmpty || !desktops.isEmpty }
+
     /// Whether transitioning from `previous` represents real strip movement (trackpad swipe, viewport scroll,
-    /// column reorder, or workspace/display switch) that should reveal the contextual peek dock, rather than
+    /// column reorder, or desktop/workspace/display switch) that should reveal the contextual peek dock, rather than
     /// a bare keyboard focus tap or title edit.
     public func shouldRevealPeek(from previous: MiriDockSnapshot) -> Bool {
+        if previous.nativeWorkspaceId != nil, hasContent,
+            desktops.first(where: \.isInView)?.number != previous.desktops.first(where: \.isInView)?.number
+        {
+            return true
+        }
         guard !previous.columns.isEmpty, !columns.isEmpty else { return false }
         if visibleColumnRange != previous.visibleColumnRange { return true }
         if displayId != previous.displayId || nativeWorkspaceId != previous.nativeWorkspaceId { return true }
@@ -53,6 +65,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
             && focusedWindowId == other.focusedWindowId
             && visibleColumnRange == other.visibleColumnRange
             && columns == other.columns
+            && desktops == other.desktops
     }
 
     /// Returns a copy with only the focused window updated, for 0 ms keyboard focus highlights.
@@ -81,7 +94,8 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         }
         return MiriDockSnapshot(
             displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: windowId,
-            columns: updated, visibleColumnRange: visibleColumnRange, leadingFrameX: leadingFrameX)
+            columns: updated, visibleColumnRange: visibleColumnRange, leadingFrameX: leadingFrameX,
+            desktops: desktops)
     }
 
     /// Target window ID when stepping `step` columns (`-1` left/up, `+1` right/down) from the focused column.
@@ -156,7 +170,8 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         let nextFocused = focusedWindowId.flatMap { allowedWindowIds.contains($0) ? $0 : nil }
         let snapshot = MiriDockSnapshot(
             displayId: displayId, nativeWorkspaceId: nativeWorkspaceId, focusedWindowId: nextFocused,
-            columns: filteredColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX)
+            columns: filteredColumns, visibleColumnRange: nextVisibleRange, leadingFrameX: leadingFrameX,
+            desktops: desktops)
         return (snapshot, excluded)
     }
 
@@ -206,7 +221,8 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         guard !tiled.isEmpty else {
             return MiriDockSnapshot(
                 displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
-                focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil)
+                focusedWindowId: state.active.focusedWindowId, columns: [], visibleColumnRange: nil,
+                desktops: state.desktopsToShow)
         }
 
         let groupedByColumn = Dictionary(grouping: tiled) { $0.column ?? 0 }
@@ -317,7 +333,7 @@ public struct MiriDockSnapshot: Equatable, Sendable {
         return MiriDockSnapshot(
             displayId: state.active.displayId, nativeWorkspaceId: workspace.nativeWorkspaceId,
             focusedWindowId: state.active.focusedWindowId, columns: columns, visibleColumnRange: visibleRange,
-            leadingFrameX: leadingFrameX)
+            leadingFrameX: leadingFrameX, desktops: state.desktopsToShow)
     }
 }
 
@@ -510,6 +526,8 @@ public enum MiriDockGeometry {
     public static let slotVerticalPadding: CGFloat = 5
     public static let slotSpacing: CGFloat = 4
     public static let sameAppIconSpacing: CGFloat = -14
+    public static let desktopPillSize: CGFloat = 26
+    public static let desktopPillSpacing: CGFloat = 3
     static let magneticEdgeFraction: CGFloat = 0.35
 
     /// Horizontal overlap spacing between distinct app icons in a mixed-app column slot.
@@ -542,6 +560,11 @@ public enum MiriDockGeometry {
             return CGFloat(columns.count) * slotHeight + gaps
         }
         return columns.reduce(0) { $0 + estimatedSlotWidth(for: $1) } + gaps
+    }
+
+    /// The span that the desktop pills and the divider after them take along the dock's primary axis.
+    public static func desktopsSpan(count: Int) -> CGFloat {
+        count == 0 ? 0 : CGFloat(count) * (desktopPillSize + desktopPillSpacing) + 16
     }
 
     private static func normalizedCoordinates(for point: CGPoint, in visibleFrame: CGRect) -> (x: CGFloat, y: CGFloat)?

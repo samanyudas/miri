@@ -52,6 +52,7 @@ final class MiriDockController {
     private var hoveredColumnIndex: UInt32?
     /// Exact window-space hit rects (SwiftUI `.global`, top-left origin) for reliable non-key panel clicking.
     private var dockSlotHitFrames: [UInt32: CGRect] = [:]
+    private var dockDesktopHitFrames: [UInt32: CGRect] = [:]
     private var dockScrollClipFrame: CGRect?
     var pickerRowHitFrames: [Int32: CGRect] = [:]
     var pickerScrollClipFrame: CGRect?
@@ -124,7 +125,7 @@ final class MiriDockController {
             hideTooltip()
             closePicker(animated: false)
             latestSnapshot = filtered
-            if filtered.columns.isEmpty {
+            if !filtered.hasContent {
                 updatePanelPresentation(show: false)
             }
             // Not interface text
@@ -164,6 +165,7 @@ final class MiriDockController {
             },
             activateColumn: { [weak self] column in self?.activate(column: column) },
             focusWindow: { [weak self] id in self?.focusWindow(id: id) },
+            goToDesktop: { [weak self] desktop in self?.goToDesktop(desktop) },
             onContentSizeChange: { [weak self] in self?.handleContentSizeChange() },
             setPointerInsideDock: { [weak self] inside in self?.setPointerInsideDock(inside) },
             setPointerInsidePicker: { [weak self] inside in self?.setPointerInsidePicker(inside) },
@@ -175,6 +177,7 @@ final class MiriDockController {
             clearStaleSlotHitFrames: { [weak self] validIndices in
                 self?.dockSlotHitFrames = self?.dockSlotHitFrames.filter { validIndices.contains($0.key) } ?? [:]
             },
+            setDesktopHitFrame: { [weak self] rect, number in self?.dockDesktopHitFrames[number] = rect },
             setHoveredColumn: { [weak self] column in self?.setHoveredColumn(column) },
             clearHoveredColumn: { [weak self] columnIndex in self?.clearHoveredColumn(columnIndex) },
             setPickerScrollClipFrame: { [weak self] rect in self?.pickerScrollClipFrame = rect },
@@ -214,11 +217,11 @@ final class MiriDockController {
             autoHideTask?.cancel()
             autoHideTask = nil
             autoHideDeadline = nil
-            updatePanelPresentation(show: !latestSnapshot.columns.isEmpty)
+            updatePanelPresentation(show: latestSnapshot.hasContent)
         } else if enteredContextualPeek {
-            updatePanelPresentation(show: isVisible && isDockActive && !latestSnapshot.columns.isEmpty)
+            updatePanelPresentation(show: isVisible && isDockActive && latestSnapshot.hasContent)
         } else {
-            updatePanelPresentation(show: isVisible && !latestSnapshot.columns.isEmpty)
+            updatePanelPresentation(show: isVisible && latestSnapshot.hasContent)
         }
         scheduleRefresh()
     }
@@ -249,7 +252,7 @@ final class MiriDockController {
         pickerDismissTask = nil
         state.isPointerInsidePicker = false
         tooltipWarm = false
-        state.pressedColumnIndex = nil
+        clearDockPress()
         hoveredColumnIndex = nil
         pressedPickerWindowId = nil
         scrollStepper.reset()
@@ -339,16 +342,32 @@ final class MiriDockController {
         return hits.first(where: \.isFocused) ?? hits.first
     }
 
+    private func hitDockDesktop(windowPoint: CGPoint, contentHeight: CGFloat) -> VirtualDesktop? {
+        guard let pt = swiftUIPoint(from: windowPoint, contentHeight: contentHeight, clip: nil) else { return nil }
+        return state.snapshot.desktops.first { dockDesktopHitFrames[$0.number]?.contains(pt) == true }
+    }
+
+    private func goToDesktop(_ desktop: VirtualDesktop) {
+        closePicker()
+        model?.goToDesktop(desktop)
+    }
+
     func handleDockMouseDown(windowPoint: CGPoint, contentHeight: CGFloat) {
+        state.pressedDesktop = hitDockDesktop(windowPoint: windowPoint, contentHeight: contentHeight)?.number
         state.pressedColumnIndex = hitDockColumn(windowPoint: windowPoint, contentHeight: contentHeight)?.columnIndex
     }
 
     func clearDockPress() {
+        state.pressedDesktop = nil
         state.pressedColumnIndex = nil
     }
 
     @discardableResult
     func handleDockClick(windowPoint: CGPoint, contentHeight: CGFloat) -> Bool {
+        if let desktop = hitDockDesktop(windowPoint: windowPoint, contentHeight: contentHeight) {
+            goToDesktop(desktop)
+            return true
+        }
         guard let target = hitDockColumn(windowPoint: windowPoint, contentHeight: contentHeight) else { return false }
         activate(column: target)
         return true
@@ -535,8 +554,9 @@ final class MiriDockController {
     // MARK: - Magnetic edge-drag repositioning
 
     func handleChromeDragBegan(screenPoint: CGPoint) {
-        // Only start reposition drag tracking when the press begins on the outer chrome or drag handle, never on an app slot.
-        guard state.pressedColumnIndex == nil else {
+        // Only start reposition drag tracking when the press begins on the outer chrome or drag handle, never on an app slot
+        // or a desktop pill.
+        guard state.pressedColumnIndex == nil, state.pressedDesktop == nil else {
             dragStartScreenPoint = nil
             dragLastScreenPoint = nil
             dragActiveScreenFrame = nil
@@ -789,7 +809,7 @@ final class MiriDockController {
             if !revealedPeek {
                 let shouldShow =
                     self.visibilityMode == .always
-                    ? !finalSnapshot.columns.isEmpty : (self.isVisible && !finalSnapshot.columns.isEmpty)
+                    ? finalSnapshot.hasContent : (self.isVisible && finalSnapshot.hasContent)
                 self.updatePanelPresentation(show: shouldShow)
             }
         }
@@ -838,7 +858,7 @@ final class MiriDockController {
     }
 
     private func handlePointerMoved(_ location: CGPoint) {
-        guard visibilityMode == .contextualPeek, !latestSnapshot.columns.isEmpty else { return }
+        guard visibilityMode == .contextualPeek, latestSnapshot.hasContent else { return }
         if let screen = activeScreen(),
             MiriDockGeometry.isPointerInHoverBand(
                 location, in: screen.visibleFrame, screenFrame: screen.frame, placement: placement)
@@ -848,12 +868,12 @@ final class MiriDockController {
     }
 
     private func handleDragActivity() {
-        guard visibilityMode == .contextualPeek, !latestSnapshot.columns.isEmpty else { return }
+        guard visibilityMode == .contextualPeek, latestSnapshot.hasContent else { return }
         revealPeek()
     }
 
     private func revealPeek() {
-        guard !latestSnapshot.columns.isEmpty else { return }
+        guard latestSnapshot.hasContent else { return }
         updatePanelPresentation(show: true)
         if !isDockActive {
             scheduleAutoHide()
@@ -882,7 +902,7 @@ final class MiriDockController {
     }
 
     private func handleContentSizeChange() {
-        guard isVisible, !state.isDraggingDock, !state.snapshot.columns.isEmpty else { return }
+        guard isVisible, !state.isDraggingDock, state.snapshot.hasContent else { return }
         repositionDockPanel(animated: false)
     }
 

@@ -144,6 +144,64 @@ struct MiriDockTests {
         #expect(swapped.shouldRevealPeek(from: snapshot) == true)
     }
 
+    private static func desktopState(inView: UInt32, windowsOn: Set<UInt32> = [1, 2], count: UInt32 = 3)
+        -> EngineQueryState
+    {
+        EngineQueryState(
+            active: .init(displayId: 1, nativeWorkspaceId: 5, virtualWorkspaceNumber: inView),
+            virtualWorkspaces: (1...count).map { number in
+                EngineQueryState.Workspace(
+                    number: number, nativeWorkspaceId: 5, active: number == inView, shown: number == inView,
+                    windows: windowsOn.contains(number)
+                        ? [
+                            EngineQueryState.Window(
+                                windowId: Int32(number), bundleId: "com.example.app", appName: "App",
+                                visible: number == inView, column: 0, row: 0)
+                        ] : [])
+            })
+    }
+
+    @Test func carriesTheDesktopsToShowAndKeepsThemThroughEveryCopy() {
+        let snapshot = MiriDockSnapshot.project(state: Self.desktopState(inView: 2), excludingBundle: nil)
+        #expect(snapshot.desktops.map(\.number) == [1, 2, 3])
+        #expect(snapshot.desktops.first(where: \.isInView)?.number == 2)
+        // The columns stay with the desktop in view.
+        #expect(snapshot.columns.flatMap(\.allWindows).map(\.id) == [2])
+        #expect(snapshot.updatingFocus(windowId: 2).desktops == snapshot.desktops)
+        #expect(snapshot.filtering(allowedWindowIds: []).snapshot.desktops == snapshot.desktops)
+
+        let one = MiriDockSnapshot.project(
+            state: Self.desktopState(inView: 1, count: 1), excludingBundle: nil)
+        #expect(one.desktops.isEmpty)
+        #expect(one.hasContent)
+    }
+
+    @Test func emptyDesktopKeepsTheDockWhileASingleEmptyDesktopHidesIt() {
+        let empty = MiriDockSnapshot.project(state: Self.desktopState(inView: 3), excludingBundle: nil)
+        #expect(empty.columns.isEmpty)
+        #expect(empty.desktops.count == 3)
+        #expect(empty.hasContent)
+
+        let single = MiriDockSnapshot.project(
+            state: Self.desktopState(inView: 1, windowsOn: [], count: 1), excludingBundle: nil)
+        #expect(!single.hasContent)
+    }
+
+    @Test func goingToAnotherDesktopRevealsThePeekingDock() {
+        let first = MiriDockSnapshot.project(state: Self.desktopState(inView: 1), excludingBundle: nil)
+        let empty = MiriDockSnapshot.project(state: Self.desktopState(inView: 3), excludingBundle: nil)
+        #expect(empty.shouldRevealPeek(from: first))
+        #expect(first.shouldRevealPeek(from: empty))
+        #expect(!first.hasSameVisualState(as: empty))
+        // The first snapshot after a launch does not open the dock.
+        #expect(!first.shouldRevealPeek(from: .empty))
+        // A window that comes to another desktop changes a pill, and does not open the dock.
+        let filled = MiriDockSnapshot.project(
+            state: Self.desktopState(inView: 1, windowsOn: [1, 2, 3]), excludingBundle: nil)
+        #expect(!filled.shouldRevealPeek(from: first))
+        #expect(!filled.hasSameVisualState(as: first))
+    }
+
     @Test func pickerFormatsLongDuplicateAndMissingTitles() {
         let windows = [
             MiriDockWindow(
