@@ -26,6 +26,8 @@ full_trace = tlc_runner.full_trace
 # the same rule cannot mask each other. "none" still checks every rule.
 DESKTOP_GAPS = {
     "hold_refuses_cmd_tab": "KeyboardIsWhereTheUserIs",
+    "dock_return_during_hold": "KeyboardIsWhereTheUserIs",
+    "missed_departure": "EachDisplayShowsItsSlot",
     "confirmation_ends_hold": "KeyboardIsWhereTheUserIs",
     "park_after_last_look": "StoppedMeansEverythingIsBack",
     "rescue_runs_out_of_time": "StoppedMeansEverythingIsBack",
@@ -211,6 +213,7 @@ MODELS = {
         "invariants": [
             "EachDesktopKeepsItsFocus",
             "CommandsFollowTheKeyboard",
+            "ParkedUntilSeen",
             "OnScreenQueryExcludesHidden",
             "NoHiddenWindowShows",
             "TheDesktopIsAsYouLeftIt",
@@ -232,12 +235,17 @@ MODELS = {
         "findings_on_none": set(),
         "mutants": [
             *((path, f"breaks:{rule}") for path, rule in DESKTOP_GAPS.items()),
-            # Regressions under repair at aaf55907 / Swift 2919ae63.
+            ("forget_park_on_request", "breaks:ParkedUntilSeen"),
+            ("return_loses_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("invisible_helper_takes_focus", "breaks:CommandsFollowTheKeyboard"),
+            ("finder_answer_ignored", "breaks:KeyboardIsWhereTheUserIs"),
+            # Preserve the eight regression paths from aaf55907 / Swift 2919ae63.
             ("close_stops_retry", "breaks:TheScreenBecomesRight"),
             ("incoming_focus_overwrites_source", "breaks:EachDesktopKeepsItsFocus"),
             ("follow_saves_centre", "breaks:KeyboardIsWhereTheUserIs"),
             ("hidden_close_keeps_old_view", "breaks:TheDesktopIsAsYouLeftIt"),
             ("empty_display_keeps_command_target", "breaks:CommandsFollowTheKeyboard"),
+            ("same_display_keeps_other_space_target", "breaks:CommandsFollowTheKeyboard"),
             ("float_loses_park", "breaks:FloatingWindowComesBack"),
             ("minimized_exit_checks_selection", "breaks:StoppedMeansEverythingIsBack"),
             ("rescue_misses_frame", "breaks:StoppedMeansEverythingIsBack"),
