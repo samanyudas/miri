@@ -44,6 +44,8 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Windows return to their own display after a crash** ([#857](https://github.com/samanyudas/miri/pull/857))
+  When the window engine stops unexpectedly, Miri now returns a stranded window to the display it was on, and asks slow apps again for up to one second.
 - **Three-finger and four-finger swipes stay apart** ([#856](https://github.com/samanyudas/miri/pull/856))
   A four-finger swipe no longer moves your windows when the strip swipe uses three fingers, and a fourth finger that joins late puts the strip back.
   A thumb or palm that rests on the trackpad no longer ends your swipe early, and a scroll right after a swipe now reaches the app you point at.
