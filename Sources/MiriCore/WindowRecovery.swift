@@ -5,6 +5,28 @@ import CoreGraphics
 /// All rectangles use the Accessibility coordinate space: the origin is the top-left of the main display and y grows
 /// downward.
 public enum WindowRecovery {
+    public struct Display: Equatable, Sendable {
+        /// The whole display. A parked window can lie behind the Dock, outside `visibleFrame`.
+        public var frame: CGRect
+        /// The display without the menu bar and Dock.
+        public var visibleFrame: CGRect
+
+        public init(frame: CGRect, visibleFrame: CGRect) {
+            self.frame = frame
+            self.visibleFrame = visibleFrame
+        }
+    }
+
+    public struct Summary: Codable, Equatable, Sendable {
+        public var checked = 0
+        public var moved = 0
+
+        public init(checked: Int = 0, moved: Int = 0) {
+            self.checked = checked
+            self.moved = moved
+        }
+    }
+
     /// A window counts as reachable when at least this fraction of it is on a display.
     static let visibleFraction = 0.5
     /// Top strip of a window that must remain inside a display's visible frame so the user can drag it.
@@ -15,28 +37,67 @@ public enum WindowRecovery {
     /// Returns the frame a window should move to, or `nil` when it is already reachable.
     /// - Parameters:
     ///   - window: The window's current frame.
-    ///   - displays: Each display's visible frame, without the menu bar and Dock. The first is the main display.
-    public static func target(for window: CGRect, displays: [CGRect]) -> CGRect? {
-        let validDisplays = displays.filter { !$0.isNull && $0.width > 0 && $0.height > 0 }
+    ///   - displays: The connected displays. The first is the main display.
+    public static func target(for window: CGRect, displays: [Display]) -> CGRect? {
+        let validDisplays = displays.filter {
+            !$0.visibleFrame.isNull && $0.visibleFrame.width > 0 && $0.visibleFrame.height > 0
+        }
         guard !validDisplays.isEmpty, window.width > 0, window.height > 0 else { return nil }
-        let visible = unionArea(of: window, on: validDisplays)
+        let visibleFrames = validDisplays.map(\.visibleFrame)
+        let visible = unionArea(of: window, on: visibleFrames)
         let titleBar = CGRect(
             x: window.minX, y: window.minY,
             width: window.width, height: min(window.height, Self.titleBarHeight))
-        let titleBarVisible = unionArea(of: titleBar, on: validDisplays) > 0
+        let titleBarVisible = unionArea(of: titleBar, on: visibleFrames) > 0
         if visible >= area(window) * visibleFraction && titleBarVisible { return nil }
-        let center = CGPoint(x: window.midX, y: window.midY)
+        // The engine parks a window where its own display holds more of it than any other display does.
+        let own = validDisplays.max { area(window.intersection($0.frame)) < area(window.intersection($1.frame)) }
         let display =
-            validDisplays.first { $0.contains(center) }
-            ?? validDisplays.max { area(window.intersection($0)) < area(window.intersection($1)) }
-            .flatMap { area(window.intersection($0)) > 0 ? $0 : nil }
-            ?? validDisplays[0]
+            own.flatMap { area(window.intersection($0.frame)) > 0 ? $0.visibleFrame : nil } ?? visibleFrames[0]
         let size = CGSize(
             width: min(window.width, (display.width * maximumFraction).rounded(.down)),
             height: min(window.height, (display.height * maximumFraction).rounded(.down)))
         return CGRect(
             x: (display.midX - size.width / 2).rounded(), y: (display.midY - size.height / 2).rounded(),
             width: size.width, height: size.height)
+    }
+
+    /// Moves every window that is out of view back to its display, and looks again until all of them are there.
+    ///
+    /// One look is not enough. An app can refuse a move or apply it late, and a move that the engine asked for just
+    /// before it died can still land.
+    /// - Parameters:
+    ///   - look: Returns the windows of each app with their frames, and `nil` for an app or a frame that gave no
+    ///     answer.
+    ///   - move: Asks a window to take a frame, and returns whether its app accepted.
+    ///   - wait: Waits before the next look, or returns `false` when there is no time left.
+    public static func rescue<Window: Hashable>(
+        displays: [Display],
+        look: () -> [[(window: Window, frame: CGRect?)]?],
+        move: (Window, CGRect) -> Bool,
+        wait: () -> Bool
+    ) -> Summary {
+        var checked: Set<Window> = []
+        var moved: Set<Window> = []
+        var isFirstLook = true
+        while true {
+            let apps = look()
+            var allInPlace = !apps.contains { $0 == nil }
+            for (window, frame) in apps.compactMap(\.self).joined() {
+                guard let frame else {
+                    allInPlace = false
+                    continue
+                }
+                checked.insert(window)
+                guard let target = target(for: frame, displays: displays) else { continue }
+                allInPlace = false
+                if move(window, target) { moved.insert(window) }
+            }
+            if allInPlace && !isFirstLook { break }
+            isFirstLook = false
+            guard wait() else { break }
+        }
+        return Summary(checked: checked.count, moved: moved.count)
     }
 
     /// Returns whether Miri should run window recovery at launch.

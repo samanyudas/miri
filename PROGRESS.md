@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2027-01-01 on branch `feat/pin-finger-counts`
+Updated: 2027-01-01 on branch `feat/pin-desktops-in-one-space`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -14,6 +14,10 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
 
 ## Done
 
+- **1 Jan 2027 (`feat/pin-desktops-in-one-space`, [#852](https://github.com/samanyudas/miri/issues/852), engine `4aae219e`):** Pinned the engine with PR 2b-1 of virtual desktops ([paneru#316](https://github.com/samanyudas/paneru/pull/316)).
+  One macOS Space can hold several desktops, and every way out brings their windows back.
+  Nobody can reach a second desktop yet, and the PR lists the rare cases that are left.
+  The desktop rules in `VirtualDesktops` follow the code.
 - **1 Jan 2027 (`feat/pin-finger-counts`, [#852](https://github.com/samanyudas/miri/issues/852), engine `e380d4bb`):** Pinned the engine with PR 2a of virtual desktops ([paneru#315](https://github.com/samanyudas/paneru/pull/315)).
   A hand does one thing from the first touch to the last lift, so four fingers never move a three-finger strip.
   The gesture and swipe models follow the code, and the PR lists the rare cases that are left.
@@ -69,8 +73,10 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
    The local branch `proto/virtual-desktops-move3` is a read-only reference.
    - The overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)) is done, except for Sam's one hand check at the end of this list, which also closes #809.
-   - Next step: PR 2b-1, several desktops in one macOS Space with every way out, on the engine branch `feat/desktops-in-one-space`.
-   - Then PR 2b-2, the places of full-screen windows, and PR 2c, saved desktops and window rules.
+   - Next step: PR 2b-2, the places of full-screen windows among the desktops, on the engine branch `feat/full-screen-desktops`.
+   - Then PR 2c, saved desktops, displays that come back, and window rules.
+   - Before a shortcut or swipe can reach a second desktop, Miri brings the hidden windows back when another window manager starts, and then stops, within about one second.
+     Sam approved this change of `SupStopHandsOff` in `EngineLifecycle` on 1 January 2027, and the rule changes before the code.
    - PR 3, the desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
      PR 3 should also look at two overview cases: it closes on both displays when it is opened on a full-screen app and a display goes to another one, and VoiceOver can press a card in the one moment a display goes to full screen.
    - Desktop switch motion, the four-finger swipe, and an ADR 0002 evaluation of the private SkyLight Space calls.
@@ -93,6 +99,9 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **1 Jan 2027 (`feat/pin-desktops-in-one-space`, engine `d978feb8`, one commit before the final code of paneru#316):** A live run with throwaway windows on two displays passed all 127 checks of several desktops in one Space, and 64 of them passed again on the final code.
+  It covered switching, sending, Command-Tab, closing and hiding, floating windows, full screen, a killed engine, and a quit.
+  The test sent the commands itself, because no key or swipe reaches a second desktop yet.
 - **1 Jan 2027 (`feat/pin-finger-counts`, engines `3c8d1387` and `6a7710c0`, one commit before and after the final code of paneru#315):** A live `verify-miri` run on two displays passed every check of the focus shortcuts, the wheel, the two-finger scroll with and without Option, and the overview.
   The input was synthetic, so real swipes with three and four fingers wait for Sam's hand check.
 - **31 Dec 2026 (`feat/overview-follow-up-809`, engine `0d536b35`, the same tree as the pinned `3c8da9bf`):** A live run of the overview with two displays.

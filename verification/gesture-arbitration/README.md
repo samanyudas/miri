@@ -19,7 +19,8 @@ The [skill](../../.claude/skills/verify-paneru-invariants/SKILL.md) owns decisio
 | `LossWithExtra` | `gesture.rs:194-218,235-255,293-296` checks for a replacement hand through `swipe.rs:325-338` before updating touch identities. |
 | `MacSendsScroll` | `gesture.rs:349-409` and `input.rs:741-745,831` pass `NotMiri` to macOS or swallow `Nobody` without moving the strip. |
 | `TurnOn`, `TurnOff`, `MacSettingChanges`, `CheckTheClash` | Future desktop settings and the macOS preference. |
-| `Shortcut`, `SlideTo`, `Dragged`, `SlideMoves`, desktop branches of `Report`, `HandDown` and `SwipeEnds` | Future desktop routing, slide direction, resistance and completion. |
+| `Shortcut`, instant ordinary `SlideTo` | At `73da1e3b` the command part uses `ecs/workspace/desktops.rs:124-152,245-314` to choose the focused display and stop at the ends. Keyboard input remains gated at `platform/input.rs:1033-1040`. See the [ordinary Space model](../virtual-desktops/README.md). |
+| Animated `SlideTo`, `Dragged`, `SlideMoves`, desktop branches of `Report`, `HandDown` and `SwipeEnds` | Future desktop routing, slide direction, resistance and completion. |
 | `Outside`, `AllGoesCalm`, `Progress`, `Next`, `Spec` | The test environment stops sending input and lets pending work finish. |
 
 ## What counts as movement

@@ -1184,6 +1184,20 @@ TwoStripFocus(x, column) ==
      IN s' = [t EXCEPT !.inputsLeft = @ - 1,
                        !.twoHandSwipe = IF x = s.twoHandSwipe THEN "no_move" ELSE @]
 
+\* A non-command activation parks x before a later cancel. Commands
+\* separately clear the global note (TwoStripShortcut). park_other_strips
+\* saves headed_for, removes motion and never requests a landing focus.
+\* Removing SelectedVirtualMarker drops only x's note. Collapse the return
+\* to x into this step so a stale note can still move it on TwoStripCancel.
+TwoStripPark(x) ==
+  /\ s.inputsLeft > 0 /\ s.twoHandSwipe \in Strips
+  /\ LET pos == IF s.twoPhase[x] = "settling" THEN s.twoTarget[x] ELSE s.twoPos[x]
+     IN s' = [s EXCEPT !.inputsLeft = @ - 1,
+                       !.twoPos[x] = pos, !.twoPhase[x] = "idle", !.twoTarget[x] = NoPos,
+                       !.twoHandSwipe = IF @ = x THEN "no_move" ELSE @,
+                       !.twoLatestMoved = IF @ = x THEN "none" ELSE @,
+                       !.twoLandedOn = IF s.twoLatestMoved = x THEN <<>> ELSE @]
+
 \* A keyboard command on the focused display while fingers move
 \* the other strip. reset_paging_on_boundary_events clears LatestSwipe
 \* on any Command, even one that does not place the swiped strip.
@@ -1314,6 +1328,7 @@ TwoStripsNext ==
      \/ (\E x \in Strips : TwoStripLift(x))
      \/ (\E x \in Strips, p \in 0..2 : TwoStripFocus(x, p))
      \/ TwoStripNoMoveTouchDown
+     \/ (\E x \in Strips : TwoStripPark(x))
      \/ TwoStripShortcut
      \/ TwoStripCancel
      \/ (\E x \in Strips : TwoStripSettle(x))

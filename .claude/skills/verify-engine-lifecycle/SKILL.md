@@ -106,6 +106,12 @@ Advance `sync-commit` below only to a commit already on `main` (never an unmerge
 
 Source revision last reviewed (`sync-commit`): `4d1321a1`.
 
+Engine exit review (`sync-commit`): `73da1e3b` in Paneru, paired with the Swift rescue diff `d45259f3..1e16e477`.
+The source revision above belongs to the Miri repository.
+`Exited` tracks the synchronous callback and the pending flag.
+[Virtual desktop recovery](../../../verification/virtual-desktops/README.md) checks window placement inside the callback, including exit 78 and the separate hands-off stop.
+A cleared flag alone does not establish that every window returned.
+
 ### Modeled code
 
 The model describes these core lifecycle areas:

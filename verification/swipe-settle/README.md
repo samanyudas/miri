@@ -2,6 +2,7 @@
 
 [SwipeSettle.tla](SwipeSettle.tla) follows the continuous swipe path in [Paneru PR #315](https://github.com/samanyudas/paneru/pull/315) at `32b76196`.
 Paths start at `crates/paneru-engine/src/`.
+For the [virtual desktop review](../virtual-desktops/README.md) at `73da1e3b`, the table below retains the original PR 2a line numbers, except the explicit 2b-1 row.
 The [routing model](../gesture-arbitration/README.md) checks how many fingers moved.
 
 ## From input to actions
@@ -14,6 +15,7 @@ The [routing model](../gesture-arbitration/README.md) checks how many fingers mo
 | `SameBatchCommitAndCancel`, `TwoStripNoMoveTouchDown` | `scroll.rs:836-885,1060-1076` clears the note on Down or wheel input, while cancel discards pending movement and keeps a previously taken note. |
 | `TapReset`, `ConfigReload` | `input.rs:405-410,724-734,945-953` and `gesture.rs:175-184,228-240` reset a disabled tap or finish a swipe incompatible with the next settings. |
 | `ReloadDuringRetouch` | `gesture.rs:174-184` and `swipe.rs:644-651,749-761` can resume an interrupted swipe after a change in the configured count. |
+| `TwoStripPark` (2b-1) | At `73da1e3b`, `ecs/workspace.rs:1334-1400` saves the destination of a swipe, reposition or slide and removes scrolling, reposition and manual offset. In `ecs/scroll.rs:779-785,1348-1358,1463-1476`, a deselection discards the matching note and both native and virtual departures use `headed_for`. |
 | `TwoStripShortcut` | `scroll.rs:417-437` clears the shared note on a command even if the command acts on another display. |
 | `ScrollBegin`, `ScrollEnd`, `ScrollMomentumEnd` | `gesture.rs:349-409` assigns claims, upgrades a stream, preserves an app's end and handles momentum for continuous input in `input.rs:741-745,831,847-853`. |
 | `LiftFingers`, `DroppedLiftNewHand`, `TwoStripLift` | `gesture.rs:194-209,235-240,289-292` and `scroll.rs:848-855,1026-1048` distinguish a reported lift from a replacement hand, for which `TouchpadLost` supplies zero as the lift time. |
@@ -27,6 +29,11 @@ The [routing model](../gesture-arbitration/README.md) checks how many fingers mo
 | `LiftCoverSlide`, cover branches of start, interrupt and settle | `ecs/strip_cover.rs:2111-2178,2226-2337,2339-2533` starts, hands over, finishes or aborts a cover. |
 | `MissionControlCancel` | `ecs/triggers.rs:863-871` removes scrolling while `scroll.rs:316-319,368-375` gates new input and checks hidden strips. |
 | `SingleNext`, `TwoStripsNext`, `Next`, progress and fairness | TLC interleaves bounded environment inputs and engine work under weak fairness for progress. |
+
+`TwoStripPark` collapses parking and returning before a later cancel.
+It models a focus activation without a command, so the other strip keeps its note.
+A desktop command still follows `TwoStripShortcut` on the other display.
+`cancel_replays_parked_note` in `VirtualDesktops` checks the saved origin when cancel arrives after a return.
 
 Elapsed time alone removes neither hand ownership nor `LatestSwipe`.
 A new Down without horizontal movement clears the previous note, so cancel cannot undo an earlier strip.

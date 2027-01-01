@@ -3,26 +3,29 @@ import MiriCore
 
 /// Moves stranded windows back into view through the Accessibility API, independently of the engine.
 enum WindowRestorer {
-    struct Summary: Codable, Equatable {
-        var checked = 0
-        var moved = 0
-    }
+    private static let lookInterval: TimeInterval = 0.1
+    /// An app that hangs must not hold up Stop or Quit for longer.
+    private static let patience: Duration = .seconds(1)
 
     @discardableResult
-    static func recover(processes: Set<pid_t>? = nil, resetBrightness: Bool = true) -> Summary {
+    static func recover(processes: Set<pid_t>? = nil, resetBrightness: Bool = true) -> WindowRecovery.Summary {
         if resetBrightness { self.resetBrightness() }
-        guard AccessibilityWindows.isTrusted else { return Summary() }
-        let displays = AccessibilityWindows.displayVisibleFrames()
-        var summary = Summary()
-        for app in AccessibilityWindows.regularApplications(matching: processes) {
-            for window in AccessibilityWindows.standardWindows(of: app.processIdentifier) {
-                guard let current = AccessibilityWindows.frame(of: window) else { continue }
-                summary.checked += 1
-                guard let target = WindowRecovery.target(for: current, displays: displays) else { continue }
-                if AccessibilityWindows.setFrame(target, of: window) { summary.moved += 1 }
-            }
-        }
-        return summary
+        guard AccessibilityWindows.isTrusted else { return .init() }
+        let apps = AccessibilityWindows.regularApplications(matching: processes).map(\.processIdentifier)
+        let deadline = ContinuousClock.now + patience
+        return WindowRecovery.rescue(
+            displays: AccessibilityWindows.displays(),
+            look: {
+                apps.map { app in
+                    AccessibilityWindows.standardWindows(of: app)?.map { ($0, AccessibilityWindows.frame(of: $0)) }
+                }
+            },
+            move: { AccessibilityWindows.setFrame($1, of: $0) },
+            wait: {
+                guard ContinuousClock.now < deadline else { return false }
+                Thread.sleep(forTimeInterval: lookInterval)
+                return true
+            })
     }
 
     /// Resets WindowServer brightness on all onscreen windows to normal (`0.0`) so an abrupt engine exit or crash

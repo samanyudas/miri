@@ -21,6 +21,21 @@ parse_shard = tlc_runner.parse_shard
 short_trace = tlc_runner.short_trace
 full_trace = tlc_runner.full_trace
 
+# These are branches of the reviewed code. Each replay starts with the
+# reference transitions and enables just that branch, so two paths breaking
+# the same rule cannot mask each other. "none" still checks every rule.
+DESKTOP_GAPS = {
+    "hold_refuses_cmd_tab": "KeyboardIsWhereTheUserIs",
+    "dock_return_during_hold": "KeyboardIsWhereTheUserIs",
+    "missed_departure": "EachDisplayShowsItsSlot",
+    "confirmation_ends_hold": "KeyboardIsWhereTheUserIs",
+    "park_after_last_look": "StoppedMeansEverythingIsBack",
+    "rescue_runs_out_of_time": "StoppedMeansEverythingIsBack",
+    "clash_exhausts_retries": "StoppedMeansEverythingIsBack",
+    "rival_skips_cleanup": "StoppedMeansEverythingIsBack",
+    "surrounded_display": "TheScreenBecomesRight",
+}
+
 MODELS = {
     "focus-history": {
         "spec": ROOT / "verification" / "focus-history" / "FocusLifecycle.tla",
@@ -196,6 +211,10 @@ MODELS = {
     "virtual-desktops": {
         "spec": ROOT / "verification" / "virtual-desktops" / "VirtualDesktops.tla",
         "invariants": [
+            "EachDesktopKeepsItsFocus",
+            "CommandsFollowTheKeyboard",
+            "ParkedUntilSeen",
+            "OnScreenQueryExcludesHidden",
             "NoHiddenWindowShows",
             "TheDesktopIsAsYouLeftIt",
             "KeyboardIsWhereTheUserIs",
@@ -207,6 +226,7 @@ MODELS = {
             "StoppedMeansEverythingIsBack",
         ],
         "properties": [
+            "FloatingWindowComesBack",
             "TheScreenBecomesRight",
             "EveryWindowComesBack",
             "HiddenWindowsAreLeftAlone",
@@ -214,6 +234,29 @@ MODELS = {
         ],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in DESKTOP_GAPS.items()),
+            ("forget_park_on_request", "breaks:ParkedUntilSeen"),
+            ("return_loses_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("invisible_helper_takes_focus", "breaks:CommandsFollowTheKeyboard"),
+            ("finder_answer_ignored", "breaks:KeyboardIsWhereTheUserIs"),
+            # Preserve the eight regression paths from aaf55907 / Swift 2919ae63.
+            ("close_stops_retry", "breaks:TheScreenBecomesRight"),
+            ("incoming_focus_overwrites_source", "breaks:EachDesktopKeepsItsFocus"),
+            ("follow_saves_centre", "breaks:KeyboardIsWhereTheUserIs"),
+            ("hidden_close_keeps_old_view", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("empty_display_keeps_command_target", "breaks:CommandsFollowTheKeyboard"),
+            ("same_display_keeps_other_space_target", "breaks:CommandsFollowTheKeyboard"),
+            ("float_ignores_space", "breaks:CommandsFollowTheKeyboard"),
+            ("float_ignores_display", "breaks:CommandsFollowTheKeyboard"),
+            ("empty_strip_drops_visible_float", "breaks:CommandsFollowTheKeyboard"),
+            ("float_loses_park", "breaks:FloatingWindowComesBack"),
+            ("minimized_exit_checks_selection", "breaks:StoppedMeansEverythingIsBack"),
+            ("rescue_misses_frame", "breaks:StoppedMeansEverythingIsBack"),
+            ("add_stays_behind", "breaks:EachDisplayShowsItsSlot"),
+            ("empty_heir_resets_view", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("query_includes_parked", "breaks:OnScreenQueryExcludesHidden"),
+            ("cancel_replays_parked_note", "breaks:TheScreenBecomesRight"),
+            ("skip_side_parking", "breaks:TheScreenBecomesRight"),
             ("empty_desktop_skips_parking", "breaks:NoHiddenWindowShows"),
             ("no_shield", "breaks:NoHiddenWindowShows"),
             ("check_at_once", "breaks:NoHiddenWindowShows"),
@@ -546,7 +589,8 @@ def main() -> int:
         findings_seen = 0
         rules_total = len(cfg["invariants"]) + len(cfg["properties"])
         mutants_ok = 0
-        mutants_total = sum(1 for _, mode in cfg["mutants"] if mode != "all_hold")
+        gaps = DESKTOP_GAPS if model_name == "virtual-desktops" else {}
+        mutants_total = sum(1 for path, mode in cfg["mutants"] if mode != "all_hold" and path not in gaps)
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name != model_name:
                 continue
@@ -560,6 +604,8 @@ def main() -> int:
                     rules_ok += 1
                 elif tag == "finding":
                     findings_seen += 1
+            elif mutant in gaps:
+                tag = "known gap" if verdict == "breaks" else "UNEXPECTED"
             elif mutant == "fix_all":
                 expected = "holds"
                 tag = "ok (fix)" if verdict == "holds" else "UNEXPECTED"
@@ -572,7 +618,7 @@ def main() -> int:
                 unexpected = True
             label = rule if mutant == "none" else f"{rule} [Mutant={mutant}]"
             print(f"{tag:<12}{label:<44}{verdict}")
-            if verdict == "breaks" and (mutant == "none" or tag == "UNEXPECTED" or args.traces):
+            if verdict == "breaks" and (mutant == "none" or tag in {"UNEXPECTED", "known gap"} or args.traces):
                 if args.traces:
                     for line in full_trace(output):
                         print(f"            {line}")
@@ -595,6 +641,8 @@ def main() -> int:
             if findings_seen
             else f"{rules_ok}/{rules_total}"
         )
+        if gaps:
+            rules_cell += f" reference ({len(gaps)} known code gaps)"
         summary_rows.append(
             f"| `{model_name}` (`{cfg['spec'].name}`) | {distinct_states} | {rules_cell} | {mutants_ok}/{mutants_total} |"
         )
