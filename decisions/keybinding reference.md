@@ -95,6 +95,10 @@ Each card is a sheet of glass in the main colour of its app's icon, and the sele
 A strip that is too long to fit at a readable size scrolls sideways.
 The selected card is always in the middle of the display.
 The overview stays open when a display goes to another desktop, and shows the windows of that desktop.
+A bar at the top of each display shows its desktops as small pictures, with full-screen windows beside the desktop that they came from ([#852](https://github.com/samanyudas/miri/issues/852)).
+A click on a picture goes there, `+` adds an empty desktop at the end, and the `x` on a picture closes that desktop and moves its windows to the one on the left.
+On an empty desktop, a click in the middle closes the overview and stays there.
+On a full-screen window, the overview shows that window and the whole bar.
 
 Focus display left, right, above, and below focus the neighboring display at once, from any column in the current strip.
 A focused display gives focus to its last-focused visible window, otherwise to its most visible window.
