@@ -67,12 +67,13 @@ public enum WindowRecovery {
     /// One look is not enough. An app can refuse a move or apply it late, and a move that the engine asked for just
     /// before it died can still land.
     /// - Parameters:
-    ///   - look: Returns the windows with their frames, and whether every app answered.
+    ///   - look: Returns the windows of each app with their frames, and `nil` for an app or a frame that gave no
+    ///     answer.
     ///   - move: Asks a window to take a frame, and returns whether its app accepted.
     ///   - wait: Waits before the next look, or returns `false` when there is no time left.
     public static func rescue<Window: Hashable>(
         displays: [Display],
-        look: () -> (windows: [(window: Window, frame: CGRect)], allAnswered: Bool),
+        look: () -> [[(window: Window, frame: CGRect?)]?],
         move: (Window, CGRect) -> Bool,
         wait: () -> Bool
     ) -> Summary {
@@ -80,9 +81,13 @@ public enum WindowRecovery {
         var moved: Set<Window> = []
         var isFirstLook = true
         while true {
-            let (windows, allAnswered) = look()
-            var allInPlace = allAnswered
-            for (window, frame) in windows {
+            let apps = look()
+            var allInPlace = !apps.contains { $0 == nil }
+            for (window, frame) in apps.compactMap(\.self).joined() {
+                guard let frame else {
+                    allInPlace = false
+                    continue
+                }
                 checked.insert(window)
                 guard let target = target(for: frame, displays: displays) else { continue }
                 allInPlace = false

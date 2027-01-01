@@ -16,12 +16,9 @@ enum WindowRestorer {
         return WindowRecovery.rescue(
             displays: AccessibilityWindows.displays(),
             look: {
-                let answers = apps.map(AccessibilityWindows.standardWindows)
-                let windows = answers.compactMap(\.self).joined()
-                return (
-                    windows.compactMap { window in AccessibilityWindows.frame(of: window).map { (window, $0) } },
-                    answers.allSatisfy { $0 != nil }
-                )
+                apps.map { app in
+                    AccessibilityWindows.standardWindows(of: app)?.map { ($0, AccessibilityWindows.frame(of: $0)) }
+                }
             },
             move: { AccessibilityWindows.setFrame($1, of: $0) },
             wait: {

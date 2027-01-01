@@ -109,6 +109,13 @@ struct WindowRecoveryTests {
         #expect(apps.allBack(on: laptop))
     }
 
+    @Test func waitsForAnAppThatOnlyListsItsWindows() {
+        let apps = FakeApps([1: corner])
+        apps.framelessLooks = 3
+        #expect(apps.rescue(laptop) == .init(checked: 1, moved: 1))
+        #expect(apps.allBack(on: laptop))
+    }
+
     @Test func leavesWindowsInPlaceAloneAndStopsWaitingInTheEnd() {
         let shown = CGRect(x: 100, y: 100, width: 800, height: 600)
         let calm = FakeApps([1: shown])
@@ -177,6 +184,8 @@ private final class FakeApps {
     /// Frames that land soon after the first look, whether or not the rescue still looks then.
     var late: [Int: CGRect] = [:]
     var silentLooks = 0
+    /// Looks at which the app lists its windows, but is too slow to say where they are.
+    var framelessLooks = 0
     let patience = 6
     private(set) var looks = 0
     private(set) var moves: [Int: Int] = [:]
@@ -191,8 +200,8 @@ private final class FakeApps {
             displays: [display],
             look: {
                 looks += 1
-                guard looks > silentLooks else { return ([], false) }
-                return (frames.map { (window: $0.key, frame: $0.value) }, true)
+                guard looks > silentLooks else { return [nil] }
+                return [frames.map { (window: $0.key, frame: looks > framelessLooks ? $0.value : nil) }]
             },
             move: { (window: Int, target: CGRect) in
                 moves[window, default: 0] += 1
