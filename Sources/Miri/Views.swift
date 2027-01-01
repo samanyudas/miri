@@ -59,6 +59,14 @@ struct MenuContent: View {
     @ViewBuilder private var normalContent: some View {
         header
         contextualNotice
+        if !model.desktops.isEmpty {
+            popoverDivider
+            PopoverDesktops(
+                desktops: model.desktops,
+                reduceMotion: model.reduceMotion,
+                goTo: { desktop in openAfterDismiss { model.goToDesktop(desktop) } },
+                add: { openAfterDismiss { model.addDesktop() } })
+        }
         popoverDivider
         actionRows
         popoverDivider
@@ -308,6 +316,92 @@ struct MenuContent: View {
         DispatchQueue.main.async {
             MainActor.assumeIsolated(action)
         }
+    }
+}
+
+struct PopoverDesktops: View {
+    let desktops: [VirtualDesktop]
+    let reduceMotion: Bool
+    let goTo: (VirtualDesktop) -> Void
+    let add: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Desktops")
+                .font(.small.weight(.semibold))
+                .foregroundStyle(Palette.secondaryText)
+                .accessibilityAddTraits(.isHeader)
+            FlowLayout(spacing: 5) {
+                ForEach(desktops) { desktop in
+                    PopoverDesktopPill(
+                        label: Text(verbatim: String(desktop.number)),
+                        name: desktop.name,
+                        isInView: desktop.isInView,
+                        accessibilityID: "miri.menu.desktop.\(desktop.number)",
+                        reduceMotion: reduceMotion
+                    ) {
+                        goTo(desktop)
+                    }
+                }
+                PopoverDesktopPill(
+                    label: Text(Image(systemName: "plus")),
+                    name: String(localized: "Add desktop"),
+                    isInView: false,
+                    accessibilityID: "miri.menu.desktop.add",
+                    reduceMotion: reduceMotion,
+                    action: add)
+            }
+            // A fixed width, because the popover measures its content at the ideal width, where nothing wraps.
+            .frame(width: 266, alignment: .leading)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 8)
+    }
+}
+
+private struct PopoverDesktopPill: View {
+    let label: Text
+    let name: String
+    let isInView: Bool
+    let accessibilityID: String
+    let reduceMotion: Bool
+    let action: () -> Void
+
+    @State private var hovered = false
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var fill: Color {
+        isInView ? Palette.accentFill : Color.primary.opacity(hovered ? 0.14 : 0.08)
+    }
+
+    var body: some View {
+        Button {
+            hovered = false
+            action()
+        } label: {
+            label
+                .font(.detail.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(isInView ? .white : Palette.primaryText)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 28, minHeight: 24)
+                .background(fill, in: .rect(cornerRadius: 6))
+                .overlay {
+                    if contrast == .increased {
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.primaryText, lineWidth: 1)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+                .contentShape(.rect(cornerRadius: 6))
+        }
+        .buttonStyle(PressScaleButtonStyle(reduceMotion: reduceMotion))
+        .modifier(PopoverFocusRing(cornerRadius: 6))
+        .onHover { hovered = $0 }
+        .onDisappear { hovered = false }
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isInView ? .isSelected : [])
+        .accessibilityIdentifier(accessibilityID)
     }
 }
 

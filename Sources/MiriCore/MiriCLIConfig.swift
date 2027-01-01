@@ -113,6 +113,9 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
     case miriDockVisibility = "miri_dock_visibility"
     case miriDockHideDelayMs = "miri_dock_hide_delay_ms"
     case miriDockDimInactive = "miri_dock_dim_inactive"
+    case keepEmptyDesktops = "keep_empty_desktops"
+    case desktopNumberOnSwitch = "desktop_number_on_switch"
+    case menuBarDesktopNumber = "menu_bar_desktop_number"
     case displayLayoutPolicy = "display_layout_policy"
     case portableDisplayTransfer = "portable_display_transfer"
 
@@ -368,6 +371,13 @@ public enum MiriCLISettingKey: String, CaseIterable, Equatable, Sendable {
                 summary: "Auto-hide delay in milliseconds for contextual peek.")
         case .miriDockDimInactive:
             .bool(\.miriDockDimInactive, summary: "Dim the Miri dock when inactive-window dimming is active.")
+        case .keepEmptyDesktops:
+            .bool(\.keepEmptyDesktops, summary: "Keep an empty desktop when you go to another one.")
+        case .desktopNumberOnSwitch:
+            .bool(
+                \.desktopNumberOnSwitch, summary: "Show the desktop number on the screen for a moment after a switch.")
+        case .menuBarDesktopNumber:
+            .bool(\.menuBarDesktopNumber, summary: "Show the desktop number beside the menu bar icon.")
         case .displayLayoutPolicy:
             .rawEnum(
                 \.displayLayoutPolicy, allowed: "restore | keep | rules",

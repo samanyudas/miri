@@ -509,7 +509,10 @@ The picker design respects Miri's screen-capture boundary in [ADR 0002](../docs/
 
 Status: accepted, and partly on `main` ([#852](https://github.com/samanyudas/miri/issues/852)).
 Users can switch, add, and close desktops and send windows to them with [shortcuts](keybinding%20reference.md#desktops) and the [`miri` command](../docs/cli.md#window-commands).
-The four-finger swipe, the sliding animation, the desktop bar in the overview, the menu bar number, the Miri dock pills, and the window rules for a desktop are not there yet.
+The menu bar popover lists the desktops of the display with the keyboard, goes to one with a click, and adds one.
+The Miri dock shows a small pill for each desktop of its display, and a click goes there.
+Find a Window marks a window on another desktop with the name of that desktop, finds the windows of a desktop by that name, and goes to the desktop of the chosen window.
+The four-finger swipe, the sliding animation, the desktop bar in the overview, the window rules for a desktop, and sending a window to a desktop from Find a Window are not there yet.
 
 A virtual desktop is one of several numbered strips (`Desktop 1` to `Desktop N`) that Miri keeps within one native macOS Space.
 Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.
@@ -531,6 +534,7 @@ Sam settled these rules between 29 and 31 December 2026:
 - The overview shows a bar with a picture of each desktop.
   Users can add a desktop, rename one with a double-click, reorder desktops by dragging, and drag a window onto a desktop.
 - The menu bar can show the desktop number, and the Miri dock shows desktop pills.
+  With one desktop, the popover, the menu bar, and the dock look as they did before.
 - Settings > Window Rules can send an app to a chosen desktop.
 - Stopping, quitting, or a crash returns every window to the screen, as [App controls and window recovery](#app-controls-and-window-recovery) requires.
 

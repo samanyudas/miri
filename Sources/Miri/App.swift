@@ -37,8 +37,17 @@ struct MiriApp: App {
         MenuBarExtra {
             MenuContent(model: delegate.model, presenter: delegate.presenter)
         } label: {
-            delegate.model.menuIcon
-                .accessibilityLabel("Miri")
+            if let desktop = delegate.model.menuBarDesktop {
+                HStack(spacing: 3) {
+                    delegate.model.menuIcon
+                    Text(verbatim: String(desktop.number)).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text(verbatim: "Miri, \(desktop.name)"))  // Not interface text
+            } else {
+                delegate.model.menuIcon
+                    .accessibilityLabel("Miri")
+            }
         }
         .menuBarExtraStyle(.window)
     }

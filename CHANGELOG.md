@@ -9,6 +9,9 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Desktops in the menu bar, Miri Dock, and Find a Window** ([#863](https://github.com/samanyudas/miri/pull/863))
+  See which desktop you are on, click to go to another one, and type a desktop's name in Find a Window to see its windows.
+  With one desktop, everything looks as before.
 - **Desktops inside one macOS Space** ([#861](https://github.com/samanyudas/miri/pull/861))
   Press ⌃⌥⌘] or ⌃⌥⌘[ to go to the next or previous desktop, and ⌃⌥⌘1 to ⌃⌥⌘9 to go to one by its number.
   You can add and close desktops and move windows between them with your own shortcuts or the `miri` command.
