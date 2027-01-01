@@ -23,10 +23,14 @@ enum AccessibilityWindows {
         CGRect(x: frame.minX, y: mainMaxY - frame.maxY, width: frame.width, height: frame.height)
     }
 
-    /// Each display's visible frame in Accessibility coordinates, with the main display first.
-    static func displayVisibleFrames() -> [CGRect] {
+    /// The displays in Accessibility coordinates, with the main display first.
+    static func displays() -> [WindowRecovery.Display] {
         guard let main = NSScreen.screens.first else { return [] }
-        return NSScreen.screens.map { axFrame(for: $0.visibleFrame, mainMaxY: main.frame.maxY) }
+        return NSScreen.screens.map {
+            WindowRecovery.Display(
+                frame: axFrame(for: $0.frame, mainMaxY: main.frame.maxY),
+                visibleFrame: axFrame(for: $0.visibleFrame, mainMaxY: main.frame.maxY))
+        }
     }
 
     static func displayID(for screen: NSScreen) -> CGDirectDisplayID? {
@@ -66,18 +70,27 @@ enum AccessibilityWindows {
     /// All AX windows of `pid`, with `messagingTimeout` applied to both the application and every window element
     /// so a hung app cannot stall window enumeration or attribute reads.
     nonisolated static func windows(of pid: pid_t) -> [AXUIElement] {
+        windowsIfAnswered(of: pid) ?? []
+    }
+
+    /// Like `windows(of:)`, or `nil` when the app did not answer in time.
+    nonisolated private static func windowsIfAnswered(of pid: pid_t) -> [AXUIElement]? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, messagingTimeout)
-        guard let windows = attribute(kAXWindowsAttribute, of: application) as? [AXUIElement] else { return [] }
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value)
+        if result == .cannotComplete { return nil }
+        guard result == .success, let windows = value as? [AXUIElement] else { return [] }
         for window in windows {
             AXUIElementSetMessagingTimeout(window, messagingTimeout)
         }
         return windows
     }
 
-    /// Standard windows of `pid` that are neither minimized nor in native fullscreen.
-    nonisolated static func standardWindows(of pid: pid_t) -> [AXUIElement] {
-        windows(of: pid).filter { window in
+    /// Standard windows of `pid` that are neither minimized nor in native fullscreen, or `nil` when the app did not
+    /// answer in time.
+    nonisolated static func standardWindows(of pid: pid_t) -> [AXUIElement]? {
+        windowsIfAnswered(of: pid)?.filter { window in
             attribute(kAXSubroleAttribute, of: window) as? String == kAXStandardWindowSubrole
                 && attribute(kAXMinimizedAttribute, of: window) as? Bool != true
                 && attribute("AXFullScreen", of: window) as? Bool != true
