@@ -52,6 +52,8 @@ public struct WindowSearch: Sendable {
     }
 
     private let windows: [Window]
+    /// The names of all desktops, also of those without a window.
+    private let desktopNames: [String]
 
     public var totalCount: Int { windows.count }
 
@@ -76,6 +78,7 @@ public struct WindowSearch: Sendable {
             }
         }
 
+        desktopNames = Set(desktops.values.map(\.name)).sorted()
         windows =
             entries
             .sorted { lhs, rhs in
@@ -126,7 +129,23 @@ public struct WindowSearch: Sendable {
             }
     }
 
+    /// A query with the whole name of a desktop finds only the windows of that desktop, ranked by the other words.
+    /// Without this rule, the number in the name also matches a title such as "Budget 2026" on another desktop.
     public func matching(_ query: String) -> [Window] {
+        var words = Self.words(of: query)
+        for name in desktopNames {
+            guard let range = words.firstRange(of: Self.words(of: name)) else { continue }
+            words.removeSubrange(range)
+            return Self.rank(windows.filter { $0.desktop?.name == name }, query: words.joined(separator: " "))
+        }
+        return Self.rank(windows, query: query)
+    }
+
+    private static func words(of text: String) -> [String] {
+        FuzzyTextSearch.PreparedQuery(text)?.tokens ?? []
+    }
+
+    private static func rank(_ windows: [Window], query: String) -> [Window] {
         FuzzyTextSearch.rank(windows, query: query) { window in
             let fields = [window.title, window.appName, "\(window.appName) \(window.title)"]
             guard let desktop = window.desktop?.name else { return fields }
