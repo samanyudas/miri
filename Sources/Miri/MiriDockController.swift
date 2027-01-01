@@ -264,6 +264,9 @@ final class MiriDockController {
         dockPanel?.cancelPendingDismiss()
         dockPanel?.orderOut(nil)
         dockPanel?.alphaValue = 1.0
+        // The next engine has its own windows and desktops, so the dock waits for its first answer.
+        latestSnapshot = .empty
+        state.snapshot = .empty
     }
 
     func icon(for bundleId: String) -> NSImage {
