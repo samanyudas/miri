@@ -517,6 +517,7 @@ The four-finger swipe, the sliding animation, the desktop bar in the overview, t
 A virtual desktop is one of several numbered strips (`Desktop 1` to `Desktop N`) that Miri keeps within one native macOS Space.
 Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.
 On 29 December 2026 Sam brought them back, because Miri cannot add or command native Desktops while SIP is on ([Dropped ideas](#dropped-ideas)).
+[ADR 0011](../docs/adr/0011-keep-virtual-desktops-inside-one-macos-space.md) records the design and its costs.
 Sam settled these rules between 29 and 31 December 2026:
 
 - Each display switches desktops on its own.
