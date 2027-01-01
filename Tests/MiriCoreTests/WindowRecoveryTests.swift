@@ -163,6 +163,31 @@ struct WindowRecoveryTests {
             WindowRecovery.shouldRecoverOnLaunch(
                 stoppedOrphans: true, hadInterruptedSession: true, hasCompetingManager: true))
     }
+
+    @Test(arguments: [false, true], [false, true])
+    func looksAgainAfterFullScreenOnlyWhileNothingElseManagesWindows(missed: Bool, engineIsRunning: Bool) {
+        for isQuitting in [false, true] {
+            for hasCompetingManager in [false, true] {
+                #expect(
+                    WindowRecovery.shouldLookAgain(
+                        missedWindowsBehindFullScreen: missed, engineIsRunning: engineIsRunning,
+                        isQuitting: isQuitting, hasCompetingManager: hasCompetingManager)
+                        == (missed && !engineIsRunning && !isQuitting && !hasCompetingManager))
+            }
+        }
+    }
+
+    @Test func looksForACompetingManagerOnlyAfterItMissedWindows() {
+        var asked = false
+        func hasCompetingManager() -> Bool {
+            asked = true
+            return false
+        }
+        _ = WindowRecovery.shouldLookAgain(
+            missedWindowsBehindFullScreen: false, engineIsRunning: false, isQuitting: false,
+            hasCompetingManager: hasCompetingManager())
+        #expect(!asked)
+    }
 }
 
 extension WindowRecovery.Display {

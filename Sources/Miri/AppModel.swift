@@ -346,6 +346,12 @@ enum SettingsTab: String, CaseIterable {
             })
         workspaceObservers.append(
             workspaceCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.recoverWindowsBehindFullScreen() }
+            })
+        workspaceObservers.append(
+            workspaceCenter.addObserver(
                 forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
             ) { [weak self] notification in
                 let launched = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -475,9 +481,20 @@ enum SettingsTab: String, CaseIterable {
         if trusted { defaults.set(false, forKey: Self.recoveryPendingKey) }
     }
 
+    private func recoverWindowsBehindFullScreen() {
+        guard
+            WindowRecovery.shouldLookAgain(
+                missedWindowsBehindFullScreen: WindowRestorer.missedWindowsBehindFullScreen,
+                engineIsRunning: engineState.isRunning, isQuitting: isQuitting,
+                hasCompetingManager: SetupProbe.hasCompetingManager)
+        else { return }
+        Self.recoverWindows(clearing: defaults)
+    }
+
     /// Resets window dimming without moving windows when Miri yields to a competing window manager or clash.
     private static func resetBrightnessAfterConflict(clearing defaults: UserDefaults) {
         WindowRestorer.resetBrightness()
+        WindowRestorer.missedWindowsBehindFullScreen = false
         defaults.set(false, forKey: Self.recoveryPendingKey)
     }
 

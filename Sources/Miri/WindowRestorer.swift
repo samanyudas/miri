@@ -7,17 +7,27 @@ enum WindowRestorer {
     /// An app that hangs must not hold up Stop or Quit for longer.
     private static let patience: Duration = .seconds(1)
 
+    /// Whether the last recovery ran while a display showed a full-screen window. Accessibility does not list the
+    /// windows behind it, so some can still be in the corner of their display.
+    static var missedWindowsBehindFullScreen = false
+
     @discardableResult
     static func recover(processes: Set<pid_t>? = nil, resetBrightness: Bool = true) -> WindowRecovery.Summary {
         if resetBrightness { self.resetBrightness() }
         guard AccessibilityWindows.isTrusted else { return .init() }
+        missedWindowsBehindFullScreen = false
         let apps = AccessibilityWindows.regularApplications(matching: processes).map(\.processIdentifier)
         let deadline = ContinuousClock.now + patience
         return WindowRecovery.rescue(
             displays: AccessibilityWindows.displays(),
             look: {
                 apps.map { app in
-                    AccessibilityWindows.standardWindows(of: app)?.map { ($0, AccessibilityWindows.frame(of: $0)) }
+                    guard let windows = AccessibilityWindows.windowsIfAnswered(of: app) else { return nil }
+                    if windows.contains(where: AccessibilityWindows.isFullScreen) {
+                        missedWindowsBehindFullScreen = true
+                    }
+                    return windows.filter(AccessibilityWindows.isStandard)
+                        .map { ($0, AccessibilityWindows.frame(of: $0)) }
                 }
             },
             move: { AccessibilityWindows.setFrame($1, of: $0) },

@@ -109,6 +109,17 @@ public enum WindowRecovery {
         stoppedOrphans || (hadInterruptedSession && !hasCompetingManager)
     }
 
+    /// Returns whether Miri should run window recovery again when a display shows another Space.
+    ///
+    /// Accessibility does not list the windows behind a full-screen window, so a recovery at that time misses them. An
+    /// engine that runs brings them back itself.
+    public static func shouldLookAgain(
+        missedWindowsBehindFullScreen: Bool, engineIsRunning: Bool, isQuitting: Bool,
+        hasCompetingManager: @autoclosure () -> Bool
+    ) -> Bool {
+        missedWindowsBehindFullScreen && !engineIsRunning && !isQuitting && !hasCompetingManager()
+    }
+
     private static func unionArea(of rect: CGRect, on displays: [CGRect]) -> Double {
         let intersections = displays.compactMap { display -> CGRect? in
             let overlap = rect.intersection(display)
