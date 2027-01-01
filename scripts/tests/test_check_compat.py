@@ -16,6 +16,7 @@ class CheckCompatTest(unittest.TestCase):
         self.assertEqual(compat.wire_protocol_parity_problems(), [])
         self.assertEqual(compat.settings_options_parity_problems(), [])
         self.assertEqual(compat.window_rules_parity_problems(), [])
+        self.assertEqual(compat.engine_text_problems(), [])
         self.assertEqual(compat.formal_verification_skills_problems(), [])
 
     def test_wire_protocol_parity_catches_wire_serde_and_mach_version_drift(self):
@@ -253,6 +254,24 @@ class CheckCompatTest(unittest.TestCase):
                 joined = "\n".join(problems)
                 self.assertIn(expected_fn, joined)
                 self.assertIn("Sources/MiriCore/WindowRules.swift", joined)
+
+    def test_engine_texts_must_be_in_the_string_catalog(self):
+        known = ("Desktop %lld", "Full-screen window", "Add desktop", "Empty desktop", "Click to use this desktop")
+        for texts, missing in ((known, []), ((*known, "Full Screen"), ["Full Screen"]), ((), ["cannot find"])):
+            arms = "".join(f'            Self::Text{n} => ns_string!("{text}"),\n' for n, text in enumerate(texts))
+            source = (
+                "impl Text {\n    fn english(self) -> &'static NSString {\n        match self {\n"
+                f"{arms}        }}\n    }}\n}}\n"
+                'fn get() { strings.localizedStringForKey_value_table(english, None, None); ns_string!("lproj") }\n'
+            )
+            with self.subTest(texts=texts), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp, "crates/paneru-engine/src/overview_screen")
+                folder.mkdir(parents=True)
+                (folder / "texts.rs").write_text(source, encoding="utf-8")
+                problems = compat.engine_text_problems(engine_root=Path(tmp))
+                self.assertEqual(len(problems), len(missing), problems)
+                for problem, text in zip(problems, missing):
+                    self.assertIn(text, problem)
 
 
 if __name__ == "__main__":
