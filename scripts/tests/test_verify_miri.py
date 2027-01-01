@@ -880,6 +880,10 @@ class VerifyMiriTest(unittest.TestCase):
             args = vm.overview_fixturecap_args(run, "3")
             self.assertEqual(args[:2], ["--pid-layers", "55:1000"])
             self.assertEqual(args[args.index("--allowed-display-windows") + 1], "100")
+            # This run's engine opens a tiny helper window when a display leaves a full-screen window.
+            self.assertEqual(args[args.index("--allowed-display-pids") + 1], "55,99,200")
+            dock = vm.dock_guard_fixturecap_args(run, state)
+            self.assertEqual(dock[dock.index("--allowed-display-pids") + 1], "99,200")
             state["virtual_workspaces"][0]["windows"].append(
                 {"window_id": 999, "display_id": 3, "bundle_id": "com.apple.Safari", "app_name": "Safari"})
             with self.assertRaisesRegex(vm.Failure, "non-fixture window"):
