@@ -68,7 +68,8 @@ enum EngineCommand {
         case "fullwidth": return ["maximize"]
         // The engine also knows `virtualclose`. A key for it does nothing yet, so it counts as unknown here (#852).
         case "center", "maximize", "manage", "equalize", "balance", "consume", "expel", "tabbeddisplay",
-            "nextdisplay", "nextdisplaysend", "snap", "copyrule", "virtualadd", "togglefloatlayer":
+            "nextdisplay", "nextdisplaysend", "snap", "copyrule", "virtualadd", "virtualclose",
+            "togglefloatlayer":
             return [verb]
         case "displaymove", "displaysend":
             return argument.flatMap(displayId).map { [verb, $0] }

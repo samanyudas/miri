@@ -69,11 +69,13 @@ public struct EngineQueryState: Equatable, Sendable {
     }
 }
 
-/// Lightweight engine event decoded for `Miri.app` (Miri Dock and Cheat Sheet), skipping full window arrays.
+/// Lightweight engine event decoded for `Miri.app`, skipping full window arrays.
 public enum MiriDockEngineEvent: Equatable, Sendable {
     case windowFocused(windowId: Int32?)
     case onScreenChanged(focusedWindowId: Int32?)
     case cheatSheetHold(visible: Bool, shift: Bool, command: Bool)
+    /// Another desktop or display came into view, or the windows of the desktops changed.
+    case desktopsChanged
     case layoutChanged
 }
 

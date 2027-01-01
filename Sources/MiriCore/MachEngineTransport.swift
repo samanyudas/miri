@@ -718,6 +718,7 @@ enum PaneruWire {
         case windowFocused
         case onScreenChanged
         case cheatSheetHold
+        case desktopsChanged
         case other
     }
 
@@ -816,6 +817,22 @@ enum PaneruWire {
                 .string("snap")
             case .copyRule:
                 .string("copy_rule")
+            case .virtual(let direction):
+                .map([.init(.string("virtual"), .string(direction.rawValue))])
+            case .virtualNumber(let index):
+                .map([.init(.string("virtual_number"), .uint(UInt64(index)))])
+            case .virtualAdd:
+                .string("virtual_add")
+            case .virtualClose:
+                .string("virtual_close")
+            case .virtualMove(let direction, let moveFocus):
+                .map([
+                    .init(.string("virtual_move"), .array([.string(direction.rawValue), .string(moveFocus.rawValue)]))
+                ])
+            case .virtualMoveNumber(let index, let moveFocus):
+                .map([
+                    .init(.string("virtual_move_number"), .array([.uint(UInt64(index)), .string(moveFocus.rawValue)]))
+                ])
             }
         return MessagePack.encode(
             .map([.init(.string(commandTag), .map([.init(.string("window"), encodedOperation)]))]))
@@ -1009,6 +1026,11 @@ enum PaneruWire {
                     return .onScreenChanged
                 } else if tag.count == 16, MessagePackReader.equalsASCII(tag, "cheat_sheet_hold") {
                     return .cheatSheetHold
+                } else if MessagePackReader.equalsASCII(tag, "virtual_workspace_changed")
+                    || MessagePackReader.equalsASCII(tag, "windows_changed")
+                    || MessagePackReader.equalsASCII(tag, "display_changed")
+                {
+                    return .desktopsChanged
                 } else {
                     guard MessagePackReader.isValidUTF8(tag) else { throw MessagePackError.invalidUTF8 }
                     return .other
@@ -1019,6 +1041,7 @@ enum PaneruWire {
                 case .windowFocused: .windowFocused(windowId: nil)
                 case .onScreenChanged: .onScreenChanged(focusedWindowId: nil)
                 case .cheatSheetHold: .cheatSheetHold(visible: false, shift: false, command: false)
+                case .desktopsChanged: .desktopsChanged
                 case .other: .layoutChanged
                 }
             },
@@ -1080,13 +1103,13 @@ enum PaneruWire {
                 }
             }
             return .cheatSheetHold(visible: visible, shift: shift, command: command)
-        case .other:
+        case .desktopsChanged, .other:
             for _ in 0..<count {
                 let key = try reader.readMapKeySlice(depth: fieldDepth)
                 guard MessagePackReader.isValidUTF8(key) else { throw MessagePackError.invalidUTF8 }
                 try reader.skipValue(depth: fieldDepth, requireJSONCompatible: true)
             }
-            return .layoutChanged
+            return tag == .desktopsChanged ? .desktopsChanged : .layoutChanged
         }
     }
 

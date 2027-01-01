@@ -136,7 +136,7 @@ Hide the apps that have windows there instead:
    After each `V fixture`, move it with `V send-cmd window movedisplay <direction>`, such as `south` for the built-in display under Sam's external display.
    Check with `V query state` that each fixture names the emptied display.
 3. Run the test.
-4. Run `V end`. Its first step shows the hidden apps again, before it puts back the session and Sam's build.
+4. Run `V end`. It quits the test build, shows the hidden apps again, and then puts back the session and Sam's build.
    The layout check then proves that every window is back in the strip, display, and position it had at `begin`, and within 2 points of its width then.
 
 An app can show itself again after `empty-display` hid it.
@@ -167,8 +167,10 @@ Report that as a failure. Do not wait longer or retry until it passes.
 
 `V end --owner "<thread name and id>"` does these steps, and continues past a failed step:
 
-1. Stops the fixtures and stand-ins this run started, by recorded process ID, and shows the apps that `empty-display` hid.
+1. Stops the fixtures and stand-ins this run started, by recorded process ID.
 2. Quits the test build with SIGTERM and waits for its engine to exit.
+   Then it shows the apps that `empty-display` hid, also when the test build still runs.
+   The order matters, because a test engine that restarted during the run moves the windows of an app that shows again.
    If a Miri app or engine from the run still runs, `end` stops here, keeps the lock and the run record, and exits 1, because that engine can overwrite the session when it exits. Stop that process by its ID, then run `end` again.
 3. Copies the session backup back to `state.json`.
 4. Opens the build that ran before, and waits for its session restore line.

@@ -9,6 +9,12 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Desktops in the menu bar, Miri Dock, and Find a Window** ([#863](https://github.com/samanyudas/miri/pull/863))
+  See which desktop you are on, click to go to another one, and type a desktop's name in Find a Window to see its windows.
+  With one desktop, everything looks as before.
+- **Desktops inside one macOS Space** ([#861](https://github.com/samanyudas/miri/pull/861))
+  Press ⌃⌥⌘] or ⌃⌥⌘[ to go to the next or previous desktop, and ⌃⌥⌘1 to ⌃⌥⌘9 to go to one by its number.
+  You can add and close desktops and move windows between them with your own shortcuts or the `miri` command.
 - **Window overview** ([#816](https://github.com/samanyudas/miri/pull/816))
   Press ⌃⌥O to zoom out and see every window of your strip at a glance, then scroll or use the arrow keys to pick one.
   The overview stays open when you switch desktops, and it shows pictures of your windows if you already allow Screen Recording.
@@ -44,6 +50,15 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Windows keep their width after full screen** ([#860](https://github.com/samanyudas/miri/pull/860))
+  A window that leaves full screen now has the width it had before, also if you pressed Maximize or went to another display in the meantime.
+- **Menu bar popover with VoiceOver** ([#859](https://github.com/samanyudas/miri/pull/859))
+  A press from VoiceOver or another accessibility tool on Miri's menu bar icon now opens and closes the popover.
+- **Windows return to their own display after a crash** ([#857](https://github.com/samanyudas/miri/pull/857))
+  When the window engine stops unexpectedly, Miri now returns a stranded window to the display it was on, and asks slow apps again for up to one second.
+- **Three-finger and four-finger swipes stay apart** ([#856](https://github.com/samanyudas/miri/pull/856))
+  A four-finger swipe no longer moves your windows when the strip swipe uses three fingers, and a fourth finger that joins late puts the strip back.
+  A thumb or palm that rests on the trackpad no longer ends your swipe early, and a scroll right after a swipe now reaches the app you point at.
 - **Windows stay in reach when apps hang or displays disappear** ([#782](https://github.com/samanyudas/miri/pull/782))
   Miri keeps track of windows better when an app hangs, goes full screen, or loses its display, and a maximized floating window returns to its column when you tile it again.
 - **Busy apps at startup** ([#757](https://github.com/samanyudas/miri/pull/757))

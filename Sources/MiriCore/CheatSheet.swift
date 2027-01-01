@@ -60,8 +60,8 @@ public struct CheatSheetColumn: Equatable, Hashable, Identifiable, Sendable {
 /// Pure, UI-free presentation model for the on-demand shortcut cheat sheet HUD.
 ///
 /// Reflects live configured shortcuts, hides per-app excluded chords for the frontmost app, omits unbound actions,
-/// condenses uniform `Jump to column 1`..`9` bindings into one row, and groups directional aliases that share a
-/// modifier set so modifiers are shown once per row.
+/// condenses uniform numbered bindings, such as `Jump to column 1`..`9`, into one row, and groups directional aliases
+/// that share a modifier set so modifiers are shown once per row.
 public struct CheatSheetLayout: Equatable, Sendable {
     public let columns: [CheatSheetColumn]
 
@@ -98,7 +98,8 @@ public struct CheatSheetLayout: Equatable, Sendable {
 
     private enum SectionItem {
         case action(ShortcutAction)
-        case numberedJumps
+        /// Nine actions, one for each digit, whose commands are `prefix` and the digit.
+        case numbered(prefix: String, id: String, title: LocalizedStringResource)
     }
 
     private struct SectionSpec {
@@ -112,8 +113,8 @@ public struct CheatSheetLayout: Equatable, Sendable {
         let sections: [SectionSpec]
     }
 
-    private static let numberedJumpActions: [ShortcutAction] = (1...9).map {
-        .engine(command: "window_focus_\($0)")
+    private static func numberedActions(_ prefix: String) -> [ShortcutAction] {
+        (1...9).map { .engine(command: "\(prefix)\($0)") }
     }
 
     private static let columnSpecs: [ColumnSpec] = [
@@ -128,7 +129,9 @@ public struct CheatSheetLayout: Equatable, Sendable {
                         .action(.engine(command: "window_focus_east")),
                         .action(.engine(command: "window_focus_north")),
                         .action(.engine(command: "window_focus_south")),
-                        .numberedJumps,
+                        .numbered(
+                            prefix: "window_focus_", id: "jump_to_column_1_9",
+                            title: LocalizedStringResource("Jump to column 1-9")),
                         .action(.engine(command: "overview")),
                         .action(.engine(command: "window_focus_first")),
                         .action(.engine(command: "window_focus_last")),
@@ -205,6 +208,29 @@ public struct CheatSheetLayout: Equatable, Sendable {
                     ]
                 ),
                 SectionSpec(
+                    id: "desktops",
+                    title: LocalizedStringResource("Desktops"),
+                    items: [
+                        .action(.engine(command: "window_virtual_west")),
+                        .action(.engine(command: "window_virtual_east")),
+                        .numbered(
+                            prefix: "window_virtualnum_", id: "jump_to_desktop_1_9",
+                            title: LocalizedStringResource("Jump to desktop 1-9")),
+                        .action(.engine(command: "window_virtualadd")),
+                        .action(.engine(command: "window_virtualclose")),
+                        .action(.engine(command: "window_virtualmove_west")),
+                        .action(.engine(command: "window_virtualmove_east")),
+                        .numbered(
+                            prefix: "window_virtualmovenum_", id: "move_window_to_desktop_1_9",
+                            title: LocalizedStringResource("Move window to desktop 1-9")),
+                        .action(.engine(command: "window_virtualsend_west")),
+                        .action(.engine(command: "window_virtualsend_east")),
+                        .numbered(
+                            prefix: "window_virtualsendnum_", id: "send_window_to_desktop_1_9",
+                            title: LocalizedStringResource("Send window to desktop 1-9")),
+                    ]
+                ),
+                SectionSpec(
                     id: "app",
                     title: LocalizedStringResource("App"),
                     items: [
@@ -223,7 +249,7 @@ public struct CheatSheetLayout: Equatable, Sendable {
             section.items.flatMap { item -> [ShortcutAction] in
                 switch item {
                 case .action(let action): [action]
-                case .numberedJumps: numberedJumpActions
+                case .numbered(let prefix, _, _): numberedActions(prefix)
                 }
             }
         }
@@ -246,21 +272,25 @@ public struct CheatSheetLayout: Equatable, Sendable {
                 {
                     entries.append(entry)
                 }
-            case .numberedJumps:
+            case .numbered(let prefix, let id, let title):
                 entries.append(
-                    contentsOf: buildNumberedJumpEntries(
-                        shortcuts: shortcuts, layout: layout, frontmostBundleID: frontmostBundleID))
+                    contentsOf: buildNumberedEntries(
+                        actions: numberedActions(prefix), id: id, title: title, shortcuts: shortcuts, layout: layout,
+                        frontmostBundleID: frontmostBundleID))
             }
         }
         return entries
     }
 
-    private static func buildNumberedJumpEntries(
+    private static func buildNumberedEntries(
+        actions: [ShortcutAction],
+        id: String,
+        title: LocalizedStringResource,
         shortcuts: Shortcuts,
         layout: KeyLayout,
         frontmostBundleID: String?
     ) -> [CheatSheetEntry] {
-        let perDigit = numberedJumpActions.enumerated().map { index, action in
+        let perDigit = actions.enumerated().map { index, action in
             (
                 digit: index + 1,
                 action: action,
@@ -277,8 +307,8 @@ public struct CheatSheetLayout: Equatable, Sendable {
             let modifiers = firstChord.modifiers
             return [
                 CheatSheetEntry(
-                    id: "jump_to_column_1_9",
-                    title: String(localized: "Jump to column 1-9"),
+                    id: id,
+                    title: String(localized: title),
                     chordGroups: [
                         CheatSheetChordGroup(
                             modifiers: modifiers,

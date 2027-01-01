@@ -37,8 +37,17 @@ struct MiriApp: App {
         MenuBarExtra {
             MenuContent(model: delegate.model, presenter: delegate.presenter)
         } label: {
-            delegate.model.menuIcon
-                .accessibilityLabel("Miri")
+            if let desktop = delegate.model.menuBarDesktop {
+                HStack(spacing: 3) {
+                    delegate.model.menuIcon
+                    Text(verbatim: String(desktop.number)).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text(verbatim: "Miri, \(desktop.name)"))  // Not interface text
+            } else {
+                delegate.model.menuIcon
+                    .accessibilityLabel("Miri")
+            }
         }
         .menuBarExtraStyle(.window)
     }
@@ -49,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model: AppModel
     private var experiment: PermissionExperiment?
     lazy var presenter = WindowPresenter(model: model)
+    private var menuBarPress: NSObject?
     private var didFinishLaunching = false
     private var pendingURLs: [URL] = []
     private var quitting = false
@@ -73,6 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openSetup = { [weak self] in self?.presenter.showSettings(.setup) }
         model.launch { [weak self] in self?.presenter.windowPicker.show() }
         startControlServer()
+        if #available(macOS 27.0, *) {
+            let press = MenuBarPress()
+            menuBarPress = press
+            // SwiftUI creates the menu bar item during this same launch step.
+            DispatchQueue.main.async { press.attach() }
+        }
         presenter.applyLicenseGate(model.license.gateState)
         didFinishLaunching = true
         if !pendingURLs.isEmpty {

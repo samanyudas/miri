@@ -141,6 +141,9 @@ Hyphens and underscores are accepted interchangeably in keys and enum values (fo
 | `miri_dock_visibility` | `layout` | `enum` | `contextual_peek \| always` |
 | `miri_dock_hide_delay_ms` | `layout` | `int` | `200...3000` |
 | `miri_dock_dim_inactive` | `layout` | `bool` | `true \| false` |
+| `keep_empty_desktops` | `layout` | `bool` | `true \| false` |
+| `desktop_number_on_switch` | `layout` | `bool` | `true \| false` |
+| `menu_bar_desktop_number` | `layout` | `bool` | `true \| false` |
 | `display_layout_policy` | `layout` | `enum` | `restore \| keep \| rules` |
 | `portable_display_transfer` | `layout` | `bool` | `true \| false` |
 | `cheat_sheet_hold` | `shortcuts` | `bool` | `true \| false` |
@@ -282,8 +285,14 @@ To cross between displays from the CLI, use `focusdisplay`, `movedisplay`, `focu
 | `miri window togglefloatlayer` | Switch between the floating and tiled layers on the active workspace. |
 | `miri window snap` | Fit the focused window within the visible viewport. |
 | `miri window copyrule` | Copy a `[windows]` rule for the focused window to the clipboard. |
+| `miri window virtual <west\|east\|north\|south\|first\|last\|1..N>` | Show another [desktop](../decisions/keybinding%20reference.md#desktops) on the focused display: the previous (`west` or `north`), the next (`east` or `south`), the first, the last, or desktop `N`. All except `N` also go to full-screen windows, which sit directly to the right of the desktop they came from. |
+| `miri window virtualadd` | Add an empty desktop after the last one and show it. |
+| `miri window virtualclose` | Close the current desktop and move its windows to the desktop on its left, or on its right when it is the first. Does nothing while a full-screen window is in view. |
+| `miri window virtualmove <west\|east\|north\|south\|first\|last\|1..N>` | Move the focused window to another desktop, never to a full-screen window, and go with it. Does nothing while a full-screen window is in view. |
+| `miri window virtualsend <west\|east\|north\|south\|first\|last\|1..N>` | Send the focused window to another desktop, never to a full-screen window, and stay on the current one. Does nothing while a full-screen window is in view. |
+| `miri window virtualnum <1..N>`, `virtualmovenum <1..N>`, `virtualsendnum <1..N>` | The same as `virtual`, `virtualmove`, and `virtualsend` with a number. |
 
-Disallowed internal engine commands (`showmenu`, `hidemenu`, `printstate`, `mouse`, `state`, `send-cmd`) and dropped Paneru commands (`tabbeddisplay`, `virtual*`, `window quit`, `window restart`) are rejected with exit code `2`.
+Disallowed internal engine commands (`showmenu`, `hidemenu`, `printstate`, `mouse`, `state`, `send-cmd`) and unsupported Paneru commands (`tabbeddisplay`, `virtualfocus`, `window quit`, `window restart`) are rejected with exit code `2`.
 
 ## Querying state
 

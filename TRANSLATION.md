@@ -77,6 +77,7 @@ For macOS System Settings names, follow macOS's own localization and existing en
 | stack | Two or more windows on top of each other in one column. |
 | display | A physical screen. Use the word that macOS uses for Displays in System Settings. |
 | Space | A macOS desktop from Mission Control. Use the word that macOS uses for it. |
+| desktop | One of the numbered strips that Miri keeps in one Space. Use the word that macOS uses for Desktop in Mission Control. |
 | focus | The window that takes the keyboard. "Focus column left" moves focus, not a window. |
 | float | A window that floats sits above the strip, outside its columns. |
 | strip swipe | The trackpad swipe that scrolls the strip. |

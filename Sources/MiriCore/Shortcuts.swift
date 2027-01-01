@@ -19,6 +19,11 @@ public enum ShortcutAction: Hashable, Sendable {
     public static let cyclePresetWidths = ShortcutAction.engine(
         command: EngineCommand.canonical("window_resize") ?? "window_resize_grow")
 
+    /// Settings lists these actions in a group of their own.
+    public var isForDesktops: Bool {
+        if case .engine(let command) = self { command.hasPrefix("window_virtual") } else { false }
+    }
+
     static let applicationActions: [ShortcutAction] = [.stop, .findWindow, .cheatSheet]
 
     var applicationKey: String? {

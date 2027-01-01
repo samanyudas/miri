@@ -22,16 +22,16 @@ A physical screen that holds one or more native Spaces, each with its own scroll
 _Avoid_: Workspace, Space, virtual monitor
 
 **Native Space**:
-A macOS desktop on a physical monitor, created through Mission Control, with its own scrolling strip in Miri.
-_Avoid_: Workspace, virtual workspace
+A macOS desktop on a physical monitor, created through Mission Control, with one or more virtual desktops in Miri.
+_Avoid_: Workspace, virtual desktop
 
-**Virtual workspace**:
-An extra scrolling strip stacked within one native Space.
-It is a Paneru feature that Miri keeps turned off, because native Spaces serve the same purpose.
-_Avoid_: Space, vertical set
+**Virtual desktop**:
+One of several numbered scrolling strips that Miri keeps within one native Space, called "desktop" in the app interface.
+The configuration file, the `miri` command, and the engine call it `virtual` or a virtual workspace.
+_Avoid_: Space, virtual workspace, vertical set
 
 **Scrolling strip**:
-A horizontal sequence of window columns on one native Space that can extend beyond a display's visible area.
+A horizontal sequence of window columns on one virtual desktop that can extend beyond a display's visible area.
 _Avoid_: Vertical workspace set
 
 **Window overview**:

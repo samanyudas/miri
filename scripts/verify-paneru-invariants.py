@@ -21,6 +21,20 @@ parse_shard = tlc_runner.parse_shard
 short_trace = tlc_runner.short_trace
 full_trace = tlc_runner.full_trace
 
+# Isolate each code gap and the approved rival timeout so two paths breaking
+# the same rule cannot mask each other. "none" still checks every rule.
+DESKTOP_GAPS = {
+    "hold_refuses_cmd_tab": "KeyboardIsWhereTheUserIs",
+    "missed_departure": "EachDisplayShowsItsSlot",
+    "confirmation_ends_hold": "KeyboardIsWhereTheUserIs",
+    "park_after_last_look": "StoppedMeansEverythingIsBack",
+    "rescue_runs_out_of_time": "StoppedMeansEverythingIsBack",
+    "clash_exhausts_retries": "StoppedMeansEverythingIsBack",
+    "rival_runs_out_of_time": "StoppedMeansEverythingIsBack",
+    "rival_during_startup": "StoppedMeansEverythingIsBack",
+    "surrounded_display": "TheScreenBecomesRight",
+}
+
 MODELS = {
     "focus-history": {
         "spec": ROOT / "verification" / "focus-history" / "FocusLifecycle.tla",
@@ -138,22 +152,68 @@ MODELS = {
         "spec": ROOT / "verification" / "swipe-settle" / "SwipeSettle.tla",
         "invariants": [
             "NoOvershootOrDriftOnCancel",
+            "CancelRestoresAnchorAndFocus",
+            "ScrollHasOneOwnerAndBalancedEnd",
+            "HeldFingersNeverFlick",
         ],
         "properties": [
             "SettlingEventuallyIdle",
         ],
-        "findings_on_none": set(),
+        # Each known path also runs alone. All other transitions must
+        # satisfy these same rules together in the fix_all reference.
+        "findings_on_none": {
+            "CancelRestoresAnchorAndFocus",
+            "ScrollHasOneOwnerAndBalancedEnd",
+            "HeldFingersNeverFlick",
+        },
         "mutants": [
+            ("fix_all", "all_hold"),
+            ("earlier_cancel_refocuses_new_strip", "breaks:CancelRestoresAnchorAndFocus"),
             ("drop_held_fingers_timeout", "breaks:SettlingEventuallyIdle"),
             ("wedge_settle_ease", "breaks:SettlingEventuallyIdle"),
             ("keep_manual_offset_on_swipe", "breaks:NoOvershootOrDriftOnCancel"),
             ("orphan_cover_swipe_on_cancel", "breaks:NoOvershootOrDriftOnCancel"),
             ("keep_scrolling_on_keyboard_reposition", "breaks:NoOvershootOrDriftOnCancel"),
+            ("stale_anchor_on_cancel", "breaks:CancelRestoresAnchorAndFocus"),
+            ("unclamped_anchor_on_cancel", "breaks:CancelRestoresAnchorAndFocus"),
+            ("unclamped_land_on_space_switch", "breaks:CancelRestoresAnchorAndFocus"),
+            ("dropped_lift_merges_next_swipe", "breaks:CancelRestoresAnchorAndFocus"),
+            ("instant_settle_drops_cancel", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_after_animated_land_dropped", "breaks:CancelRestoresAnchorAndFocus"),
+            ("retouch_after_settle_resets_anchor", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_hits_earlier_strip_after_vertical", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_hits_other_strip", "breaks:CancelRestoresAnchorAndFocus"),
+            ("other_strip_landing_clobbers_note", "breaks:CancelRestoresAnchorAndFocus"),
+            ("outside_focus_drops_note", "breaks:CancelRestoresAnchorAndFocus"),
+            ("reuse_landing_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("remember_unrequested_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("unrelated_command_drops_note", "breaks:CancelRestoresAnchorAndFocus"),
+            ("reload_resumes_old_count", "breaks:CancelRestoresAnchorAndFocus"),
+            ("replace_note_after_held_landing", "breaks:CancelRestoresAnchorAndFocus"),
+            ("delayed_retouch_starts_new_swipe", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_in_landing_focus_frame", "breaks:CancelRestoresAnchorAndFocus"),
+            ("scroll_before_replacement_touches", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
+            ("lost_lift_keeps_held_velocity", "breaks:HeldFingersNeverFlick"),
+            ("cancel_lands_like_lift", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_ignores_earlier_focus", "breaks:CancelRestoresAnchorAndFocus"),
+            ("same_batch_cancel_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
+            ("lift_and_cancel_in_batch_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
+            ("double_cancel_in_batch_aborts_settle", "breaks:CancelRestoresAnchorAndFocus"),
+            ("lift_in_cancel_batch_drops_cancel", "breaks:CancelRestoresAnchorAndFocus"),
+            ("cancel_never_settles", "breaks:SettlingEventuallyIdle"),
+            ("all_lift_after_hold_flicks", "breaks:HeldFingersNeverFlick"),
+            ("swallow_app_scroll_end", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
+            ("stale_claim_steals_app_momentum", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
+            ("persistent_palm_steals_two_finger_scroll", "breaks:ScrollHasOneOwnerAndBalancedEnd"),
         ],
     },
     "virtual-desktops": {
         "spec": ROOT / "verification" / "virtual-desktops" / "VirtualDesktops.tla",
         "invariants": [
+            "EachDesktopKeepsItsFocus",
+            "CommandsFollowTheKeyboard",
+            "ParkedUntilSeen",
+            "OnScreenQueryExcludesHidden",
             "NoHiddenWindowShows",
             "TheDesktopIsAsYouLeftIt",
             "KeyboardIsWhereTheUserIs",
@@ -163,8 +223,10 @@ MODELS = {
             "DesktopsKeepTheUsersOrder",
             "EveryWindowIsOnItsDesktop",
             "StoppedMeansEverythingIsBack",
+            "RivalMovesOnlyParked",
         ],
         "properties": [
+            "FloatingWindowComesBack",
             "TheScreenBecomesRight",
             "EveryWindowComesBack",
             "HiddenWindowsAreLeftAlone",
@@ -172,6 +234,36 @@ MODELS = {
         ],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in DESKTOP_GAPS.items()),
+            ("forget_park_on_request", "breaks:ParkedUntilSeen"),
+            ("return_loses_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("invisible_helper_takes_focus", "breaks:CommandsFollowTheKeyboard"),
+            ("finder_answer_ignored", "breaks:KeyboardIsWhereTheUserIs"),
+            # Preserve the eight regression paths from aaf55907 / Swift 2919ae63.
+            ("close_stops_retry", "breaks:TheScreenBecomesRight"),
+            ("incoming_focus_overwrites_source", "breaks:EachDesktopKeepsItsFocus"),
+            ("follow_saves_centre", "breaks:KeyboardIsWhereTheUserIs"),
+            ("hidden_close_keeps_old_view", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("empty_display_keeps_command_target", "breaks:CommandsFollowTheKeyboard"),
+            ("same_display_keeps_other_space_target", "breaks:CommandsFollowTheKeyboard"),
+            ("float_ignores_space", "breaks:CommandsFollowTheKeyboard"),
+            ("float_ignores_display", "breaks:CommandsFollowTheKeyboard"),
+            ("empty_strip_drops_visible_float", "breaks:CommandsFollowTheKeyboard"),
+            ("float_loses_park", "breaks:FloatingWindowComesBack"),
+            ("late_video_takes_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("closed_video_leaves_gap", "breaks:EveryWindowIsOnItsDesktop"),
+            ("transient_display_takes_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("arrival_steals_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("dock_return_during_hold", "breaks:EachDisplayShowsItsSlot"),
+            ("rival_skips_cleanup", "breaks:StoppedMeansEverythingIsBack"),
+            ("rival_moves_every_window", "breaks:RivalMovesOnlyParked"),
+            ("minimized_exit_checks_selection", "breaks:StoppedMeansEverythingIsBack"),
+            ("rescue_misses_frame", "breaks:StoppedMeansEverythingIsBack"),
+            ("add_stays_behind", "breaks:EachDisplayShowsItsSlot"),
+            ("empty_heir_resets_view", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("query_includes_parked", "breaks:OnScreenQueryExcludesHidden"),
+            ("cancel_replays_parked_note", "breaks:TheScreenBecomesRight"),
+            ("skip_side_parking", "breaks:TheScreenBecomesRight"),
             ("empty_desktop_skips_parking", "breaks:NoHiddenWindowShows"),
             ("no_shield", "breaks:NoHiddenWindowShows"),
             ("check_at_once", "breaks:NoHiddenWindowShows"),
@@ -280,8 +372,12 @@ MODELS = {
             "EveryMotionEnds",
             "TheClashIsNamed",
         ],
-        "findings_on_none": set(),
+        "findings_on_none": {"FourFingersNeverMoveTheStrip", "ThreeFingersMoveTheStrip"},
         "mutants": [
+            ("fix_all", "all_hold"),
+            ("lose_all_as_fourth_lands", "breaks:FourFingersNeverMoveTheStrip"),
+            ("promote_thumb_on_return", "breaks:ThreeFingersMoveTheStrip"),
+            ("defer_first_return_delta", "breaks:ThreeFingersMoveTheStrip"),
             ("tail_becomes_a_strip_swipe", "breaks:FourFingersNeverMoveTheStrip"),
             ("flicker_starts_a_new_swipe", "breaks:FourFingersNeverMoveTheStrip"),
             ("late_finger_keeps_the_strip_pulled", "breaks:FourFingersNeverMoveTheStrip"),
@@ -308,6 +404,18 @@ MODELS = {
             ("waits_for_the_lift_report", "breaks:EveryMotionEnds"),
             ("edge_stays_pulled", "breaks:EveryMotionEnds"),
             ("clash_is_checked_once", "breaks:TheClashIsNamed"),
+            ("palm_blocks_three_fingers", "breaks:ThreeFingersMoveTheStrip"),
+            ("drifting_palm_cancels_strip", "breaks:ThreeFingersMoveTheStrip"),
+            ("lost_lift_blocks_next_hand", "breaks:ThreeFingersMoveTheStrip"),
+            ("late_finger_resets_most", "breaks:FourFingersNeverMoveTheStrip"),
+            ("dropped_lift_merges_next_swipe", "breaks:FourFingersNeverMoveTheStrip"),
+            ("instant_settle_drops_cancel", "breaks:FourFingersNeverMoveTheStrip"),
+            ("three_moves_four_finger_strip", "breaks:ThreeFingersMoveTheStrip"),
+            ("five_moves_four_finger_strip", "breaks:FourFingersNeverMoveTheStrip"),
+            ("brushing_touch_blocks_three_fingers", "breaks:ThreeFingersMoveTheStrip"),
+            ("stationary_extra_cancels_after_flicker", "breaks:ThreeFingersMoveTheStrip"),
+            ("resting_blip_ends_swipe", "breaks:ThreeFingersMoveTheStrip"),
+            ("persistent_palm_blocks_next_swipe", "breaks:ThreeFingersMoveTheStrip"),
         ],
     },
 }
@@ -332,6 +440,7 @@ C2_SPEC_WORKERS = {
     "VirtualDesktops.tla": 2,
     "Overview.tla": 2,
     "GestureArbitration.tla": 2,
+    "SwipeSettle.tla": 2,
 }
 
 
@@ -392,11 +501,17 @@ def check_all_models(
         rules = [(r, "INVARIANT") for r in cfg["invariants"]] + [
             (r, "PROPERTY") for r in cfg["properties"]
         ]
-        if not cfg["findings_on_none"]:
-            combined_specs.append((name, spec, cfg["invariants"], cfg["properties"], rules, "none"))
-        else:
-            for r, kind in rules:
+        # A known counterexample stops TLC. Check it separately so the
+        # remaining rules can share one complete exploration.
+        findings = cfg["findings_on_none"]
+        for r, kind in rules:
+            if r in findings:
                 single_jobs.append((name, spec, r, kind, "none"))
+        remaining = [(r, kind) for r, kind in rules if r not in findings]
+        if remaining:
+            invariants = [r for r in cfg["invariants"] if r not in findings]
+            properties = [r for r in cfg["properties"] if r not in findings]
+            combined_specs.append((name, spec, invariants, properties, remaining, "none"))
         for mutant, mode in cfg["mutants"]:
             if mode == "all_hold":
                 combined_specs.append((name, spec, cfg["invariants"], cfg["properties"], rules, mutant))
@@ -481,7 +596,8 @@ def main() -> int:
         findings_seen = 0
         rules_total = len(cfg["invariants"]) + len(cfg["properties"])
         mutants_ok = 0
-        mutants_total = sum(1 for _, mode in cfg["mutants"] if mode != "all_hold")
+        gaps = DESKTOP_GAPS if model_name == "virtual-desktops" else {}
+        mutants_total = sum(1 for path, mode in cfg["mutants"] if mode != "all_hold" and path not in gaps)
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name != model_name:
                 continue
@@ -495,6 +611,8 @@ def main() -> int:
                     rules_ok += 1
                 elif tag == "finding":
                     findings_seen += 1
+            elif mutant in gaps:
+                tag = "known gap" if verdict == "breaks" else "UNEXPECTED"
             elif mutant == "fix_all":
                 expected = "holds"
                 tag = "ok (fix)" if verdict == "holds" else "UNEXPECTED"
@@ -507,7 +625,7 @@ def main() -> int:
                 unexpected = True
             label = rule if mutant == "none" else f"{rule} [Mutant={mutant}]"
             print(f"{tag:<12}{label:<44}{verdict}")
-            if verdict == "breaks" and (mutant == "none" or tag == "UNEXPECTED" or args.traces):
+            if verdict == "breaks" and (mutant == "none" or tag in {"UNEXPECTED", "known gap"} or args.traces):
                 if args.traces:
                     for line in full_trace(output):
                         print(f"            {line}")
@@ -530,6 +648,8 @@ def main() -> int:
             if findings_seen
             else f"{rules_ok}/{rules_total}"
         )
+        if gaps:
+            rules_cell += f" reference ({len(gaps)} known code gaps)"
         summary_rows.append(
             f"| `{model_name}` (`{cfg['spec'].name}`) | {distinct_states} | {rules_cell} | {mutants_ok}/{mutants_total} |"
         )

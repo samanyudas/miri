@@ -262,6 +262,41 @@ struct ConfigurationStoreTests {
         #expect(saved.value(at: ["options", "mouse_follows_focus"]) == .boolean(false))
     }
 
+    @Test func desktopSettingsKeepTheirDefaultsUntilTheUserChangesThem() throws {
+        let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        store.load(reduceMotion: false)
+        #expect(!store.settings.menuBarDesktopNumber)
+        #expect(store.settings.keepEmptyDesktops)
+        #expect(!store.settings.desktopNumberOnSwitch)
+        // An unrelated change adds neither engine key.
+        try store.update(reduceMotion: false) { $0.showInDock = false }
+        #expect(try TOMLDocument(contents()).value(at: ["options", "reap_empty_workspaces"]) == nil)
+        #expect(try TOMLDocument(contents()).value(at: ["decorations", "workspace_popup_status"]) == nil)
+
+        try store.update(reduceMotion: false) {
+            $0.menuBarDesktopNumber = true
+            $0.keepEmptyDesktops = false
+            $0.desktopNumberOnSwitch = true
+        }
+        let relaunched = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
+        relaunched.load(reduceMotion: false)
+        #expect(relaunched.issue == nil)
+        #expect(relaunched.settings.menuBarDesktopNumber)
+        #expect(!relaunched.settings.keepEmptyDesktops)
+        #expect(relaunched.settings.desktopNumberOnSwitch)
+        let saved = try TOMLDocument(contents())
+        #expect(saved.value(at: ["miri", "menu_bar_desktop_number"]) == .boolean(true))
+        #expect(saved.value(at: ["options", "reap_empty_workspaces"]) == .boolean(true))
+        #expect(saved.value(at: ["decorations", "workspace_popup_status"]) == .boolean(true))
+
+        try relaunched.update(reduceMotion: false) {
+            $0.keepEmptyDesktops = true
+            $0.desktopNumberOnSwitch = false
+        }
+        #expect(try TOMLDocument(contents()).value(at: ["options", "reap_empty_workspaces"]) == .boolean(false))
+        #expect(try TOMLDocument(contents()).value(at: ["decorations", "workspace_popup_status"]) == .boolean(false))
+    }
+
     @Test func overviewPicturesAreOnAndTheSwipeIsOffUntilTheUserChangesThem() throws {
         let store = ConfigurationStore(url: url, appBundleIdentifier: "io.github.samanyudas.miri")
         store.load(reduceMotion: false)
@@ -320,6 +355,8 @@ struct ConfigurationStoreTests {
         ("options", "display_layout_policy", "1"),
         ("options", "portable_display_transfer", "1"),
         ("options", "portable_display_transfer", "\"yes\""),
+        ("options", "reap_empty_workspaces", "1"),
+        ("decorations", "workspace_popup_status", "\"yes\""),
         ("miri", "dim_inactive_windows", "1"),
         ("miri", "dim_inactive_percent", "95"),
         ("miri", "miri_dock_placement", "\"top\""),

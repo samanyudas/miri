@@ -78,10 +78,12 @@ struct ShortcutsSettings: View {
                     // beside any row the pointer or keyboard is on.
                     LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
                         Section {
-                            SettingsGroup {
-                                ForEach(actions, id: \.self) { action in
-                                    row(action, chords: shortcuts.chords(for: action), shortcuts: shortcuts)
-                                }
+                            let general = actions.filter { !$0.isForDesktops }
+                            let desktops = actions.filter(\.isForDesktops)
+                            if !general.isEmpty { SettingsGroup { rows(general, shortcuts: shortcuts) } }
+                            if !desktops.isEmpty {
+                                SettingsSection(String(localized: "Desktops")) { rows(desktops, shortcuts: shortcuts) }
+                                    .padding(.top, general.isEmpty ? 0 : 14)
                             }
                         } header: {
                             VStack(alignment: .leading, spacing: 8) {
@@ -187,6 +189,12 @@ struct ShortcutsSettings: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
+    }
+
+    private func rows(_ actions: [ShortcutAction], shortcuts: Shortcuts) -> some View {
+        ForEach(actions, id: \.self) { action in
+            row(action, chords: shortcuts.chords(for: action), shortcuts: shortcuts)
+        }
     }
 
     private func row(_ action: ShortcutAction, chords: [Chord], shortcuts: Shortcuts) -> some View {

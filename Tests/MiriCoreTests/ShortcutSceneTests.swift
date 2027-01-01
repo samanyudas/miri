@@ -53,6 +53,10 @@ struct ShortcutSceneTests {
             #expect(before.displays == after.displays && !after.managed)
             return
         }
+        if action.isForDesktops {
+            try checkDesktopScene(scene, command: command)
+            return
+        }
         let focused = try #require(before.focused)
         let from = try #require(before.place(of: focused))
         let to = try #require(after.place(of: focused == after.focused ? focused : after.focused ?? ""))
@@ -94,6 +98,34 @@ struct ShortcutSceneTests {
         }
     }
 
+    private func checkDesktopScene(_ scene: ShortcutScene, command: String) throws {
+        let (before, after) = (scene.before, scene.after)
+        let windows = (before: Set(before.windows), after: Set(after.windows))
+        #expect(before.desktops > 1)
+        if let number = command.split(separator: "_").last.flatMap({ Int($0) }) {
+            #expect(before.shownDesktop != number && after.desktops >= number)
+            #expect((after.shownDesktop == number) != command.contains("send"))
+        }
+        if command.hasSuffix("_west"), !command.contains("send") { #expect(after.shownDesktop < before.shownDesktop) }
+        if command.hasSuffix("_east"), !command.contains("send") { #expect(after.shownDesktop > before.shownDesktop) }
+        if command == "window_virtualadd" {
+            #expect(after.windows.isEmpty && after.desktops == before.desktops + 1)
+            #expect(after.shownDesktop == after.desktops)
+        } else if command == "window_virtualclose" {
+            // "Its windows go to the right end of the desktop on its left", which shows with its own focused window.
+            #expect(after.desktops == before.desktops - 1 && windows.before.isSubset(of: windows.after))
+            #expect(after.windows.last == before.windows.last && after.focused != before.focused)
+        } else if command.contains("move") {
+            // "The window goes to the right end of that desktop."
+            #expect(after.focused == before.focused && after.windows.last == before.focused)
+        } else if command.contains("send") {
+            #expect(after.shownDesktop == before.shownDesktop)
+            #expect(windows.before.subtracting(windows.after) == [try #require(before.focused)])
+        } else {
+            #expect(windows.before.isDisjoint(with: windows.after) && before.desktops == after.desktops)
+        }
+    }
+
     /// Every window is cut to its own display, and the window the action is about is fully on screen in both sketches.
     @Test(arguments: ShortcutAction.editable) func theFocusedWindowIsOnItsDisplay(_ action: ShortcutAction) throws {
         let scene = try #require(action.scene)
@@ -105,6 +137,8 @@ struct ShortcutSceneTests {
             }
             // Center column starts with the focused column partly off the display, which is what it fixes.
             if action == .engine(command: "window_center"), sketch == scene.before { continue }
+            // A desktop that was just added has no window.
+            if sketch.windows.isEmpty { continue }
             let focused = try #require(sketch.focused)
             let place = try #require(sketch.place(of: focused))
             let rect = try #require(layout.windows[focused])
@@ -139,7 +173,7 @@ struct ShortcutSceneTests {
         #expect(widths(scene.before) == widths(scene.after))
     }
 
-    /// The action names in the reference's shortcut tables, with "Jump to column 1 through 9" as nine names.
+    /// The action names in the reference's shortcut tables, with a name such as "Jump to column 1 through 9" as nine names.
     static func referenceActions() throws -> [String] {
         let text = try String(contentsOf: reference, encoding: .utf8)
         var titles: [String] = []
@@ -154,9 +188,9 @@ struct ShortcutSceneTests {
                 continue
             }
             let title = line.split(separator: "|").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            if title.hasPrefix("---") || title.hasSuffix("v2 only") { continue }
-            if title == "Jump to column 1 through 9" {
-                titles += (1...9).map { "Jump to column \($0)" }
+            if title.hasPrefix("---") { continue }
+            if title.hasSuffix(" 1 through 9") {
+                titles += (1...9).map { "\(title.dropLast("1 through 9".count))\($0)" }
             } else {
                 titles.append(title)
             }

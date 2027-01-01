@@ -308,6 +308,48 @@ class VerifyMiriTest(unittest.TestCase):
         self.assertEqual(calls, [("axdo", "unhide", "7")])
         self.assertTrue(any("Notes" in line for line in logs), logs)
 
+    def end_steps(self, keep=False, stuck=False):
+        """The steps of `end` that change what Sam sees, in order, after a run that hid Notes."""
+        vm = self.vm
+        steps = []
+        test_build = {"kind": "app", "pid": 42, "ppid": 1, "bundle": "/x/Miri Developer.app"}
+        patched = {
+            "alive": lambda pid: True,
+            "command_of": lambda pid: "/x/Miri Developer.app/Contents/MacOS/Miri",
+            "tool": lambda name, action, *pids, **k: steps.append(f"{action} {' '.join(pids)}") or "",
+            "log": lambda run, line: None,
+            "quit_app": lambda pid, run, label: steps.append(f"quit {label}") or not stuck,
+            "launch_app": lambda bundle, run, label: steps.append(f"launch {label}") or 43,
+            "processes": lambda: [test_build] if stuck else [],
+            "keep_test_build": lambda run, pid: steps.append("keep test build") or 0,
+            "save_run": lambda run: None,
+            "lock": lambda *a: subprocess.CompletedProcess(a, 0, "released", ""),
+            "load_own_run": lambda owner: {
+                "id": "r1", "owner": "t", "dir": "/nonexistent", "test_pid": 42, "test_app": "/x/Miri Developer.app",
+                "previous_app": "/y/Miri Developer.app", "hidden_apps": [{"pid": 7, "name": "Notes"}]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            patched |= {"SUPPORT": Path(tmp) / "Miri Developer", "CURRENT": Path(tmp) / "current.json"}
+            saved = {name: getattr(vm, name) for name in patched}
+            try:
+                for name, value in patched.items():
+                    setattr(vm, name, value)
+                code = vm.cmd_end(type("Args", (), {"owner": "t", "keep_test_build": keep, "accept_layout": False})())
+            finally:
+                for name, value in saved.items():
+                    setattr(vm, name, value)
+        return code, steps
+
+    def test_end_shows_the_hidden_apps_between_the_test_build_and_the_previous_build(self):
+        # A test engine that restarted during the run takes the windows as new ones and moves them.
+        self.assertEqual(self.end_steps(), (0, ["quit test build", "unhide 7", "launch previous build"]))
+
+    def test_end_shows_the_hidden_apps_when_the_test_build_does_not_quit(self):
+        self.assertEqual(self.end_steps(stuck=True), (1, ["quit test build", "unhide 7"]))
+
+    def test_end_shows_the_hidden_apps_when_the_test_build_stays(self):
+        self.assertEqual(self.end_steps(keep=True), (0, ["unhide 7", "keep test build"]))
+
     def test_end_refuses_a_run_that_another_thread_owns(self):
         with tempfile.TemporaryDirectory() as home:
             current = Path(home, "current.json")

@@ -260,6 +260,40 @@ struct LayoutSettings: View {
                     }
                 }
             }
+            SettingsSection(String(localized: "Desktops")) {
+                SettingsRow(
+                    title: String(localized: "Keep empty desktops"),
+                    detail: String(
+                        localized: "When off, Miri removes an empty desktop as soon as you go to another one.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Keep empty desktops"),
+                        isOn: model.setting(\.keepEmptyDesktops)
+                    )
+                    .accessibilityIdentifier("miri.layout.desktops.keep_empty")
+                }
+                SettingsRow(
+                    title: String(localized: "Show desktop number after a switch"),
+                    detail: String(localized: "Shows the number on the screen for a moment.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Show desktop number after a switch"),
+                        isOn: model.setting(\.desktopNumberOnSwitch)
+                    )
+                    .accessibilityIdentifier("miri.layout.desktops.number_on_switch")
+                }
+                SettingsRow(
+                    title: String(localized: "Show desktop number in menu bar"),
+                    detail: String(
+                        localized: "Shows the number beside Miri's icon when there are two or more desktops.")
+                ) {
+                    RowSwitch(
+                        label: String(localized: "Show desktop number in menu bar"),
+                        isOn: model.setting(\.menuBarDesktopNumber)
+                    )
+                    .accessibilityIdentifier("miri.layout.desktops.menu_bar_number")
+                }
+            }
             SettingsSection(String(localized: "Display changes")) {
                 SettingsRow(
                     title: String(localized: "When displays change"),

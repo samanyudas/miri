@@ -214,4 +214,76 @@ struct WindowSearchTests {
         #expect(search.matching("scratch").map(\.id) == [1])
         #expect(search.matching("notes").map(\.id) == [1])
     }
+
+    @Test func findsTheWindowsOfADesktopAndNamesTheDesktopOnlyWhenThereAreSeveral() throws {
+        func workspace(_ number: UInt32, space: UInt64, shown: Bool, windows: [(Int32, String)])
+            -> EngineQueryState.Workspace
+        {
+            EngineQueryState.Workspace(
+                number: number, nativeWorkspaceId: space, shown: shown,
+                windows: windows.map {
+                    EngineQueryState.Window(
+                        windowId: $0.0, bundleId: "org.example.\($0.1)", appName: $0.1, title: "Window of \($0.1)",
+                        visible: shown, column: 0, displayId: UInt32(space))
+                })
+        }
+        let search = WindowSearch(
+            state: EngineQueryState(
+                active: .init(nativeWorkspaceId: 1),
+                virtualWorkspaces: [
+                    workspace(1, space: 1, shown: true, windows: [(1, "Editor")]),
+                    workspace(2, space: 1, shown: false, windows: [(2, "Terminal"), (3, "Notes")]),
+                    // The other display has one desktop, and a full-screen window has its own Space.
+                    workspace(1, space: 2, shown: true, windows: [(4, "Mail")]),
+                    workspace(1, space: 3, shown: true, windows: [(5, "Player")]),
+                ]),
+            excludingBundle: nil)
+
+        #expect(Set(search.matching("desktop 2").map(\.id)) == [2, 3])
+        #expect(search.matching("terminal desktop 2").map(\.id) == [2])
+        #expect(search.matching("desktop 1").map(\.id) == [1])
+
+        let byID = Dictionary(uniqueKeysWithValues: search.matching("").map { ($0.id, $0) })
+        #expect(byID.values.filter(\.isOnAnotherDesktop).map(\.id).sorted() == [2, 3])
+        #expect(byID[2]?.desktop?.number == 2)
+        #expect(byID[1]?.desktop?.isInView == true)
+        #expect(byID[4]?.desktop == nil)
+        #expect(byID[5]?.desktop == nil)
+        #expect(byID[2]?.displayId == 1)
+        // Windows in the same column number of two desktops are not one stack.
+        #expect(byID[1]?.stackCount == 1)
+        #expect(byID[1]?.strip != byID[2]?.strip)
+    }
+
+    @Test func aSearchThatNamesADesktopFindsOnlyTheWindowsOfThatDesktop() {
+        func search(onSecondDesktop windows: [EngineQueryState.Window]) -> WindowSearch {
+            WindowSearch(
+                state: EngineQueryState(virtualWorkspaces: [
+                    EngineQueryState.Workspace(
+                        number: 1, nativeWorkspaceId: 1, shown: true,
+                        windows: [
+                            EngineQueryState.Window(
+                                windowId: 42, bundleId: "org.example.edit", appName: "Editor", title: "Budget 2026",
+                                column: 0)
+                        ]),
+                    EngineQueryState.Workspace(number: 2, nativeWorkspaceId: 1, windows: windows),
+                ]),
+                excludingBundle: nil)
+        }
+
+        let withEmptyDesktop = search(onSecondDesktop: [])
+        // The "2" of "2026" is not the number of the desktop.
+        #expect(withEmptyDesktop.matching("desktop 2").isEmpty)
+        #expect(withEmptyDesktop.matching("budget desktop 1").map(\.id) == [42])
+        #expect(withEmptyDesktop.matching("Desktop 1 budget").map(\.id) == [42])
+        #expect(withEmptyDesktop.matching("budget 2").map(\.id) == [42])
+
+        let withWindow = search(onSecondDesktop: [
+            EngineQueryState.Window(
+                windowId: 73, bundleId: "org.example.web", appName: "Browser", title: "Docs", column: 0)
+        ])
+        #expect(withWindow.matching("desktop 2").map(\.id) == [73])
+        #expect(withWindow.matching("editor desktop 2").isEmpty)
+        #expect(Set(withWindow.matching("desktop").map(\.id)) == [42, 73])
+    }
 }

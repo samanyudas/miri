@@ -46,6 +46,28 @@ import Testing
         return (handler, model, tempDir, suiteName, quitFlag)
     }
 
+    /// A dock that is always shown must not open with the desktops of the engine before a restart.
+    @Test func aStoppedEngineTakesItsDesktopsOutOfTheDock() throws {
+        let fixture = try makeIsolatedHandler()
+        defer {
+            try? FileManager.default.removeItem(at: fixture.tempDir)
+            UserDefaults.standard.removePersistentDomain(forName: fixture.suiteName)
+        }
+        let dock = MiriDockController(model: fixture.model)
+        dock.latestSnapshot = MiriDockSnapshot(
+            displayId: 9, nativeWorkspaceId: 1, focusedWindowId: nil, columns: [], visibleColumnRange: nil,
+            desktops: [
+                VirtualDesktop(number: 1, isInView: false, isEmpty: false),
+                VirtualDesktop(number: 2, isInView: true, isEmpty: true),
+            ])
+        dock.commitLatestSnapshotToView()
+        #expect(dock.state.snapshot.hasContent)
+        // The model does not run an engine, so this is the same path as a stop.
+        dock.sync()
+        #expect(!dock.latestSnapshot.hasContent)
+        #expect(!dock.state.snapshot.hasContent)
+    }
+
     @Test func handlesStatusSettingsRulesShortcutsOpenStartFailureStopAndDeferredQuit() async throws {
         let fixture = try makeIsolatedHandler()
         defer {
@@ -318,6 +340,9 @@ import Testing
             .miriDockVisibility: "always",
             .miriDockHideDelayMs: "1500",
             .miriDockDimInactive: "true",
+            .keepEmptyDesktops: "false",
+            .desktopNumberOnSwitch: "true",
+            .menuBarDesktopNumber: "true",
             .displayLayoutPolicy: "keep",
             .portableDisplayTransfer: "true",
             .cheatSheetHold: "false",

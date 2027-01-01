@@ -77,6 +77,12 @@ public struct MiriSettings: Equatable, Sendable {
     public var miriDockDimInactive = false
     /// Shows the on-demand shortcut cheat sheet when holding Control-Option.
     public var cheatSheetHold = true
+    /// Shows the number of the desktop in view beside Miri's menu bar icon while there are two or more desktops.
+    public var menuBarDesktopNumber = false
+    /// Whether an empty desktop stays when the user goes to another one.
+    public var keepEmptyDesktops = true
+    /// Shows the number of the new desktop on the screen for a moment after a switch.
+    public var desktopNumberOnSwitch = false
     /// What the engine does with window layouts when a monitor connects or disconnects.
     public var displayLayoutPolicy = DisplayLayoutPolicy.restore
     /// Under the restore policy, carries a replaced monitor's columns and stacks to a different physical monitor that
@@ -109,6 +115,7 @@ public struct MiriSettings: Equatable, Sendable {
             into: &miriDockHideDelayMs, issue: Self.dockHideDelayIssue)
         try Self.readBool(["miri", "miri_dock_dim_inactive"], from: document, into: &miriDockDimInactive)
         try Self.readBool(["miri", "cheat_sheet_hold"], from: document, into: &cheatSheetHold)
+        try Self.readBool(["miri", "menu_bar_desktop_number"], from: document, into: &menuBarDesktopNumber)
         try Self.readBool(["miri", "dim_inactive_windows"], from: document, into: &dimInactiveWindows)
         try Self.readInt(
             ["miri", "dim_inactive_percent"], in: Self.dimInactivePercentRange, from: document,
@@ -211,6 +218,10 @@ public struct MiriSettings: Equatable, Sendable {
             ["options", "display_layout_policy"], from: document, into: &displayLayoutPolicy,
             message: String(localized: "options.display_layout_policy must be \"restore\", \"keep\", or \"rules\"."))
         try Self.readBool(["options", "portable_display_transfer"], from: document, into: &portableDisplayTransfer)
+        var removesEmptyDesktops = false
+        try Self.readBool(["options", "reap_empty_workspaces"], from: document, into: &removesEmptyDesktops)
+        keepEmptyDesktops = !removesEmptyDesktops
+        try Self.readBool(["decorations", "workspace_popup_status"], from: document, into: &desktopNumberOnSwitch)
     }
 
     public func validate() throws(ConfigurationIssue) {
@@ -286,6 +297,7 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.integer(Int64(miriDockHideDelayMs)), ["miri"], "miri_dock_hide_delay_ms")
         try set(.boolean(miriDockDimInactive), ["miri"], "miri_dock_dim_inactive")
         try set(.boolean(cheatSheetHold), ["miri"], "cheat_sheet_hold")
+        try set(.boolean(menuBarDesktopNumber), ["miri"], "menu_bar_desktop_number")
         let wasMiriDimEnabled = result.value(at: ["miri", "dim_inactive_windows"]) == .boolean(true)
         try set(.boolean(dimInactiveWindows), ["miri"], "dim_inactive_windows")
         try set(.integer(Int64(dimInactivePercent)), ["miri"], "dim_inactive_percent")
@@ -363,6 +375,12 @@ public struct MiriSettings: Equatable, Sendable {
         try set(.boolean(mouseFollowsFocus), ["options"], "mouse_follows_focus")
         try set(.string(displayLayoutPolicy.rawValue), ["options"], "display_layout_policy")
         try set(.boolean(portableDisplayTransfer), ["options"], "portable_display_transfer")
+        if !keepEmptyDesktops || result.value(at: ["options", "reap_empty_workspaces"]) != nil {
+            try set(.boolean(!keepEmptyDesktops), ["options"], "reap_empty_workspaces")
+        }
+        if desktopNumberOnSwitch || result.value(at: ["decorations", "workspace_popup_status"]) != nil {
+            try set(.boolean(desktopNumberOnSwitch), ["decorations"], "workspace_popup_status")
+        }
         if animations && !reduceMotion {
             if result.value(at: ["options", "animation_speed"]) == nil {
                 try set(.float(Self.animationSpeed), ["options"], "animation_speed")
@@ -407,7 +425,7 @@ public struct MiriSettings: Equatable, Sendable {
         }
         // Not interface text: engine values.
         try set(.string(reverseSwipe ? "Reversed" : "Natural"), gesture, "direction")
-        // V1 strip swipes are horizontal. Keep vertical explicitly disabled so standalone Lua builds and older
+        // Strip swipes are horizontal. Keep vertical explicitly disabled so standalone Lua builds and older
         // engine binaries do not take vertical swipes that macOS uses for Mission Control and App Exposé.
         try set(.boolean(false), gesture, "vertical")
         try set(.boolean(stripScrolling == .window), gesture, "window_landing")
