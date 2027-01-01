@@ -1,17 +1,18 @@
 # Desktops in one ordinary Space
 
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-This review covers Paneru `73da1e3b` and Miri `1e16e477`.
+This review covers Paneru `fc0867ce` and `d78d8447` with Miri `c67c4f2a`.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
-The final changes address all six findings from the first review.
-The regression mutants preserve the old failures separately from nine remaining counterexamples.
+The pair adds states and steps for full-screen windows and the stop for another window manager.
+All 19 rule texts remain unchanged.
+The regression mutants preserve the old failures separately from nine counterexamples.
 
 ## What the check means
 
 `Mutant = "none"` is the reference, including the planned actions.
 It must pass every rule.
 Each negative run changes one branch and checks a named rule.
-The runner labels the nine remaining paths `known gap` and prints their traces separately from the deliberate faults.
+The runner labels the nine paths `known gap` and prints their traces separately from the deliberate faults.
 A passing run confirms the expected counterexamples.
 It cannot establish that the Rust and Swift programs pass.
 All times below are possible event schedules or code limits.
@@ -37,6 +38,41 @@ Five new rules check states that the original ones could miss.
 - `OnScreenQueryExcludesHidden` excludes hidden tiles before a pending move lands.
 - `FloatingWindowComesBack` requires the detached float to return to its display once the app cooperates.
 
+## When another window manager starts
+
+On 1 January 2027 Sam answered "A" to allowing Miri about one second to return parked windows and stop when another window manager starts.
+The supervisor shows the notice and cancels pending restarts.
+With no Accessibility trust or no sign of a parked window the supervisor kills the engine immediately.
+Otherwise it sends one request to return only parked windows.
+`Miri/WindowRestorer.swift:41-55` and `MiriCore/WindowRecovery.swift:43-61` sample WindowServer frames without asking the apps.
+A bottom sliver, a narrow side sliver with a display below, or an unavailable list can allow the wait.
+That estimate can include a visible desktop's window.
+The engine selects by the park mark independently.
+`MiriCore/Engine.swift:163-202` starts the one-second timer after this check and the request, keeping any earlier deadline.
+At the deadline the supervisor kills the engine even if an app has not answered.
+It skips general recovery at exit and clears the flag that would request recovery later.
+This stop cannot restart the engine.
+
+The reference assumes an answer within that bound only for this stop.
+`RivalInit` starts with w1 and w3 parked on display B and w2 visible on A.
+`BeginRival` uses `AskAllBack` with the parked set.
+`AppAnswers` can return either window first.
+`StoppedMeansEverythingIsBack` still requires both windows back on B when the engine stops.
+`RivalMovesOnlyParked` checks that w2 stays at its original position on A and receives no move request, even before stopping.
+`rival_moves_every_window` sends a request to w2 and breaks that rule.
+`RivalDeadline` replays one app answering and another outlasting the deadline.
+This case breaks the unchanged stopped-state rule.
+
+`Miri/AppModel.swift:794-846,860-884` detects the competitor and requests the stop.
+`MiriCore/AppLifecyclePolicy.swift:129-135` gates the wait on trust.
+`MiriCore/EngineProcess.swift:173-180` sends SIGUSR1.
+Paneru registers the signal in `src/main.rs` and `parent_watch.rs:42-61` delivers one `Event::Yield`.
+`ecs/systems.rs:1213` and `ecs/conflict.rs:103-109` select exit 78.
+`ecs/systems/exit.rs:81-185,231-325` limits this cleanup to parked windows.
+`rival_skips_cleanup` restores the former immediate kill with parked windows and must break `StoppedMeansEverythingIsBack`.
+The old killed-engine path with Swift recovery remains in `BeginExit` as `interrupted`.
+The approved stop has its own path and never calls `SwiftLook`.
+
 ## Ordinary Space action map
 
 Each entry maps a model action to the code and its branches.
@@ -48,27 +84,29 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
 ### Selection and membership
 
 - `Base`, `Slot`, `DisplayOf`, `WindowsOn`
-  `ecs/workspace.rs:1196-1215,1276-1295,1549ff` distinguishes one active workspace from the selected strip of each native Space.
+  `ecs/workspace.rs:1230-1249,1310-1329,1626ff` distinguishes one active workspace from the selected strip of each native Space.
   Duplicate entities for the same Space and index coalesce.
-  `ecs/display.rs:1155-1226` compacts indices without changing desktop order.
+  `ecs/display.rs:1164-1235` compacts indices without changing desktop order.
 - `Outside`, `SwitchTo`, `UserGoes`
   `argv.rs:134-157,287-300` and `commands.rs:377-381` in `crates/paneru-types/src/types/` define direction, number, Follow and Stay.
-  `ecs/systems.rs:1012-1030,1207-1233` isolates commands in the batch.
-  `ecs/workspace/desktops.rs:111-152,245-314` orders strips on the active ordinary Space, without wraparound.
-  Missing or stale Spaces, full-screen contexts, invalid or unchanged targets and unsupported operations leave selection alone.
+  `ecs/systems.rs:1012-1030,1208-1235` isolates commands in the batch.
+  `ecs/workspace/row.rs:53-128` keeps the row on each display and inserts a new full-screen stop to the right of its home or the first desktop if unknown.
+  Split View is outside this row.
+  `ecs/workspace/desktops.rs:113-154,202-287` follows the row without wraparound and counts only desktops for numbered commands.
+  Missing or unchanged targets leave selection alone.
 - `AddDesktop(TRUE)`, `CloseOnlyDesktop`
-  `ecs/workspace/desktops.rs:317-349` appends and selects an empty desktop and refuses to remove the last.
+  `ecs/workspace/desktops.rs:288-325` appends and selects an empty desktop and refuses to remove the last.
   `AddDesktop(FALSE)` retains the selection for the future overview button.
-  `reap_empty_desktops` at lines 215-232 and 386-395 is opt-in (`config.rs:817-822`, `config/schema.rs:373-376`, `ecs/workspace.rs:135-143`).
+  `reap_empty_desktops` at lines 169-187 and 362-373 is opt-in (`config.rs:817-822`, `config/schema.rs:373-376`, `ecs/workspace.rs:140-150`).
   The model checks the default, which retains empty desktops.
 - `CloseDesktop`, `Heir`, `Rejoin`, `FollowOrClose`, `CloseLastExtra`
-  `ecs/workspace/desktops.rs:342-432,484-505` appends columns to the left neighbour or the right one for the first desktop.
+  `ecs/workspace/desktops.rs:312-410,466-484` appends columns to the left neighbour or the right one for the first desktop.
   An empty heir keeps the visible strip and its position.
   Otherwise the engine clears the old marker and shows the heir.
   Forgetting a desktop repairs previous strip references and full-screen origins and compacts the numbers.
   Only the current desktop closes by command.
 - `MoveWindow`, `UserLoses`, `MiriLoses`, `Neighbour`
-  `ecs/workspace/desktops.rs:433-505` requires a focused member, extracts its tab group, marks the moved windows and appends them.
+  `ecs/workspace/desktops.rs:411-465` requires a focused member, extracts its tab group, marks the moved windows and appends them.
   Stay uses the surviving focus or clears it on an empty strip.
   Follow activates and exposes the sent window.
   A planned card drop can also send a different column.
@@ -83,7 +121,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   The model retains the first survivor of this order for individual columns.
   An incoming focus on another strip cannot replace that survivor.
 - `ShowDesktop`, `Scroll`, `ParkSwipedStrip`, `ReturnToSwipedStrip`, `CancelAfterReturn`
-  `ecs/workspace.rs:1334-1400,1460-1544` saves the destination of a swipe, reposition or slide, otherwise the current origin.
+  `ecs/workspace.rs:1366-1434,1545-1621` saves the destination of a swipe, reposition or slide, otherwise the current origin.
   It saves the seen window and its horizontal position once, then removes motion.
   An arriving, inherited or displaced focus gets the minimum correction to bring it into view and a follow-up snap.
   An unchanged focus keeps the saved origin even if the user scrolled it away.
@@ -91,12 +129,12 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   `SwipeSettle.TwoStripPark` also tests an unrelated note.
 - `FocusDisplay`, `CommandsFollowTheKeyboard`
   `commands/display.rs:458-493` changes display.
-  `ecs/workspace.rs:1447-1448` clears focus on a switch to an empty strip.
+  `ecs/workspace.rs:1532-1533` clears focus on a switch to an empty strip.
 - `SpaceFocusInit`, `FinishMove`, `EmptyStripTarget`, `CommandsFollowTheKeyboard`
-  When an already selected empty strip with siblings becomes active, `ecs/workspace.rs:1431-1458` clears the command target if any strip contains the old window.
-  A float keeps focus only if its centre is on this display and macOS lists it in the active Space (`ecs/workspace.rs:1312-1329`).
+  When an already selected empty strip with siblings becomes active, `ecs/workspace.rs:1516-1543` clears the command target if any strip contains the old window.
+  A float keeps focus only if its centre is on this display and macOS lists it in the active Space (`ecs/workspace.rs:1346-1363`).
   A missing frame or failed lookup clears the marker.
-  `manager.rs:665-667,1057-1103` asks for Space membership including minimized windows.
+  `manager.rs:688-690,1080-1126` asks for Space membership including minimized windows.
   The check assumes a previously focused float with a readable frame and a current listing.
   It does not test a simultaneous minimize or an unavailable WindowServer sample.
   The model gives the keyboard to the visible float alone and checks the marker separately because `ecs/maximize.rs:202-215` consumes it.
@@ -109,21 +147,43 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   For a hidden successor, the engine checks whether the previous window has gone before accepting the report.
   `LostWindow` folds subsequent membership reconciliation into that step.
 - `KeyFor`, `MacMovesTheKeyboard`, `ChooseWindow`, `ConfirmFocus`, `FocusAfterConfirmation`, `ExpireHold`
-  `ecs/workspace/focus_hold.rs:38-122,128-185,212-231` and `ecs/triggers.rs:569-606,695-708,902-922,2389` hold focus, ask again on an unrelated known report, accept the target, its tabs or a new window, and replace a departing target.
+  `ecs/workspace/focus_hold.rs:38-155,188-232,256-274` and `ecs/triggers.rs:569-606,695-708,902-922,2389` hold focus, ask again on an unrelated known report, accept the target, its tabs or a new window, and replace a departing target.
   A click, focus command, Mission Control exit or native Space change releases or redirects the hold.
   The model groups the releases by effect.
 - `FinderAnswers`
   `ecs.rs:999-1011` and `ecs/triggers.rs:182-224,254-261,288-335` treat an error other than `CannotComplete` as an answer naming no window.
-  `ecs/workspace.rs:154-164` and `ecs/workspace/focus_hold.rs:190-231` release a hold with no target when that answer comes from frontmost Finder.
+  `ecs/workspace.rs:161-172` and `ecs/workspace/focus_hold.rs:234-274` release a hold with no target when that answer comes from frontmost Finder.
   The outstanding question otherwise extends the 350 ms wait to 2 s.
   The model distinguishes confirmation from timeout by event order.
-- `NativeInit`, watched `ExitFullScreen`
-  `ecs/workspace.rs:172-191,767-845` and `ecs/workspace/desktops.rs:165-211` check Space events before ordinary workspace handling.
-  The active full-screen strip must have a known origin on a hidden desktop whose Space is now visible and lists the window.
-  The engine inserts the window at its original index, removes it from the old strip, refreshes size and activates its desktop.
-  The small case uses A with the keyboard and leaves B alone.
-  It collapses the return into one step and uses no shield timing.
-  The guard does not cover an inactive display or a listing that has not yet caught up.
+- `SpaceWaitInit`, `DisplayDuringWait`, `SpaceArrives`, `EndSpaceWait`
+  `ecs/workspace/space_switch.rs:68-116,133-216` and `manager/space_hop.rs:26-82` request a Space before moving windows.
+  The model starts a switch between videos on A with no writes.
+  `ecs/workspace/focus_hold.rs:83-150` and `ecs/display.rs:798-819` ignore focus reports and transient display activation while waiting.
+  A real choice on B releases the wait for focus, so A arrives beside the keyboard (`ecs/workspace.rs:1458ff`).
+  The switch ends on arrival, on a departure from the route, or after 3 s with no answer.
+  The model groups the routes by outcome and omits the intermediate Spaces and the 500 ms turn-back test.
+  `transient_display_takes_keyboard` and `arrival_steals_keyboard` break `KeyboardIsWhereTheUserIs`.
+- `NativeInit`, `DesktopsArriveFirst`, `PickBeforeReturn`, `ExitFullScreen` (S1)
+  The earlier `NativeInit` assumes the window is already listed when the desktop arrives.
+  Its single return step left no opportunity to pick another window, so the keyboard rule could not expose S1.
+  In `VisitInit` the desktop appears at 0, the user can click w3 on d1 or choose it on d2 at +150 ms, and w2 returns at +300 ms.
+  `ecs/workspace/full_screen.rs:81-158,190-320` remembers the visit for up to one second.
+  A click or another focused window while the video remains open can override the visit.
+  The model records that decision independently of the user's expected choice.
+  Without a newer choice the watched video gets the keyboard.
+  With one, the video goes home and the chosen window stays in view.
+  `late_video_takes_keyboard` ignores the choice and breaks `KeyboardIsWhereTheUserIs`.
+  After a close, macOS can choose a successor itself, so only an explicit click counts there.
+  The model takes choices as inputs and does not infer intent from focus notifications after a close.
+  `HidesDesktops` schedules one check for strays at +80 ms without a shield.
+- `PositionsInit`, `CloseEarlierVideo`, `InsertReturning` (S2)
+  `ecs/triggers.rs:2665-2684` queues `close_gap` when a column disappears.
+  `ecs/workspace/full_screen.rs:322-400` maintains the saved positions used on return there and in `ecs/workspace.rs:791-827`.
+  The old logical strip kept a placeholder for every video and never exercised this calculation.
+  Now w1 closes while w2 is also in full screen, moving w2's saved index from 1 to 0.
+  `closed_video_leaves_gap` puts w2 after w3 and breaks `EveryWindowIsOnItsDesktop`, which compares column order.
+  `TheDesktopIsAsYouLeftIt` checks the display and scroll position.
+  The model omits tile width and the full-screen maximize guard in `ecs/focus.rs:807-823` and `ecs/maximize.rs:452-464`.
 - `Layout`, `Start`
   `ecs/state.rs:438-485` uses the per-strip focus for a parked view.
   `ecs/restore.rs:897-930,1001-1007,1078-1124` restores an anchor, its offset and initial focus when matched.
@@ -136,7 +196,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   `ecs/layout/placement.rs:57,1726,1831-1858,2142-2159,2202-2255` leaves a 10 point corner and accommodates the 32 point bottom limit.
   With another display below, the engine tries a bottom tuck, then the right or left edge.
   If all fail, the original frame can overlap the lower display.
-  `ecs/systems.rs:1656-1664,1687` accepts a small lift.
+  `ecs/systems.rs:1659-1667,1690` accepts a small lift.
 - `AppAnswers`, `AppRefuses`, `RefuseMove`, `Land`, `Busy`, `FinishMove`
   `manager/window_writer.rs:1106-1134,1330-1374,1452-1520` queues and merges writes, polls frames and drains pending work.
   A refusal can leave the previous frame.
@@ -157,6 +217,9 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
 - `Detach`, `ReturnFloatingWindow`, `ShowFormerStrip`, `DockReturn`, `StopWithMinimizedWindow`
   `ecs/layout_ops.rs:1004-1038` and `ecs/triggers.rs:1255-1290,1459-1472,1487-1587` detach the window or return it from the Dock.
   The mark survives detachment.
+  In the Dock replay from seed 2410, a return to hidden d1 follows a switch to empty d2 by about 40 ms.
+  `ecs/triggers.rs:1994-2043` shows the hidden desktop even if the focus report came first.
+  `dock_return_during_hold` keeps d2 showing despite the Dock choice and breaks `EachDisplayShowsItsSlot`.
   `ecs/workspace/parking.rs:141-149,169-174` chooses an exit frame for a float without more than 40 points showing in each dimension.
   The model tracks the frame even outside the tiled set `Open`.
 - `Stop`, `Kill`, `BeginExit`, `AskAllBack`, `EngineCheck`
@@ -168,16 +231,15 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   The final writer flush cannot guarantee that the app applied the move.
   A kill bypasses this work.
 - `Rescue`, `RescueAgain`, `SwiftLook`, `PatienceEnds`, `Stopped`
-  `MiriCore/Engine.swift:152-201,214-244` and `Miri/AppModel.swift:471-482,767-815` deliver the exit and gate recovery on trust and stop reason.
-  `Miri/WindowRestorer.swift:6-28` captures the app list once and waits 100 ms between looks while within a one second budget.
+  `MiriCore/Engine.swift:163-217,228-258` and `Miri/AppModel.swift:482-504,794-846` deliver the exit and gate recovery on trust and stop reason.
+  `Miri/WindowRestorer.swift:6-38` captures the app list once and waits 100 ms between looks while within a one second budget.
   `Miri/AccessibilityWindows.swift:17,26-33,61-97` checks regular apps and standard windows, excluding minimized and full-screen windows, with 250 ms AX timeouts.
-  `MiriCore/WindowRecovery.swift:41-62,73-100` checks half visibility and the title bar, chooses greatest display overlap or main, and fits to 90% of the visible area.
+  `MiriCore/WindowRecovery.swift:64-134` checks half visibility and the title bar, chooses greatest display overlap or main, and fits to 90% of the visible area.
   A missing list or unreadable frame now prevents a clean look.
   The reference requires the frame back before stopping.
 
-`platform/input.rs:1033-1040`, `MiriCore/MiriCLI.swift:397-405,1588` and `MiriCore/EngineCommand.swift:69` leave the ordinary desktop commands out of public shortcuts and CLI routing.
-The traces below describe engine operations available to tests and what a person could encounter once the controls ship.
-They do not establish that a user can invoke these commands in this build.
+`platform/input.rs:1024-1035` lets shortcuts reach desktop commands and suppresses repeated add and close events.
+The model starts with a delivered command and does not check key repeat, settings or CLI registration.
 
 ## Regression replays
 
@@ -255,7 +317,7 @@ Eight more mutants check the changes since that review.
   Return to empty d2 on Space A of the same display.
   At the next settled frame, maximize still acts on B if the old marker survives.
   The old check used only the frame centre, so a second Space was sufficient.
-  `ecs/workspace.rs:1435-1458` now drops that marker.
+  `ecs/workspace.rs:1520-1543` now drops that marker.
 - `float_ignores_space` keeps the target of a float whose centre is here but whose Space is hidden.
 - `float_ignores_display` keeps the target of a listed float centred on the other display.
 - `empty_strip_drops_visible_float` discards the target even though macOS left the key on a float in view.
@@ -263,22 +325,21 @@ Eight more mutants check the changes since that review.
 
 ## Other counterexamples
 
-Each of these nine replays enables a separate path with the same rules as the reference.
-The first two and the fourth break `KeyboardIsWhereTheUserIs`.
-Trace 3 breaks `EachDisplayShowsItsSlot`, traces 5 to 8 break `StoppedMeansEverythingIsBack` and trace 9 breaks `TheScreenBecomesRight`.
+Each replay checks the same rules as the reference.
+Traces 1 and 4 break `KeyboardIsWhereTheUserIs`.
+Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack` and trace 9 breaks `TheScreenBecomesRight`.
 
 1. `hold_refuses_cmd_tab` requires an unanswered hold.
    At 0 switch to empty d2.
    Finish parking, then at +100 ms use Command-Tab to choose a known window on d1 while Finder has not answered.
-   `ecs/workspace/focus_hold.rs:59-122,190-231` and `ecs/triggers.rs:569-585` can refuse a choice for up to 2 s with an outstanding question.
+   `ecs/workspace/focus_hold.rs:67-155,234-274` and `ecs/triggers.rs:569-585` can refuse a choice for up to 2 s with an outstanding question.
    The user must choose again.
    A click or a confirming Finder answer releases the hold.
-2. `dock_return_during_hold` samples the key on return from the Dock.
-   At 0 the user goes to empty d2 with a window of a hung app minimized on d1.
-   Around +40 ms it leaves the Dock.
-   `ecs/triggers.rs:1255-1290` restores membership while macOS can leave the key on that window, though d1 is hidden.
-   This order comes from the supplied fault-test seed 2410.
-   The replay injects that OS outcome and does not infer native timing from the engine.
+2. `rival_during_startup`
+   After a crash, an unresponsive app defeats Swift recovery and a window remains parked.
+   A request while the replacement engine starts exits through `lib.rs:69` or `ecs/systems.rs:1340` before cleanup.
+   The replay starts with the leftover frames and the engine still unready.
+   The next successful start can bring them back.
 3. `missed_departure` follows the wrong desktop.
    At 0 w1 disappears without a close report.
    In the next frame its app reports w3 on d2, before the disappearance is reconciled on d1.
@@ -292,29 +353,28 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 5 to 8 break `StoppedMeansEvery
    Assumption T4 allows this order, but a stale notification alone is insufficient and native occurrence is unverified.
 5. `park_after_last_look`
    Crash at 0 just after dispatching a park.
-   `MiriCore/WindowRecovery.swift:82-100` sees a visible frame at 0 and +100 ms and finishes.
+   `MiriCore/WindowRecovery.swift:97-134` sees a visible frame at 0 and +100 ms and finishes.
    At +150 ms the app applies the old park.
    A later restart may rescue it, but the last crash can leave it there.
    This requires a slow outstanding write at just the wrong time.
 6. `rescue_runs_out_of_time`
    Crash after the park.
    Refuse each move from 0 to +1 s, then answer normally.
-   `Miri/WindowRestorer.swift:12-28` checks the deadline after each attempt.
+   `Miri/WindowRestorer.swift:15-38` checks the deadline after each attempt.
    With instant reads this permits about eleven tries 100 ms apart, fewer with slow calls.
-   `MiriCore/WindowRecovery.swift:82-100` returns while the window is still parked.
+   `MiriCore/WindowRecovery.swift:97-134` returns while the window is still parked.
    A hung app can outlast the budget.
 7. `clash_exhausts_retries`
    The engine detects competing moves and exits with status 78.
    Refuse the initial hidden-window return at 0 and the five retries at +60 through +300 ms.
-   `ecs/systems/exit.rs:231-325` finishes, and `MiriCore/Engine.swift:190-202` skips ordinary rescue on conflict.
+   `ecs/systems/exit.rs:231-325` finishes, and `MiriCore/Engine.swift:205-217` skips ordinary rescue on conflict.
    A read error or exhausted budget can end retries sooner.
    It takes both a clash and a slow or refusing app.
-8. `rival_skips_cleanup`
-   Park a window, then launch a rival manager.
-   On detection, `Miri/AppModel.swift:349-359,684-689,812` requests a stop with recovery disabled.
-   `MiriCore/Engine.swift:168-170,195-200` and `MiriCore/EngineProcess.swift:173-175` kill immediately, before any return.
-   This is deterministic on that path and distinct from exit 78.
-   Sam must decide whether to allow a bounded return of just the parked windows before killing.
+8. `rival_runs_out_of_time`
+   At 0 the engine asks both parked apps on B to return their windows.
+   One answers before the deadline.
+   At about +1 s the supervisor kills the engine while the other app has still not answered.
+   Its window stays in the corner until Miri starts again or another actor moves it.
 9. `surrounded_display`
    Put displays below and on both sides of A.
    At 0 move a hidden window back into view.
@@ -327,7 +387,7 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 5 to 8 break `StoppedMeansEvery
 
 - `FocusLifecycle` models visit history and application hiding.
   A parked desktop does not hide its app.
-  `ecs/workspace/focus_hold.rs:154-179` clears the focused marker and pending same-app choice while preserving Space history and visits.
+  `ecs/workspace/focus_hold.rs:197-222` clears the focused marker and pending same-app choice while preserving Space history and visits.
   The per-desktop choice, including a click during motion, belongs here.
 - `WindowWriter` still owns the queue, retry merging, retirement and flush.
   This model covers callers and observed application frames, without reproducing those internals.
@@ -337,26 +397,29 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 5 to 8 break `StoppedMeansEvery
   The synchronous Swift callback can finish with an unseen or delayed frame.
   `CheckCompetingManager` reaches `SupStopHandsOff` through `EnforceAccessibilityRevoked`.
   `CompetingManagerStops` requires eventual stopping.
-  The immediate kill comes from `SupStopHandsOff`.
-  The lifecycle comment says 2 s, while `Miri/AppModel.swift:684-689` checks every fourth one-second tick for the polling path.
+  `SupStopHandsOff` models the bounded wait or immediate kill.
+  `RivalStopBounded` and `RivalGoneAtDeadline` check the deadline and the process separately.
+  `RivalSkipsRecovery`, `RivalNeverRestarts` and `RivalShowsNotice` check the other promises.
+  `Miri/AppModel.swift:706-717` checks every fourth one-second tick for the polling path.
   The lifecycle actions do not encode the polling interval.
 
 ## Bounds and remaining work
 
 The three planning worlds remain.
-Ten small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return and exit schedules.
+Fourteen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules and the bounded stop for a competing manager.
 `AllGoesCalm` ends outside interference and weak fairness requires work to continue.
 A continuously misbehaving app can still flicker once per second.
 The repeating steps `Stray`, `SecondLook` and `AppAnswers` model that flicker before calm.
 Arbitrary window creation, tab geometry, AX scheduling, unsupported windows and missing WindowServer samples are outside the check.
 The model represents geometry by outcomes and does not derive pixel positions, target display overlap or user intent from OS events.
 Swift cannot generally rescue a minimized window or a window in another native Space after a crash.
-A restarted engine may still reach it.
+For ordinary recovery `Miri/WindowRestorer.swift:10-38` records a possible miss behind a full-screen window.
+`Miri/AppModel.swift:482-504` can look again when the Space changes and clears that request on conflict.
+The exit traces omit this later rescue.
 The one-window exit schedules assume trust, a listed standard window and a connected display.
 They do not model simultaneous death of Miri and the engine.
 
-Full-screen slot placement, navigation and return on a display without the keyboard still need 2b-2.
 `Save`, `Start`, `Unplug`, `Replug` and the fold and unfold of B, including its empty desktops, need 2c.
 The overview starts in 3a, with `DragSlot` and naming in 3b.
 `ClockTicks`, `LiftShield`, slides and desktop swipes need 4.
-Public bindings and settings need 5.
+Settings still need 5.

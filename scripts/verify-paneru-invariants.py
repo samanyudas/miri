@@ -21,18 +21,17 @@ parse_shard = tlc_runner.parse_shard
 short_trace = tlc_runner.short_trace
 full_trace = tlc_runner.full_trace
 
-# These are branches of the reviewed code. Each replay starts with the
-# reference transitions and enables just that branch, so two paths breaking
+# Isolate each code gap and the approved rival timeout so two paths breaking
 # the same rule cannot mask each other. "none" still checks every rule.
 DESKTOP_GAPS = {
     "hold_refuses_cmd_tab": "KeyboardIsWhereTheUserIs",
-    "dock_return_during_hold": "KeyboardIsWhereTheUserIs",
     "missed_departure": "EachDisplayShowsItsSlot",
     "confirmation_ends_hold": "KeyboardIsWhereTheUserIs",
     "park_after_last_look": "StoppedMeansEverythingIsBack",
     "rescue_runs_out_of_time": "StoppedMeansEverythingIsBack",
     "clash_exhausts_retries": "StoppedMeansEverythingIsBack",
-    "rival_skips_cleanup": "StoppedMeansEverythingIsBack",
+    "rival_runs_out_of_time": "StoppedMeansEverythingIsBack",
+    "rival_during_startup": "StoppedMeansEverythingIsBack",
     "surrounded_display": "TheScreenBecomesRight",
 }
 
@@ -224,6 +223,7 @@ MODELS = {
             "DesktopsKeepTheUsersOrder",
             "EveryWindowIsOnItsDesktop",
             "StoppedMeansEverythingIsBack",
+            "RivalMovesOnlyParked",
         ],
         "properties": [
             "FloatingWindowComesBack",
@@ -250,6 +250,13 @@ MODELS = {
             ("float_ignores_display", "breaks:CommandsFollowTheKeyboard"),
             ("empty_strip_drops_visible_float", "breaks:CommandsFollowTheKeyboard"),
             ("float_loses_park", "breaks:FloatingWindowComesBack"),
+            ("late_video_takes_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("closed_video_leaves_gap", "breaks:EveryWindowIsOnItsDesktop"),
+            ("transient_display_takes_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("arrival_steals_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("dock_return_during_hold", "breaks:EachDisplayShowsItsSlot"),
+            ("rival_skips_cleanup", "breaks:StoppedMeansEverythingIsBack"),
+            ("rival_moves_every_window", "breaks:RivalMovesOnlyParked"),
             ("minimized_exit_checks_selection", "breaks:StoppedMeansEverythingIsBack"),
             ("rescue_misses_frame", "breaks:StoppedMeansEverythingIsBack"),
             ("add_stays_behind", "breaks:EachDisplayShowsItsSlot"),
