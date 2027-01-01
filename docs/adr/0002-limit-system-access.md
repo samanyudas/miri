@@ -103,3 +103,20 @@ It is off by default, writes `[miri].dim_inactive_windows` and `[decorations.ina
 Fallback and crash recovery:
 - If `SLSSetWindowListBrightness` fails or is unavailable on a future macOS release, the engine logs the failure at debug level and windows stay at normal brightness while all window management continues unchanged.
 - Because WindowServer retains a window's brightness level across an abrupt `SIGKILL` of the engine helper, the engine resets brightness to `0.0` on clean exit and on startup when dimming is off, and `Miri.app` dynamically calls `SLSSetWindowListBrightness(..., 0.0)` inside `WindowRestorer.recover()` whenever the engine stops or crashes.
+
+## AppKit session for the menu bar popover
+
+On macOS 27, SwiftUI's `.window` menu bar style opens the popover only for a session that the menu bar starts on a click.
+A press through Accessibility, which VoiceOver uses, runs the button's action instead, and SwiftUI sets none, so the press opened nothing.
+AppKit has no public call that starts such a session, and SwiftUI does not hand out its `NSStatusItem`.
+
+`Sources/Miri/MenuBarPress.swift` gives the button an action that calls two private AppKit methods inside Miri's own process.
+`_statusItem` reads the item of the button, and `_requestExpandedInterfaceSession` asks the menu bar for a session, as a click does.
+A second press ends the session with the public `cancel()`.
+They need no permission and reach no other app.
+Sam approved these two methods on 1 January 2027.
+
+Fallback:
+- If a macOS release removes either method, a press opens nothing, as before, and a click still opens the popover.
+  A unit test then fails.
+- If SwiftUI sets an action of its own, Miri leaves the button alone.
