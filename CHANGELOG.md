@@ -44,6 +44,8 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Windows keep their width after full screen** ([#860](https://github.com/samanyudas/miri/pull/860))
+  A window that leaves full screen now has the width it had before, also if you pressed Maximize or went to another display in the meantime.
 - **Menu bar popover with VoiceOver** ([#859](https://github.com/samanyudas/miri/pull/859))
   A press from VoiceOver or another accessibility tool on Miri's menu bar icon now opens and closes the popover.
 - **Windows return to their own display after a crash** ([#857](https://github.com/samanyudas/miri/pull/857))

@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2027-01-01 on branch `fix/menu-bar-press-voiceover`
+Updated: 2027-01-01 on branch `feat/pin-full-screen-and-yield`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -14,6 +14,8 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
 
 ## Done
 
+- **1 Jan 2027 (`feat/pin-full-screen-and-yield`, [#852](https://github.com/samanyudas/miri/issues/852), engine `62c9a127`):** Pinned the engine with full-screen windows as stops beside the desktops ([paneru#317](https://github.com/samanyudas/paneru/pull/317)) and the return of hidden windows when another window manager starts ([paneru#318](https://github.com/samanyudas/paneru/pull/318)).
+  Keys reach the desktop commands, but Miri sets no shortcut for them yet.
 - **1 Jan 2027 (`fix/menu-bar-press-voiceover`):** A press from VoiceOver on the menu bar icon opens and closes the popover.
   It uses two private AppKit methods inside Miri's own process, which Sam approved on 1 January 2027 and [ADR 0002](docs/adr/0002-limit-system-access.md) describes.
 - **1 Jan 2027 (`feat/pin-desktops-in-one-space`, [#852](https://github.com/samanyudas/miri/issues/852), engine `4aae219e`):** Pinned the engine with PR 2b-1 of virtual desktops ([paneru#316](https://github.com/samanyudas/paneru/pull/316)).
@@ -69,10 +71,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
    The local branch `proto/virtual-desktops-move3` is a read-only reference.
    - The overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)) is done, except for Sam's one hand check at the end of this list, which also closes #809.
-   - Next step: PR 2b-2, the places of full-screen windows among the desktops, on the engine branch `feat/full-screen-desktops`.
-   - Then PR 2c, saved desktops, displays that come back, and window rules.
-   - Before a shortcut or swipe can reach a second desktop, Miri brings the hidden windows back when another window manager starts, and then stops, within about one second.
-     Sam approved this change of `SupStopHandsOff` in `EngineLifecycle` on 1 January 2027, and the rule changes before the code.
+   - Next step: the shortcuts, the `miri` commands, the menu bar, the Dock, and Find a Window for desktops (`feat/desktop-shortcuts` and `feat/desktop-surfaces`, both tested live).
+   - Then PR 2c, saved desktops and displays that come back (`feat/desktops-after-restart`), and window rules for a desktop.
    - PR 3, the desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
      PR 3 should also look at two overview cases: it closes on both displays when it is opened on a full-screen app and a display goes to another one, and VoiceOver can press a card in the one moment a display goes to full screen.
    - Desktop switch motion, the four-finger swipe, and an ADR 0002 evaluation of the private SkyLight Space calls.
@@ -95,6 +95,10 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **1 Jan 2027 (`feat/pin-full-screen-and-yield`, engine `f050add2`, `ea4e4a2d`, and `70e47d5b`):** Live runs on two displays passed 146 of 146 checks of desktops and full-screen windows, and every check of another window manager that starts.
+  After the review's two fixes, 59 of 59 checks passed again on one display.
+  A Chrome page and the test app left full screen 10 times beside other windows of the same app, and the window kept the keyboard each time.
+  The engine was gone after 17 ms, or after about a second when an app hung, and no other window moved.
 - **1 Jan 2027 (`fix/menu-bar-press-voiceover`):** In the real app, eight presses and clicks in mixed order each opened or closed the popover.
   The presses were synthetic, so VoiceOver itself waits for Sam's hand check.
 - **1 Jan 2027 (`feat/pin-desktops-in-one-space`, engine `d978feb8`, one commit before the final code of paneru#316):** A live run with throwaway windows on two displays passed all 127 checks of several desktops in one Space, and 64 of them passed again on the final code.
