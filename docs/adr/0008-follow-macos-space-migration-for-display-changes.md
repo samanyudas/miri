@@ -33,6 +33,8 @@ Sam decided this on 1 January 2027 in [#852](https://github.com/samanyudas/miri/
   A full-screen window does not count as a desktop.
 - **Several desktops on any display:** each desktop of the display that goes away stays a separate desktop, at the end of the row of a display that stays.
   Empty desktops stay too, and all of them go back with their order when the display returns.
+  A desktop belongs to one display, also when the lid closes first and the external display goes away after that.
+  A display that returns in full screen gets its desktops once it shows a desktop.
 
 macOS does the joining: it destroys one of the two Spaces and moves its windows into the other.
 On Sam's Mac with macOS 27, it did this when Sam pulled the cable of the external display on 28 October 2026 ([#142](https://github.com/samanyudas/miri/issues/142)) and on 2 November 2026, when all 13 windows were in one Space afterwards ([#265](https://github.com/samanyudas/miri/issues/265)).
