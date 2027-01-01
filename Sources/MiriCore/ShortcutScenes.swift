@@ -12,16 +12,22 @@ public struct StripSketch: Equatable, Sendable {
     public var showsPicker = false
     /// True while the Shortcut cheat sheet HUD sits over the display.
     public var showsCheatSheet = false
+    /// How many desktops the display has. More than one draws a bar with their numbers above the windows.
+    public var desktops = 1
+    /// The number of the desktop on screen.
+    public var shownDesktop = 1
 
     init(
         _ displays: [SketchDisplay], focused: String?, managed: Bool = true, showsPicker: Bool = false,
-        showsCheatSheet: Bool = false
+        showsCheatSheet: Bool = false, desktops: Int = 1, shownDesktop: Int = 1
     ) {
         self.displays = displays
         self.focused = focused
         self.managed = managed
         self.showsPicker = showsPicker
         self.showsCheatSheet = showsCheatSheet
+        self.desktops = desktops
+        self.shownDesktop = shownDesktop
     }
 
     public var windows: [String] {
@@ -122,6 +128,8 @@ extension StripSketch {
     static let gap = 0.03
     /// A display's height for a width of 1, as on a 16:10 display.
     private static let displayAspect = 0.625
+    /// The height of the bar with the desktop numbers, as a fraction of the display height.
+    public static let desktopBar = 0.16
 
     /// Places the displays and windows in a box of `size`, keeping the displays' shape.
     /// `frame` is the arrangement of both sketches of a scene, so the before and after sketches use one scale.
@@ -146,13 +154,14 @@ extension StripSketch {
                 width: unit, height: displayHeight)
             result.displays.append(box)
             let inset = Self.gap * unit
+            let bar = desktops > 1 ? Self.desktopBar * box.height : 0
             var x = box.minX + (display.offset + Self.gap) * unit
             for column in display.columns {
                 let width = column.width * unit
                 let count = column.windows.count
                 let shares = column.heights ?? Array(repeating: 1 / Double(count), count: count)
-                var y = box.minY + inset
-                let height = box.height - 2 * inset - inset * Double(count - 1)
+                var y = box.minY + bar + inset
+                let height = box.height - bar - 2 * inset - inset * Double(count - 1)
                 for (window, share) in zip(column.windows, shares) {
                     result.windows[window] = CGRect(x: x, y: y, width: width, height: height * share)
                     result.clips[window] = box

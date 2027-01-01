@@ -141,7 +141,7 @@ A setting lets the user choose the focused window's strip instead.
 Keyboard commands always act on the focused strip.
 A swipe keeps its strip until it lands, even if focus moves to another display meanwhile, and the window it lands on takes focus ([#212](https://github.com/samanyudas/miri/issues/212)).
 If you move focus to a window outside the swiped strip before it lands, for example with Command-Tab, the strip still lands and your choice keeps focus ([#463](https://github.com/samanyudas/miri/issues/463)).
-[Virtual desktops](#virtual-desktops) will add more strips within one Space.
+[Virtual desktops](#virtual-desktops) add more strips within one Space.
 
 Miri supports horizontal, vertical, and mixed physical monitor arrangements that Sam can verify on real hardware.
 Grid arrangements and the maximum display count are [postponed](#postponed-work).
@@ -504,8 +504,9 @@ The picker design respects Miri's screen-capture boundary in [ADR 0002](../docs/
 
 ## Virtual desktops
 
-Status: accepted, and not on `main` yet ([#852](https://github.com/samanyudas/miri/issues/852)).
-Until it lands, Paneru's virtual workspaces stay turned off, with their commands and menu bar indicator hidden.
+Status: accepted, and partly on `main` ([#852](https://github.com/samanyudas/miri/issues/852)).
+Users can switch, add, and close desktops and send windows to them with [shortcuts](keybinding%20reference.md#desktops) and the [`miri` command](../docs/cli.md#window-commands).
+The four-finger swipe, the sliding animation, the desktop bar in the overview, the menu bar number, the Miri dock pills, and the window rules for a desktop are not there yet.
 
 A virtual desktop is one of several numbered strips (`Desktop 1` to `Desktop N`) that Miri keeps within one native macOS Space.
 Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.

@@ -420,6 +420,26 @@ struct MessagePackCodecTests {
             (.toggleFloatingLayer, "81a7436f6d6d616e6481a677696e646f77b5746f67676c655f666c6f6174696e675f6c61796572"),
             (.snap, "81a7436f6d6d616e6481a677696e646f77a4736e6170"),
             (.copyRule, "81a7436f6d6d616e6481a677696e646f77a9636f70795f72756c65"),
+            (.virtual(.west), "81a7436f6d6d616e6481a677696e646f7781a77669727475616ca477657374"),
+            (.virtualNumber(0), "81a7436f6d6d616e6481a677696e646f7781ae7669727475616c5f6e756d62657200"),
+            (.virtualAdd, "81a7436f6d6d616e6481a677696e646f77ab7669727475616c5f616464"),
+            (.virtualClose, "81a7436f6d6d616e6481a677696e646f77ad7669727475616c5f636c6f7365"),
+            (
+                .virtualMove(.east, .follow),
+                "81a7436f6d6d616e6481a677696e646f7781ac7669727475616c5f6d6f766592a465617374a6666f6c6c6f77"
+            ),
+            (
+                .virtualMove(.west, .stay),
+                "81a7436f6d6d616e6481a677696e646f7781ac7669727475616c5f6d6f766592a477657374a473746179"
+            ),
+            (
+                .virtualMoveNumber(8, .follow),
+                "81a7436f6d6d616e6481a677696e646f7781b37669727475616c5f6d6f76655f6e756d6265729208a6666f6c6c6f77"
+            ),
+            (
+                .virtualMoveNumber(0, .stay),
+                "81a7436f6d6d616e6481a677696e646f7781b37669727475616c5f6d6f76655f6e756d6265729200a473746179"
+            ),
         ]
 
         for (operation, expectedHex) in cases {

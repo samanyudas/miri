@@ -387,12 +387,111 @@ private enum Scenes {
                     localized:
                         "Focus moves to the last used floating window on the active display. No tiled window moves."
                 ))
+        case "window_virtual_west":
+            return showDesktop(
+                1, from: 2,
+                String(localized: "Switches to the previous desktop on the active display. No window moves."))
+        case "window_virtual_east":
+            return showDesktop(
+                2, from: 1, String(localized: "Switches to the next desktop on the active display. No window moves."))
+        case "window_virtualadd":
+            return scene(
+                desktop(Column("a"), Column("b"), focused: "b", shown: 1, of: 2),
+                desktop(focused: nil, shown: 3, of: 3),
+                String(localized: "Creates a new empty desktop on the active display and switches to it."))
+        case "window_virtualclose":
+            return scene(
+                desktop(Column("c"), focused: "c", shown: 3, of: 3),
+                desktop(Column("a"), Column("b"), Column("c"), focused: "b", shown: 2, of: 2),
+                String(
+                    localized:
+                        "Closes the current desktop and moves its windows to the desktop beside it. Does nothing when only one desktop exists."
+                ))
+        case "window_virtualmove_west":
+            return moveWindow(
+                toDesktop: 1, from: 2,
+                String(
+                    localized:
+                        "Moves the focused window to the previous desktop on the active display. Focus follows it."))
+        case "window_virtualmove_east":
+            return moveWindow(
+                toDesktop: 2, from: 1,
+                String(
+                    localized: "Moves the focused window to the next desktop on the active display. Focus follows it."))
+        case "window_virtualsend_west":
+            return sendWindow(
+                from: 2,
+                String(
+                    localized:
+                        "Sends the focused window to the previous desktop without switching away from the current desktop."
+                ))
+        case "window_virtualsend_east":
+            return sendWindow(
+                from: 1,
+                String(
+                    localized:
+                        "Sends the focused window to the next desktop without switching away from the current desktop."
+                ))
         default:
-            guard command.hasPrefix("window_focus_"), let number = Int(command.dropFirst("window_focus_".count)),
-                (1...9).contains(number)
-            else { return nil }
-            return jump(to: number)
+            if let number = number(in: command, after: "window_focus_") { return jump(to: number) }
+            if let number = number(in: command, after: "window_virtualnum_") {
+                return showDesktop(
+                    number, from: number == 1 ? 2 : 1,
+                    String(localized: "Switches to desktop \(number) on the active display. No window moves."))
+            }
+            if let number = number(in: command, after: "window_virtualmovenum_") {
+                return moveWindow(
+                    toDesktop: number, from: number == 1 ? 2 : 1,
+                    String(
+                        localized:
+                            "Moves the focused window to desktop \(number) on the active display. Focus follows it."))
+            }
+            if let number = number(in: command, after: "window_virtualsendnum_") {
+                return sendWindow(
+                    from: number == 1 ? 2 : 1, of: max(number, 3),
+                    String(
+                        localized:
+                            "Sends the focused window to desktop \(number) without switching away from the current desktop."
+                    ))
+            }
+            return nil
         }
+    }
+
+    private static func number(in command: String, after prefix: String) -> Int? {
+        guard command.hasPrefix(prefix), let number = Int(command.dropFirst(prefix.count)), (1...9).contains(number)
+        else { return nil }
+        return number
+    }
+
+    /// One display that shows desktop `shown` of `count`.
+    private static func desktop(
+        _ columns: Column..., focused: String?, shown: Int, of count: Int
+    ) -> StripSketch {
+        StripSketch([Display(columns)], focused: focused, desktops: count, shownDesktop: shown)
+    }
+
+    /// The other desktop has a wider column, so that the two look different.
+    private static func showDesktop(_ number: Int, from shown: Int, _ caption: String) -> ShortcutScene {
+        let count = max(number, 3)
+        return scene(
+            desktop(Column("a"), Column("b"), focused: "a", shown: shown, of: count),
+            desktop(Column("c", width: 0.45), Column("d"), focused: "c", shown: number, of: count), caption)
+    }
+
+    /// The window goes to the right end of its new desktop, as the engine puts it there.
+    private static func moveWindow(toDesktop number: Int, from shown: Int, _ caption: String) -> ShortcutScene {
+        let count = max(number, 3)
+        return scene(
+            desktop(Column("a"), Column("b"), focused: "b", shown: shown, of: count),
+            desktop(Column("c", width: 0.45), Column("b"), focused: "b", shown: number, of: count), caption)
+    }
+
+    /// The window on the left of the one that leaves gets the focus.
+    private static func sendWindow(from shown: Int, of count: Int = 3, _ caption: String) -> ShortcutScene {
+        scene(
+            desktop(Column("a"), Column("b"), Column("c"), focused: "b", shown: shown, of: count),
+            desktop(Column("a"), Column("c"), focused: "a", shown: shown, of: count), caption)
     }
 
     /// Jump to column N: a strip of at least three columns, with focus moving to column N.

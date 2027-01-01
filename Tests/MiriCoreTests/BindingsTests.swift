@@ -195,6 +195,51 @@ struct DefaultBindingsTests {
             added.value(at: ["miri", "default_bindings_version"]) == .integer(Int64(DefaultBinding.currentVersion)))
     }
 
+    @Test(arguments: [nil, "[miri]\ndefault_bindings_version = 8\n"])
+    func newAndExistingUsersGetTheDesktopShortcutsOnce(original: String?) throws {
+        let (store, document) = try load(original)
+        #expect(document.value(at: ["bindings", "window_virtual_west"]) == .string("ctrl+alt+cmd-leftbracket"))
+        #expect(document.value(at: ["bindings", "window_virtual_east"]) == .string("ctrl+alt+cmd-rightbracket"))
+        for number in 1...9 {
+            #expect(
+                document.value(at: ["bindings", "window_virtualnum_\(number)"]) == .string("ctrl+alt+cmd-\(number)"))
+        }
+        for command in ["virtualadd", "virtualclose", "virtualmove_east", "virtualsend_east", "virtualsendnum_1"] {
+            #expect(document.value(at: ["bindings", "window_\(command)"]) == nil, "\(command) has a default")
+        }
+        // A shortcut that the user removes stays away.
+        let edited = document.text.replacingOccurrences(of: "window_virtualnum_3 = \"ctrl+alt+cmd-3\"\n", with: "")
+        #expect(edited != document.text)
+        try edited.write(to: url, atomically: true, encoding: .utf8)
+        store.load(reduceMotion: false)
+        #expect(store.issue == nil)
+        #expect(try String(contentsOf: url, encoding: .utf8) == edited)
+    }
+
+    @Test func theDesktopShortcutsLeaveTheUsersKeysAlone() throws {
+        let (store, document) = try load(
+            """
+            [miri]
+            default_bindings_version = 8
+            [bindings]
+            window_center = "ctrl+alt+cmd-1"
+            window_virtual_2 = "ctrl+alt+cmd-g"
+            """)
+        #expect(document.value(at: ["bindings", "window_center"]) == .string("ctrl+alt+cmd-1"))
+        #expect(document.value(at: ["bindings", "window_virtualnum_1"]) == nil)
+        // `window_virtual_2` names the same command, so its default is not added.
+        #expect(document.value(at: ["bindings", "window_virtual_2"]) == .string("ctrl+alt+cmd-g"))
+        #expect(document.value(at: ["bindings", "window_virtualnum_2"]) == nil)
+        #expect(document.value(at: ["bindings", "window_virtualnum_3"]) == .string("ctrl+alt+cmd-3"))
+        #expect(
+            store.keptDefaults == [
+                KeptDefault(
+                    action: .engine(command: "window_virtualnum_1"), kept: [],
+                    wanted: Chord([.control, .option, .command], "1"),
+                    owner: .action(.engine(command: "window_center")))
+            ])
+    }
+
     @Test func anUpgradeLeavesATakenOverviewChordAloneAndReportsIt() throws {
         let (store, taken) = try load(
             "[miri]\ndefault_bindings_version = 7\n[bindings]\nwindow_center = \"ctrl+alt-o\"\n")
@@ -579,6 +624,8 @@ struct DefaultBindingsTests {
         ("window_virtual_2", "window_virtualnum_2"),
         ("window_virtualsend_east", "window_virtualsend_east"),
         ("window_virtualmove_02", "window_virtualmovenum_2"),
+        ("window_virtualadd", "window_virtualadd"),
+        ("window_virtualclose", "window_virtualclose"),
         ("mouse_nextdisplay", "mouse_nextdisplay"),
         ("window_step", "window_step_grow"),
         ("window_step_shrink", "window_step_shrink"),

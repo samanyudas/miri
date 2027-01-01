@@ -282,8 +282,14 @@ To cross between displays from the CLI, use `focusdisplay`, `movedisplay`, `focu
 | `miri window togglefloatlayer` | Switch between the floating and tiled layers on the active workspace. |
 | `miri window snap` | Fit the focused window within the visible viewport. |
 | `miri window copyrule` | Copy a `[windows]` rule for the focused window to the clipboard. |
+| `miri window virtual <west\|east\|north\|south\|first\|last\|1..N>` | Show another [desktop](../decisions/keybinding%20reference.md#desktops) on the focused display: the previous (`west` or `north`), the next (`east` or `south`), the first, the last, or desktop `N`. |
+| `miri window virtualadd` | Add an empty desktop after the last one and show it. |
+| `miri window virtualclose` | Close the current desktop and move its windows to the desktop on its left, or on its right when it is the first. |
+| `miri window virtualmove <west\|east\|north\|south\|first\|last\|1..N>` | Move the focused window to another desktop and go with it. |
+| `miri window virtualsend <west\|east\|north\|south\|first\|last\|1..N>` | Send the focused window to another desktop and stay on the current one. |
+| `miri window virtualnum <1..N>`, `virtualmovenum <1..N>`, `virtualsendnum <1..N>` | The same as `virtual`, `virtualmove`, and `virtualsend` with a number. |
 
-Disallowed internal engine commands (`showmenu`, `hidemenu`, `printstate`, `mouse`, `state`, `send-cmd`) and dropped Paneru commands (`tabbeddisplay`, `virtual*`, `window quit`, `window restart`) are rejected with exit code `2`.
+Disallowed internal engine commands (`showmenu`, `hidemenu`, `printstate`, `mouse`, `state`, `send-cmd`) and unsupported Paneru commands (`tabbeddisplay`, `virtualfocus`, `window quit`, `window restart`) are rejected with exit code `2`.
 
 ## Querying state
 

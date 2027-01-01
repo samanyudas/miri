@@ -110,6 +110,5 @@ Each one has an open issue with the next investigation step.
 ## Postponed
 
 Miri leaves out tabbed columns, the minimap, display exclusions, fixed-pixel presets, animation tuning, five-finger gestures, and the guided shortcut tutorial.
-Miri does not offer [virtual desktops](../decisions/release-scope.md#virtual-desktops) yet, which are extra strips within one macOS Space.
-Until they land, use macOS Spaces, because each Space has its own strip.
+[Virtual desktops](../decisions/release-scope.md#virtual-desktops) work with shortcuts and the `miri` command only, until the rest of that feature lands.
 [Release scope](../decisions/release-scope.md#postponed-work) owns the list of postponed work.

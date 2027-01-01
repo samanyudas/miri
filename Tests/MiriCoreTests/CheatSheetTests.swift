@@ -24,7 +24,7 @@ import Testing
         #expect(sheet.columns.map(\.id) == ["navigation_displays", "move_stacks", "size_app"])
         #expect(sheet.columns[0].sections.map(\.id) == ["navigation", "displays"])
         #expect(sheet.columns[1].sections.map(\.id) == ["move", "stacks_floating"])
-        #expect(sheet.columns[2].sections.map(\.id) == ["size", "app"])
+        #expect(sheet.columns[2].sections.map(\.id) == ["size", "desktops", "app"])
 
         let navigation = try #require(sheet.columns[0].sections.first { $0.id == "navigation" })
         // 4 directional focus actions + 1 condensed Jump to column 1-9 row + the overview; unbound actions omitted.
@@ -53,6 +53,12 @@ import Testing
                     modifiers: [.control, .option, .shift, .command], modifierLabel: "⌃⌥⇧⌘",
                     keyLabels: ["←", "H", "A"])
             ])
+
+        // The actions without a default shortcut stay out.
+        let desktops = try #require(sheet.columns[2].sections.first { $0.id == "desktops" })
+        #expect(desktops.entries.map(\.title) == ["Previous desktop", "Next desktop", "Jump to desktop 1-9"])
+        #expect(desktops.entries.allSatisfy { $0.chordGroups.map(\.modifierLabel) == ["⌃⌥⌘"] })
+        #expect(desktops.entries.flatMap(\.chordGroups).map(\.keyLabels) == [["["], ["]"], ["1-9"]])
 
         let appSection = try #require(sheet.columns[2].sections.first { $0.id == "app" })
         #expect(appSection.entries.map(\.id) == ["app_cheat_sheet", "app_stop"])

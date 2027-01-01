@@ -94,7 +94,7 @@ A configuration without these keys therefore keeps pointer-driven focus and poin
 Settings > General offers `focus_follows_mouse` as the switch **Focus window under pointer**, which is off by default and gives keyboard focus to the window under the pointer without scrolling the strip.
 Sam accepted this switch on 28 November 2026 in [#573](https://github.com/samanyudas/miri/pull/573).
 The engine also accepts `mouse_follows_focus = true`, which moves the pointer onto a window when a Miri command focuses it.
-Such commands include focus shortcuts, Centre column, display focus, display moves, and virtual workspace switches.
+Such commands include focus shortcuts, Centre column, display focus, display moves, and virtual desktop switches.
 A click, Cmd-Tab, an app bringing its own window forward, focus-follows-mouse, a new or closed window, and engine startup leave the pointer in place.
 Sam chose this rule, niri's, on 7 November 2026 in [#339](https://github.com/samanyudas/miri/issues/339).
 Settings > General offers the key as the switch **Move the pointer to windows that Miri focuses**, which is off by default.
