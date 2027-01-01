@@ -74,7 +74,7 @@ enum AccessibilityWindows {
     }
 
     /// Like `windows(of:)`, or `nil` when the app did not answer in time.
-    nonisolated private static func windowsIfAnswered(of pid: pid_t) -> [AXUIElement]? {
+    nonisolated static func windowsIfAnswered(of pid: pid_t) -> [AXUIElement]? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, messagingTimeout)
         var value: CFTypeRef?
@@ -90,11 +90,17 @@ enum AccessibilityWindows {
     /// Standard windows of `pid` that are neither minimized nor in native fullscreen, or `nil` when the app did not
     /// answer in time.
     nonisolated static func standardWindows(of pid: pid_t) -> [AXUIElement]? {
-        windowsIfAnswered(of: pid)?.filter { window in
-            attribute(kAXSubroleAttribute, of: window) as? String == kAXStandardWindowSubrole
-                && attribute(kAXMinimizedAttribute, of: window) as? Bool != true
-                && attribute("AXFullScreen", of: window) as? Bool != true
-        }
+        windowsIfAnswered(of: pid)?.filter(isStandard)
+    }
+
+    nonisolated static func isStandard(_ window: AXUIElement) -> Bool {
+        attribute(kAXSubroleAttribute, of: window) as? String == kAXStandardWindowSubrole
+            && attribute(kAXMinimizedAttribute, of: window) as? Bool != true
+            && !isFullScreen(window)
+    }
+
+    nonisolated static func isFullScreen(_ window: AXUIElement) -> Bool {
+        attribute("AXFullScreen", of: window) as? Bool == true
     }
 
     nonisolated static func openWindowTitles(for pids: [pid_t]) -> [String] {
