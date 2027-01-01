@@ -66,6 +66,7 @@ enum EngineCommand {
         case "focusedge", "moveedge": return argument.flatMap { ["west", "east"].contains($0) ? [verb, $0] : nil }
         // `fullwidth` is the engine's older name for `maximize` (argv.rs line 106).
         case "fullwidth": return ["maximize"]
+        // The engine also knows `virtualclose`. A key for it does nothing yet, so it counts as unknown here (#852).
         case "center", "maximize", "manage", "equalize", "balance", "consume", "expel", "tabbeddisplay",
             "nextdisplay", "nextdisplaysend", "snap", "copyrule", "virtualadd", "togglefloatlayer":
             return [verb]
