@@ -23,7 +23,7 @@ With one desktop in each Space, they come back together on one desktop.
 With [several desktops](0011-keep-virtual-desktops-inside-one-macos-space.md), each desktop comes back as a separate one.
 macOS can also leave a display showing a Space that holds none of its windows, while it moves them into another Space of the same display itself.
 A frame write cannot move a window between two Spaces of one display, so the engine focuses one of those windows, macOS then shows their Space, and the engine gives focus back ([#265](https://github.com/samanyudas/miri/issues/265)).
-It does this only after a display change that moved that display's Spaces, and it stops when the person moves focus or when the windows sit in several Spaces.
+It does this only after a display change that moved that display's Spaces or gave it a Space of a display that went away, never while the display shows a full-screen window, and it stops when the person moves focus or when the windows sit in several Spaces.
 
 ## Desktops of a display that goes away
 
@@ -34,8 +34,12 @@ Sam decided this on 1 January 2027 in [#852](https://github.com/samanyudas/miri/
 - **Several desktops on any display:** each desktop of the display that goes away stays a separate desktop, at the end of the row of a display that stays.
   Empty desktops stay too, and all of them go back with their order when the display returns.
 
-macOS does the joining when it destroys one of the two Spaces and moves its windows into the other.
-If macOS keeps both Spaces, the engine does not join them, and the windows of one wait in a Space out of view until the display returns or the user goes to that Space.
+macOS does the joining: it destroys one of the two Spaces and moves its windows into the other.
+On Sam's Mac with macOS 27, it did this when the external display was unplugged on 28 October 2026 ([#142](https://github.com/samanyudas/miri/issues/142)) and on 2 November 2026, when all 13 windows were in one Space afterwards ([#265](https://github.com/samanyudas/miri/issues/265)).
+No recorded unplug with one desktop on each display has kept both Spaces.
+The engine does not join the windows of two Spaces itself, because a frame write cannot move a window between two Spaces of one display.
+If macOS ever keeps both Spaces and shows an empty one, the engine brings the other windows into view with the focus step described above.
+If both Spaces hold windows, they stay where they are, and the windows of one are out of view until the display returns or the user goes to that Space.
 
 ## What the engine remembers
 
