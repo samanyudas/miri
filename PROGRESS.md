@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-31 on branch `spec/virtual-desktops`
+Updated: 2027-01-01 on branch `feat/pin-finger-counts`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -14,6 +14,9 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
 
 ## Done
 
+- **1 Jan 2027 (`feat/pin-finger-counts`, [#852](https://github.com/samanyudas/miri/issues/852), engine `e380d4bb`):** Pinned the engine with PR 2a of virtual desktops ([paneru#315](https://github.com/samanyudas/paneru/pull/315)).
+  A hand does one thing from the first touch to the last lift, so four fingers never move a three-finger strip.
+  The gesture and swipe models follow the code, and the PR lists the rare cases that are left.
 - **31 Dec 2026 (`spec/virtual-desktops`, [#852](https://github.com/samanyudas/miri/issues/852)):** Added the TLA+ rules for virtual desktops, the overview's desktop bar, and gesture routing, before any code.
   The [skill](.claude/skills/verify-paneru-invariants/SKILL.md) holds Sam's decisions, the details that follow from them, and the pull request that must make each rule true.
   No rule about desktops is built yet.
@@ -66,8 +69,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
    The local branch `proto/virtual-desktops-move3` is a read-only reference.
    - The overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)) is done, except for Sam's one hand check at the end of this list, which also closes #809.
-   - Next step: PR 2a, which keeps three-finger and four-finger swipes apart in the engine.
-   - Virtual desktops in the engine, with crash recovery and full-screen startup.
+   - Next step: PR 2b-1, several desktops in one macOS Space with every way out, on the engine branch `feat/desktops-in-one-space`.
+   - Then PR 2b-2, the places of full-screen windows, and PR 2c, saved desktops and window rules.
    - PR 3, the desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
      PR 3 should also look at two overview cases: it closes on both displays when it is opened on a full-screen app and a display goes to another one, and VoiceOver can press a card in the one moment a display goes to full screen.
    - Desktop switch motion, the four-finger swipe, and an ADR 0002 evaluation of the private SkyLight Space calls.
@@ -90,6 +93,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **1 Jan 2027 (`feat/pin-finger-counts`, engines `3c8d1387` and `6a7710c0`, one commit before and after the final code of paneru#315):** A live `verify-miri` run on two displays passed every check of the focus shortcuts, the wheel, the two-finger scroll with and without Option, and the overview.
+  The input was synthetic, so real swipes with three and four fingers wait for Sam's hand check.
 - **31 Dec 2026 (`feat/overview-follow-up-809`, engine `0d536b35`, the same tree as the pinned `3c8da9bf`):** A live run of the overview with two displays.
   Arrows and Return passed 3 of 3, and Escape passed.
   Picking a window on another desktop passed 38 of 41, and an empty desktop 22 of 22.
