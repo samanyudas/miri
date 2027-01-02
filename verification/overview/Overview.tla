@@ -68,6 +68,7 @@ Mutants == {
   "third_space_keeps_old_display",
   "stale_request_hides_control_arrow",
   "retry_after_window_click",
+  "click_drops_goal",
   "pending_pill_skips_sync",
   "retry_steals_keyboard",
   "timeout_forgets_handoff",
@@ -310,7 +311,7 @@ TwoDisplaysInit ==
 Init ==
   IF Mutant \in {"closing_hidden_origin_shows_heir", "turn_back_keeps_origin_parked", "third_space_keeps_old_display",
                  "stale_request_hides_control_arrow", "retry_after_window_click",
-                 "pending_pill_skips_sync", "retry_steals_keyboard", "timeout_forgets_handoff",
+                 "click_drops_goal", "pending_pill_skips_sync", "retry_steals_keyboard", "timeout_forgets_handoff",
                  "late_desktop_after_timeout_loses_keyboard", "other_space_never_arrives",
                  "new_window_is_ignored", "new_window_elsewhere_steals_selection",
                  "pending_selection_ignored", "late_space_reclaims_card",
@@ -877,8 +878,8 @@ TwoControlArrow ==
                        !.two.selected = IF stale THEN @ ELSE "fA",
                        !.two.request = "first"]
 
-\* Clicking the actual window after picking its card clears KeyboardGoal.
-\* This is still the user's choice. No later arrival can rely on the goal.
+\* Clicking the actual window after picking its card is still the user's
+\* choice. KeyboardGoal::adopt_clicked makes that window the goal on B.
 TwoClickWindow ==
   /\ ~s.open /\ s.goal = "fA" /\ s.two.request = "first"
   /\ s.two.delivered /\ s.two.uDisp = "B" /\ s.two.disp = "B" /\ ~s.two.awaitsA
@@ -886,19 +887,20 @@ TwoClickWindow ==
 
 \* At one second, keep waiting without raising a video after the user
 \* left A. Still exercise a late focus effect from the original ask
-\* while a handoff to B is owed. A fresh click has cleared that goal.
+\* while a handoff to B is owed, also after a click on B's window.
 TwoAskAgain ==
   /\ s.goal # "none" /\ s.goal # s.space /\ s.two.request \in {"first", "clicked"}
   /\ LET clicked == s.two.request = "clicked"
          skip == ~s.open /\ s.goal = "fA" /\ ~s.two.awaitsA
          repeats == (clicked /\ Mutant = "retry_after_window_click")
                     \/ (~clicked /\ Mutant = "retry_steals_keyboard")
+         dropped == clicked /\ Mutant = "click_drops_goal"
      IN \/ /\ skip /\ ~repeats
            /\ s' = [s EXCEPT !.two.request = "skipped"]
-        \/ /\ ~skip \/ repeats \/ (~clicked /\ s.two.delivered)
+        \/ /\ ~skip \/ repeats \/ s.two.delivered
            /\ s' = [s EXCEPT !.two.request = IF skip /\ ~repeats THEN "lateRaise" ELSE "retry",
                              !.key = IF s.goal = "fA" THEN "fA" ELSE @,
-                             !.two.delivered = @ /\ (s.goal # "fA" \/ repeats)]
+                             !.two.delivered = @ /\ (s.goal # "fA" \/ repeats \/ dropped)]
 
 \* B has the final choice. At three seconds the wait ends. Even if A never
 \* moves, Miri must give B the keyboard. A delayed answer can still arrive.

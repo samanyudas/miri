@@ -1,9 +1,9 @@
 # The window overview and its desktop bar
 
 [Overview.tla](Overview.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-The action map compares Paneru `511e9e74` with the reference.
+The action map compares Paneru `511e9e74` with the reference, and `30fc58c8` for the rows that it changes.
 The earlier four failure sequences come from the review at `95155ec4`.
-The two outstanding differences concern a completed request and a retry after a click.
+The two differences found at `511e9e74`, a completed request and a retry after a click, are fixed in `30fc58c8`.
 Rust paths start at `crates/paneru-engine/src/`.
 The comparison uses source, TLC traces and the reviewer's recorded mock results.
 This review did not run the engine or touch the desktop.
@@ -11,7 +11,7 @@ This review did not run the engine or touch the desktop.
 ## What the check means
 
 The reference (`Mutant = "none"`) checks 9 rules across 524,264 distinct states.
-The runner also requires 42 regression mutants and 5 isolated known gaps to fail their named rules.
+The runner also requires 45 regression mutants and 3 isolated known gaps to fail their named rules.
 A green run includes those counterexamples.
 No rule has an exception for a gap.
 
@@ -56,32 +56,43 @@ After close, `two.awaitsA` and `two.goalWindow` describe delivery to a stop or p
 | `CloseOverview`, `TwoClose` | `close_at_place` and `leave` at `overview.rs:1142-1214` pass the place to `hand_over` without a pick. It considers a newly opened window on that stop, an unmoved float and the desktop focus. `KeyboardGoal::give` at `space_switch.rs:57-97` waits for A or delivers B and retains B during A's slide. |
 | `AddDesktop`, `TwoCloseDesktop` | `desktops.rs:179-243,493-657` adds without switching for the plus button. The shortcut also shows the new desktop. `close`, `show_heir` and `forget` move the windows and preserve the shown stop if the closed desktop was hidden. |
 | `EnterFullScreen`, `ExitFullScreen` | `ecs/workspace.rs:414,760,867` recognizes Spaces and restores an exited window. `ecs/workspace/row.rs:68` keeps the rows and `ecs/workspace/full_screen.rs:210` follows visits. |
-| `SpaceRequestIsLost`, `AskAgain`, `SpaceSwitchGivesUp`, `TwoAskAgain`, `TwoTimeout`, `TwoNeverArrives` | `SpaceSwitch::begin`, `ask` and `finish_space_switch` at `space_switch.rs:130-175,199-273` request, retry at one second and end the wait at three seconds. A full-screen ask activates and raises the window. See the retry difference below. |
+| `SpaceRequestIsLost`, `AskAgain`, `SpaceSwitchGivesUp`, `TwoAskAgain`, `TwoTimeout`, `TwoNeverArrives` | At `30fc58c8`, `SpaceSwitch::begin`, `ask` and `finish_space_switch` at `space_switch.rs:178-227,247-333` request, retry at one second and end the wait at three seconds. A full-screen ask activates and raises the window. Lines 303-315 skip the retry for a full-screen window when the overview is closed and the keyboard goal is not on that display. |
 | `SpaceArrives`, `TwoSpaceArrives`, `TwoTurnBack`, `TwoChooseThirdSpace` | `space_switch.rs:229-344` waits up to 500 ms for a turn back on the original Space, shows a desktop beside the keyboard via `ecs/workspace.rs:1546-1575`, delivers the goal or follows macOS on a different route. `deliver` re-adds the marker for a parked strip. |
 | `TwoNewWindow`, `TwoAppReport`, `MacMovesTheKeyboard` | `ecs/triggers/spawn.rs:688-736,941-978` assigns the strip and requests focus. `ecs/triggers.rs:574-624,661-752` calls `take_focus_report` at `overview.rs:369-391`. Only the first report of a new entity on the chosen stop updates the choice. `ecs/display.rs:808-852` filters display changes. |
-| `TwoClickWindow` | A mouse down clears the goal at `ecs/triggers.rs:962-964,1005-1007` after a card pick has closed the overview. |
-| `PanelFollows`, `FreshPills`, `FreshCards`, `Redraw`, `TwoControlArrow` | `follow`, `reconcile`, `Session::replace` and `show` at `overview.rs:1335-1378,1410-1523,1554` reconcile native changes with requested ones. `Desk::waits_for_macos` at 765 preserves outgoing cards. `overview_screen.rs:764` presents the scene. |
+| `TwoClickWindow` | At `30fc58c8`, a mouse down clears the goal in `finish_focus_choice` at `ecs/triggers.rs:793-815`. While a switch is pending and the overview is closed, `KeyboardGoal::adopt_clicked` at `space_switch.rs:103-127` makes a clicked window of the other display the goal, so arrival or timeout delivers it again after a late answer to the first request. |
+| `PanelFollows`, `FreshPills`, `FreshCards`, `Redraw`, `TwoControlArrow` | At `30fc58c8`, `follow`, `reconcile`, `Session::replace` and `show` at `overview.rs:1335-1378,1410-1550` reconcile native changes with requested ones. `reconcile` keeps the requests in order. Every Space change of a display uses up its requests, also when the stop already showed the target, and a change that nobody requested moves `Place` as the user's choice. `Desk::waits_for_macos` at 765 preserves outgoing cards. `overview_screen.rs:764` presents the scene. |
 | `TwoUserSwitchesApp`, `TwoAppStealsKeyboard` | `KeyPanel::resign_key` at `overview_screen/keys.rs:207`, `keeps_keyboard` and `close_and_follow` at `overview.rs:1378-1410,1134` lead to `follow_macos`. |
 | `AllGoesCalm`, `Finish`, `TwoFinish` | The model stops input and combines ticks until delivery and `show_active_workspace` at `ecs/workspace.rs:1578-1694` finish. |
 | `PickUp`, `DropOn`, `LetGo`, `DragPill`, `StartName`, `KeepName` | Planned for 3b. |
 
-## Two differences at 511e9e74
+## Two differences at 511e9e74 and the click goal of 30fc58c8
+
+`30fc58c8` fixes both differences, so both paths are now regression mutants.
+The code of `30fc58c8` was read, not run, for this check.
 
 1. `stale_request_hides_control_arrow` breaks `YouAreWhereYouWentTo`.
    Open on A in full screen, select its desktop and wait for arrival.
    Select B's desktop, use Control-Arrow on A to return to full screen and press Return.
-   `Session::replace` at `overview.rs:1483-1493` leaves a request when only the Space changed at arrival.
-   It then consumes the user's next change, leaving the selection and keyboard on B.
+   At `511e9e74`, `Session::replace` at `overview.rs:1483-1493` left a request when only the Space changed at arrival.
+   It then consumed the user's next change, leaving the selection and keyboard on B.
+   At `30fc58c8` the arrival uses up the request, so the Control-Arrow moves `Place` to A.
    The same change without the first slide selects A.
    The standard replay fails at the highlight.
    A separate TLC run through Return also broke `KeyboardIsOnYourWindow` only with the stale request and the earlier slide.
 2. `retry_after_window_click` breaks `KeyboardIsOnYourWindow`.
    Request A's full-screen window, click B's card, then click the actual window on B.
-   A slide longer than one second lets `ask` raise A after the real click cleared the goal.
+   At `511e9e74`, a slide longer than one second let `ask` raise A after the real click cleared the goal.
    With the card alone, the goal survives to restore B at arrival.
    The reference skips the second full-screen request after closing away from A and keeps waiting for arrival or timeout.
-   It still checks a late raise with a retained goal and the retry while open or headed to A.
+   It still checks a late raise with a retained or adopted goal and the retry while open or headed to A.
    The [desktop model](../virtual-desktops/README.md) checks the same retry outside the overview.
+   `30fc58c8` skips that retry and also adopts the click as the keyboard goal.
+3. `click_drops_goal` breaks `KeyboardIsOnYourWindow`.
+   It checks `KeyboardGoal::adopt_clicked` of `30fc58c8`.
+   Request A's full-screen window, click B's card, then click the actual window on B.
+   macOS answers the first request late and raises A's window.
+   With the click as the goal, arrival or timeout gives the keyboard back to B.
+   Without a goal, it stays on A.
 
 ## Three follow-up regressions
 

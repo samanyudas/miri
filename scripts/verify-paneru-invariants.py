@@ -24,7 +24,6 @@ full_trace = tlc_runner.full_trace
 # Isolate each code gap and the approved rival timeout so two paths breaking
 # the same rule cannot mask each other. "none" still checks every rule.
 DESKTOP_GAPS = {
-    "retry_after_display_choice": "KeyboardIsWhereTheUserIs",
     "hold_refuses_cmd_tab": "KeyboardIsWhereTheUserIs",
     "missed_departure": "EachDisplayShowsItsSlot",
     "confirmation_ends_hold": "KeyboardIsWhereTheUserIs",
@@ -39,8 +38,6 @@ DESKTOP_GAPS = {
 }
 
 OVERVIEW_GAPS = {
-    "stale_request_hides_control_arrow": "YouAreWhereYouWentTo",
-    "retry_after_window_click": "KeyboardIsOnYourWindow",
     "other_space_never_arrives": "TheOverviewCatchesUp",
     "space_switch_gives_up": "TheOverviewCatchesUp",
     "app_steals_keyboard": "OverviewStaysUntilYouLeave",
@@ -278,6 +275,7 @@ MODELS = {
             ("closed_video_leaves_gap", "breaks:EveryWindowIsOnItsDesktop"),
             ("transient_display_takes_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
             ("arrival_steals_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("retry_after_display_choice", "breaks:KeyboardIsWhereTheUserIs"),
             ("dock_return_during_hold", "breaks:EachDisplayShowsItsSlot"),
             ("rival_skips_cleanup", "breaks:StoppedMeansEverythingIsBack"),
             ("rival_moves_every_window", "breaks:RivalMovesOnlyParked"),
@@ -406,6 +404,9 @@ MODELS = {
             ("in_view_pill_keeps_old_selection", "breaks:KeyboardIsOnYourWindow"),
             ("stray_focus_on_any_stop_steals_keyboard", "breaks:KeyboardIsOnYourWindow"),
             ("floating_card_on_other_display_loses_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("stale_request_hides_control_arrow", "breaks:YouAreWhereYouWentTo"),
+            ("retry_after_window_click", "breaks:KeyboardIsOnYourWindow"),
+            ("click_drops_goal", "breaks:KeyboardIsOnYourWindow"),
         ],
     },
     "gesture-arbitration": {

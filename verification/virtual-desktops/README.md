@@ -2,16 +2,17 @@
 
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
 This pair review covers the restart and display fixes in Paneru `a9f37db7..96c3f305`, checked through `511e9e74` against Miri `d84b444f`.
+A later check read the retry fix in `511e9e74..30fc58c8`.
 The Swift sources are unchanged since the `30072266` review.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
-All 20 rules pass on `Mutant = "none"` across 238,440 distinct states, with 84 regression mutants and 12 named known-gap replays.
+All 20 rules pass on `Mutant = "none"` across 238,440 distinct states, with 85 regression mutants and 11 named known-gap replays.
 
 ## What the check means
 
 `Mutant = "none"` is the reference, including the planned actions.
 It must pass every rule.
 Each negative run changes one branch and checks a named rule.
-The runner labels the twelve paths `known gap` and prints their traces separately from the deliberate faults.
+The runner labels the eleven paths `known gap` and prints their traces separately from the deliberate faults.
 A passing run confirms the expected counterexamples.
 It cannot establish that the Rust and Swift programs pass.
 All times below are possible event schedules or code limits.
@@ -93,7 +94,7 @@ All 14 other rules keep their exact text unchanged.
 All three original paths now match.
 The other changes restrict a restored scroll anchor to its own display (`e47e48cb`) and correct stale workspace selection when macOS retains a Space (`19da4340` and `96c3f305`).
 The model checks the active stop and abstract view, without measuring pixel widths or simulating three physical displays.
-All twelve known-gap paths below remain separate from the reference.
+All eleven known-gap paths below remain separate from the reference.
 
 ### Action map for 2c-1
 
@@ -265,12 +266,14 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   The outstanding question otherwise extends the 350 ms wait to 2 s.
   The model distinguishes confirmation from timeout by event order.
 - `SpaceWaitInit`, `DisplayDuringWait`, `RetryAfterDisplayChoice`, `SpaceArrives`, `EndSpaceWait`
-  `ecs/workspace/space_switch.rs:130-175,199-273` and `manager/space_hop.rs:26-82` request a Space before moving windows.
+  At `30fc58c8`, `ecs/workspace/space_switch.rs:178-227,247-333` and `manager/space_hop.rs:26-82` request a Space before moving windows.
   The model starts a switch between videos on A with no writes.
   `KeyboardGoal::refuses_during_switch` at `ecs/workspace/space_switch.rs:76-84` and `ecs/display.rs:808-852` filter reports and transient display activation while a goal exists.
-  The click at `ecs/triggers.rs:962-964,1005-1007` or focus command at `commands/display.rs:453` clears that goal.
+  The click in `finish_focus_choice` at `ecs/triggers.rs:793-815` or focus command at `commands/display.rs:453` clears that goal.
+  A click on B while A slides then makes the clicked window the goal (`KeyboardGoal::adopt_clicked` at `ecs/workspace/space_switch.rs:103-127`).
   The reference keeps the keyboard on B and lets A arrive beside it (`ecs/workspace.rs:1546-1575`).
-  Replay 12 covers the retry while the goal is clear.
+  Since `30fc58c8`, lines 303-315 do not ask again for a full-screen window when the keyboard goal is not on A and the overview is closed.
+  `retry_after_display_choice` replays the former retry and breaks `KeyboardIsWhereTheUserIs`.
   The switch ends on arrival, on a departure from the route, or after 3 s with no answer.
   The model groups the routes by outcome and omits the intermediate Spaces and the 500 ms turn-back test.
   `transient_display_takes_keyboard` and `arrival_steals_keyboard` break `KeyboardIsWhereTheUserIs`.
@@ -447,7 +450,7 @@ Seven earlier mutants cover the 2c-1 display changes, including an offline start
 ## Other counterexamples
 
 Each replay checks the same rules as the reference.
-Traces 1, 4 and 12 break `KeyboardIsWhereTheUserIs`.
+Traces 1 and 4 break `KeyboardIsWhereTheUserIs`.
 Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack`, trace 9 breaks `TheScreenBecomesRight`, and trace 11 breaks `EveryWindowIsOnItsDesktop`.
 
 1. `hold_refuses_cmd_tab` requires an unanswered hold.
@@ -512,15 +515,18 @@ Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `Stop
     Each display has one desktop and both hold windows.
     When software disables a display (`SLSConfigureDisplayEnabled`, 28 October 2026) and macOS keeps both Spaces instead of merging them, a frame write cannot move windows between two Spaces of one display, so the unshown Space's windows stay out of view until replug.
     Breaks `EveryWindowIsOnItsDesktop`.
-12. `retry_after_display_choice` (outside the overview)
-    Request a full-screen window on A and click w3 on B before the slide finishes.
-    At +200 ms B has the keyboard.
-    After one second `ecs/workspace/space_switch.rs:248-259` calls `ask` again.
-    At lines 157-175 it activates the app and raises A's video.
-    With the goal already clear, arrival at lines 232-246 has no goal to deliver back to B.
-    The reference omits this stale retry.
-    The replay breaks `KeyboardIsWhereTheUserIs`.
-    See the [overview model](../overview/README.md) for a card pick followed by a real click.
+
+### Fixed in 30fc58c8
+
+`retry_after_display_choice` (outside the overview) was known gap 12 at `511e9e74` and is now a regression mutant.
+Request a full-screen window on A and click w3 on B before the slide finishes.
+At +200 ms B has the keyboard.
+At `511e9e74`, after one second `ecs/workspace/space_switch.rs:248-259` called `ask` again.
+It activated the app and raised A's video.
+With the goal already clear, arrival had no goal to deliver back to B.
+`30fc58c8` skips this retry, as the reference does, because the goal is clear or adopted on B.
+The replay still breaks `KeyboardIsWhereTheUserIs`.
+See the [overview model](../overview/README.md) for a card pick followed by a real click.
 
 ## Boundary with the other models
 
