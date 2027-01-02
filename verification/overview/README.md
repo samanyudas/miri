@@ -1,96 +1,153 @@
 # The window overview and its desktop bar
 
-[Overview.tla](Overview.tla) checks the [overview and desktop bar decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-This review covers Paneru `b38d28c2` (`63be4cb7..b38d28c2`) for PR 3a (the desktop bar in the window overview).
-Rust paths below start at `crates/paneru-engine/src/`.
-All 9 rules pass on `Mutant = "none"` across 491,242 distinct states, with 30 regression mutants and 2 isolated known code/platform gaps.
+[Overview.tla](Overview.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
+The action map records the implementation before the next keyboard change.
+The four failure sequences below come from the review tests at `95155ec4`.
+Comparison with the replacement engine is pending.
+Rust paths start at `crates/paneru-engine/src/`.
+The evidence is source and TLC traces, without running the engine or macOS.
 
 ## What the check means
 
-`Mutant = "none"` is the reference, covering both the single-display world (full-screen Space switches plus the planned 3b card drag, pill reorder, and desktop rename actions) and the two-display world (independent rows on two displays, keyboard handoff on bar, card, floating-card, or empty-desktop clicks, closing a desktop with `x`, stray app focus reports on any stop, and leaving for another app).
-It must pass every rule.
-None of the 9 rules was weakened or deleted to fit the code; `OverviewShowsWhereYouAre`, `YouAreWhereYouWentTo`, `KeyboardIsOnYourWindow`, and `TheOverviewCatchesUp` were strengthened for two displays and one owner of user position while the overview is open.
-Each negative run changes one branch and checks a named rule.
-The runner labels the two `b38d28c2` platform/timeout paths `known gap` and prints their traces separately from the 30 deliberate regression mutants (including one mutant for each of the three "one owner" faults in `fix-3a-one-place.md`).
-A passing run confirms the reference and every mutant or known-gap counterexample.
-It does not execute the Rust engine directly.
+The reference (`Mutant = "none"`) checks 9 rules across 499,856 distinct states.
+The runner also requires 39 regression mutants and 3 isolated known gaps to fail their named rules.
+A green run includes those counterexamples.
+No rule has an exception for a gap.
 
-## Rule strengthenings for two displays and one owner
+The single-display world includes a lost Space request, full-screen entry and exit and the planned 3b edits.
+The two-display world permits either initial keyboard display, two intermediate actions and a final choice.
+Only A changes native Spaces.
+An incoming row can already supply the highlighted card while the outgoing cards are still drawn.
+A pointer click on those old cards has no effect.
 
-- `YouAreWhereYouWentTo` now checks both displays and requires that while the overview is open, one place says where the user is (`disp`, `selDisp`, current stop, and selected window or none) and only the user's own input changes it.
-- `KeyboardIsOnYourWindow` now checks both the display and the window (tiled, floating, full-screen, or none on an empty desktop) when the overview closes.
-- `OverviewShowsWhereYouAre` and `TheOverviewCatchesUp` now quantify over both displays.
-- None of the 9 rules was weakened or deleted.
+- **Before** `YouAreWhereYouWentTo` checked both stops and the keyboard display after settling.
+  Only then did it compare the open overview's display and selection to the user's display and remembered focus.
+- **After** it keeps those settled stop and display checks.
+  At every open two-display step, the logical stops, keyboard destination and `Place` display and highlight must match the user's choices.
+  A switch that still takes the keyboard owns the destination until arrival.
+  Otherwise the markers own it.
+  The expected highlight starts at the remembered focus and can change by user input before the Space arrives.
+  Creating a window on the chosen stop selects it and updates that stop's remembered focus.
+  Creating one elsewhere leaves the current choice alone.
+  A focus report for an existing window still has no effect.
+- **Before** `KeyboardIsOnYourWindow` checked the settled display and physical keyboard window after close.
+- **After** it also checks the engine's focused window and requires agreement as soon as the wait for A expires after the user chose B.
+  Escape returns to the remembered window on the chosen stop.
+  Return commits the highlight, even during a switch.
+  The expected choice comes from the user state, independently of the stored pick.
 
-## Action map for 3a (`b38d28c2`)
+## Previous action map at 95155ec4
 
-| Actions | Engine path or status |
+The input and session functions are in `ecs/overview.rs`.
+The desktop and switch functions are in `ecs/workspace/desktops.rs` and `ecs/workspace/space_switch.rs`.
+
+| Model steps | Engine functions |
 | --- | --- |
-| `OpenOverview`, `TwoOpen` | `ecs/overview.rs:965-1028` (`Overview::open`, `Desk::contents`, `Desk::beside`), `ecs/overview/bar.rs:54-71` (`bar::read_stops`), `overview_screen.rs:760-846` (`OverviewScreenOS::show`). |
-| `CloseOverview`, `TwoClose` | `ecs/overview.rs:895-983,1034-1052,1122-1190` (`drive`, `leave`, `take(Input::Close)`), `ecs/workspace/desktops.rs:725-755` (`return_keyboard`). |
-| `ClickPill`, `TwoClickPill` | `ecs/overview.rs:823-870` (`go_to_another_stop`), `ecs/overview/bar.rs:278-292` (`Bar::hit`, `StopId`), `ecs/workspace/desktops.rs:212-239,372-410` (`go_to`, `stop_of`, `Desktops::show`, `Desktops::take_keyboard`). |
-| `ClickCard`, `ClickOldCardDuringWait`, `TwoClickCard`, `TwoPick` | `ecs/overview.rs:922-941,1171-1189,1444-1452` (`drive`, `take`, `shows_old_cards_at`), `ecs/workspace/space_switch.rs:216-267` (`show_target`, `picked_on_the_way`), `ecs/workspace.rs:1591-1665` (`show_active_workspace`). |
-| `TwoClickEmpty` | `ecs/overview.rs:1185-1189` (`Left::Closed(Some(display))`), `ecs/workspace/desktops.rs:725-735,394-410` (`return_keyboard` -> `take_keyboard`). |
-| `SwipeTo`, `TwoShortcut` | `ecs/overview.rs:845-866` (`go_to_another_stop`), `platform/input/overview.rs:211-235` (`OverviewTap::swiped`), `platform/input/gesture.rs:335-343`, `ecs/workspace/desktops.rs:163-173,328-358` (`change_desktops_of`, `Desktops::change`). |
-| `AddDesktop` | `ecs/overview.rs:846` (`BarHit::Add`), `ecs/workspace/desktops.rs:180-186,412-427` (`add_desktop_to`, `Desktops::add`). `ecs/workspace.rs:151` skips empty-desktop reaping while `overview.is_open()`. |
-| `TwoCloseDesktop` | `ecs/overview.rs:845` (`BarHit::Close`), `ecs/workspace/desktops.rs:189-200,430-544` (`close_desktop`, `Desktops::close`, `show_heir`, `forget`). |
-| `SpaceArrives`, `TwoSpaceArrives`, `SpaceRequestIsLost`, `AskAgain`, `SpaceSwitchGivesUp` | `ecs/workspace/space_switch.rs:30-38,79-115,157-213` (`SpaceSwitch::begin`, `finish_space_switch`, `ASK_AGAIN = 1 s`, `WAIT = 3 s`). |
-| `PanelFollows`, `Redraw`, `FreshCards` | `ecs/overview.rs:1308-1355,1422-1441` (`Overview::reconcile`, `Session::show` keeps old cards while `desk.waits_for_macos(row)`), `overview_screen.rs:760-846`. |
-| `MacMovesTheKeyboard`, `TwoAppReport`, `TwoUserSwitchesApp`, `TwoAppStealsKeyboard` | `ecs/triggers.rs:576-637` (`is_out_of_the_overview`, `apply_window_focus`), `ecs/display.rs:836-851` (`display_change_handler`), `overview_screen/keys.rs:197-205` (`KeyPanel::resign_key`), `ecs/overview.rs:975-983,1278-1305` (`keeps_keyboard`, `Left::ForAnotherApp`), `ecs/workspace/space_switch.rs:280-285` (`follow_macos`). |
-| `PickUp`, `DropOn`, `LetGo`, `DragPill`, `StartName`, `KeepName` | Planned for PR 3b (no engine code yet). |
+| `OpenOverview`, `TwoOpen` | `drive`, `Overview::open`, `Desk::contents`, `Desk::beside`, `Desk::selected_in`, `bar::read_stops` and `OverviewScreenOS::show`. |
+| `ClickPill`, `TwoClickPill` | `Bar::hit` or a spoken stop supplies a `StopId`. `go_to_another_stop`, `go_to` and `stop_of` dispatch to `Desktops::show` or `take_keyboard`. `Overview::sync_place` sets the session's place. |
+| `SwipeTo`, `TwoShortcut` | `OverviewTap::swiped` uses the pointer row. `go_to_another_stop` reads `Overview::at` for shortcuts and calls `change_desktops_of` and `Desktops::change`. |
+| `TwoSelect` | `Overview::take` handles Step, Select and Pan. `Session::select` and `settle_scroll` use `Session::go_to`, which queues `seat_stop` on a stop change. `claim_stop` updates markers or the pending request. |
+| `ClickCard`, `ClickOldCardDuringWait`, `TwoClickCard`, `TwoPick` | `Overview::take` rejects pointer hits on `shows_old_cards_at`. Return reads `session.at.window`. `Rows::row_of` handles floats too. `hand_over` with a pick claims the stop and focuses by ID or records `Pending.picked`. |
+| `TwoClickEmpty` | `Overview::take` uses `row_at` and `Session::go_to`, then closes at that place. |
+| `CloseOverview`, `TwoClose` | `drive`, `Overview::close_at_place`, `leave`, `hand_over` without a pick, `claim_stop`, `keep_focus_in_stop` or `focus_of`, and `focus_or_nothing`. |
+| `AddDesktop`, `TwoCloseDesktop` | `add_desktop_to` and `Desktops::add` append without switching for the plus button. The add shortcut also shows the new desktop. `close_desktop`, `Desktops::close`, `show_heir` and `forget` transfer the windows and remove the old stop. |
+| `EnterFullScreen`, `ExitFullScreen` | `recognize_fullscreen_spaces`, `row::keep_rows`, `workspace_destroyed_handler`, `restore_exited_fullscreen` and `full_screen::follow_visits`. |
+| `SpaceRequestIsLost`, `AskAgain`, `SpaceSwitchGivesUp` | `SpaceSwitch::begin` requests a Space. If macOS does not deliver it, `finish_space_switch` retries or calls `keep_shown`. |
+| `TwoAskAgain`, `TwoTimeout`, `TwoNeverArrives` | `finish_space_switch` can call `ask` again, then stop waiting. The model separates the focus effect of that request, the deadline and the absence of an answer. |
+| `TwoNewWindow` | The review uses `SpawnWindowTrigger` and a focus report for a newly created window. The model adds a card and checks the choice separately from `TwoAppReport`. |
+| `SpaceArrives`, `TwoSpaceArrives` | `finish_space_switch` and `show_target` honor `takes_keyboard` and `picked`. A yielded switch completes through `show_beside_the_keyboard`. |
+| `PanelFollows`, `FreshPills`, `FreshCards`, `Redraw` | `Overview::follow`, `reconcile`, `Session::replace`, `show` and `OverviewScreenOS::show` refresh the rows and panels. `Desk::waits_for_macos` keeps the outgoing cards. |
+| `MacMovesTheKeyboard`, `TwoAppReport` | `apply_window_focus` and `display_change_handler` ignore unrelated reports while open. `FocusHold::accepts` recognizes a requested focus. `Overview::missed_focus` records the need to restore focus. |
+| `TwoUserSwitchesApp`, `TwoAppStealsKeyboard` | `KeyPanel::resign_key`, `Overview::keeps_keyboard`, `Left::ForAnotherApp` and `follow_macos`. |
+| `AllGoesCalm`, `Finish`, `TwoFinish` | A model assumption stops further user input and gives the engine time to complete pending work, including `show_active_workspace` and focus delivery. These steps combine ticks. |
+| `PickUp`, `DropOn`, `LetGo`, `DragPill`, `StartName`, `KeepName` | Planned for 3b. |
 
-## Differences found at `b38d28c2`
+## Four directed checks
 
-None of the rules were weakened to fit these differences.
+The reference passes each sequence.
+Changing one branch at a time gives the following counterexamples.
+The first and fourth also fail the open-place rule before the overview closes.
 
-### Three blocking faults at `b38d28c2` (all three now have regression mutants)
+1. **Return after arrival** (`pending_pill_skips_sync`).
+   Open with A in full screen and B focused.
+   Click A's desktop, then B's visible desktop pill before A arrives.
+   B still has both markers.
+   If that suppresses the selection update, the highlight stays on A.
+   Let A arrive and press Return.
+   The keyboard goes to A instead of B.
+2. **Second request** (`retry_steals_keyboard`).
+   Ask for A's full-screen window and pick B's card while A slides.
+   The keyboard reaches B.
+   Asking macOS again after one second can focus the full-screen window on A.
+   Counting the first handoff as final leaves the keyboard there after arrival.
+3. **Desktop arrives after timeout** (`late_desktop_after_timeout_loses_keyboard`).
+   Leave full screen on A and click B's card before arrival.
+   Wait three seconds, then let A's desktop appear.
+   The engine still names B but macOS has no front window if Miri fails to restore the choice.
+4. **Window opens before Escape** (`new_window_is_ignored`).
+   Open the overview, let an app create a window on the selected desktop and press Escape.
+   Treating creation like an unsolicited report restores the previous window.
+   The model exercises this on one row with the other display idle.
 
-1. **Click the in-view stop on the other display, then Return or a desktop shortcut (mutant `in_view_pill_keeps_old_selection`, code bug - model is right).**
-   `Desktops::take_keyboard` (`ecs/workspace/desktops.rs:394-410`) moves `ActiveDisplayMarker` and `ActiveWorkspaceMarker` to the clicked display, so Escape lands there.
-   However, `Desk::contents()` (`ecs/overview.rs:479-503`) does not change, so `Overview::reconcile` (`ecs/overview.rs:1338-1350`) leaves `session.display` and `session.scene.selected` on the old display.
-   - *Steps:* Two displays, keyboard on Display A (`w1` on Desktop 1), Display B shows Desktop 1 (`w3`, or empty).
-     Open the overview, click Display B's in-view pill, then press Return (`Input::Pick`) or a desktop shortcut (`Input::Desktop`).
-     Return (`ecs/overview.rs:1171,933-940`) puts the keyboard back on Display A (`w1`), and a shortcut (`ecs/overview.rs:852`) switches Display A instead of Display B (breaks `KeyboardIsOnYourWindow` and `YouAreWhereYouWentTo`).
+`new_window_elsewhere_steals_selection` separately checks creation on another display or a hidden desktop.
+`timeout_forgets_handoff` checks that the user need not wait for a late answer to get the keyboard back.
 
-2. **Stray focus report on another stop or floating window of the same display (mutant `stray_focus_on_any_stop_steals_keyboard`, code bug - model is right).**
-   `is_out_of_the_overview` (`ecs/triggers.rs:576-599`) ignores `WindowFocused` only for hidden desktops or other displays, and `Overview::open` starts no `FocusHold`.
-   - *Steps:* Open the overview on a display with Desktop 1 and a full-screen window (or a floating window, or two windows on Desktop 1).
-     An app reports `WindowFocused` for Desktop 1 while the full-screen window is in view, for the full-screen window while Desktop 1 is in view, for a floating window on that display, or for another window on Desktop 1.
-     `is_out_of_the_overview` returns `false`, `apply_window_focus` (`ecs/triggers.rs:635`) overwrites focus while the overview stays open, and after Escape the keyboard is on that stray window (breaks `KeyboardIsOnYourWindow`).
+## Isolated limits
 
-3. **Click a card on the other display after a stray report or while the first display still slides (mutant `floating_card_on_other_display_loses_keyboard`, code bug - model is right).**
-   `Desk::display_with` (`ecs/overview.rs:704-709`) searches only tiled strips, so `drive` (`ecs/overview.rs:933-937`) does not insert `ActiveDisplayMarker` for a floating card on Display B.
-   In addition, TLC found a matching path for any card (tiled or floating) when Display B already had the keyboard before Display A started sliding (`pending.keyboard == Some(B)`): clicking a card on Display B does not end `FocusHold::waits_for_space`, so when Display A's Space arrives, `show_target` (`ecs/workspace/space_switch.rs:223-239`) still sees `display_with_keyboard == pending.keyboard` and steals the keyboard back to Display A.
-   - *Steps:* Display A is active and starts sliding to a full-screen window (or Display B had an ignored stray report, or Display B had the keyboard before Display A started sliding).
-     Click a floating (or tiled) card on Display B to close the overview.
-     The old display keeps `ActiveDisplayMarker` or Display A's late Space steals the keyboard back (breaks `KeyboardIsOnYourWindow`).
+- `other_space_never_arrives` ends the two-display wait with no response.
+  TLC separately verifies `KeyboardIsOnYourWindow` for that schedule.
+  B gets the keyboard but `TheOverviewCatchesUp` fails because A never shows the requested stop.
+  The model keeps the user's destination intact.
+- `space_switch_gives_up` replays a request that macOS does not honor.
+  `finish_space_switch` retries after one second and keeps the shown Space after three seconds, breaking eventual arrival.
+- `app_steals_keyboard` replays an app activating without a user request.
+  Outside the 800 ms turn interval with no pending switch, losing the key panel for 250 ms closes the overview.
+  AppKit gives the same signal for an intentional app switch.
 
-### Two isolated known gaps (timeout and platform limit)
+## Regression traces
 
-4. **3-second Space switch timeout (`space_switch_gives_up`, known code limit).**
-   `finish_space_switch` (`ecs/workspace/space_switch.rs:32,195-212`) asks macOS again every `ASK_AGAIN = 1 s`, then gives up after `WAIT = 3 s` and calls `keep_shown`, reverting the overview to the Space macOS shows.
-   `TheOverviewCatchesUp` and `YouAreWhereYouWentTo` are not weakened; `space_switch_gives_up` replays this bounded wait as a known gap.
+The model keeps the earlier regressions from the `b38d28c2` review.
 
-5. **Unprompted app taking the keyboard closes the overview (`app_steals_keyboard`, known platform limit).**
-   `KeyPanel::resign_key` (`overview_screen/keys.rs:197-205`) sends `Input::LostKeyboard`, and `Overview::keeps_keyboard` (`ecs/overview.rs:1292-1297`) closes the overview (`Left::ForAnotherApp`) after `UNKEYED = 250 ms` whenever not `turning` (800 ms) and no `SpaceSwitch` is pending.
-   AppKit does not distinguish Cmd-Tab or Spotlight from an unprompted app activating itself, so an unprompted app closes the overview without the user asking.
-   `OverviewStaysUntilYouLeave` is not weakened; `app_steals_keyboard` replays this as a known gap.
+- `in_view_pill_keeps_old_selection` leaves the selection on A when a click moves the markers to B.
+  Return picks A again.
+  The engine now synchronizes the place when markers move.
+- `stray_focus_on_any_stop_steals_keyboard` accepts an unsolicited report for a different window on the same desktop.
+  Escape then focuses that window.
+  The engine now filters these reports while open.
+- `floating_card_on_other_display_loses_keyboard` leaves the markers on A after clicking a floating card on B.
+  The engine now uses the card's row to hand over the keyboard.
+- `late_space_reclaims_card` starts with B active, requests A and clicks B's card.
+  Without a yield, A takes the keyboard on arrival even though B owned the markers all along.
+- `return_forgets_pending_pick` selects a different card on the destination desktop and presses Return before arrival.
+  Dropping the pick restores the old focus.
+- `pending_selection_ignored` changes the user's highlight during a switch but leaves the session selection behind.
+  It exercises the open-place check before settlement.
 
-### Other known limits at `b38d28c2` (not modeled separately)
+## Limits of the traces
 
-- `SpaceSwitch(Option<Pending>)` (`ecs/workspace/space_switch.rs:42`) holds one pending switch at a time, so back-to-back full-screen switches on two displays drop the first (`fix-3a-review.md`).
-- After an ignored stray focus report sets `missed_focus = true`, opening Spotlight (`Left::ForAnotherApp`) triggers `follow_macos` and can jump to the hidden desktop (`fix-3a-review.md`).
-- Split View (two apps sharing one full-screen Space) has no row (`ecs/overview.rs:493`); if it is the only display, `reconcile` closes the overview (`ecs/overview.rs:1323`).
-- `unseats(event)` (`ecs/overview.rs:808-820`) closes the overview on Mission Control, display changes, wake, or unlock.
-- VoiceOver offers "Close desktop" also where `x` has no room, and the last wallpaper of an unplugged display stays in memory until the next opening (`fix-3a-one-place.md`).
+- `Session::replace` can transfer the place when both the native Space and stop on another display change, including an automatic full-screen exit.
+  It can also replace a vanished card.
+  A bare focus report cannot do this.
+- The model permits one new ordinary window per trace.
+  During a switch on A, the new window can open on B.
+  A switch either reaches its destination or times out, without an intervening third native Space.
+- Only one `SpaceSwitch` can be pending.
+  A second cross-display request can replace the first.
+  A third action closing A's pending desktop after selecting B can also reach `show_heir` while A is still a target.
+- After a missed focus report, opening Spotlight can run `follow_macos` on a hidden window.
+  Split View has no row and removing the only row closes the overview.
+  `unseats` also closes it for Mission Control, display changes, wake or unlock.
+- The model checks the selected card, without modeling hit geometry, key navigation order, animation timing or VoiceOver announcements.
+  VoiceOver can offer Close even where the button does not fit.
+  An unplugged display's wallpaper can remain cached until the next opening.
 
-## Cross-model checks (`capture-access` and `focus-history`)
+## Capture access
 
-- **`capture-access` (`CaptureAccess.tla`):**
-  Every new bar capture path checks `session.previews` after `Overview::open` or `Overview::sync_previews` on the same tick (`Session::photograph_bars` in `ecs/overview/pictures.rs:28-40` via `Session::photograph`, `Session::photograph_wallpapers` in `ecs/overview/pictures.rs:45-67` via `Overview::follow`), so `NoOverviewCaptureWithoutAccess` holds.
-  On `PhotoError::Refused` for either a bar window photo (`Overview::receive`, `ecs/overview.rs:1203-1217`) or a wallpaper photo (`Overview::receive_wallpaper`, `ecs/overview/pictures.rs:70-86`), `session.drop_photos(screen)` calls `OverviewScreenOS::clear_photos` (`overview_screen.rs:963-976`), which clears `photos.windows`, `photos.wallpapers`, every card, and every bar's window and wallpaper layers, so no picture stays after refusal.
-  `OverviewScreenOS::hide` (`overview_screen.rs:849-855`) keeps the 160 pt wallpaper cache `photos.wallpapers` in memory across close so the next opening draws it immediately, and `Overview::open` (`ecs/overview.rs:1012-1015`) clears it before `screen.show` whenever previews are off or permission is denied; while the overview remains closed, revoking permission or turning previews off does not clear that unused in-memory wallpaper until the next open or engine exit.
-  The two existing findings on `Mutant = "none"` remain unchanged (`NoOverviewCaptureAfterRefusal`: `Live::poll` drops refusal without notifying `Overview` and `Overview` has no cross-session refusal latch; `OverviewStaleRefusalNeverPoisonsFreshEpoch`: `follow_settings` keeps `session.generation` across config reload, now also affecting `OverviewWallpaper`).
-- **`focus-history` (`FocusLifecycle.tla`):**
-  3a does not modify `ecs/focus.rs` or `commands.rs`.
-  The changes in `ecs/triggers.rs` (`was_never_in_view` fullscreen check and `is_out_of_the_overview` early return while open) do not break any of the 6 `FocusLifecycle.tla` invariants.
+Both bar windows and wallpapers use `session.previews` after `Overview::open` or `sync_previews`.
+`Session::photograph` calls `photograph_bars`, and `Overview::follow` calls `photograph_wallpapers`.
+A refusal received by `Overview::receive` or `receive_wallpaper` calls `drop_photos` and `OverviewScreenOS::clear_photos` for cards, bars and wallpaper layers.
+`hide` retains small wallpapers while closed.
+Opening without access clears them before drawing.
+The two existing findings remain.
+`Live::poll` can drop a refusal without notifying the overview, which has no cross-session refusal latch.
+`follow_settings` can reuse a generation across reloads, including for wallpaper replies.
