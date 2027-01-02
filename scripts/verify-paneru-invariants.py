@@ -38,7 +38,7 @@ DESKTOP_GAPS = {
 }
 
 OVERVIEW_GAPS = {
-    "pending_pill_skips_sync": "KeyboardIsOnYourWindow",
+    "other_space_never_arrives": "TheOverviewCatchesUp",
     "space_switch_gives_up": "TheOverviewCatchesUp",
     "app_steals_keyboard": "OverviewStaysUntilYouLeave",
 }
@@ -388,6 +388,13 @@ MODELS = {
             ("other_display_click_leaves_keyboard", "breaks:KeyboardIsOnYourWindow"),
             ("app_report_moves_place_while_open", "breaks:YouAreWhereYouWentTo"),
             ("close_into_empty_loses_focus", "breaks:KeyboardIsOnYourWindow"),
+            ("pending_pill_skips_sync", "breaks:KeyboardIsOnYourWindow"),
+            ("timeout_forgets_handoff", "breaks:KeyboardIsOnYourWindow"),
+            ("retry_steals_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("late_desktop_after_timeout_loses_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("new_window_is_ignored", "breaks:KeyboardIsOnYourWindow"),
+            ("new_window_elsewhere_steals_selection", "breaks:YouAreWhereYouWentTo"),
+            ("pending_selection_ignored", "breaks:YouAreWhereYouWentTo"),
             ("late_space_reclaims_card", "breaks:KeyboardIsOnYourWindow"),
             ("return_forgets_pending_pick", "breaks:KeyboardIsOnYourWindow"),
             ("in_view_pill_keeps_old_selection", "breaks:KeyboardIsOnYourWindow"),
