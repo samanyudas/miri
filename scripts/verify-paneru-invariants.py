@@ -33,6 +33,25 @@ DESKTOP_GAPS = {
     "rival_runs_out_of_time": "StoppedMeansEverythingIsBack",
     "rival_during_startup": "StoppedMeansEverythingIsBack",
     "surrounded_display": "TheScreenBecomesRight",
+    "deferred_exit_space_destroyed_first": "EachDisplayShowsItsSlot",
+    "mac_keeps_both_spaces": "EveryWindowIsOnItsDesktop",
+}
+
+OVERVIEW_GAPS = {
+    "other_space_never_arrives": "TheOverviewCatchesUp",
+    "space_switch_gives_up": "TheOverviewCatchesUp",
+    "app_steals_keyboard": "OverviewStaysUntilYouLeave",
+}
+
+WRITER_GAPS = {
+    "cancel_leaves_stale_frame": "QuiescentFrameMatchesOS",
+    "cancel_skips_exit_restore": "SkippedRequestIsInPlace",
+}
+
+MODEL_GAPS = {
+    "window-writer": WRITER_GAPS,
+    "virtual-desktops": DESKTOP_GAPS,
+    "overview": OVERVIEW_GAPS,
 }
 
 MODELS = {
@@ -70,6 +89,7 @@ MODELS = {
         "properties": [],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in WRITER_GAPS.items()),
             ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
             ("finish_without_write", "breaks:FinishOncePerWriteBurst"),
             ("flush_ignores_questions", "breaks:FlushImpliesQuiescent"),
@@ -224,6 +244,7 @@ MODELS = {
             "EveryWindowIsOnItsDesktop",
             "StoppedMeansEverythingIsBack",
             "RivalMovesOnlyParked",
+            "StartupQuitKeepsSavedLayout",
         ],
         "properties": [
             "FloatingWindowComesBack",
@@ -254,6 +275,7 @@ MODELS = {
             ("closed_video_leaves_gap", "breaks:EveryWindowIsOnItsDesktop"),
             ("transient_display_takes_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
             ("arrival_steals_keyboard", "breaks:KeyboardIsWhereTheUserIs"),
+            ("retry_after_display_choice", "breaks:KeyboardIsWhereTheUserIs"),
             ("dock_return_during_hold", "breaks:EachDisplayShowsItsSlot"),
             ("rival_skips_cleanup", "breaks:StoppedMeansEverythingIsBack"),
             ("rival_moves_every_window", "breaks:RivalMovesOnlyParked"),
@@ -292,6 +314,15 @@ MODELS = {
             ("start_drops_empty_desktops", "breaks:DesktopsStayUntilClosed"),
             ("unplug_forgets_empty_desktops", "breaks:DesktopsStayUntilClosed"),
             ("unplugged_empty_desktop_is_hidden", "breaks:DesktopsStayUntilClosed"),
+            ("single_unplug_keeps_desktop_2", "breaks:DesktopsStayUntilClosed"),
+            ("several_unplug_joins", "breaks:DesktopsStayUntilClosed"),
+            ("empty_space_stays_in_view", "breaks:EachDisplayShowsItsSlot"),
+            ("replug_prefers_width_to_recency", "breaks:KeyboardIsWhereTheUserIs"),
+            ("quit_saves_partial_restore", "breaks:StartupQuitKeepsSavedLayout"),
+            ("one_desktop_display_loses_its_home", "breaks:DesktopsStayUntilClosed"),
+            ("returning_display_keeps_folded_desktops", "breaks:DesktopsStayUntilClosed"),
+            ("start_skips_placing_rows", "breaks:TheDesktopIsAsYouLeftIt"),
+            ("deferred_return_never_happens", "breaks:DesktopsStayUntilClosed"),
             ("last_desktop_closes", "breaks:DesktopsStayUntilClosed"),
             ("start_sorts_desktops", "breaks:DesktopsKeepTheUsersOrder"),
             ("unplugged_desktops_go_first", "breaks:DesktopsKeepTheUsersOrder"),
@@ -330,6 +361,7 @@ MODELS = {
         ],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in OVERVIEW_GAPS.items()),
             ("panel_stays_behind", "breaks:OverviewShowsWhereYouAre"),
             ("empty_desktop_keeps_old_cards", "breaks:OverviewShowsWhereYouAre"),
             ("cards_not_refreshed_after_drop", "breaks:OverviewShowsWhereYouAre"),
@@ -353,6 +385,28 @@ MODELS = {
             ("full_screen_pill_cannot_be_dragged", "breaks:BarIsTheUsersBar"),
             ("reorder_takes_full_screen_along", "breaks:BarIsTheUsersBar"),
             ("never_asks_again", "breaks:TheOverviewCatchesUp"),
+            ("click_old_cards_during_space_switch", "breaks:OverviewStaysUntilYouLeave"),
+            ("other_display_click_leaves_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("app_report_moves_place_while_open", "breaks:YouAreWhereYouWentTo"),
+            ("close_into_empty_loses_focus", "breaks:KeyboardIsOnYourWindow"),
+            ("closing_hidden_origin_shows_heir", "breaks:YouAreWhereYouWentTo"),
+            ("turn_back_keeps_origin_parked", "breaks:YouAreWhereYouWentTo"),
+            ("third_space_keeps_old_display", "breaks:KeyboardIsOnYourWindow"),
+            ("pending_pill_skips_sync", "breaks:KeyboardIsOnYourWindow"),
+            ("timeout_forgets_handoff", "breaks:KeyboardIsOnYourWindow"),
+            ("retry_steals_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("late_desktop_after_timeout_loses_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("new_window_is_ignored", "breaks:KeyboardIsOnYourWindow"),
+            ("new_window_elsewhere_steals_selection", "breaks:YouAreWhereYouWentTo"),
+            ("pending_selection_ignored", "breaks:YouAreWhereYouWentTo"),
+            ("late_space_reclaims_card", "breaks:KeyboardIsOnYourWindow"),
+            ("return_forgets_pending_pick", "breaks:KeyboardIsOnYourWindow"),
+            ("in_view_pill_keeps_old_selection", "breaks:KeyboardIsOnYourWindow"),
+            ("stray_focus_on_any_stop_steals_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("floating_card_on_other_display_loses_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("stale_request_hides_control_arrow", "breaks:YouAreWhereYouWentTo"),
+            ("retry_after_window_click", "breaks:KeyboardIsOnYourWindow"),
+            ("click_drops_goal", "breaks:KeyboardIsOnYourWindow"),
         ],
     },
     "gesture-arbitration": {
@@ -596,7 +650,7 @@ def main() -> int:
         findings_seen = 0
         rules_total = len(cfg["invariants"]) + len(cfg["properties"])
         mutants_ok = 0
-        gaps = DESKTOP_GAPS if model_name == "virtual-desktops" else {}
+        gaps = MODEL_GAPS.get(model_name, {})
         mutants_total = sum(1 for path, mode in cfg["mutants"] if mode != "all_hold" and path not in gaps)
         for name, _spec, rule, _kind, mutant, verdict, output in results:
             if name != model_name:

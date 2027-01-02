@@ -1,22 +1,131 @@
 # Desktops in one ordinary Space
 
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-This review covers Paneru `fc0867ce` and `d78d8447` with Miri `c67c4f2a`.
+This pair review covers the restart and display fixes in Paneru `a9f37db7..96c3f305`, checked through `511e9e74` against Miri `d84b444f`.
+A later check read the retry fix in `511e9e74..30fc58c8`.
+The Swift sources are unchanged since the `30072266` review.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
-The pair adds states and steps for full-screen windows and the stop for another window manager.
-All 19 rule texts remain unchanged.
-The regression mutants preserve the old failures separately from nine counterexamples.
+All 20 rules pass on `Mutant = "none"` across 238,440 distinct states, with 85 regression mutants and 11 named known-gap replays.
 
 ## What the check means
 
 `Mutant = "none"` is the reference, including the planned actions.
 It must pass every rule.
 Each negative run changes one branch and checks a named rule.
-The runner labels the nine paths `known gap` and prints their traces separately from the deliberate faults.
+The runner labels the eleven paths `known gap` and prints their traces separately from the deliberate faults.
 A passing run confirms the expected counterexamples.
 It cannot establish that the Rust and Swift programs pass.
 All times below are possible event schedules or code limits.
 The review used source and TLC, without running the app or the supplied Rust and Swift reproductions.
+
+## Rule change in 2c-1 (1 January 2027)
+
+When an external display is unplugged and each display has exactly one desktop, the earlier model folded the gone display's desktop as desktop 2 on the display that stayed.
+On 1 January 2027 Sam approved changing that rule to Option A:
+
+> "Reply A or keep B for one desktop on each display when you unplug one: A (recommended): its windows join the desktop you see, which is closer to what macOS does. Replying "A" also allows me to change the TLA+ rule to match. Keep B: its windows wait on desktop 2."
+> "A"
+
+This approval covers only the case where each of two displays has exactly one desktop (`SingleDesktopEach`).
+Every other rule keeps its full strength.
+
+- **One desktop on each display, cable unplug (`osMerge = "merged"`):** macOS destroys one of the two Spaces and moves its windows into the other (seen in every recorded cable unplug on Sam's Mac, `#142` and `#265`).
+  The gone display's windows go to the end of the strip of the desktop in view, in their order.
+  There is no second desktop, also when one of the two desktops is empty.
+  When the display returns, each display has its one desktop again with its windows, order, and focus, while any window the user closed or moved meanwhile stays as the user left it.
+- **One desktop on each display, software display-off (`osMerge = "kept"`):** on 28 October 2026 (`SLSConfigureDisplayEnabled`, `BuiltinSpace::Survives`), macOS kept both Spaces instead of merging them.
+  This was never seen on a cable unplug.
+  When macOS keeps both Spaces and one desktop is empty, `ShownSpaceCheck` (`ecs/shown_space.rs`) brings the non-empty Space into view so the display does not look empty and every open window stays on the bar with no rule exception.
+  When both Spaces hold windows, the engine does not join them because a frame write cannot move windows between two Spaces of one display; this is not covered by Sam's approval, so no rule has an exception for it and it is replayed as known gap `mac_keeps_both_spaces` breaking `EveryWindowIsOnItsDesktop`.
+- **Any display has two or more desktops:** nothing changes.
+  Each desktop of the gone display stays its own at the end of the staying display's row, also the empty ones, and returns when the display comes back.
+- **Returning display showing a full-screen window (`DeferredB`, approved by Sam on 2 January 2027):**
+  > "You plug the display in, and macOS shows a full-screen window there. Its desktops then stay in the laptop's row until you leave full screen. Reply A or B: A (recommended): accept this, and write it into the rules. B: keep the rule strict, and the coder looks for another way."
+  > "yes, A" (the "yes" answered another question)
+
+  This approval covers only this case.
+  When a returning display comes back showing a full-screen window, the user sees that full-screen window on the returning display while its desktops stay at the end of the other display's bar, and they return to it as soon as the user leaves full screen.
+  The engine cannot move those desktops earlier because macOS Accessibility frame writes can only move a window into the Space a display is currently showing (`ecs/display_homes.rs:835-840`, `ecs/display_homes/rows.rs:391-395`), not into a hidden ordinary Space behind a native full-screen Space without pulling the user out of full screen.
+- **Full-screen window with one desktop on each display (reported for Sam; no unapproved rule added):** `are_several` (`ecs/display_homes/rows.rs:103-109`) ignores `NativeFullscreenMarker` strips, so a full-screen window does not switch to the several-desktops path.
+  On unplug, macOS joins ordinary windows into the single desktop while the full-screen window stays in its own full-screen Space right of the joined desktop (`ecs/workspace/row.rs`), and `ShownSpaceCheck::stranded` (`ecs/shown_space.rs:105`) leaves a full-screen Space in view.
+  On replug, `DisplayHomes::settle` restores remembered ordinary columns (waiting via `Plan::Wait` and `settle_deferred` if the returning display shows full screen) and macOS moves the full-screen Space back.
+  However, if the full-screen window exits full screen while its display is away, `remember` (`ecs/display_homes.rs:773`) skipped fullscreen strips so it stays on the staying display after replug.
+
+### Invariants touched in 2c-1
+
+Five rule definitions reference `ExpectedHome`, `ExpectedStrip`, or `ExpectedBar` to support Sam's approved single-desktop unplug rule (1 January 2027), `DeferredB` (2 January 2027), and multi-display full-screen slots.
+All 14 other rules keep their exact text unchanged.
+
+- `NoHiddenWindowShows`: replaced `s.uHome[w] = s.uDesk[x]` with `ExpectedHome(s, w) = s.uDesk[x]`.
+  When `~SingleJoined(s)` (every single-display world, both displays plugged, or any display having 2+ desktops), `ExpectedHome(s, w)` equals `s.uHome[w]`, so the rule is identical everywhere outside Sam's approved case.
+- `TheDesktopIsAsYouLeftIt`: replaced `s.uHome[w] = s.uSlot[x]` with `ExpectedHome(s, w) = s.uSlot[x]`.
+  Identical whenever `~SingleJoined(s)`.
+- `TheScreenIsRight` (inside `TheScreenBecomesRight`): replaced `s.uHome[w] = s.uDesk[x]` and `s.uHome[w] = s.uSlot[x]` with `ExpectedHome(s, w)`.
+  Identical whenever `~SingleJoined(s)`.
+- `EveryWindowIsOnItsDesktop`: replaced `s.home[w] = s.uHome[w]` with `s.home[w] = ExpectedHome(s, w)` and `s.strip = s.uStrip` with `s.strip = ExpectedStrip(s)`.
+  Identical whenever `~SingleJoined(s)`, with no exception allowing any open window off a plugged display's bar.
+- `FullScreenSlotsStayWhereYouPutThem`: replaced `\A x \in Displays : {e \in Range(s.bar[x]) : e \in Windows} = IF x = "A" THEN s.fs ELSE {} /\ s.bar[x] = ExpectedBar(s, x)` with `UNION {{e \in Range(s.bar[x]) : e \in Windows} : x \in Displays} = s.fs /\ \A x \in Displays : s.bar[x] = ExpectedBar(s, x)`.
+  Equivalent on every world where full-screen windows live on A, and allows display B to own a full-screen slot in `DeferredInit`.
+  `ExpectedBar(t, x)` itself changes only under `SingleJoined`, empty-one-side `osMerge = "kept"` (`ShownSpaceCheck`), and `DeferredB` (while B returned in full screen before the user leaves that window).
+
+## Persistence and display changes at 511e9e74
+
+### Three restart fixes
+
+1. **Keep a lone desktop when another display has several** (`96c3f305`).
+   Quit with two desktops on A and one on B, unplug B and start with B's app still absent.
+   `SavedDesktops::place` in `ecs/restore/desktops.rs` now uses `has_several` across the session.
+   `is_the_desktop` distinguishes a user's empty desktop from an unused native Space.
+   The engine places resident desktops first and retains B's home for the late window.
+   This also prevents joining B onto A when only a third display has several desktops.
+   `one_desktop_display_loses_its_home` loses B on `LateAwayStart` and breaks `DesktopsStayUntilClosed`.
+2. **Return focus with the display command** (`513752eb`).
+   Give each display one desktop, focus the second of two visible windows on B, unplug B, replug it with a fresh Space and focus B.
+   `commands/display.rs` now checks `FocusHistory::last_managed`, then visible windows by recency, then visible width.
+   `FocusAfterReplug` makes the user actually return to B.
+   `replug_prefers_width_to_recency` makes the first window the wider one and selects it over the more recent second window, breaking `KeyboardIsWhereTheUserIs`.
+   The model assumes both candidates are visible and represents the width ordering by strip order.
+3. **Keep the saved layout when quitting during initial restore** (`a766c02f`).
+   Start while a window on the absent display is missing and quit before the initial grace period ends.
+   Previously `ChangesReachTheDisk` covered saving edits while running but no rule checked the disk after this quit.
+   The new invariant `StartupQuitKeepsSavedLayout` requires `s.disk = LateAwayLayout` whenever the engine is stopped in the `lateAway` world.
+   `quit_saves_partial_restore` writes the incomplete layout on `QuitDuringRestore` and loses the late window.
+
+All three original paths now match.
+The other changes restrict a restored scroll anchor to its own display (`e47e48cb`) and correct stale workspace selection when macOS retains a Space (`19da4340` and `96c3f305`).
+The model checks the active stop and abstract view, without measuring pixel widths or simulating three physical displays.
+All eleven known-gap paths below remain separate from the reference.
+
+### Action map for 2c-1
+
+- `Save` and `QuitDuringRestore` use `ecs/state.rs`.
+  `save_soon` writes after one second of quiet or five seconds at most, using cached names.
+  `periodic_state_save` runs every five minutes.
+  Both and `cleanup_on_exit` check `SessionSaveEnv::is_unsettled` during display changes and `SessionRestore::in_grace`.
+  The initial restore grace lasts about three seconds.
+  The longer two-minute late-app window does not suppress all saves.
+  `DisplayHomes::away` saves folded rows in `PaneruState.displays`.
+- `Start`, `LateAwayStart` and `LateAppOpens` use `ecs/restore.rs`, `ecs/restore/desktops.rs` and `ecs/restore/rows.rs`.
+  `load_rows` places full-screen stops and calls `DisplayHomes::resume`, then `complete` on later passes.
+  `ask_late_app_for_focus` handles a frontmost late app.
+- `Unplug`, `Replug`, `SwapDisplays`, `SingleDisplayStep` and `DeferredStep` use `ecs/display_homes/rows.rs`, `ecs/display_homes.rs`, `ecs/workspace.rs` and `ecs/shown_space.rs`.
+  `HomeRow::of` excludes `stops_away` so each desktop belongs to one home across a lid close followed by an external unplug.
+  `seat_rows` calls `refresh_moved_strip` for every changed parent display during normal passes, resume and deferred return.
+  An already active Space can still queue `settle_deferred`.
+- On exit 78, `ExitDesk::left_in_the_corner` in `ecs/systems/exit.rs` checks WindowServer frames to avoid moving an already visible window.
+  `Mailbox::cancel` drops queued moves before yielding.
+  [The writer model](../window-writer/WindowWriter.tla) separately checks the stale optimistic frame and skipped identical request this can leave behind.
+  `settle_exit_frames` can recover on readback within the deadline.
+- On full-screen return, `window_with_the_keyboard` asks the frontmost app for its focused window.
+  `FocusHold::falls_to` falls back to the last-used heir when a full-screen window closes during a hold.
+
+### Limits outside the restart traces
+
+- The display command uses recency, but a returning strip with a fresh `DesktopFocus` can still fall back to its first column via `DesktopFocus::window`.
+  The model does not combine replug with an overview pill click before the display command.
+- With one desktop per display, restarting while one display is away loses the in-memory home of its joined columns.
+  This review covers the default `restore` policy.
+  Under `keep` and `rules`, macOS decides the ownership on return.
 
 ## Rule changes in 2b-1
 
@@ -84,29 +193,29 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
 ### Selection and membership
 
 - `Base`, `Slot`, `DisplayOf`, `WindowsOn`
-  `ecs/workspace.rs:1230-1249,1310-1329,1626ff` distinguishes one active workspace from the selected strip of each native Space.
+  `ecs/workspace.rs:1316-1336,1402-1430,1719ff` distinguishes one active workspace from the selected strip of each native Space.
   Duplicate entities for the same Space and index coalesce.
-  `ecs/display.rs:1164-1235` compacts indices without changing desktop order.
+  `ecs/display.rs:1176-1256` compacts indices without changing desktop order.
 - `Outside`, `SwitchTo`, `UserGoes`
   `argv.rs:134-157,287-300` and `commands.rs:377-381` in `crates/paneru-types/src/types/` define direction, number, Follow and Stay.
   `ecs/systems.rs:1012-1030,1208-1235` isolates commands in the batch.
   `ecs/workspace/row.rs:53-128` keeps the row on each display and inserts a new full-screen stop to the right of its home or the first desktop if unknown.
   Split View is outside this row.
-  `ecs/workspace/desktops.rs:113-154,202-287` follows the row without wraparound and counts only desktops for numbered commands.
+  `ecs/workspace/desktops.rs:144-189,332-416,447-491` follows the row without wraparound and counts only desktops for numbered commands.
   Missing or unchanged targets leave selection alone.
 - `AddDesktop(TRUE)`, `CloseOnlyDesktop`
-  `ecs/workspace/desktops.rs:288-325` appends and selects an empty desktop and refuses to remove the last.
-  `AddDesktop(FALSE)` retains the selection for the future overview button.
-  `reap_empty_desktops` at lines 169-187 and 362-373 is opt-in (`config.rs:817-822`, `config/schema.rs:373-376`, `ecs/workspace.rs:140-150`).
+  `ecs/workspace/desktops.rs:493-527` appends and selects an empty desktop and refuses to remove the last.
+  `AddDesktop(FALSE)` retains the selection for the overview button.
+  `reap_empty_desktops` at lines 271-296 and 611-622 is opt-in (`config.rs:817-822`, `config/schema.rs:373-376`, `ecs/workspace.rs:140-150`).
   The model checks the default, which retains empty desktops.
 - `CloseDesktop`, `Heir`, `Rejoin`, `FollowOrClose`, `CloseLastExtra`
-  `ecs/workspace/desktops.rs:312-410,466-484` appends columns to the left neighbour or the right one for the first desktop.
+  `ecs/workspace/desktops.rs:514-609,623-657,758-776` appends columns to the left neighbour or the right one for the first desktop.
   An empty heir keeps the visible strip and its position.
   Otherwise the engine clears the old marker and shows the heir.
   Forgetting a desktop repairs previous strip references and full-screen origins and compacts the numbers.
   Only the current desktop closes by command.
 - `MoveWindow`, `UserLoses`, `MiriLoses`, `Neighbour`
-  `ecs/workspace/desktops.rs:411-465` requires a focused member, extracts its tab group, marks the moved windows and appends them.
+  `ecs/workspace/desktops.rs:659-730` requires a focused member, extracts its tab group, marks the moved windows and appends them.
   Stay uses the surviving focus or clears it on an empty strip.
   Follow activates and exposes the sent window.
   A planned card drop can also send a different column.
@@ -115,24 +224,25 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
 
 - `PickWindow`, `ExternalFocusFirst`, `CloseHiddenWindow`, `ReturnToSource`
   `ecs/layout.rs:225-230` requires `DesktopFocus` on each strip.
-  `ecs/workspace/desktops.rs:35-108` updates the order when a marker arrives or membership changes.
+  `ecs/workspace/desktops.rs:35-128` updates the order when a marker arrives or membership changes.
   It prefers the focused window, then its column by recency, columns to the left nearest first, then the right.
   An unknown choice falls back to the first column.
   The model retains the first survivor of this order for individual columns.
   An incoming focus on another strip cannot replace that survivor.
 - `ShowDesktop`, `Scroll`, `ParkSwipedStrip`, `ReturnToSwipedStrip`, `CancelAfterReturn`
-  `ecs/workspace.rs:1366-1434,1545-1621` saves the destination of a swipe, reposition or slide, otherwise the current origin.
+  `ecs/workspace.rs:1461-1575,1578-1695` saves the destination of a swipe, reposition or slide, otherwise the current origin.
   It saves the seen window and its horizontal position once, then removes motion.
   An arriving, inherited or displaced focus gets the minimum correction to bring it into view and a follow-up snap.
   An unchanged focus keeps the saved origin even if the user scrolled it away.
   `ecs/scroll.rs:427-437,779-785,1463-1476` drops the undo note on a command or deselection of its strip.
   `SwipeSettle.TwoStripPark` also tests an unrelated note.
 - `FocusDisplay`, `CommandsFollowTheKeyboard`
-  `commands/display.rs:458-493` changes display.
-  `ecs/workspace.rs:1532-1533` clears focus on a switch to an empty strip.
+  `commands/display.rs:453-493` changes display.
+  `ecs/workspace.rs:1622-1641` clears focus on a switch to an empty strip.
 - `SpaceFocusInit`, `FinishMove`, `EmptyStripTarget`, `CommandsFollowTheKeyboard`
-  When an already selected empty strip with siblings becomes active, `ecs/workspace.rs:1516-1543` clears the command target if any strip contains the old window.
-  A float keeps focus only if its centre is on this display and macOS lists it in the active Space (`ecs/workspace.rs:1346-1363`).
+  When an already selected empty strip with siblings becomes active, `ecs/workspace.rs:1612-1641` clears the command target if any strip contains the old window.
+  A float explicitly picked while the Space changes keeps focus while the hold names it.
+  In this replay no pick is pending, so a float keeps focus only if its centre is on this display and macOS lists it in the active Space (`ecs/workspace.rs:1439-1460`).
   A missing frame or failed lookup clears the marker.
   `manager.rs:688-690,1080-1126` asks for Space membership including minimized windows.
   The check assumes a previously focused float with a readable frame and a current listing.
@@ -141,25 +251,29 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   The other cases cover a tile or float on another Space of this display and a listed float centred on the other display.
   Paneru's `tests/suite/desktop_focus.rs:607-672` exercises both kinds of window on another Space and the visible float.
 - `InvisibleHelper`, `LostWindow`
-  `ecs.rs:848-854`, `ecs/triggers/spawn.rs:769-798` and `ecs/triggers.rs:517-591` exclude a float that opened unordered and is still unordered when any strip has a nonzero index.
+  `ecs.rs:848-854`, `ecs/triggers/spawn.rs:777-818` and `ecs/triggers.rs:532-561,661-705` exclude a float that opened unordered and is still unordered when any strip has a nonzero index or a full-screen window.
   The marker alone does not exclude an ordered window and a failed ordering query is not proof of invisibility.
   With one desktop the existing behavior remains.
   For a hidden successor, the engine checks whether the previous window has gone before accepting the report.
   `LostWindow` folds subsequent membership reconciliation into that step.
 - `KeyFor`, `MacMovesTheKeyboard`, `ChooseWindow`, `ConfirmFocus`, `FocusAfterConfirmation`, `ExpireHold`
-  `ecs/workspace/focus_hold.rs:38-155,188-232,256-274` and `ecs/triggers.rs:569-606,695-708,902-922,2389` hold focus, ask again on an unrelated known report, accept the target, its tabs or a new window, and replace a departing target.
+  `ecs/workspace/focus_hold.rs:63-181,184-222,230-273` and `ecs/triggers.rs:661-717,918-1010,2525-2531` hold focus, ask again on an unrelated known report, accept the target, its tabs or a new window, and replace a departing target.
   A click, focus command, Mission Control exit or native Space change releases or redirects the hold.
   The model groups the releases by effect.
 - `FinderAnswers`
   `ecs.rs:999-1011` and `ecs/triggers.rs:182-224,254-261,288-335` treat an error other than `CannotComplete` as an answer naming no window.
-  `ecs/workspace.rs:161-172` and `ecs/workspace/focus_hold.rs:234-274` release a hold with no target when that answer comes from frontmost Finder.
+  `ecs/workspace.rs:161-172` and `ecs/workspace/focus_hold.rs:230-273` release a hold with no target when that answer comes from frontmost Finder.
   The outstanding question otherwise extends the 350 ms wait to 2 s.
   The model distinguishes confirmation from timeout by event order.
-- `SpaceWaitInit`, `DisplayDuringWait`, `SpaceArrives`, `EndSpaceWait`
-  `ecs/workspace/space_switch.rs:68-116,133-216` and `manager/space_hop.rs:26-82` request a Space before moving windows.
+- `SpaceWaitInit`, `DisplayDuringWait`, `RetryAfterDisplayChoice`, `SpaceArrives`, `EndSpaceWait`
+  At `30fc58c8`, `ecs/workspace/space_switch.rs:178-227,247-333` and `manager/space_hop.rs:26-82` request a Space before moving windows.
   The model starts a switch between videos on A with no writes.
-  `ecs/workspace/focus_hold.rs:83-150` and `ecs/display.rs:798-819` ignore focus reports and transient display activation while waiting.
-  A real choice on B releases the wait for focus, so A arrives beside the keyboard (`ecs/workspace.rs:1458ff`).
+  `KeyboardGoal::refuses_during_switch` at `ecs/workspace/space_switch.rs:76-84` and `ecs/display.rs:808-852` filter reports and transient display activation while a goal exists.
+  The click in `finish_focus_choice` at `ecs/triggers.rs:793-815` or focus command at `commands/display.rs:453` clears that goal.
+  A click on B while A slides then makes the clicked window the goal (`KeyboardGoal::adopt_clicked` at `ecs/workspace/space_switch.rs:103-127`).
+  The reference keeps the keyboard on B and lets A arrive beside it (`ecs/workspace.rs:1546-1575`).
+  Since `30fc58c8`, lines 303-315 do not ask again for a full-screen window when the keyboard goal is not on A and the overview is closed.
+  `retry_after_display_choice` replays the former retry and breaks `KeyboardIsWhereTheUserIs`.
   The switch ends on arrival, on a departure from the route, or after 3 s with no answer.
   The model groups the routes by outcome and omits the intermediate Spaces and the 500 ms turn-back test.
   `transient_display_takes_keyboard` and `arrival_steals_keyboard` break `KeyboardIsWhereTheUserIs`.
@@ -177,8 +291,8 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   The model takes choices as inputs and does not infer intent from focus notifications after a close.
   `HidesDesktops` schedules one check for strays at +80 ms without a shield.
 - `PositionsInit`, `CloseEarlierVideo`, `InsertReturning` (S2)
-  `ecs/triggers.rs:2665-2684` queues `close_gap` when a column disappears.
-  `ecs/workspace/full_screen.rs:322-400` maintains the saved positions used on return there and in `ecs/workspace.rs:791-827`.
+  `ecs/triggers.rs:2770-2790` queues `close_gap` when a column disappears.
+  `ecs/workspace/full_screen.rs:348-424` maintains the saved positions used on return there and in `ecs/workspace.rs:834-935`.
   The old logical strip kept a placeholder for every video and never exercised this calculation.
   Now w1 closes while w2 is also in full screen, moving w2's saved index from 1 to 0.
   `closed_video_leaves_gap` puts w2 after w3 and breaks `EveryWindowIsOnItsDesktop`, which compares column order.
@@ -188,7 +302,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   `ecs/state.rs:438-485` uses the per-strip focus for a parked view.
   `ecs/restore.rs:897-930,1001-1007,1078-1124` restores an anchor, its offset and initial focus when matched.
   Other parked strips can start without a seen focus, including `ecs/layout_ops.rs:963-976`.
-  The model's complete saved bar is still future work.
+  The row loader restores the saved bar as described above.
 
 ### Frame writes and recovery
 
@@ -215,10 +329,10 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   `commands/query.rs:147-154` invalidates the query.
   A pending frame may still be visible in `Seen`.
 - `Detach`, `ReturnFloatingWindow`, `ShowFormerStrip`, `DockReturn`, `StopWithMinimizedWindow`
-  `ecs/layout_ops.rs:1004-1038` and `ecs/triggers.rs:1255-1290,1459-1472,1487-1587` detach the window or return it from the Dock.
+  `ecs/layout_ops.rs:1004-1038` and `ecs/triggers.rs:1439-1477,1575-1609,1689-1744` detach the window or return it from the Dock.
   The mark survives detachment.
   In the Dock replay from seed 2410, a return to hidden d1 follows a switch to empty d2 by about 40 ms.
-  `ecs/triggers.rs:1994-2043` shows the hidden desktop even if the focus report came first.
+  `ecs/triggers.rs:2106-2169` shows the hidden desktop even if the focus report came first.
   `dock_return_during_hold` keeps d2 showing despite the Dock choice and breaks `EachDisplayShowsItsSlot`.
   `ecs/workspace/parking.rs:141-149,169-174` chooses an exit frame for a float without more than 40 points showing in each dimension.
   The model tracks the frame even outside the tiled set `Open`.
@@ -317,22 +431,32 @@ Eight more mutants check the changes since that review.
   Return to empty d2 on Space A of the same display.
   At the next settled frame, maximize still acts on B if the old marker survives.
   The old check used only the frame centre, so a second Space was sufficient.
-  `ecs/workspace.rs:1520-1543` now drops that marker.
+  `ecs/workspace.rs:1612-1641` now drops that marker.
 - `float_ignores_space` keeps the target of a float whose centre is here but whose Space is hidden.
 - `float_ignores_display` keeps the target of a listed float centred on the other display.
 - `empty_strip_drops_visible_float` discards the target even though macOS left the key on a float in view.
   All three float mutants break `CommandsFollowTheKeyboard`.
 
+Seven earlier mutants cover the 2c-1 display changes, including an offline start with a late app.
+
+- `single_unplug_keeps_desktop_2` folds a hidden desktop 2 when each display had only one desktop and macOS merged the Spaces, breaking `DesktopsStayUntilClosed`.
+- `several_unplug_joins` joins the gone display's windows onto desktop 1 although one display had two desktops, breaking `DesktopsStayUntilClosed`.
+- `empty_space_stays_in_view` skips `ShownSpaceCheck` when macOS keeps both Spaces on a single-desktop unplug and shows the empty one, breaking `EachDisplayShowsItsSlot`.
+- `one_desktop_display_loses_its_home` replays the former `SavedDesktops::place` check of per-Space `numbers.len() > 1` instead of session-wide `has_several()` on a start with display B away (one desktop, late app) while A has two desktops, dropping B's desktop and home and breaking `DesktopsStayUntilClosed`.
+- `returning_display_keeps_folded_desktops` copies folded desktops of the laptop into the external display's home during a clamshell-to-laptop swap, so replugging the external display steals the laptop's desktops and breaks `DesktopsStayUntilClosed`.
+- `start_skips_placing_rows` seats saved rows after an offline display change without placing moved strips on their display, breaking `TheDesktopIsAsYouLeftIt`.
+- `deferred_return_never_happens` skips `settle_deferred` when the user leaves a full-screen window on a returning display, breaking `DesktopsStayUntilClosed`.
+
 ## Other counterexamples
 
 Each replay checks the same rules as the reference.
 Traces 1 and 4 break `KeyboardIsWhereTheUserIs`.
-Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack` and trace 9 breaks `TheScreenBecomesRight`.
+Traces 3 and 10 break `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMeansEverythingIsBack`, trace 9 breaks `TheScreenBecomesRight`, and trace 11 breaks `EveryWindowIsOnItsDesktop`.
 
 1. `hold_refuses_cmd_tab` requires an unanswered hold.
    At 0 switch to empty d2.
    Finish parking, then at +100 ms use Command-Tab to choose a known window on d1 while Finder has not answered.
-   `ecs/workspace/focus_hold.rs:67-155,234-274` and `ecs/triggers.rs:569-585` can refuse a choice for up to 2 s with an outstanding question.
+   `ecs/workspace/focus_hold.rs:101-147,230-273` and `ecs/triggers.rs:693-700` can refuse a choice for up to 2 s with an outstanding question.
    The user must choose again.
    A click or a confirming Finder answer releases the hold.
 2. `rival_during_startup`
@@ -343,11 +467,11 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMean
 3. `missed_departure` follows the wrong desktop.
    At 0 w1 disappears without a close report.
    In the next frame its app reports w3 on d2, before the disappearance is reconciled on d1.
-   If the ordering query does not confirm w1 is gone, `ecs/triggers.rs:534-548,585-591,620-672` can activate d2 without a user choice.
+   If the ordering query does not confirm w1 is gone, `ecs/triggers.rs:545-562,701-705,726-752` can activate d2 without a user choice.
    A confirmed departure suppresses this successor report.
 4. `confirmation_ends_hold` needs a second, unsolicited focus.
    Switch to d2 and land w2 and w3.
-   At +15 ms w2 confirms and `ecs/triggers.rs:573-584` ends the hold.
+   At +15 ms w2 confirms and `ecs/triggers.rs:693-700` ends the hold.
    At +25 ms an unsolicited genuine focus change to w3 arrives before the final park at +60 ms.
    The engine accepts w3.
    Assumption T4 allows this order, but a stale notification alone is insufficient and native occurrence is unverified.
@@ -382,12 +506,33 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMean
    `ecs/layout/placement.rs:2202-2251` has no free edge and the fallback can land on B again.
    This needs the obstructed geometry.
    `skip_side_parking` instead tests a deliberately ignored free side.
+10. `deferred_exit_space_destroyed_first` (`review-2c-1/delta.rs`, known limit in `paneru#319`)
+    Display B has a full-screen window `w2` from desktop `d3`.
+    Unplug B, replug B with `w2` in view (so `d3` and `d4` wait on A), and exit full screen on `w2` with `SpaceDestroyed` arriving in an earlier frame than `SpaceChanged`.
+    `ecs/workspace.rs:834-864,900-935` runs `restore_exited_fullscreen` before queued `DisplayHomes::settle_deferred`, activating `d3` while it is still on A's Space and disturbing A's shown desktop.
+    Breaks `EachDisplayShowsItsSlot`.
+11. `mac_keeps_both_spaces` (software display-off, never seen on a cable unplug)
+    Each display has one desktop and both hold windows.
+    When software disables a display (`SLSConfigureDisplayEnabled`, 28 October 2026) and macOS keeps both Spaces instead of merging them, a frame write cannot move windows between two Spaces of one display, so the unshown Space's windows stay out of view until replug.
+    Breaks `EveryWindowIsOnItsDesktop`.
+
+### Fixed in 30fc58c8
+
+`retry_after_display_choice` (outside the overview) was known gap 12 at `511e9e74` and is now a regression mutant.
+Request a full-screen window on A and click w3 on B before the slide finishes.
+At +200 ms B has the keyboard.
+At `511e9e74`, after one second `ecs/workspace/space_switch.rs:248-259` called `ask` again.
+It activated the app and raised A's video.
+With the goal already clear, arrival had no goal to deliver back to B.
+`30fc58c8` skips this retry, as the reference does, because the goal is clear or adopted on B.
+The replay still breaks `KeyboardIsWhereTheUserIs`.
+See the [overview model](../overview/README.md) for a card pick followed by a real click.
 
 ## Boundary with the other models
 
 - `FocusLifecycle` models visit history and application hiding.
   A parked desktop does not hide its app.
-  `ecs/workspace/focus_hold.rs:197-222` clears the focused marker and pending same-app choice while preserving Space history and visits.
+  `ecs/workspace/focus_hold.rs:193-216` clears the focused marker and pending same-app choice while preserving Space history and visits.
   The per-desktop choice, including a click during motion, belongs here.
 - `WindowWriter` still owns the queue, retry merging, retirement and flush.
   This model covers callers and observed application frames, without reproducing those internals.
@@ -406,7 +551,7 @@ Trace 3 breaks `EachDisplayShowsItsSlot`, traces 2 and 5 to 8 break `StoppedMean
 ## Bounds and remaining work
 
 The three planning worlds remain.
-Fourteen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules and the bounded stop for a competing manager.
+Eighteen small additional worlds separate command, external activation, hidden closure, display focus, same-display Space focus, focus hold, parking, detached windows, the watched full-screen return, delayed return, saved positions, pending Space switch, exit schedules, the bounded stop for a competing manager, single-desktop and mixed unplug/replug (`singleDisplays`), symmetric clamshell handoffs and offline starts (`clamshell`), offline start with a late app on a one-desktop away display (`lateAway`), and deferred full-screen return (`deferred`).
 `AllGoesCalm` ends outside interference and weak fairness requires work to continue.
 A continuously misbehaving app can still flicker once per second.
 The repeating steps `Stray`, `SecondLook` and `AppAnswers` model that flicker before calm.
@@ -419,7 +564,7 @@ The exit traces omit this later rescue.
 The one-window exit schedules assume trust, a listed standard window and a connected display.
 They do not model simultaneous death of Miri and the engine.
 
-`Save`, `Start`, `Unplug`, `Replug` and the fold and unfold of B, including its empty desktops, need 2c.
-The overview starts in 3a, with `DragSlot` and naming in 3b.
+The [overview model](../overview/README.md) covers 3a.
+`DragSlot` and naming need 3b.
 `ClockTicks`, `LiftShield`, slides and desktop swipes need 4.
 Settings still need 5.

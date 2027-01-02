@@ -2,6 +2,7 @@
 """Check that declared platform, toolchain, and engine versions agree with each other."""
 import hashlib
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -19,16 +20,16 @@ DEVELOPER_APP_ID = "io.github.samanyudas.miri.dev"
 DEVELOPER_ENGINE_ID = "io.github.samanyudas.miri.dev.engine"
 # Sources/MiriCore/EngineCommand.swift mirrors the engine's command parser, so a change to it needs a review there.
 MIRRORED_PARSER = {
-    "crates/paneru-types/src/types/argv.rs": "93f61933ebdcd81bc9a8e71835db919285478b1ea7d18682616c86e3c83ea833",
-    "crates/paneru-types/src/types/commands.rs": "0804129d037e70c99d950d7347d1d49484b0d4a69d0bbbfd0274b8d0a94d4b76",
+    "crates/paneru-types/src/types/argv.rs": "fa09f44ceb143df891a830b7009f76166fb7e49ddc93ef879ecb48dd6b205490",
+    "crates/paneru-types/src/types/commands.rs": "58c16a57ae945e9a22f60630b4df3c66c05a9b556715f957e3d6e8a5d83075a9",
 }
 # Sources/MiriCore/MachEngineTransport.swift mirrors Paneru's MessagePack + async-mach-ports wire contract directly.
 # Hashing the Rust wire-type files catches every serde rename, rename_all, tag, raw string, or Codec change
 # without maintaining a partial Rust parser in Python.
 MIRRORED_WIRE = {
     "crates/paneru-types/src/types/wire.rs": "5169991e5dec6e2d7b5664e8a663193cf2ecaded796565998ab13117a74d87d7",
-    "crates/paneru-types/src/types/state.rs": "436153dfab718304928c840ed667d1c47856d3b9340faf27f69e57152f297a70",
-    "crates/paneru-types/src/types/commands.rs": "0804129d037e70c99d950d7347d1d49484b0d4a69d0bbbfd0274b8d0a94d4b76",
+    "crates/paneru-types/src/types/state.rs": "a827c81494cc77de092539ad9515292eb34c8114394c3d871ac6d80e2179c37c",
+    "crates/paneru-types/src/types/commands.rs": "58c16a57ae945e9a22f60630b4df3c66c05a9b556715f957e3d6e8a5d83075a9",
 }
 EXPECTED_ASYNC_MACH_PORTS_VERSION = "0.3.0"
 FORMAL_VERIFICATION_SKILLS = (
@@ -501,6 +502,27 @@ def window_rules_parity_problems(engine_root: Path = ENGINE) -> list[str]:
     return problems
 
 
+def engine_text_problems(engine_root: Path = ENGINE, repo_root: Path = ROOT) -> list[str]:
+    """The engine draws texts of the overview and looks up their translations in the app's string catalog."""
+    catalog = json.loads((repo_root / "Localization/Localizable.xcstrings").read_text(encoding="utf-8"))["strings"]
+    problems: list[str] = []
+    for path in sorted((engine_root / "crates").glob("*/src/**/*.rs")):
+        source = path.read_text(encoding="utf-8")
+        if "localizedStringForKey" not in source:
+            continue
+        name = path.relative_to(engine_root)
+        body = re.search(r"fn english\(.*?\n    \}\n", source, re.S)
+        texts = re.findall(r'ns_string!\("([^"]+)"\)', body.group(0)) if body else []
+        if not texts:
+            problems.append(f"cannot find the English texts of the engine in {name}")
+        problems += [
+            f'the engine shows "{text}" from {name}, which Localization/Localizable.xcstrings lacks; '
+            'add it as TRANSLATION.md says under "Add a text that the engine shows"'
+            for text in texts if text not in catalog
+        ]
+    return problems
+
+
 def key_name_problems() -> list[str]:
     engine = (ENGINE / "crates/paneru-engine/src/config/keymap.rs").read_text()
     swift = (ROOT / "Sources/MiriCore/EngineKey.swift").read_text()
@@ -593,6 +615,7 @@ def main() -> int:
     problems += wire_protocol_parity_problems()
     problems += settings_options_parity_problems()
     problems += window_rules_parity_problems()
+    problems += engine_text_problems()
     problems += formal_verification_skills_problems()
 
     for problem in problems:

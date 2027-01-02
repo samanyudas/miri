@@ -14,9 +14,13 @@
 (***************************************************************************)
 EXTENDS Naturals
 
-CONSTANT Mutant  \* "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", "skip_rolled_back_frame", "skip_after_stale_read", "clear_unanswered_on_matching_read", or "clear_on_matching_fifo_read"
-
-Mutants == {"none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions", "retire_without_lock", "finish_without_write", "drop_retry_unanswered", "skip_rolled_back_frame", "skip_after_stale_read", "clear_unanswered_on_matching_read", "clear_on_matching_fifo_read"}
+CONSTANT Mutant
+Mutants == {
+  "none", "stale_retry_from", "keep_size_limited", "flush_ignores_questions",
+  "retire_without_lock", "finish_without_write", "drop_retry_unanswered",
+  "skip_rolled_back_frame", "skip_after_stale_read", "clear_unanswered_on_matching_read",
+  "clear_on_matching_fifo_read", "cancel_leaves_stale_frame", "cancel_skips_exit_restore"
+}
 ASSUME Mutant \in Mutants
 
 Frames == {"F0", "F1", "F2"}
@@ -342,7 +346,18 @@ MainCheckFlush ==
        !.flushWhileBusy = @ \/ (s.workerState # "idle"),
        !.finishViolation = @ \/ s.wroteSinceFinish]
 
+\* Conflict exit only (systems/exit.rs, Mailbox::cancel). Cancel a queued
+\* move before the writer takes it. Queue::discard does not roll back
+\* FrameWrites. Check the quiet frame and a repeat of the same target
+\* separately so the first violation cannot mask the second.
+CancelQueuedMove ==
+  /\ Mutant \in {"cancel_leaves_stale_frame", "cancel_skips_exit_restore"}
+  /\ s.pendingWrite /\ ~s.inFlight /\ ~s.pendingSize
+  /\ s.osQueued1 = "none" /\ s.osQueued2 = "none"
+  /\ s' = [s EXCEPT !.pendingWrite = FALSE, !.pendingQuestions = 0]
+
 Next ==
+  \/ CancelQueuedMove
   \/ (\E f \in Frames, sz \in BOOLEAN : PushWrite(f, sz))
   \/ (\E f \in Frames : SkipWrite(f))
   \/ PushQuestion

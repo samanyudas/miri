@@ -44,12 +44,12 @@ The script's exit status:
 | Model | Spec | Distinct states | Rules | Mutants |
 | --- | --- | ---: | --- | ---: |
 | `focus-history` | `verification/focus-history/FocusLifecycle.tla` | 3,258 | 6 invariants | 5 |
-| `window-writer` | `verification/window-writer/WindowWriter.tla` | 218,736 | 7 invariants | 10 |
+| `window-writer` | `verification/window-writer/WindowWriter.tla` | 218,736 | 7 invariants (reference), 2 known gaps | 10 |
 | `capture-access` | `verification/capture-access/CaptureAccess.tla` | 12,504 | 9 invariants (2 known findings), 1 liveness property | 15 |
 | `cover-morph` | `verification/cover-morph/CoverMorph.tla` | 119,255 | 6 invariants, 1 liveness property | 12 |
 | `swipe-settle` | `verification/swipe-settle/SwipeSettle.tla` | 191,409 | 4 invariants (3 known findings), 1 liveness property | 37 |
-| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 236,403 | 14 invariants, 5 liveness properties (reference), 9 known gaps | 75 |
-| `overview` | `verification/overview/Overview.tla` | 482,652 | 8 invariants, 1 liveness property | 23 |
+| `virtual-desktops` | `verification/virtual-desktops/VirtualDesktops.tla` | 238,440 | 15 invariants, 5 liveness properties (reference), 11 known gaps | 85 |
+| `overview` | `verification/overview/Overview.tla` | 524,264 | 8 invariants, 1 liveness property (reference), 3 known gaps | 45 |
 | `gesture-arbitration` | `verification/gesture-arbitration/GestureArbitration.tla` | 273,524 | 7 invariants (2 known findings), 2 step properties, 2 liveness properties | 41 |
 
 ### `focus-history` (`FocusLifecycle.tla`)
@@ -82,6 +82,16 @@ Models the multi-threaded `WindowWriters`, `Mailbox`, and `FrameWrites` protocol
 | `SkippedRequestIsInPlace` | A frame request skipped as already in place, with no write queued or in flight, is for the frame the window has (and will keep once any delayed async write lands). |
 
 Mutants: `retire_without_lock` (`NoLostWorkOnRetire`), `finish_without_write` (`FinishOncePerWriteBurst`), `flush_ignores_questions` (`FlushImpliesQuiescent`), `stale_retry_from` (`RetryPreservesAppliedFrom`), `keep_size_limited` (`ExternalReadClearsSizeLimited`), `drop_retry_unanswered` (`QuiescentFrameMatchesOS`), `skip_rolled_back_frame` (`SkippedRequestIsInPlace`), `skip_after_stale_read` (`SkippedRequestIsInPlace`), `clear_unanswered_on_matching_read` (`SkippedRequestIsInPlace`), `clear_on_matching_fifo_read` (`SkippedRequestIsInPlace`).
+
+Two isolated replays cover the same cancellation on exit 78 at `511e9e74`.
+Queue a move from a parked frame F0 to the visible frame F1.
+`FrameWrites::request` records F1 optimistically.
+If another manager takes over before the writer starts that move, `Mailbox::cancel` removes the request but leaves the remembered F1 and an unseen write.
+The OS still has F0 (`cancel_leaves_stale_frame`).
+An identical request from `place_exit_windows` can then be skipped (`cancel_skips_exit_restore`).
+A successful read by `settle_exit_frames` lets the engine retry after 60 ms.
+A read error or the one-second deadline can prevent that recovery.
+The model checks the stale frame and skip separately, without asserting a permanent offscreen window.
 
 ### `capture-access` (`CaptureAccess.tla`)
 
@@ -235,7 +245,7 @@ To check this after a change, make a copy in which Miri ignores one user action,
 | D12 | Empty desktops stay open. A window already in full screen when Miri starts sits after Desktop 1, or in its saved place. |
 | D13 | Each display switches on its own. A swipe moves the display under the pointer, and a shortcut moves the focused display. |
 | D14 | Shortcuts work from the first day. The four-finger swipe is off until the user turns it on, with a clash check. |
-| D15 | Stopping, quitting, or a crash returns every window to its display. Desktops, also empty ones, and the active desktop of each display survive restarts, sleep, and display changes. |
+| D15 | Stopping, quitting, or a crash returns every window to its display. Desktops, also empty ones, and the active desktop of each display survive restarts, sleep, and display changes. Exceptions approved by Sam: (1 January 2027, "A") when each display has exactly one desktop and one display goes away, its windows join the end of the strip of the desktop in view in their order with no second desktop (also when one is empty), and return when the display comes back, while when any display has two or more desktops each desktop of the gone display stays its own at the end of the row; (2 January 2027, "yes, A") when a display is plugged back in and macOS shows a full-screen window there, its desktops stay at the end of the other display's row until the user leaves full screen, then return. |
 | D16 | Rules check real state, not flags that only the bug sets. |
 
 ### Details that follow from the tested prototype
@@ -249,9 +259,10 @@ These details come from that prototype and from his answers of that day, and the
 - The last desktop cannot be closed.
 - When the focused window leaves a desktop and the user stays, the neighbour on its left gets the focus, or the one on its right when there is none on the left.
   It is not the column that slides into the free place.
-- While a display is gone, its desktops sit at the end of the bar of the remaining display.
+- While a display is gone and any display has two or more desktops, its desktops sit at the end of the bar of the remaining display.
   The empty ones are there too.
   They return when the display is back.
+  When each display has exactly one desktop, macOS joins the windows onto the desktop in view (no second desktop), and they return when the display is back (Sam's 1 January 2027 decision "A").
 - The bar is one list of desktops and full-screen windows.
   Dragging a slot moves only that slot, and its place is saved.
 - A window that leaves full screen returns to the desktop it came from, wherever its slot was.
@@ -278,27 +289,28 @@ After each pull request, a fresh spec agent checks the code against the rules an
 | `OnScreenQueryExcludesHidden` | 2b-1 | Both query paths exclude unselected tiled windows, including during a pending move. |
 | `NoHiddenWindowShows` | 2b-1, 2b-2, 4 | The engine rechecks parked windows 80 ms after desktops reappear. The shield needs 4. |
 | `TheDesktopIsAsYouLeftIt` | 2b-1, 2b-2 | The origin returns unless a changed focus or position needs exposure. |
-| `KeyboardIsWhereTheUserIs` | 2b-1, 2b-2 | A newer choice overrides the returning video. The Finder and late focus limits remain. |
-| `EachDisplayShowsItsSlot` | 2b-1, 2b-2, 2c | Missed departures and refused choices can select the wrong desktop, with restart and display recovery due in 2c. |
-| `FullScreenSlotsStayWhereYouPutThem` | 2b-2, 2c, 3b | Each display keeps a row including videos. Persistence needs 2c and dragging needs 3b. |
-| `DesktopsStayUntilClosed` | 2b-1, 2c | Empty desktops stay by default on connected displays, with restart and display changes due in 2c. |
-| `DesktopsKeepTheUsersOrder` | 2b-1, 2c, 3b | Add appends and close compacts, with restart and display changes due in 2c and reordering in 3b. |
-| `EveryWindowIsOnItsDesktop` | 2b-1, 2b-2, 2c, 3b | A closing column updates the saved positions of videos. Persistence needs 2c and card drops need 3b. |
+| `KeyboardIsWhereTheUserIs` | 2b-1, 2b-2 | A newer choice overrides the returning video. The display command uses recency before width after replug. The Finder and late focus limits remain. A full-screen retry can take focus after a real click on another display. |
+| `EachDisplayShowsItsSlot` | 2b-1, 2b-2, 2c | Missed departures, refused choices, and `deferred_exit_space_destroyed_first` (rare `SpaceDestroyed`-before-`SpaceChanged` on deferred fullscreen return) can select the wrong desktop; restart and display recovery checked at `511e9e74`. |
+| `FullScreenSlotsStayWhereYouPutThem` | 2b-2, 2c, 3b | Each display keeps a row including videos and persists them over restarts and display changes (`511e9e74`). Dragging needs 3b. |
+| `DesktopsStayUntilClosed` | 2b-1, 2c | Session-wide `has_several` keeps a lone empty desktop when another display has several, including during a restart while unplugged. |
+| `DesktopsKeepTheUsersOrder` | 2b-1, 2c, 3b | Add appends, close compacts, and restart places resident desktops before folded desktops. Reordering needs 3b. |
+| `EveryWindowIsOnItsDesktop` | 2b-1, 2b-2, 2c, 3b | Closing a column updates saved video positions. Late apps return to folded homes. Card drops need 3b. |
 | `StoppedMeansEverythingIsBack` | 2b-1 | Marked windows include floats and minimized windows, with five exit counterexamples including startup and the one-second limit. |
-| `RivalMovesOnlyParked` | After 2b-2 | Exit 78 moves only marked windows when the supervisor signals the engine. |
-| `TheScreenBecomesRight` | 2b-1, 2b-2, 4 | Retries survive the last close but a surrounded display can defeat parking, with the shield due in 4. |
+| `RivalMovesOnlyParked` | After 2b-2 | Exit 78 cancels queued writes and checks WindowServer frames so only parked windows left in the corner move (`511e9e74`). |
+| `TheScreenBecomesRight` | 2b-1, 2b-2, 4 | Retries survive the last close and `seat_rows` lays out moved strips (`511e9e74`), while a surrounded display can defeat parking; the shield is due in 4. |
 | `EveryWindowComesBack` | 2b-1 | Cleanup terminates under bounded calls even when the stopped-state rule catches a window left behind. |
 | `HiddenWindowsAreLeftAlone` | 2b-1 | Near-corner moves within 40 points on both axes stop correction. |
-| `ChangesReachTheDisk` | 2c | not built yet |
-| `OverviewShowsWhereYouAre` | 3a, and 3b after a card drop | not built yet |
-| `OverviewStaysUntilYouLeave` | 3a | not built yet |
-| `YouAreWhereYouWentTo` | 3a | not built yet |
-| `KeyboardIsOnYourWindow` | 3a, and 3b after a card drop | not built yet |
-| `ADroppedCardLandsThere` | 3b | not built yet |
-| `ACardInHandNeedsTheOverview` | 3b | not built yet |
-| `NamesStayWithTheirDesktop` | 3b | not built yet |
-| `BarIsTheUsersBar` | 3a, and 3b after a reorder | not built yet |
-| `TheOverviewCatchesUp` | 3a | not built yet |
+| `ChangesReachTheDisk` | 2c | `save_soon` saves after one quiet second or five seconds at most. All three save paths defer during display changes and initial restore. |
+| `StartupQuitKeepsSavedLayout` | 2c | `cleanup_on_exit` skips a partial layout during startup grace. |
+| `OverviewShowsWhereYouAre` | 3a, and 3b after a card drop | The model checks bars, outgoing cards during a switch and a newly opened window. Split View has no row. Card drops need 3b. |
+| `OverviewStaysUntilYouLeave` | 3a | Stays open across switches, empty desktops, `+` and `x`. An app taking the keyboard can close it after 250 ms. Mission Control, display changes, wake, unlock and sole-display Split View are outside the traces. |
+| `YouAreWhereYouWentTo` | 3a | The model catches a stale selection when the user clicks B's current pill while A slides. It distinguishes a newly created window from a focus report. A finished slide can hide the next Control-Arrow on that display. |
+| `KeyboardIsOnYourWindow` | 3a, and 3b after a card drop | The model replays Return after a slide, a retry that moves focus, a late response after timeout and Escape after window creation. A retry can take the keyboard after a card pick followed by a window click. Card drops need 3b. |
+| `ADroppedCardLandsThere` | 3b | not built yet (PR 3b) |
+| `ACardInHandNeedsTheOverview` | 3b | not built yet (PR 3b) |
+| `NamesStayWithTheirDesktop` | 3b | not built yet (PR 3b) |
+| `BarIsTheUsersBar` | 3a, and 3b after a reorder | The bar reads the row in order. The plus button appends without switching. Closing a desktop merges it into its neighbour. Reordering needs 3b. |
+| `TheOverviewCatchesUp` | 3a | A lost request must be retried. Giving up and permanent refusal remain separate counterexamples. |
 | `FourFingersNeverMoveTheStrip` | 2a | A fourth finger can leave the strip moved if it lands as all three fingers disappear after more than 40 ms without reports. |
 | `CancelRestoresAnchorAndFocus` | 2a | The first note survives a held landing, but cancellation can still fail in the next focus frame, on refocus by an older cancel, after a shortcut on another display or when the finger setting changes during an interrupted swipe. |
 | `ScrollHasOneOwnerAndBalancedEnd` | 2a | Miri can swallow a two-finger scroll that arrives before its touches 40 to 120 ms after a missed lift. |
@@ -340,15 +352,17 @@ The implementation needs observable frames, a usable edge and eventual cooperati
 
 ### `virtual-desktops` (`VirtualDesktops.tla`)
 
-The [action map and timed counterexamples](../../../verification/virtual-desktops/README.md) compare Paneru `d78d8447` and Miri `c67c4f2a` with the decisions.
-Here `none` is the reference and must satisfy all 19 rules.
-The runner prints nine isolated paths as `known gap` and requires each to break its own rule.
+The [action map and timed counterexamples](../../../verification/virtual-desktops/README.md) compare the restart fixes through Paneru `511e9e74` and Miri `d84b444f` with the decisions, and the retry fix of `30fc58c8`.
+Here `none` is the reference and must satisfy all 20 rules.
+The runner prints eleven isolated paths as `known gap` and requires each to break its own rule.
 It counts these separately from deliberate faults.
 The [decision of 1 January 2027](../../../verification/virtual-desktops/README.md#when-another-window-manager-starts) adds a bounded stop for a competing manager.
 Only this stop assumes the apps answer within about one second.
 `rival_during_startup` replays an early exit with leftover parked windows and `rival_runs_out_of_time` replays one app outlasting the bound.
 Both break `StoppedMeansEverythingIsBack`.
 The former immediate kill, `rival_skips_cleanup`, must now fail as a regression mutant.
+`retry_after_display_choice` is now a regression mutant: a full-screen request on A that retries after a click on B breaks `KeyboardIsWhereTheUserIs`.
+Since `30fc58c8` the engine does not ask again for a full-screen window when the overview is closed and the keyboard goal is not on that display.
 The review also checks a delayed video return, a closed column, a transient display change, arrival after a user choice and return from the Dock.
 `rival_moves_every_window` breaks `RivalMovesOnlyParked`.
 The action map lists the eight regression mutants for R1 to R6 and eight more for the park mark, the full-screen return, the input helper, Finder and the command target after a Space change.
@@ -393,27 +407,36 @@ stateDiagram-v2
 | `TheScreenBecomesRight` | Also with slow apps and refused writes, the shield lifts and the display ends up on the right slot with its windows at the expected scroll position (D1, D5, D11, D15). |
 | `EveryWindowComesBack` | A stop or a rescue always finishes (D15). |
 | `HiddenWindowsAreLeftAlone` | Miri does not write again and again to a parked window that macOS holds a little higher (D5, D16). |
+| `StartupQuitKeepsSavedLayout` | Quitting while the initial restore is waiting for a window preserves the last complete saved layout (D15). |
 | `ChangesReachTheDisk` | A change to the desktops is saved while Miri runs, not only at quit (D15). |
 
-Mutants: `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_desktop_1` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
+Mutants: `replug_prefers_width_to_recency` (`KeyboardIsWhereTheUserIs`), `quit_saves_partial_restore` (`StartupQuitKeepsSavedLayout`), `empty_desktop_skips_parking` (`NoHiddenWindowShows`), `no_shield` (`NoHiddenWindowShows`), `check_at_once` (`NoHiddenWindowShows`), `lift_at_the_check` (`NoHiddenWindowShows`), `background_exit_not_parked` (`NoHiddenWindowShows`), `sent_window_not_parked` (`NoHiddenWindowShows`), `recentre_on_return` (`TheDesktopIsAsYouLeftIt`), `adopt_focus_during_switch` (`KeyboardIsWhereTheUserIs`), `click_lost_in_switch` (`KeyboardIsWhereTheUserIs`), `empty_desktop_keeps_old_focus` (`KeyboardIsWhereTheUserIs`), `focus_takes_the_next_column` (`KeyboardIsWhereTheUserIs`), `leaving_full_screen_needs_a_window` (`EachDisplayShowsItsSlot`), `exit_stays_on_last_desktop` (`EachDisplayShowsItsSlot`), `switch_moves_every_display` (`EachDisplayShowsItsSlot`), `start_shows_first_desktop` (`EachDisplayShowsItsSlot`), `start_leaves_full_screen` (`EachDisplayShowsItsSlot`), `reorder_keeps_active_position` (`EachDisplayShowsItsSlot`), `full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `reorder_takes_full_screen_along` (`FullScreenSlotsStayWhereYouPutThem`), `full_screen_slot_cannot_be_dragged` (`FullScreenSlotsStayWhereYouPutThem`), `start_ignores_full_screen` (`FullScreenSlotsStayWhereYouPutThem`), `start_forgets_the_dragged_place` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_the_end` (`FullScreenSlotsStayWhereYouPutThem`), `unknown_full_screen_goes_to_desktop_1` (`FullScreenSlotsStayWhereYouPutThem`), `reap_empty_on_leave` (`DesktopsStayUntilClosed`), `start_drops_empty_desktops` (`DesktopsStayUntilClosed`), `unplug_forgets_empty_desktops` (`DesktopsStayUntilClosed`), `unplugged_empty_desktop_is_hidden` (`DesktopsStayUntilClosed`), `single_unplug_keeps_desktop_2` (`DesktopsStayUntilClosed`), `several_unplug_joins` (`DesktopsStayUntilClosed`), `empty_space_stays_in_view` (`EachDisplayShowsItsSlot`), `one_desktop_display_loses_its_home` (`DesktopsStayUntilClosed`), `returning_display_keeps_folded_desktops` (`DesktopsStayUntilClosed`), `start_skips_placing_rows` (`TheDesktopIsAsYouLeftIt`), `deferred_return_never_happens` (`DesktopsStayUntilClosed`), `last_desktop_closes` (`DesktopsStayUntilClosed`), `start_sorts_desktops` (`DesktopsKeepTheUsersOrder`), `unplugged_desktops_go_first` (`DesktopsKeepTheUsersOrder`), `close_drops_windows` (`EveryWindowIsOnItsDesktop`), `close_sends_windows_right` (`EveryWindowIsOnItsDesktop`), `closed_windows_go_first` (`EveryWindowIsOnItsDesktop`), `sent_window_goes_first` (`EveryWindowIsOnItsDesktop`), `exit_goes_to_the_desktop_beside_its_slot` (`EveryWindowIsOnItsDesktop`), `reorder_keeps_home_position` (`EveryWindowIsOnItsDesktop`), `stop_forgets_hidden_desktops` (`StoppedMeansEverythingIsBack`), `rescue_trusts_the_screen` (`StoppedMeansEverythingIsBack`), `rescue_uses_the_main_display` (`StoppedMeansEverythingIsBack`), `no_second_look` (`TheScreenBecomesRight`), `second_look_forgets_the_scroll` (`TheScreenBecomesRight`), `shield_waits_for_every_app` (`TheScreenBecomesRight`), `shield_loses_its_clock` (`TheScreenBecomesRight`), `rescue_tries_once` (`EveryWindowComesBack`), `fight_the_corner` (`HiddenWindowsAreLeftAlone`), `save_only_on_quit` (`ChangesReachTheDisk`).
 
 ### `overview` (`Overview.tla`)
 
-Models the cards, the pills of the desktop bar, clicks, swipes, card drags, additions, reordering, and names, on desktops and on a full-screen Space.
+The [action map and counterexamples](../../../verification/overview/README.md) compare `Place` and `KeyboardGoal` at `30fc58c8` with the user's choices.
+Here `none` must satisfy all 9 rules across 524,264 distinct states.
+The runner counts 45 regression mutants separately from three known gaps.
+The two differences found at `511e9e74` are fixed in `30fc58c8` and are now regression mutants.
+`stale_request_hides_control_arrow` breaks `YouAreWhereYouWentTo` when a request consumed at an earlier arrival hides a later Control-Arrow.
+`retry_after_window_click` breaks `KeyboardIsOnYourWindow` when a second full-screen request overrides a click on B.
+`click_drops_goal` breaks `KeyboardIsOnYourWindow` when a click on B during the slide leaves no keyboard goal, so the late answer to the first request keeps the keyboard on A.
+`space_switch_gives_up` and `other_space_never_arrives` check lost destinations.
+`app_steals_keyboard` checks an involuntary close.
 
 | Rule | It means |
 | --- | --- |
-| `OverviewShowsWhereYouAre` | The open overview is drawn on the current Space and shows exactly the windows of the current slot. For a full-screen window that is only its own card. It always draws the whole desktop bar, also there (D4, D5, D10). |
+| `OverviewShowsWhereYouAre` | The open overview is drawn on the current Space and shows exactly the windows of the current slot on each display. For a full-screen window that is only its own card. It always draws the whole desktop bar, also there (D4, D5, D10). |
 | `OverviewStaysUntilYouLeave` | Only the user closes the overview (D10). |
-| `YouAreWhereYouWentTo` | Every click and swipe arrives, also a click on a pill from a full-screen Space, and nothing but the user changes the desktop (D1, D4, D10). |
-| `KeyboardIsOnYourWindow` | After the overview closes, the keyboard is on the clicked window, or on the one the user left there. When that one was dropped on another desktop, it is on its neighbour (D1, D4). |
+| `YouAreWhereYouWentTo` | Every click and swipe arrives on its display. A return after cancelling a slide also brings the parked windows back on screen. While open, both destinations and the highlighted card agree with the user throughout a switch. A new window on the chosen stop becomes selected. A new window elsewhere or a focus report alone cannot move the selection (D1, D4, D10). |
+| `KeyboardIsOnYourWindow` | After close, the engine and macOS agree at settlement and at the timeout on the other display. The keyboard is on the display and window the user clicked (tiled, floating, or full-screen), or on the one they left there (or none on an empty desktop). When that one was dropped on another desktop, it is on its neighbour (D1, D4). |
 | `ADroppedCardLandsThere` | A dropped card moves that window to that desktop, and moves nothing else (D9). |
 | `ACardInHandNeedsTheOverview` | Closing the overview leaves no card in hand (D9). |
 | `NamesStayWithTheirDesktop` | A name stays with its desktop, also when the bar changes while the user types (D8). |
 | `BarIsTheUsersBar` | The bar has the user's desktops and the full-screen window in the user's order (D3, D7, D9). |
 | `TheOverviewCatchesUp` | When macOS loses a request for a Space, Miri asks again and arrives (D4, D10). |
 
-Mutants: `panel_stays_behind` (`OverviewShowsWhereYouAre`), `empty_desktop_keeps_old_cards` (`OverviewShowsWhereYouAre`), `cards_not_refreshed_after_drop` (`OverviewShowsWhereYouAre`), `full_screen_shows_no_bar` (`OverviewShowsWhereYouAre`), `full_screen_pill_is_not_drawn` (`OverviewShowsWhereYouAre`), `close_on_space_change` (`OverviewStaysUntilYouLeave`), `close_on_empty_desktop` (`OverviewStaysUntilYouLeave`), `full_screen_ignores_clicks` (`YouAreWhereYouWentTo`), `full_screen_ignores_swipes` (`YouAreWhereYouWentTo`), `follow_focus_while_open` (`YouAreWhereYouWentTo`), `pill_click_by_position` (`YouAreWhereYouWentTo`), `close_keeps_old_focus` (`KeyboardIsOnYourWindow`), `click_focuses_the_remembered_window` (`KeyboardIsOnYourWindow`), `drop_focuses_the_first_column` (`KeyboardIsOnYourWindow`), `drop_by_position` (`ADroppedCardLandsThere`), `drop_sends_the_focused_window` (`ADroppedCardLandsThere`), `close_keeps_the_card_in_hand` (`ACardInHandNeedsTheOverview`), `name_by_position` (`NamesStayWithTheirDesktop`), `add_goes_after_the_current_desktop` (`BarIsTheUsersBar`), `reorder_skips_full_screen_pills` (`BarIsTheUsersBar`), `full_screen_pill_cannot_be_dragged` (`BarIsTheUsersBar`), `reorder_takes_full_screen_along` (`BarIsTheUsersBar`), `never_asks_again` (`TheOverviewCatchesUp`).
+Mutants: `closing_hidden_origin_shows_heir` (`YouAreWhereYouWentTo`), `turn_back_keeps_origin_parked` (`YouAreWhereYouWentTo`), `third_space_keeps_old_display` (`KeyboardIsOnYourWindow`), `pending_pill_skips_sync` (`KeyboardIsOnYourWindow`), `retry_steals_keyboard` (`KeyboardIsOnYourWindow`), `timeout_forgets_handoff` (`KeyboardIsOnYourWindow`), `late_desktop_after_timeout_loses_keyboard` (`KeyboardIsOnYourWindow`), `new_window_is_ignored` (`KeyboardIsOnYourWindow`), `new_window_elsewhere_steals_selection` (`YouAreWhereYouWentTo`), `pending_selection_ignored` (`YouAreWhereYouWentTo`), `late_space_reclaims_card` (`KeyboardIsOnYourWindow`), `return_forgets_pending_pick` (`KeyboardIsOnYourWindow`), `stale_request_hides_control_arrow` (`YouAreWhereYouWentTo`), `retry_after_window_click` (`KeyboardIsOnYourWindow`), `click_drops_goal` (`KeyboardIsOnYourWindow`), `panel_stays_behind` (`OverviewShowsWhereYouAre`), `empty_desktop_keeps_old_cards` (`OverviewShowsWhereYouAre`), `cards_not_refreshed_after_drop` (`OverviewShowsWhereYouAre`), `full_screen_shows_no_bar` (`OverviewShowsWhereYouAre`), `full_screen_pill_is_not_drawn` (`OverviewShowsWhereYouAre`), `close_on_space_change` (`OverviewStaysUntilYouLeave`), `close_on_empty_desktop` (`OverviewStaysUntilYouLeave`), `click_old_cards_during_space_switch` (`OverviewStaysUntilYouLeave`), `full_screen_ignores_clicks` (`YouAreWhereYouWentTo`), `full_screen_ignores_swipes` (`YouAreWhereYouWentTo`), `follow_focus_while_open` (`YouAreWhereYouWentTo`), `pill_click_by_position` (`YouAreWhereYouWentTo`), `app_report_moves_place_while_open` (`YouAreWhereYouWentTo`), `close_keeps_old_focus` (`KeyboardIsOnYourWindow`), `click_focuses_the_remembered_window` (`KeyboardIsOnYourWindow`), `drop_focuses_the_first_column` (`KeyboardIsOnYourWindow`), `other_display_click_leaves_keyboard` (`KeyboardIsOnYourWindow`), `close_into_empty_loses_focus` (`KeyboardIsOnYourWindow`), `in_view_pill_keeps_old_selection` (`KeyboardIsOnYourWindow`), `stray_focus_on_any_stop_steals_keyboard` (`KeyboardIsOnYourWindow`), `floating_card_on_other_display_loses_keyboard` (`KeyboardIsOnYourWindow`), `drop_by_position` (`ADroppedCardLandsThere`), `drop_sends_the_focused_window` (`ADroppedCardLandsThere`), `close_keeps_the_card_in_hand` (`ACardInHandNeedsTheOverview`), `name_by_position` (`NamesStayWithTheirDesktop`), `add_goes_after_the_current_desktop` (`BarIsTheUsersBar`), `reorder_skips_full_screen_pills` (`BarIsTheUsersBar`), `full_screen_pill_cannot_be_dragged` (`BarIsTheUsersBar`), `reorder_takes_full_screen_along` (`BarIsTheUsersBar`), `never_asks_again` (`TheOverviewCatchesUp`).
 
 ### `gesture-arbitration` (`GestureArbitration.tla`)
 
@@ -465,6 +488,19 @@ A break in one of the three virtual desktop specifications is a break of a decis
 The code is wrong, or the decision has changed.
 Ask Sam before you change such a rule.
 
+## Pair review outside the desktop and overview models
+
+The review compared the modeled paths from `d78d8447` through `511e9e74`.
+A later check compared `511e9e74..30fc58c8`, which changes only the overview, the Space switch, the focus trigger and the full-screen return.
+
+- Focus history matches. Restoring a missing last-managed entry keeps visit history separate. Filtering reports during the overview preserves the existing stepping and survivor rules. A focused return from the Dock updates recency without adding a visit. At `30fc58c8` a focused window that leaves full screen updates the last-managed entry and recency of its Space, also without adding a visit.
+- Window writer has the two cancellation counterexamples above.
+- Capture access matches the existing findings. Bars and wallpapers use the same preview gate. Refusal and reload handling still have the two documented limits.
+- Cover morph matches. The resize, maximize and cover transitions did not change.
+- Swipe settling matches the existing three findings. Changes to placement and saved origins do not change strip easing or cancellation.
+- Gesture arbitration matches the existing two findings. The optional overview swipe route in `Gestures::step_overview` is separate from the planned desktop swipe outside the overview.
+- Engine lifecycle and license manager match. The Swift sources are unchanged since Miri `30072266`. Writer cancellation on exit 78 does not change the supervisor signal.
+
 ## Keep the models in step
 
 When you change Paneru focus history, async window-writer, capture-access, overview capture, resize-cover morph, or swipe/settling state transitions on `samanyudas/paneru` branch `miri/v0.6.1` (and repin `vendor/paneru/`):
@@ -477,7 +513,7 @@ For virtual desktops, compare the Swift rescue paths in the [action map](../../.
 For a maintenance review, diff the modeled Rust files in `vendor/paneru/` from the reviewed engine revision below through the pinned submodule commit (`git -C vendor/paneru diff <sync-commit>..HEAD`), check for new callers or writes to the modeled state, rerun `make verify-paneru-invariants`, and update the reviewed revision.
 `make lint` (`scripts/check-compat.py`) fails if any modeled file in `vendor/paneru/` changes past `sync-commit` without an updated review record, and `scripts/ci-needs-native.py` runs CI `verify` on every `vendor/paneru` change.
 
-Source revision last reviewed (`sync-commit`): `d78d8447fd8661c9bb20a60294674cf43e54d181` (`vendor/paneru`).
+Source revision last reviewed (`sync-commit`): `160021ee0335443f7738cd0359ffacf40d2793b7` (`vendor/paneru`).
 
 ### Modeled code
 
@@ -485,11 +521,13 @@ Source revision last reviewed (`sync-commit`): `d78d8447fd8661c9bb20a60294674cf4
 - Full-screen stops and Space changes use `vendor/paneru/crates/paneru-engine/src/ecs/workspace/row.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/full_screen.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/space_switch.rs`, `vendor/paneru/crates/paneru-engine/src/manager/space_hop.rs`.
 - A competing manager triggers cleanup through `vendor/paneru/src/main.rs`, `vendor/paneru/crates/paneru-engine/src/parent_watch.rs`, `vendor/paneru/crates/paneru-engine/src/lib.rs`, `vendor/paneru/crates/paneru-engine/src/events.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/conflict.rs`.
 - Parking, position and exit: `vendor/paneru/crates/paneru-engine/src/ecs/workspace/parking.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/frame_update.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/exit.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs`.
+- Display return and session restore use `vendor/paneru/crates/paneru-engine/src/ecs/restore/desktops.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/restore/rows.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display_homes.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display_homes/rows.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/shown_space.rs`.
 - Membership and queries: `vendor/paneru/crates/paneru-engine/src/manager.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout_ops.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/restore.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/state.rs`, `vendor/paneru/crates/paneru-engine/src/commands/query.rs`, `vendor/paneru/crates/paneru-types/src/types/argv.rs` and `vendor/paneru/crates/paneru-types/src/types/commands.rs`.
-- `overview` desktop bar: planned for PR 3.
+- `overview` desktop bar (see [verification/overview/README.md](../../../verification/overview/README.md)): `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview/layout.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/desktops.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/space_switch.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace/focus_hold.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/display.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/keys.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/overview.rs`, and `vendor/paneru/crates/paneru-engine/src/platform/input/gesture.rs`.
+- Bar layout, pictures and accessibility use `vendor/paneru/crates/paneru-engine/src/ecs/overview/bar.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview/pictures.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview/map.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/bar.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/spoken.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/stage.rs`.
 - `gesture-arbitration`: `vendor/paneru/crates/paneru-engine/src/platform/input/gesture.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, and `vendor/paneru/crates/paneru-engine/src/events.rs` for the PR 2a strip-isolation rules (`Gestures`, `Hand`, `Owner`, `Scroll`, `ScrollClaim`, `claim_of_many`, `can_move_strip`, `Contacts`, `Role`, `Sign`, `Role::after`, `are_replaced`, `is_outnumbered`, `Lead`, `Swipe::sample`, `Swipe::activate`, `Swipe::commit`, `Swipe::go_on`, `SwipeSampleOutcome::Resumed`, `SwipeCancel`, `TouchpadLost`, `TouchpadRetouch`, `LatestSwipe`, `SwipeNote`, `SwipeNote::take_back`); ordinary command routing uses `Desktops::in_view`, while swipes and settings need PR 4 and 5.
 - `focus-history`: `vendor/paneru/crates/paneru-engine/src/ecs/focus.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers.rs`, and `vendor/paneru/crates/paneru-engine/src/commands.rs` (`VisitHistory`, `batchSuppressed`, `stepping`, `ApplicationHidden`, and close-focus survivor selection).
-- `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
+- `window-writer`: `vendor/paneru/crates/paneru-engine/src/manager/window_writer.rs` and `vendor/paneru/crates/paneru-engine/src/manager/windows.rs` (`WindowWriters`, `Mailbox`, `Queue`, `FrameWrites`, `flush()`, retry merging, and thread retirement).
 - `capture-access`: `vendor/paneru/crates/paneru-engine/src/ecs/slice_photos.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/overview.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen.rs`, `vendor/paneru/crates/paneru-engine/src/overview_screen/live.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/triggers/rules.rs`, `vendor/paneru/crates/paneru-engine/src/slice_screen.rs`, and `vendor/paneru/crates/paneru-engine/src/screen_capture.rs` (`SliceAccess`, `CaptureAccess`, `CaptureEpoch`, `Overview::open`, `Overview::close`, `Overview::sync_previews`, `Overview::receive`, `Overview::follow`, `Overview::keeps_keyboard`, `Overview::reconcile`, `Session::follow_settings`, `Session::settle_scroll`, `Session::photograph`, `Session::set_live`, `Session::drop_photos`, `OverviewScreen::has_panel`, `OverviewScreenOS`, `Live::poll`, `reset_slice_config_epoch`, `reset_cover_config_epoch`, `update_access`, `check_access`, `receive_photos`, `receive_renewal`, `keep_cover_photos`, `refresh_configuration_trigger`, `PreflightCache`, `ShareableCache`, and `RecentPhotoCache`).
 - `cover-morph`: `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover/resize.rs` and `vendor/paneru/crates/paneru-engine/src/ecs/maximize.rs` (`CoverMorph`, `Stage`, `cover_resizes`, `start_waiting_morphs`, `refresh_morph_pictures`, `apply_morph_replies`, `unveil_ready_pictures`, `lift_morphs`, `hold_frames`, and `undo_refused_maximize`).
 - `swipe-settle`: `vendor/paneru/crates/paneru-engine/src/ecs.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/scroll.rs`, `vendor/paneru/crates/paneru-engine/src/events.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/gesture.rs`, `vendor/paneru/crates/paneru-engine/src/platform/input/swipe.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/strip_cover.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/workspace.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/systems/animation.rs`, `vendor/paneru/crates/paneru-engine/src/ecs/layout.rs`, and `vendor/paneru/crates/paneru-engine/src/ecs/layout/placement.rs` (`Gestures`, `Hand`, `Owner`, `Scroll`, `ScrollClaim`, `claim_of_many`, `can_move_strip`, `Contacts`, `Role`, `Sign`, `Role::after`, `are_replaced`, `is_outnumbered`, `Lead`, `Swipe::sample`, `Swipe::activate`, `Swipe::commit`, `Swipe::go_on`, `SwipeSampleOutcome::Resumed`, `SwipeCancel`, `TouchpadLost`, `TouchpadRetouch`, `Touch`, `LatestSwipe`, `SwipeNote`, `SwipeNote::take_back`, `SwipeNote::way_back`, `SwipeNote::landed_on`, `drop_note_on_focus`, `drop_note_of_unshown_strip`, `collect_swipe_batch`, `lift_fingers`, `touch_down`, `settle_place`, `held_to_ends`, `resolve_settle_target`, `focus`, `swipe_gesture`, `swiping_timeout`, `land_unshown_strips`, `settle_strip`, `SettleEase`, `ManualStripOffset`, `CoverSwipe`, `reconcile_scroll_and_reposition`, input demux, reposition completion, and layout ordering).
@@ -499,7 +537,11 @@ Source revision last reviewed (`sync-commit`): `d78d8447fd8661c9bb20a60294674cf4
 - `FocusLifecycle.tla` bounds the world to 3 windows across 2 apps and `MaxVisits = 4`.
 - `WindowWriter.tla` uses a 3-frame domain (`F0`, `F1`, `F2`), a single-slot pending write queue, and a single-frame abstraction: a partly applied write leaves the OS frame `partial`, without saying which part the app applied.
 - `CaptureAccess.tla` checks each independent caller (`slice`, `cover`, `overview`) as a disjoint union sharing `configOn`, `preflight`, and `ConfigReload`, abstracts queued slice captures to a small bounded count, tracks one in-flight capture per caller at a time, models shown and `beside` overview panels as one shown slot and one `beside` slot (whose panel placement may be refused while hidden), and collapses config epoch generations into current-epoch vs stale-epoch orphan flags.
-  Wallpaper capture was removed from the overview in favor of `NSVisualEffectView` live blur, so overview window previews (still photos across shown and `beside` panels plus live streams on the shown desktop) are the only Screen Recording captures in the overview.
+  The overview background uses `NSVisualEffectView` live blur.
+  The desktop bar uses window snapshots and 160 pt wallpaper captures (`capture_wallpaper`).
+  Both require `session.previews` after `Overview::open` or `Overview::sync_previews`.
+  Refusal, switch-off or revocation clears them while open.
+  `OverviewScreenOS::hide` keeps the small wallpaper cache in memory for the next opening (cleared before `show` if reopened without previews or permission), and revoking permission while closed does not clear that unused cache until next open or engine exit.
   It does not yet model `ShareableCache` lookup coalescing across a config reload in `screen_capture.rs`, where a post-reload ask that joins an in-flight pre-reload lookup returning `Refused` could receive that refusal under the new epoch.
 - `CoverMorph.tla` bounds the strip to 2 windows (`w1` resizing/maximizing plus neighbor `w2`), 3 abstract widths (`1..3`), `MaxGen = 2` async capture generations, `MaxTurns = 2` reversals, `MaxTitleEpoch = 1`, and 1 morph episode per trace.
 - `SwipeSettle.tla` uses three columns, two workspaces, one continuous scroll stream and a budget of three inputs per trace.
@@ -517,22 +559,27 @@ Source revision last reviewed (`sync-commit`): `d78d8447fd8661c9bb20a60294674cf4
   The model uses a representative 80 ms delay and does not measure how often that order occurs.
   A missed lift can leave flick speed after a hold when a new hand arrives before the two-second timeout.
   `HeldFingersNeverFlick` tests that speed after `TouchpadLost` without computing the next column.
-- The desktop bar in `Overview.tla`, the persistence paths in `VirtualDesktops.tla`, and desktop swipes and settings in `GestureArbitration.tla` remain specifications.
+- Card drags, pill reorders, and desktop names in `Overview.tla` (PR 3b), and desktop swipes and settings in `GestureArbitration.tla` (PR 4 and 5) remain specifications.
   For everything not yet built, a pass says that the decisions fit together, not that Miri follows them.
-- `VirtualDesktops.tla` has three planning worlds plus fourteen small worlds for commands, external focus, hidden closure, display focus, same-display Space focus, the focus hold, parking, detachment, the watched full-screen return, delayed return, saved positions, pending Space switch, exit and the stop for a competing manager.
+- `VirtualDesktops.tla` has three planning worlds plus eighteen small worlds for commands, external focus, hidden closure, display focus, same-display Space focus, the focus hold, parking, detachment, the watched full-screen return, delayed return, saved positions, pending Space switch, exit, the stop for a competing manager, single-desktop and mixed display unplug/replug (`singleDisplays`), symmetric clamshell handoffs and offline starts (`clamshell`), offline start with a late app on a one-desktop away display (`lateAway`), and deferred full-screen return (`deferred`).
   "switch" has one display, two desktops, up to three windows, and at most one full-screen window.
   Its slow apps have two windows and no clicks or scrolling.
-  "displays" has two displays with two desktops and one window each, no full-screen windows, and only crashes, not clean stops.
+  "displays" has two displays with two desktops and one window each, no full-screen windows, and only crashes, not clean stops; "clamshell" adds symmetric A/B unplug, swap, replug, and clean stops with offline display changes up to 4 steps.
   "edit" has one display with up to three desktops, three windows, and two full-screen windows, instant writes, and 4 steps by the user or by accidents per trace (`MaxEdits`).
-- `VirtualDesktops.tla` does not cover: a full-screen window on a display that disconnects, bar edits while a display is gone or a switch is under way, a move to a desktop of another display, arbitrary window opens and closes beyond the hidden-close and missed-departure cases, a full-screen window that leaves full screen while Miri is not running, and a crash of the Mac app together with the engine.
+- `VirtualDesktops.tla` does not cover: bar edits while a display is gone or a switch is under way, a move to a desktop of another display, arbitrary window opens and closes beyond the hidden-close, single-desktop-away, and missed-departure cases, a full-screen window that leaves full screen while Miri is not running, pixel-width startup scroll geometry across different display widths (`review-2c-1/delta.rs` #2), and a crash of the Mac app together with the engine.
   It also leaves out a crash before Miri has saved a window for the first time, when that window is not in full screen.
+  It has one scroll view per desktop, so it does not cover a remembered window out of sight on a shown desktop, which `deliver` scrolls into view at `30fc58c8`.
   It treats sleep, wake, and the lid as display changes.
   The reference uses the neighbour rule on full-screen entry and on send with follow.
   The follow regression mutant reconstructs the old nearest-column fallback.
   It covers only the default of the "Keep empty desktops" setting, which is on.
-- `Overview.tla` has one display, two or three desktops, three windows, one of which goes in and out of full screen, and 2 drops, additions, reorders, or names per trace (`MaxEdits`).
+- `Overview.tla` has a single-display world (two or three desktops, three windows, one of which goes in and out of full screen, and `MaxEdits = 2` drops, additions, reorders, or names per trace) and a two-display world (two displays with independent rows, a full-screen window and floating windows on both displays, and `TwoEdits = 2` mid-session actions covering bar clicks, card and floating-card clicks, empty-desktop clicks, Return, desktop shortcuts, closing a desktop with `x`, stray app focus reports on any stop, and leaving for another app).
+  A can have three desktops, or an extra full-screen stop for a new choice after close.
+  The two-display world also covers logical card selection, one window creation, retry or continued waiting, timeout, late arrival and permanent refusal.
+  Directed steps add a turn back, Control-Arrow after arrival and a click on a real window after a card pick.
   The columns of a desktop always have the same order there, so `VirtualDesktops.tla` checks where they arrive.
-  It does not cover closing a desktop, desktop pictures, the look of the cards, keyboard navigation, VoiceOver, or how fast the overview changes.
+  It does not cover two requests on one display before macOS moves, where macOS skips the first or never leaves: at `30fc58c8` the skipped request stays in `Session::requested` and can hide a later Control-Arrow to that Space while the overview is open on the other display (read from the code, not replayed).
+  It does not cover back-to-back Space switches across two displays, Split View, stale `missed_focus` followed by Spotlight, desktop pictures, the look of the cards, the exact order of navigation by key or VoiceOver, or how fast the overview changes.
 - `GestureArbitration.tla` has a fixed bar per display, whole and half desktop widths, two strip positions, and at most one display that slides while animation is on.
   Its `strip4` world checks the four-finger strip configuration (`[swipe.gesture].fingers_count = 4`, desktop swipe off: four move the strip, three and five never do), while `swipes` checks the three-finger strip with four-finger desktop swipes from decision D2.
   A still thumb arriving before a missing finger returns can make that finger count as one too many.

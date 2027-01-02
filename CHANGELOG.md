@@ -9,6 +9,11 @@ and Miri uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Desktops in the window overview** ([#866](https://github.com/samanyudas/miri/pull/866))
+  A bar at the top of the overview shows every desktop as a small picture, so you can go to one, add one, or close one with a click.
+  The overview also opens on a window in full screen now.
+- **Desktops come back after a restart** ([#866](https://github.com/samanyudas/miri/pull/866))
+  When Miri starts again, or a display comes back, every desktop is on its display again, with its windows in their places.
 - **Desktops in the menu bar, Miri Dock, and Find a Window** ([#863](https://github.com/samanyudas/miri/pull/863))
   See which desktop you are on, click to go to another one, and type a desktop's name in Find a Window to see its windows.
   With one desktop, everything looks as before.

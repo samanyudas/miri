@@ -38,6 +38,18 @@ A change that adds or edits interface text also adds its translation in every la
 4. Have a second model, or a person who reads the language, check the draft against the glossary.
 5. Run `make strings`.
 
+### Add a text that the engine shows
+
+The engine draws the texts of the window overview, and looks up their translations in the same catalog.
+`make strings-update` cannot see these texts, because no Swift code holds them.
+
+1. Use a key that the catalog has already, if it means the same in every language.
+2. Otherwise add the key to the catalog by hand, with `"extractionState": "manual"`, which makes `make strings-update` keep it.
+   Add a `comment` that says where the user sees the text.
+3. Draft and check the translations as above.
+
+`make compat` fails when the engine shows a text that the catalog lacks.
+
 A native speaker who reviews a translation marks it `translated`.
 A draft that no native speaker has reviewed yet still ships, and does not fail `make strings`.
 

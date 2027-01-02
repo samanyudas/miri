@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2027-01-01 on branch `feat/desktop-surfaces`
+Updated: 2027-01-02 on branch `feat/pin-desktop-bar-and-restart`
 
 This file records in-flight state and session handoffs only.
 Product decisions live in `decisions/`, architecture in `docs/adr/`, tasks in GitHub Issues, and older session history in git log.
@@ -14,6 +14,9 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
 
 ## Done
 
+- **2 Jan 2027 (`feat/pin-desktop-bar-and-restart`, [#852](https://github.com/samanyudas/miri/issues/852), engine `160021ee`):** Pinned the engine with two parts of virtual desktops.
+  Every desktop comes back after a restart, a crash, or a display change ([paneru#319](https://github.com/samanyudas/paneru/pull/319), [paneru#320](https://github.com/samanyudas/paneru/pull/320)), and [ADR 0008](docs/adr/0008-follow-macos-space-migration-for-display-changes.md) says where the desktops of an unplugged display go.
+  A bar in the overview shows, adds, and closes desktops ([paneru#321](https://github.com/samanyudas/paneru/pull/321)).
 - **1 Jan 2027 (`feat/desktop-shortcuts`, [#852](https://github.com/samanyudas/miri/issues/852)):** Added shortcuts and `miri window` commands for desktops inside one macOS Space.
   ⌃⌥⌘[ and ⌃⌥⌘] go to the previous and next desktop, and ⌃⌥⌘1 to ⌃⌥⌘9 go to one by its number.
   Then `feat/desktop-surfaces` put the desktops into the menu bar, the Dock, Find a Window, and Settings > Layout.
@@ -39,8 +42,6 @@ The current milestone is the overview follow-up and virtual desktops, then [rele
   Added Sam's rules for [big tasks](AGENTS.md#plan-big-tasks-first), [specs and code](AGENTS.md#keep-specs-and-code-apart), and [several agents](CONTRIBUTING.md#working-with-several-agents).
 - **31 Dec 2026 (`fix/pin-full-screen-start`, engine `b4d5e74c`):** Pinned the engine with four more fixes for windows that are in full screen when it starts, or that left full screen while it was down ([paneru#314](https://github.com/samanyudas/paneru/pull/314)).
   They came from a late review of paneru#311, and only engine tests cover them.
-- **31 Dec 2026 (`perf/shorter-agent-handoff`):** The session hook prints the active handoff and points to completed work here.
-  The hook test covers active sections and the history pointer.
 - **31 Dec 2026 (`fix/pin-crash-fixes`, engine `535ec5a1`):** Pinned the engine with a test that crashes and restarts it at random moments, and the four faults it led to.
   [paneru#310](https://github.com/samanyudas/paneru/pull/310) finds windows when the screen locks during the start, and restores late or moved windows to the desktop they are in.
   [paneru#311](https://github.com/samanyudas/paneru/pull/311) recognizes a window that is in full screen when the engine starts.
@@ -74,9 +75,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 1. Land the overview follow-up and [virtual desktops](decisions/release-scope.md#virtual-desktops) ([#852](https://github.com/samanyudas/miri/issues/852)) as separate PRs on current `main` and `miri/v0.6.1`, in this order.
    The local branch `proto/virtual-desktops-move3` is a read-only reference.
    - The overview follow-up ([#809](https://github.com/samanyudas/miri/issues/809)) is done, except for Sam's one hand check at the end of this list, which also closes #809.
-   - Next step: PR 2c, saved desktops and displays that come back (`feat/desktops-after-restart`), and window rules for a desktop.
-   - PR 3, the desktop bar in the overview: thumbnails, empty desktops, card drag, rename, and reorder.
-     PR 3 should also look at two overview cases: it closes on both displays when it is opened on a full-screen app and a display goes to another one, and VoiceOver can press a card in the one moment a display goes to full screen.
+   - Next step: window rules that open an app on a desktop (engine branch `feat/rules-for-desktops`, app branch `feat/desktop-window-rules`).
+   - Then dragging cards, names, and a new order for desktops in the overview.
    - Desktop switch motion, the four-finger swipe, and an ADR 0002 evaluation of the private SkyLight Space calls.
    - The Mac app, the `miri` CLI, and the translations.
    - One hand check by Sam of the trackpad and VoiceOver on `main`.
@@ -97,6 +97,8 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
 
 ## Last verification
 
+- **2 Jan 2027 (`feat/pin-desktop-bar-and-restart`, engine `30fc58c8`):** Live runs on two displays passed 63 of 63 checks of the desktop bar with real clicks, 35 of 35 of a quit, a killed engine, and another window manager, and 40 of 40 of full-screen windows that end.
+  Nobody unplugged a real display or closed the lid with several desktops yet, and nobody tried the sideways swipe in the overview or VoiceOver with speech, so that waits for Sam's hand check.
 - **1 Jan 2027 (`feat/desktop-shortcuts`):** In a live run with real keys and the `miri` command, every shortcut and command for desktops did what it says.
   Real clicks in the menu bar popover, the Dock, and Find a Window went to the right desktop too, and 491 Swift tests pass.
 - **1 Jan 2027 (`feat/pin-full-screen-and-yield`, engine `f050add2`, `ea4e4a2d`, and `70e47d5b`):** Live runs on two displays passed 146 of 146 checks of desktops and full-screen windows, and every check of another window manager that starts.
@@ -117,9 +119,6 @@ Record every acceptance result in the [acceptance ledger](docs/acceptance-ledger
   The 3 failed picks were three rounds in a row in which no key arrived for about 12 seconds.
   The Control-Arrow shortcut of macOS did not react either, the cause is unknown, and it did not come back in the next 35 rounds.
   Sam's hand check of the trackpad and VoiceOver is still open.
-- **31 Dec 2026 (`perf/reuse-nightly-swift`):** Matched the nightly strings output path to CI.
-  All 17 Swift property tests passed locally with both paths.
-  The hosted cache hit remains unverified.
 - **31 Dec 2026 (`fix/pin-crash-fixes`, engine `535ec5a1`):** A live `verify-miri` run on the built-in and the external display kept a full-screen test window in full screen across a Miri restart and a move shortcut, and tiled it on the shown desktop after it left full screen.
   Split View, an app that hangs during the start, and a screen lock during the start have no live check.
 - **31 Dec 2026 (`chore/keep-a-changelog`):** Every `make pre-push` stage passed.

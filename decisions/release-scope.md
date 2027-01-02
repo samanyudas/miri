@@ -186,7 +186,10 @@ When the display reconnects, each window returns to the display it was on before
 This applies to unplugging and replugging a display, closing and opening the lid, and sleep and wake.
 Windows that never left their display keep their place, including reordering done while the other display was gone.
 A window opened while a display was gone stays on the display it was opened on, and a window closed meanwhile is forgotten.
-Windows from several Spaces of one display return together to the Space that display shows.
+Windows from several Spaces of one display return to the Space that display shows, on one desktop or on the separate desktops they had.
+With exactly one desktop on each display, the windows of a display that goes away join the desktop in view, as macOS does.
+With several desktops on any display, each desktop of the display that goes away, also an empty one, stays a separate desktop at the end of the row, and goes back when the display returns.
+Sam decided this on 1 January 2027 ([#852](https://github.com/samanyudas/miri/issues/852)).
 If macOS leaves a display showing a Space that holds none of its windows, while they sit together in another Space of that display, Miri focuses one of them so macOS shows that Space, then gives focus back ([#265](https://github.com/samanyudas/miri/issues/265)).
 Settings > Layout > **Display changes** now exposes **When displays change** (`[options].display_layout_policy`: `restore`, `keep`, or `rules`) and **Reuse layout on a new display** (`[options].portable_display_transfer`), as implemented in [#584](https://github.com/samanyudas/miri/issues/584).
 The cable-unplug check passed on 28 October 2026 on engine `e1705af`. Lid close and open, and sleep and wake, passed with stacks on 1 November 2026 on `fabf16d4`, with engine `589b44b` ([#142](https://github.com/samanyudas/miri/issues/142)).
@@ -512,7 +515,9 @@ Users can switch, add, and close desktops and send windows to them with [shortcu
 The menu bar popover lists the desktops of the display with the keyboard, goes to one with a click, and adds one.
 The Miri dock shows a small pill for each desktop of its display, and a click goes there.
 Find a Window marks a window on another desktop with the name of that desktop, finds the windows of a desktop by that name, and goes to the desktop of the chosen window.
-The four-finger swipe, the sliding animation, the desktop bar in the overview, the window rules for a desktop, and sending a window to a desktop from Find a Window are not there yet.
+The [window overview](keybinding%20reference.md#navigation-and-movement) shows every desktop in a bar at the top, where users can go to, add, and close desktops.
+Desktops come back after a restart of Miri and after a display was away ([ADR 0008](../docs/adr/0008-follow-macos-space-migration-for-display-changes.md)).
+The four-finger swipe, the sliding animation, renaming, reordering, and dragging windows in the overview, the window rules for a desktop, and sending a window to a desktop from Find a Window are not there yet.
 
 A virtual desktop is one of several numbered strips (`Desktop 1` to `Desktop N`) that Miri keeps within one native macOS Space.
 Sam dropped them on 1 November 2026, because macOS Spaces already give each display several strips.
