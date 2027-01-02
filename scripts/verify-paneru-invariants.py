@@ -39,6 +39,8 @@ DESKTOP_GAPS = {
 }
 
 OVERVIEW_GAPS = {
+    "stale_request_hides_control_arrow": "YouAreWhereYouWentTo",
+    "retry_after_window_click": "KeyboardIsOnYourWindow",
     "other_space_never_arrives": "TheOverviewCatchesUp",
     "space_switch_gives_up": "TheOverviewCatchesUp",
     "app_steals_keyboard": "OverviewStaysUntilYouLeave",

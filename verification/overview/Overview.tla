@@ -66,6 +66,8 @@ Mutants == {
   "closing_hidden_origin_shows_heir",
   "turn_back_keeps_origin_parked",
   "third_space_keeps_old_display",
+  "stale_request_hides_control_arrow",
+  "retry_after_window_click",
   "pending_pill_skips_sync",
   "retry_steals_keyboard",
   "timeout_forgets_handoff",
@@ -234,7 +236,7 @@ TwoDisplaysInit ==
            uSelected |-> "none",  \* User's highlight. Escape does not pick it.
            awaitsA |-> FALSE,    \* Place or the goal awaits a Space on A.
            goalWindow |-> "none",     \* Card named by the goal waiting on A.
-           request |-> "first",   \* First ask, second ask or timed out.
+           request |-> "first",   \* Phase of the request on A.
            delivered |-> FALSE,   \* The handoff is still effective.
            opened |-> FALSE,      \* Each two-display trace opens the overview once.
            missedFocus |-> FALSE
@@ -298,7 +300,7 @@ TwoDisplaysInit ==
            uSelected |-> "none",
            awaitsA |-> FALSE,
            goalWindow |-> "none",
-           request |-> "first",   \* First ask, second ask or timed out.
+           request |-> "first",   \* Phase of the request on A.
            delivered |-> FALSE,   \* The handoff is still effective.
            opened |-> FALSE,
            missedFocus |-> FALSE
@@ -307,6 +309,7 @@ TwoDisplaysInit ==
 
 Init ==
   IF Mutant \in {"closing_hidden_origin_shows_heir", "turn_back_keeps_origin_parked", "third_space_keeps_old_display",
+                 "stale_request_hides_control_arrow", "retry_after_window_click",
                  "pending_pill_skips_sync", "retry_steals_keyboard", "timeout_forgets_handoff",
                  "late_desktop_after_timeout_loses_keyboard", "other_space_never_arrives",
                  "new_window_is_ignored", "new_window_elsewhere_steals_selection",
@@ -859,19 +862,48 @@ TwoChooseThirdSpace ==
                     !.two.disp = IF Mutant = "third_space_keeps_old_display" THEN "B" ELSE "A",
                     !.two.awaitsA = FALSE, !.two.goalWindow = "none", !.two.delivered = TRUE]
 
-\* A second ask after one second can focus the video itself. The physical
-\* keyboard changes without changing the user's choice or the engine's goal.
-\* A previous handoff must be repeated after such a request.
+\* After A reaches the desktop, select B and use Control-Arrow on A.
+\* The destination was already in the row when A arrived. Its request
+\* must have been consumed even though only the Space changed then.
+TwoControlArrow ==
+  /\ s.open /\ s.goal = "none" /\ s.space = "desk" /\ "fA" \in s.fs
+  /\ s.two.uDisp = "B" /\ s.two.origin \in {"d1", "fA"} /\ s.active["A"] = "d1"
+  /\ LET stale == Mutant = "stale_request_hides_control_arrow" /\ s.two.request = "arrived"
+     IN s' = [s EXCEPT !.space = "fA", !.want = "fA", !.busy = TRUE,
+                       !.uSlot["A"] = "fA", !.two.uDisp = "A", !.two.uSelected = "fA",
+                       !.cards = TwoCardsOf(s, s.home, s.active, "fA"),
+                       !.two.disp = IF stale THEN @ ELSE "A",
+                       !.two.selDisp = IF stale THEN @ ELSE "A",
+                       !.two.selected = IF stale THEN @ ELSE "fA",
+                       !.two.request = "first"]
+
+\* Clicking the actual window after picking its card clears KeyboardGoal.
+\* This is still the user's choice. No later arrival can rely on the goal.
+TwoClickWindow ==
+  /\ ~s.open /\ s.goal = "fA" /\ s.two.request = "first"
+  /\ s.two.delivered /\ s.two.uDisp = "B" /\ s.two.disp = "B" /\ ~s.two.awaitsA
+  /\ s' = [s EXCEPT !.two.request = "clicked"]
+
+\* At one second, keep waiting without raising a video after the user
+\* left A. Still exercise a late focus effect from the original ask
+\* while a handoff to B is owed. A fresh click has cleared that goal.
 TwoAskAgain ==
-  /\ s.goal # "none" /\ s.goal # s.space /\ s.two.request = "first"
-  /\ s' = [s EXCEPT !.two.request = "retry",
-                    !.key = IF s.goal = "fA" THEN "fA" ELSE @,
-                    !.two.delivered = @ /\ (s.goal # "fA" \/ Mutant = "retry_steals_keyboard")]
+  /\ s.goal # "none" /\ s.goal # s.space /\ s.two.request \in {"first", "clicked"}
+  /\ LET clicked == s.two.request = "clicked"
+         skip == ~s.open /\ s.goal = "fA" /\ ~s.two.awaitsA
+         repeats == (clicked /\ Mutant = "retry_after_window_click")
+                    \/ (~clicked /\ Mutant = "retry_steals_keyboard")
+     IN \/ /\ skip /\ ~repeats
+           /\ s' = [s EXCEPT !.two.request = "skipped"]
+        \/ /\ ~skip \/ repeats \/ (~clicked /\ s.two.delivered)
+           /\ s' = [s EXCEPT !.two.request = IF skip /\ ~repeats THEN "lateRaise" ELSE "retry",
+                             !.key = IF s.goal = "fA" THEN "fA" ELSE @,
+                             !.two.delivered = @ /\ (s.goal # "fA" \/ repeats)]
 
 \* B has the final choice. At three seconds the wait ends. Even if A never
 \* moves, Miri must give B the keyboard. A delayed answer can still arrive.
 TwoTimeout ==
-  /\ s.goal # "none" /\ s.two.request = "retry"
+  /\ s.goal # "none" /\ s.two.request \in {"retry", "skipped", "lateRaise"}
   /\ ~s.open /\ ~s.two.awaitsA /\ s.two.disp = "B"
   /\ s' = [s EXCEPT !.two.request = "expired", !.two.delivered = TRUE,
                     !.key = IF Mutant = "timeout_forgets_handoff" THEN @ ELSE TwoMiriFocus(s, "B")]
@@ -897,6 +929,8 @@ TwoSpaceArrives ==
          lost == Mutant = "late_desktop_after_timeout_loses_keyboard" /\ nextSpace = "desk"
      IN s' = [s EXCEPT !.space = nextSpace, !.goal = "none",
                        !.active = active,
+                       !.two.request = IF s.open /\ s.two.origin = "fA" /\ s.two.uDisp = "A"
+                                          /\ nextSpace = "desk" THEN "arrived" ELSE @,
                        !.two.parkedReturn = IF skipped THEN @ ELSE "none",
                        !.cards = IF s.open THEN TwoCardsOf(s, s.home, active, nextSpace) ELSE @,
                        !.two.disp = IF s.two.awaitsA THEN "A" ELSE @,
@@ -943,6 +977,8 @@ TwoOutside ==
      \/ TwoClose
      \/ TwoTurnBack
      \/ TwoChooseThirdSpace
+     \/ TwoControlArrow
+     \/ TwoClickWindow
      \/ TwoPick
      \/ \E x \in Displays, w \in TwoAllWins : TwoSelect(x, w)
      \/ \E x \in Displays, stop \in TwoStops : TwoClickPill(x, stop)
