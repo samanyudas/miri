@@ -1,9 +1,10 @@
 # Desktops in one ordinary Space
 
 [VirtualDesktops.tla](VirtualDesktops.tla) checks the [desktop decisions](../../.claude/skills/verify-paneru-invariants/SKILL.md#decisions) for [#852](https://github.com/samanyudas/miri/issues/852).
-This review covers Paneru `63be4cb7` (published as [paneru#319](https://github.com/samanyudas/paneru/pull/319)) and Miri `30072266` for PR 2c-1 (desktops after a restart and a display change), building on the earlier `d78d8447` / `c67c4f2a` review.
+This pair review covers the restart and display fixes in Paneru `a9f37db7..96c3f305`, checked through `95155ec4` against Miri `d84b444f`.
+The Swift sources are unchanged since the `30072266` review.
 Rust paths below start at `crates/paneru-engine/src/` and Swift paths at `Sources/`.
-All 19 rules pass on `Mutant = "none"` across 238,431 distinct states, with 82 regression mutants and 11 named known-gap replays.
+All 20 rules pass on `Mutant = "none"` across 238,440 distinct states, with 84 regression mutants and 11 named known-gap replays.
 
 ## What the check means
 
@@ -66,54 +67,64 @@ All 14 other rules keep their exact text unchanged.
   Equivalent on every world where full-screen windows live on A, and allows display B to own a full-screen slot in `DeferredInit`.
   `ExpectedBar(t, x)` itself changes only under `SingleJoined`, empty-one-side `osMerge = "kept"` (`ShownSpaceCheck`), and `DeferredB` (while B returned in full screen before the user leaves that window).
 
-## Persistence, display changes, and 2c-1 code check (`63be4cb7` / Miri `30072266`)
+## Persistence and display changes at 95155ec4
+
+### Three restart fixes
+
+1. **Keep a lone desktop when another display has several** (`96c3f305`).
+   Quit with two desktops on A and one on B, unplug B and start with B's app still absent.
+   `SavedDesktops::place` in `ecs/restore/desktops.rs` now uses `has_several` across the session.
+   `is_the_desktop` distinguishes a user's empty desktop from an unused native Space.
+   The engine places resident desktops first and retains B's home for the late window.
+   This also prevents joining B onto A when only a third display has several desktops.
+   `one_desktop_display_loses_its_home` loses B on `LateAwayStart` and breaks `DesktopsStayUntilClosed`.
+2. **Return focus with the display command** (`513752eb`).
+   Give each display one desktop, focus the second of two visible windows on B, unplug B, replug it with a fresh Space and focus B.
+   `commands/display.rs` now checks `FocusHistory::last_managed`, then visible windows by recency, then visible width.
+   `FocusAfterReplug` makes the user actually return to B.
+   `replug_prefers_width_to_recency` makes the first window the wider one and selects it over the more recent second window, breaking `KeyboardIsWhereTheUserIs`.
+   The model assumes both candidates are visible and represents the width ordering by strip order.
+3. **Keep the saved layout when quitting during initial restore** (`a766c02f`).
+   Start while a window on the absent display is missing and quit before the initial grace period ends.
+   Previously `ChangesReachTheDisk` covered saving edits while running but no rule checked the disk after this quit.
+   The new invariant `StartupQuitKeepsSavedLayout` requires `s.disk = LateAwayLayout` whenever the engine is stopped in the `lateAway` world.
+   `quit_saves_partial_restore` writes the incomplete layout on `QuitDuringRestore` and loses the late window.
+
+All three original paths now match.
+The other changes restrict a restored scroll anchor to its own display (`e47e48cb`) and correct stale workspace selection when macOS retains a Space (`19da4340` and `96c3f305`).
+The model checks the active stop and abstract view, without measuring pixel widths or simulating three physical displays.
+All eleven known-gap paths below remain separate from the reference.
 
 ### Action map for 2c-1
 
-- **Save (`Save`):** `ecs/state.rs:1363-1402` (`save_soon`, 1 s quiet / 5 s max, `Names::LastSave` asks no app), `ecs/state.rs:1316-1329` (`periodic_state_save`, 5 min), and `ecs/state.rs:1404-1448` (`cleanup_on_exit`).
-  `ecs.rs:344-347` gates `save_soon` on `not(Initializing)`, `not(restore::is_restoring)`, and `not(conflict_tripped)`.
-  All three save paths check `env.displays_change()` (`DisplayReconcileState::is_reconciling()`), so nothing is saved during a display change, also at quit or every 5 minutes.
-  `DisplayHomes::away` (`ecs/display_homes.rs:208-228`) saves folded away rows into `PaneruState.displays`.
-- **Start and late apps (`Start`):** `ecs/restore.rs`, `ecs/restore/desktops.rs`, `ecs/restore/rows.rs`, and `DisplayHomes::resume` / `complete` (`ecs/display_homes.rs:230-272`).
-  `restore/desktops.rs` restores saved desktops per Space (including empty ones) and keeps `SessionRestore` open for 2 minutes (`LATE_APPS`, `ecs/restore.rs:48`) for apps that had no windows at startup, calling `ask_late_app_for_focus` (`ecs/restore.rs:1314-1334`) if a late app is frontmost.
-  `load_rows` (`ecs/restore/rows.rs:51-147`) places full-screen stops and calls `DisplayHomes::resume` (then `complete` on later passes).
-- **Fold, unfold, and deferred full-screen return (`Unplug`, `Replug`, `SwapDisplays`, `SingleDisplayStep`, `DeferredStep`):** `ecs/display_homes/rows.rs` (`are_several`, `HomeRow::of`, `seat_rows`, `Seats::of`), `ecs/display_homes.rs` (`settle`, `settle_rows`, `settle_deferred`), `ecs/workspace.rs:581-585` (queues `settle_deferred` even on the "already active" early return), and `ecs/shown_space.rs:99-108` (`ShownSpaceCheck`).
-  `HomeRow::of` excludes `stops_away` so each desktop belongs to one display home across lid-close then external-unplug handoffs (`clamshell` world).
-  `seat_rows` calls `refresh_moved_strip` (`ecs/display.rs:1341-1353`) for every strip whose parent display changed, covering normal display passes, `DisplayHomes::resume`, and `settle_deferred`.
-- **Yield and full-screen return fixes (`6fa51d0d`, `2d64356f`, `ebabe7ae`, `45bca23a`, `dc2689b8`):**
-  `ecs/systems/exit.rs:61-100` (`ExitDesk::left_in_the_corner`) checks WindowServer frames (`ShownFrames`) so a recently-shown window keeping `Parked` is not moved on yield, matching `RivalMovesOnlyParked`.
-  `manager/window_writer.rs:658-666` (`Mailbox::cancel`) and `ecs/systems/exit.rs:164,209-212` cancel queued writes before yielding and wait for any in-flight AX call within the 1 s budget without breaking `WindowWriter.tla` invariants.
-  `ecs/workspace/full_screen.rs:107-155` (`window_with_the_keyboard`) asks the frontmost app for its focused window on full-screen return, and `ecs/workspace/focus_hold.rs:93-97,179-189` (`FocusHold::falls_to`) falls back to the last-used heir if a full-screen window closes during a hold.
-  `ecs/restore.rs:1156-1170` marks unseen restored anchors and resumes `FocusHistory` for active restored Spaces.
+- `Save` and `QuitDuringRestore` use `ecs/state.rs`.
+  `save_soon` writes after one second of quiet or five seconds at most, using cached names.
+  `periodic_state_save` runs every five minutes.
+  Both and `cleanup_on_exit` check `SessionSaveEnv::is_unsettled` during display changes and `SessionRestore::in_grace`.
+  The initial restore grace lasts about three seconds.
+  The longer two-minute late-app window does not suppress all saves.
+  `DisplayHomes::away` saves folded rows in `PaneruState.displays`.
+- `Start`, `LateAwayStart` and `LateAppOpens` use `ecs/restore.rs`, `ecs/restore/desktops.rs` and `ecs/restore/rows.rs`.
+  `load_rows` places full-screen stops and calls `DisplayHomes::resume`, then `complete` on later passes.
+  `ask_late_app_for_focus` handles a frontmost late app.
+- `Unplug`, `Replug`, `SwapDisplays`, `SingleDisplayStep` and `DeferredStep` use `ecs/display_homes/rows.rs`, `ecs/display_homes.rs`, `ecs/workspace.rs` and `ecs/shown_space.rs`.
+  `HomeRow::of` excludes `stops_away` so each desktop belongs to one home across a lid close followed by an external unplug.
+  `seat_rows` calls `refresh_moved_strip` for every changed parent display during normal passes, resume and deferred return.
+  An already active Space can still queue `settle_deferred`.
+- On exit 78, `ExitDesk::left_in_the_corner` in `ecs/systems/exit.rs` checks WindowServer frames to avoid moving an already visible window.
+  `Mailbox::cancel` drops queued moves before yielding.
+  [The writer model](../window-writer/WindowWriter.tla) separately checks the stale optimistic frame and skipped identical request this can leave behind.
+  `settle_exit_frames` can recover on readback within the deadline.
+- On full-screen return, `window_with_the_keyboard` asks the frontmost app for its focused window.
+  `FocusHold::falls_to` falls back to the last-used heir when a full-screen window closes during a hold.
 
-### Differences found against `63be4cb7`
+### Limits outside the restart traces
 
-None of the rules were weakened to fit these differences.
-
-1. **Per-Space `several` check on offline display change (`ecs/restore/desktops.rs:256-271`) - model / Sam's decision is right.**
-   `SavedDesktops::place` sets `let several = space.numbers.len() > 1;` (checking only the current Space) instead of `self.has_several()` (checking the whole session, matching `are_several` in `ecs/display_homes/rows.rs:103`).
-   - *Steps (2 displays, empty desktop on gone display):* Display A has 2 desktops (`d1` with `w1`, `d2` empty); Display B has 1 empty desktop (`d3`).
-     Quit Miri, unplug B (macOS destroys B's Space), start Miri.
-     `SavedDesktops::place` sees `several == false` and `goal(&windows) == None` for B and skips B, dropping `d3` (breaks `DesktopsStayUntilClosed`) and leaving B with no home in `DisplayHomes::resume`.
-   - *Steps (2 displays, late app on gone display):* Display A has 2 desktops (`d1`, `d2`); Display B has 1 desktop (`d3`) holding a slow app's window.
-     Quit Miri, unplug B, start Miri before the slow app opens.
-     Pass 1 skips B and `DisplayHomes::resume` drops B's empty home; when the slow app opens later, `DisplayHomes::complete` has no folded home for B, so `d3` never returns to B on replug.
-   - *Steps (3 displays):* Display A has 1 desktop (`w1`), Display B has 1 desktop (`w2`), Display C has 2 desktops.
-     Quit Miri, unplug B (macOS moves `w2` into A's Space), start Miri.
-     For B, `!several && here == 1` triggers `join_first`, joining `w2` onto A's desktop 1 even though C has 2 desktops.
-2. **One-desktop-per-display replug does not restore focus on the returning display (`ecs/display_homes.rs:150-156,1095-1155`) - spec is right.**
-   `RememberedStrip` stores columns and widths but not `DesktopFocus`.
-   *Steps:* Each display has 1 desktop; B has `[w1, w2]` with `w2` focused.
-   Unplug B (`Merge::DropsExternal`, destroying B's Space), then replug B (macOS creates a new Space with a fresh empty `DesktopFocus`).
-   `apply` inserts `[w1, w2]` without restoring focus `w2`, so focusing B falls back to `w1`.
-3. **Clean quit during startup grace period (`ecs.rs:348-351`, `ecs/state.rs:1404-1448`) - minor gap vs `notes-2c-1.md`.**
-   `save_soon` guards on `not(restore::is_restoring)`, but `cleanup_on_exit` guards only on `Initializing` and `env.displays_change()`.
-   *Steps:* Start Miri; after `finish_setup` clears `Initializing` but before all startup windows match during the ~3 s restore grace period, quit Miri cleanly.
-   `cleanup_on_exit` overwrites the saved session with the partial layout.
-4. **Documented known limits in `paneru#319` / ADR 0008 (not weakened in the model):**
-   With 1 desktop on each display, `DisplayHomes::away` only saves folded multi-desktop homes, so restarting Miri while a display is away forgets which windows belonged to it; and if macOS destroys A's Space while Miri is off (`Merge::DropsBuiltin`), `restore/desktops.rs:254` puts the moved windows last (`[B, A]`) rather than the gone display's windows last.
-   Under `display_layout_policy` `keep` and `rules`, macOS decides display ownership on replug (model covers default `restore` policy only).
-   In `review-2c-1/delta.rs`, limit 1 is replayed below as `deferred_exit_space_destroyed_first`; limit 2 (unplug wide display, quit, start on wide display alone in clamshell -> startup resize around parked x scrolls second window off the edge in `ecs/layout/placement.rs:1327-1342`) depends on pixel-width arithmetic outside the model's abstract `v0`/`v1` views.
+- The display command uses recency, but a returning strip with a fresh `DesktopFocus` can still fall back to its first column via `DesktopFocus::window`.
+  The model does not combine replug with an overview pill click before the display command.
+- With one desktop per display, restarting while one display is away loses the in-memory home of its joined columns.
+  This review covers the default `restore` policy.
+  Under `keep` and `rules`, macOS decides the ownership on return.
 
 ## Rule changes in 2b-1
 
@@ -193,7 +204,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   Missing or unchanged targets leave selection alone.
 - `AddDesktop(TRUE)`, `CloseOnlyDesktop`
   `ecs/workspace/desktops.rs:288-325` appends and selects an empty desktop and refuses to remove the last.
-  `AddDesktop(FALSE)` retains the selection for the future overview button.
+  `AddDesktop(FALSE)` retains the selection for the overview button.
   `reap_empty_desktops` at lines 169-187 and 362-373 is opt-in (`config.rs:817-822`, `config/schema.rs:373-376`, `ecs/workspace.rs:140-150`).
   The model checks the default, which retains empty desktops.
 - `CloseDesktop`, `Heir`, `Rejoin`, `FollowOrClose`, `CloseLastExtra`
@@ -285,7 +296,7 @@ The model compares the user's choice (`uSlot`, `uFocus`, `uView`, `uStrip`) with
   `ecs/state.rs:438-485` uses the per-strip focus for a parked view.
   `ecs/restore.rs:897-930,1001-1007,1078-1124` restores an anchor, its offset and initial focus when matched.
   Other parked strips can start without a seen focus, including `ecs/layout_ops.rs:963-976`.
-  The model's complete saved bar is still future work.
+  The row loader restores the saved bar as described above.
 
 ### Frame writes and recovery
 
@@ -420,12 +431,12 @@ Eight more mutants check the changes since that review.
 - `empty_strip_drops_visible_float` discards the target even though macOS left the key on a float in view.
   All three float mutants break `CommandsFollowTheKeyboard`.
 
-Seven more mutants cover the 2c-1 display-change rule, late-app offline start, and the three review faults fixed in `f84f54c4`:
+Seven earlier mutants cover the 2c-1 display changes, including an offline start with a late app.
 
 - `single_unplug_keeps_desktop_2` folds a hidden desktop 2 when each display had only one desktop and macOS merged the Spaces, breaking `DesktopsStayUntilClosed`.
 - `several_unplug_joins` joins the gone display's windows onto desktop 1 although one display had two desktops, breaking `DesktopsStayUntilClosed`.
 - `empty_space_stays_in_view` skips `ShownSpaceCheck` when macOS keeps both Spaces on a single-desktop unplug and shows the empty one, breaking `EachDisplayShowsItsSlot`.
-- `one_desktop_display_loses_its_home` models `ecs/restore/desktops.rs:256` checking per-Space `numbers.len() > 1` instead of session-wide `has_several()` on a start with display B away (one desktop, late app) while A has two desktops, dropping B's desktop and home and breaking `DesktopsStayUntilClosed`.
+- `one_desktop_display_loses_its_home` replays the former `SavedDesktops::place` check of per-Space `numbers.len() > 1` instead of session-wide `has_several()` on a start with display B away (one desktop, late app) while A has two desktops, dropping B's desktop and home and breaking `DesktopsStayUntilClosed`.
 - `returning_display_keeps_folded_desktops` copies folded desktops of the laptop into the external display's home during a clamshell-to-laptop swap, so replugging the external display steals the laptop's desktops and breaks `DesktopsStayUntilClosed`.
 - `start_skips_placing_rows` seats saved rows after an offline display change without placing moved strips on their display, breaking `TheDesktopIsAsYouLeftIt`.
 - `deferred_return_never_happens` skips `settle_deferred` when the user leaves a full-screen window on a returning display, breaking `DesktopsStayUntilClosed`.
@@ -535,7 +546,7 @@ The exit traces omit this later rescue.
 The one-window exit schedules assume trust, a listed standard window and a connected display.
 They do not model simultaneous death of Miri and the engine.
 
-`Save`, `Start`, `Unplug`, `Replug`, `SwapDisplays`, `SingleDisplayStep`, and `DeferredStep` now check 2c-1 (`63be4cb7` / Miri `30072266`), with the three differences above reported for follow-up.
-The overview starts in 3a, with `DragSlot` and naming in 3b.
+The [overview model](../overview/README.md) covers 3a.
+`DragSlot` and naming need 3b.
 `ClockTicks`, `LiftShield`, slides and desktop swipes need 4.
 Settings still need 5.
