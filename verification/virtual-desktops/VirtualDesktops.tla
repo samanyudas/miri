@@ -70,6 +70,7 @@ Mutants == {
   "closed_video_leaves_gap",
   "transient_display_takes_keyboard",
   "arrival_steals_keyboard",
+  "retry_after_display_choice",
   "rival_during_startup",
   "rival_skips_cleanup",
   "rival_runs_out_of_time",
@@ -1209,6 +1210,15 @@ DisplayDuringWait ==
   /\ \/ s' = IF Mutant = "transient_display_takes_keyboard" THEN [s EXCEPT !.lead = "B"] ELSE s
      \/ s' = [s EXCEPT !.uDisp = "B", !.lead = "B", !.key = "w3"]
 
+\* Outside the overview. A click or focus-display command gave w3 on
+\* B the keyboard. Asking again after one second raises A's video, but
+\* a retry is not a new user choice.
+RetryAfterDisplayChoice ==
+  /\ Mutant = "retry_after_display_choice"
+  /\ s.world = "spaceWait" /\ s.goal["A"] = "w2" /\ s.lead = "B"
+  /\ s.uDisp = "B" /\ s.key = "w3"
+  /\ s' = [s EXCEPT !.key = s.goal["A"]]
+
 \* After three seconds without an answer the original Space still shows.
 \* A different Space chosen by the user instead ends the wait immediately.
 EndSpaceWait ==
@@ -1226,6 +1236,7 @@ NativeStep ==
      \/ (s.world = "positions" /\ s.fs = {"w2"} /\ s.space["A"] = "desk" /\ SwitchTo("A","w2"))
      \/ (s.world = "positions" /\ s.space["A"] = "w2" /\ ExitFullScreen("w2"))
      \/ DisplayDuringWait
+     \/ RetryAfterDisplayChoice
      \/ EndSpaceWait
 
 \* Two windows of one app on d1. DesktopFocus keeps w1 even when
@@ -1857,7 +1868,7 @@ Init ==
     [] Mutant = "return_loses_keyboard" -> NativeInit
     [] Mutant = "late_video_takes_keyboard" -> VisitInit
     [] Mutant = "closed_video_leaves_gap" -> PositionsInit
-    [] Mutant \in {"transient_display_takes_keyboard","arrival_steals_keyboard"} -> SpaceWaitInit
+    [] Mutant \in {"transient_display_takes_keyboard","arrival_steals_keyboard","retry_after_display_choice"} -> SpaceWaitInit
     [] Mutant \in {"same_display_keeps_other_space_target","float_ignores_space",
                    "float_ignores_display","empty_strip_drops_visible_float"} -> SpaceFocusInit
     [] Mutant = "hidden_close_keeps_old_view" -> DepartureInit

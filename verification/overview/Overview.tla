@@ -63,6 +63,12 @@ Mutants == {
   "late_space_reclaims_card",
   "return_forgets_pending_pick",
   "pending_selection_ignored",
+  "closing_hidden_origin_shows_heir",
+  "turn_back_keeps_origin_parked",
+  "third_space_keeps_old_display",
+  "stale_request_hides_control_arrow",
+  "retry_after_window_click",
+  "click_drops_goal",
   "pending_pill_skips_sync",
   "retry_steals_keyboard",
   "timeout_forgets_handoff",
@@ -78,11 +84,11 @@ ASSUME Mutant \in Mutants
 
 Desktops == {"d1", "d2", "d3"}
 Displays == {"A", "B"}
-TwoDesktops == {"d1", "d2", "b1", "b2"}
-TwoStops == {"d1", "d2", "fA", "b1", "b2"}
+TwoDesktops == {"d1", "d2", "d3", "b1", "b2"}
+TwoStops == {"d1", "d2", "d3", "fA", "b1", "b2"}
 TwoAllWins == {"new", "w1", "w2", "w3", "fA", "wfA", "wfB"}
-DispOfStop(e) == IF e \in {"d1", "d2", "fA"} THEN "A" ELSE "B"
-SpaceOfTwo(e) == IF e = "fA" THEN "fA" ELSE "desk"
+DispOfStop(e) == IF e \in {"d1", "d2", "d3", "fA", "otherVideo"} THEN "A" ELSE "B"
+SpaceOfTwo(e) == IF e \in {"fA", "otherVideo"} THEN e ELSE "desk"
 WindowList == <<"w1", "w2", "w3">>
 Windows == {"w1", "w2", "w3"}
 Video == "w3"                     \* The only window that goes in and out of full screen.
@@ -183,13 +189,14 @@ SingleInit ==
     ]
 
 TwoDisplaysInit ==
-  \/ (\E d2HasW2 \in BOOLEAN, bEmpty \in BOOLEAN :
+  \/ (\E d2HasW2 \in BOOLEAN, bEmpty \in BOOLEAN, three \in BOOLEAN :
        LET home == [w \in Windows |->
                       IF w = "w1" THEN "d1"
                       ELSE IF w = "w2" THEN (IF d2HasW2 THEN "d2" ELSE "d1")
                       ELSE IF bEmpty THEN "d1" ELSE "b1"]
            focus == [d \in TwoDesktops |-> FirstOf(home, {}, d)]
-           bar == [x \in Displays |-> IF x = "A" THEN <<"d1", "d2">> ELSE <<"b1", "b2">>]
+           row == IF three THEN <<"d1", "d2", "d3">> ELSE <<"d1", "d2">>
+           bar == [x \in Displays |-> IF x = "A" THEN row ELSE <<"b1", "b2">>]
            slot == [x \in Displays |-> IF x = "A" THEN "d1" ELSE "b1"]
        IN s = [
          world |-> "twoDisplays",
@@ -222,31 +229,37 @@ TwoDisplaysInit ==
            wins |-> Windows,
            floats |-> {},
            uDisp |-> "A",         \* Display that has the user's keyboard.
-           disp |-> "A",          \* Engine's ActiveDisplayMarker / ActiveWorkspaceMarker display.
+           origin |-> "d1",       \* Marker at open, independent of Place.
+           parkedReturn |-> "none", \* Still off screen during a turn back.
+           disp |-> "A",          \* Logical keyboard destination, then display at delivery.
            selDisp |-> "A",       \* Place.display, used by Return and shortcuts.
            selected |-> "none",   \* Place.window.
            uSelected |-> "none",  \* User's highlight. Escape does not pick it.
-           takesKey |-> FALSE,    \* A is the keyboard destination during a switch.
-           picked |-> "none",     \* A card picked before its Space arrived.
-           request |-> "first",   \* First ask, second ask or timed out.
-           delivered |-> FALSE,   \* A close already handed over the keyboard.
+           awaitsA |-> FALSE,    \* Place or the goal awaits a Space on A.
+           goalWindow |-> "none",     \* Card named by the goal waiting on A.
+           request |-> "first",   \* Phase of the request on A.
+           delivered |-> FALSE,   \* The handoff is still effective.
            opened |-> FALSE,      \* Each two-display trace opens the overview once.
            missedFocus |-> FALSE
          ]
        ])
-  \/ (\E startOnFs \in BOOLEAN, initial \in Displays :
-       LET wins == {"w1", "w2", "fA", "wfA", "wfB"}
+  \/ (\E startOnFs \in BOOLEAN, initial \in Displays, extra \in BOOLEAN :
+       LET video == extra /\ initial = "B"
+           fs == IF video THEN {"fA", "otherVideo"} ELSE {"fA"}
+           wins == {"w1", "w2", "wfA", "wfB"} \cup fs
            home == [w \in wins |->
                       CASE w = "w1" -> "d1"
                         [] w = "wfA" -> "d1"
-                        [] w = "fA" -> "fA"
+                        [] w \in fs -> w
                         [] w = "w2" -> "b1"
                         [] OTHER -> "b1"]
            focus == [d \in TwoDesktops |->
                        CASE d = "d1" -> "w1"
                          [] d = "b1" -> "w2"
                          [] OTHER -> "none"]
-           bar == [x \in Displays |-> IF x = "A" THEN <<"d1", "fA">> ELSE <<"b1">>]
+           row == IF ~extra THEN <<"d1", "fA">>
+                  ELSE IF video THEN <<"d1", "fA", "otherVideo">> ELSE <<"d1", "fA", "d2">>
+           bar == [x \in Displays |-> IF x = "A" THEN row ELSE <<"b1">>]
            uSlot == [x \in Displays |-> IF x = "A" THEN (IF startOnFs THEN "fA" ELSE "d1") ELSE "b1"]
            active == [x \in Displays |-> IF x = "A" THEN "d1" ELSE "b1"]
        IN s = [
@@ -258,7 +271,7 @@ TwoDisplaysInit ==
          uBar |-> bar,
          uNames |-> [d \in TwoDesktops |-> ""],
          space |-> IF startOnFs THEN "fA" ELSE "desk",
-         fs |-> {"fA"},
+         fs |-> fs,
          key |-> IF initial = "B" THEN "w2" ELSE IF startOnFs THEN "fA" ELSE "w1",
          active |-> active,
          home |-> home,
@@ -280,21 +293,25 @@ TwoDisplaysInit ==
            wins |-> wins,
            floats |-> {"wfA", "wfB"},
            uDisp |-> initial,
+           origin |-> uSlot[initial],
+           parkedReturn |-> "none",
            disp |-> initial,
            selDisp |-> initial,
            selected |-> "none",
            uSelected |-> "none",
-           takesKey |-> FALSE,
-           picked |-> "none",
-           request |-> "first",   \* First ask, second ask or timed out.
-           delivered |-> FALSE,   \* A close already handed over the keyboard.
+           awaitsA |-> FALSE,
+           goalWindow |-> "none",
+           request |-> "first",   \* Phase of the request on A.
+           delivered |-> FALSE,   \* The handoff is still effective.
            opened |-> FALSE,
            missedFocus |-> FALSE
          ]
        ])
 
 Init ==
-  IF Mutant \in {"pending_pill_skips_sync", "retry_steals_keyboard", "timeout_forgets_handoff",
+  IF Mutant \in {"closing_hidden_origin_shows_heir", "turn_back_keeps_origin_parked", "third_space_keeps_old_display",
+                 "stale_request_hides_control_arrow", "retry_after_window_click",
+                 "click_drops_goal", "pending_pill_skips_sync", "retry_steals_keyboard", "timeout_forgets_handoff",
                  "late_desktop_after_timeout_loses_keyboard", "other_space_never_arrives",
                  "new_window_is_ignored", "new_window_elsewhere_steals_selection",
                  "pending_selection_ignored", "late_space_reclaims_card",
@@ -594,7 +611,7 @@ TwoClose ==
          waiting == s.goal # "none" /\ x = "A"
      IN s' = [s EXCEPT !.uOpen = FALSE, !.open = FALSE, !.busy = TRUE,
                        !.cards = [y \in Displays |-> {}],
-                       !.two.disp = IF waiting THEN @ ELSE x, !.two.takesKey = waiting]
+                       !.two.disp = IF waiting THEN @ ELSE x, !.two.awaitsA = waiting]
 
 \* Step, scroll or select a card. The logical rows contain the destination's
 \* cards even while the outgoing panel still shows its old ones.
@@ -606,11 +623,11 @@ TwoSelect(x, w) ==
      IN s' = [s EXCEPT !.two.uDisp = x, !.two.uSelected = w,
                        !.two.selDisp = row,
                        !.two.selected = IF waiting /\ Mutant = "pending_selection_ignored" THEN @ ELSE w,
-                       !.two.takesKey = waiting, !.two.disp = IF waiting THEN @ ELSE row,
+                       !.two.awaitsA = waiting, !.two.disp = IF waiting THEN @ ELSE row,
                        !.edits = @ - 1, !.busy = TRUE]
 
-\* Return picks the highlighted card. A pending switch remembers the pick
-\* separately from the stop's usual focus until show_target runs.
+\* Return picks the highlighted card. KeyboardGoal remembers the pick
+\* separately from the stop's usual focus until delivery.
 TwoPick ==
   /\ s.open
   /\ LET x == s.two.selDisp
@@ -623,8 +640,8 @@ TwoPick ==
                        !.uFocus = IF userStop \in TwoDesktops
                                   THEN [@ EXCEPT ![userStop] = s.two.uSelected] ELSE @,
                        !.two.disp = IF waiting THEN @ ELSE x,
-                       !.two.takesKey = waiting,
-                       !.two.picked = IF waiting /\ Mutant # "return_forgets_pending_pick"
+                       !.two.awaitsA = waiting,
+                       !.two.goalWindow = IF waiting /\ Mutant # "return_forgets_pending_pick"
                                       THEN pick ELSE "none",
                        !.focus = IF ~waiting /\ pick # "none" /\ pickStop \in TwoDesktops
                                  THEN [@ EXCEPT ![pickStop] = pick] ELSE @]
@@ -638,10 +655,10 @@ TwoClickPill(x, stop) ==
   /\ LET needsSpace == (x = "A") /\ (SpaceOfTwo(stop) # s.space)
          sameStop == (stop = TwoSlot(s, x))
          leavesKey == Mutant = "other_display_click_leaves_keyboard" /\ x # s.two.disp
-         \* claim_stop can yield A even when both markers are already on B.
+         \* The old marker check skipped a click on B while A was pending.
          staleSel == sameStop /\
            \/ Mutant = "in_view_pill_keeps_old_selection" /\ x # s.two.disp
-           \/ Mutant = "pending_pill_skips_sync" /\ s.two.takesKey /\ x = s.two.disp
+           \/ Mutant = "pending_pill_skips_sync" /\ s.two.awaitsA /\ x = s.two.disp
          highlight == IF stop \in s.fs THEN stop ELSE s.uFocus[stop]
          nextActive == IF stop \in TwoDesktops THEN [s.active EXCEPT ![x] = stop] ELSE s.active
          nextSel == IF stop \in s.fs THEN stop ELSE s.focus[stop]
@@ -649,7 +666,7 @@ TwoClickPill(x, stop) ==
         THEN s' = [s EXCEPT !.uSlot["A"] = stop, !.active = nextActive,
                             !.want = stop, !.goal = SpaceOfTwo(stop), !.two.request = "first",
                             !.busy = TRUE, !.edits = @ - 1,
-                            !.two.uDisp = "A", !.two.uSelected = highlight, !.two.takesKey = TRUE,
+                            !.two.uDisp = "A", !.two.uSelected = highlight, !.two.awaitsA = TRUE,
                             !.two.selDisp = IF leavesKey THEN @ ELSE "A",
                             !.two.selected = IF leavesKey THEN @ ELSE nextSel]
         ELSE LET nextDisp == IF leavesKey THEN s.two.disp ELSE x
@@ -660,8 +677,20 @@ TwoClickPill(x, stop) ==
                                !.cards = TwoCardsOf(s, s.home, nextActive, s.space),
                                !.busy = TRUE, !.edits = @ - 1,
                                !.two.uDisp = x, !.two.uSelected = highlight,
-                               !.two.disp = nextDisp, !.two.takesKey = FALSE,
+                               !.two.disp = nextDisp, !.two.awaitsA = FALSE,
                                !.two.selDisp = nextSelDisp, !.two.selected = sel]
+
+\* D1 was active at open. Showing D2 parked D1 without moving that
+\* marker. Cancel the pending video by choosing D1 as a third input.
+\* Its Space is still in view but its own windows have not returned yet.
+TwoTurnBack ==
+  /\ s.open /\ s.two.origin = "d1" /\ s.active["A"] = "d2"
+  /\ s.space = "desk" /\ s.goal = "fA"
+  /\ s' = [s EXCEPT !.uSlot["A"] = "d1", !.two.uDisp = "A",
+                    !.two.uSelected = s.uFocus["d1"],
+                    !.want = "d1", !.goal = "desk", !.two.request = "first",
+                    !.two.parkedReturn = "d1", !.two.awaitsA = TRUE,
+                    !.two.selDisp = "A", !.two.selected = s.focus["d1"]]
 
 \* Click the empty-desktop box on display `x`: closes overview and moves keyboard to `x`.
 TwoClickEmpty(x) ==
@@ -671,11 +700,11 @@ TwoClickEmpty(x) ==
      IN s' = [s EXCEPT !.uOpen = FALSE, !.open = FALSE, !.busy = TRUE,
                        !.cards = [y \in Displays |-> {}],
                        !.two.uDisp = x, !.two.disp = nextDisp,
-                       !.two.takesKey = IF leavesKey THEN @ ELSE FALSE]
+                       !.two.awaitsA = IF leavesKey THEN @ ELSE FALSE]
 
 \* Click a window card (tiled, floating, or full-screen) on display `x`.
 \* While Display A still slides to another Space, clicks on B still work and win focus
-\* (clearing Display A's pending keyboard handoff so a late Space cannot take focus back).
+\* (the goal on B survives until the switch on A finishes).
 TwoClickCard(x, w) ==
   /\ s.open /\ w \in s.cards[x] /\ (x = "A" => s.goal = "none")
   /\ LET missedFloat ==
@@ -691,7 +720,7 @@ TwoClickCard(x, w) ==
                                  THEN [@ EXCEPT ![mStop] = w] ELSE @,
                        !.two.uDisp = x, !.two.disp = nextDisp,
                        !.key = w, !.two.delivered = s.goal # "none",
-                       !.two.takesKey = s.two.takesKey /\
+                       !.two.awaitsA = s.two.awaitsA /\
                          (missedFloat \/ (Mutant = "late_space_reclaims_card" /\ x = s.two.disp))]
 
 \* Desktop shortcut (`Input::Desktop`): moves the user's keyboard display (`uDisp`),
@@ -727,10 +756,14 @@ TwoCloseDesktop(x, d) ==
          nextUFocus == [s.uFocus EXCEPT ![heir] = uFHeir]
          nextFocus == [s.focus EXCEPT ![heir] = mFHeir]
          nextUSlot == [s.uSlot EXCEPT ![x] = IF @ = d THEN heir ELSE @]
-         nextActive == [s.active EXCEPT ![x] = IF @ = d THEN heir ELSE @]
+         \* Moving the pre-overview marker to the heir can select that
+         \* strip even when a third desktop is in view.
+         wrongHeir == Mutant = "closing_hidden_origin_shows_heir"
+                      /\ d = s.two.origin /\ s.active[x] \notin {d, heir}
+         nextActive == [s.active EXCEPT ![x] = IF @ = d \/ wrongHeir THEN heir ELSE @]
          nextUBar == [s.uBar EXCEPT ![x] = Without(@, {d})]
          nextBar == [s.bar EXCEPT ![x] = Without(@, {d})]
-         nextSel == IF x = s.two.selDisp /\ (d = s.active[x] \/ s.two.selected = "none")
+         nextSel == IF x = s.two.selDisp /\ (d = TwoSlot(s, x) \/ s.two.selected = "none")
                     THEN nextFocus[nextActive[x]] ELSE s.two.selected
          highlight == IF x = s.two.uDisp /\ (d = s.uSlot[x] \/ s.two.uSelected = "none")
                       THEN nextUFocus[nextUSlot[x]] ELSE s.two.uSelected
@@ -819,20 +852,61 @@ TwoAppStealsKeyboard(w) ==
                     !.cards = [x \in Displays |-> {}],
                     !.key = w, !.edits = @ - 1]
 
-\* A second ask after one second can focus the video itself. The physical
-\* keyboard changes without changing the user's choice or the engine's goal.
-\* A previous handoff must be repeated after such a request.
+\* After closing on A, the user activates another full-screen window on
+\* A, outside the requested route. Follow the new choice, including the
+\* display marker. A bare report cannot change the requested destination.
+TwoChooseThirdSpace ==
+  /\ ~s.open /\ s.two.awaitsA /\ s.goal = "fA" /\ s.space = "desk"
+  /\ s.two.origin = "b1" /\ "otherVideo" \in s.fs
+  /\ s' = [s EXCEPT !.space = "otherVideo", !.goal = "none",
+                    !.uSlot["A"] = "otherVideo", !.key = "otherVideo",
+                    !.two.disp = IF Mutant = "third_space_keeps_old_display" THEN "B" ELSE "A",
+                    !.two.awaitsA = FALSE, !.two.goalWindow = "none", !.two.delivered = TRUE]
+
+\* After A reaches the desktop, select B and use Control-Arrow on A.
+\* The destination was already in the row when A arrived. Its request
+\* must have been consumed even though only the Space changed then.
+TwoControlArrow ==
+  /\ s.open /\ s.goal = "none" /\ s.space = "desk" /\ "fA" \in s.fs
+  /\ s.two.uDisp = "B" /\ s.two.origin \in {"d1", "fA"} /\ s.active["A"] = "d1"
+  /\ LET stale == Mutant = "stale_request_hides_control_arrow" /\ s.two.request = "arrived"
+     IN s' = [s EXCEPT !.space = "fA", !.want = "fA", !.busy = TRUE,
+                       !.uSlot["A"] = "fA", !.two.uDisp = "A", !.two.uSelected = "fA",
+                       !.cards = TwoCardsOf(s, s.home, s.active, "fA"),
+                       !.two.disp = IF stale THEN @ ELSE "A",
+                       !.two.selDisp = IF stale THEN @ ELSE "A",
+                       !.two.selected = IF stale THEN @ ELSE "fA",
+                       !.two.request = "first"]
+
+\* Clicking the actual window after picking its card is still the user's
+\* choice. KeyboardGoal::adopt_clicked makes that window the goal on B.
+TwoClickWindow ==
+  /\ ~s.open /\ s.goal = "fA" /\ s.two.request = "first"
+  /\ s.two.delivered /\ s.two.uDisp = "B" /\ s.two.disp = "B" /\ ~s.two.awaitsA
+  /\ s' = [s EXCEPT !.two.request = "clicked"]
+
+\* At one second, keep waiting without raising a video after the user
+\* left A. Still exercise a late focus effect from the original ask
+\* while a handoff to B is owed, also after a click on B's window.
 TwoAskAgain ==
-  /\ s.goal # "none" /\ s.two.request = "first"
-  /\ s' = [s EXCEPT !.two.request = "retry",
-                    !.key = IF s.goal = "fA" THEN "fA" ELSE @,
-                    !.two.delivered = @ /\ (s.goal # "fA" \/ Mutant = "retry_steals_keyboard")]
+  /\ s.goal # "none" /\ s.goal # s.space /\ s.two.request \in {"first", "clicked"}
+  /\ LET clicked == s.two.request = "clicked"
+         skip == ~s.open /\ s.goal = "fA" /\ ~s.two.awaitsA
+         repeats == (clicked /\ Mutant = "retry_after_window_click")
+                    \/ (~clicked /\ Mutant = "retry_steals_keyboard")
+         dropped == clicked /\ Mutant = "click_drops_goal"
+     IN \/ /\ skip /\ ~repeats
+           /\ s' = [s EXCEPT !.two.request = "skipped"]
+        \/ /\ ~skip \/ repeats \/ s.two.delivered
+           /\ s' = [s EXCEPT !.two.request = IF skip /\ ~repeats THEN "lateRaise" ELSE "retry",
+                             !.key = IF s.goal = "fA" THEN "fA" ELSE @,
+                             !.two.delivered = @ /\ (s.goal # "fA" \/ repeats \/ dropped)]
 
 \* B has the final choice. At three seconds the wait ends. Even if A never
 \* moves, Miri must give B the keyboard. A delayed answer can still arrive.
 TwoTimeout ==
-  /\ s.goal # "none" /\ s.two.request = "retry"
-  /\ ~s.open /\ ~s.two.takesKey /\ s.two.disp = "B"
+  /\ s.goal # "none" /\ s.two.request \in {"retry", "skipped", "lateRaise"}
+  /\ ~s.open /\ ~s.two.awaitsA /\ s.two.disp = "B"
   /\ s' = [s EXCEPT !.two.request = "expired", !.two.delivered = TRUE,
                     !.key = IF Mutant = "timeout_forgets_handoff" THEN @ ELSE TwoMiriFocus(s, "B")]
 
@@ -848,17 +922,25 @@ TwoNeverArrives ==
 TwoSpaceArrives ==
   /\ s.goal # "none"
   /\ LET nextSpace == s.goal
-         picked == s.two.picked
+         picked == s.two.goalWindow
+         returning == s.two.parkedReturn # "none"
+         active == IF returning THEN [s.active EXCEPT !["A"] = s.want] ELSE s.active
+         skipped == Mutant = "turn_back_keeps_origin_parked" /\ returning
+                    /\ ~s.open /\ picked # "none" /\ s.want = s.two.origin
          late == s.two.request = "expired"
          lost == Mutant = "late_desktop_after_timeout_loses_keyboard" /\ nextSpace = "desk"
      IN s' = [s EXCEPT !.space = nextSpace, !.goal = "none",
-                       !.cards = IF s.open THEN TwoCardsOf(s, s.home, s.active, nextSpace) ELSE @,
-                       !.two.disp = IF s.two.takesKey THEN "A" ELSE @,
-                       !.focus = IF s.two.takesKey /\ picked # "none" /\ nextSpace = "desk"
-                                 THEN [@ EXCEPT ![s.active["A"]] = picked] ELSE @,
+                       !.active = active,
+                       !.two.request = IF s.open /\ s.two.origin = "fA" /\ s.two.uDisp = "A"
+                                          /\ nextSpace = "desk" THEN "arrived" ELSE @,
+                       !.two.parkedReturn = IF skipped THEN @ ELSE "none",
+                       !.cards = IF s.open THEN TwoCardsOf(s, s.home, active, nextSpace) ELSE @,
+                       !.two.disp = IF s.two.awaitsA THEN "A" ELSE @,
+                       !.focus = IF s.two.awaitsA /\ picked # "none" /\ nextSpace = "desk"
+                                 THEN [@ EXCEPT ![active["A"]] = picked] ELSE @,
                        !.key = IF late THEN (IF nextSpace = "desk" THEN "none" ELSE nextSpace) ELSE @,
                        !.two.delivered = @ /\ (~late \/ lost),
-                       !.two.takesKey = FALSE, !.two.picked = "none"]
+                       !.two.awaitsA = FALSE, !.two.goalWindow = "none"]
 
 TwoFinish ==
   /\ s.busy /\ s.goal = "none"
@@ -895,6 +977,10 @@ TwoOutside ==
   /\ ~s.calm
   /\ \/ TwoOpen
      \/ TwoClose
+     \/ TwoTurnBack
+     \/ TwoChooseThirdSpace
+     \/ TwoControlArrow
+     \/ TwoClickWindow
      \/ TwoPick
      \/ \E x \in Displays, w \in TwoAllWins : TwoSelect(x, w)
      \/ \E x \in Displays, stop \in TwoStops : TwoClickPill(x, stop)
@@ -968,10 +1054,11 @@ YouAreWhereYouWentTo ==
        IF s.world = "single" THEN Slot(s) = s.uSlot
        ELSE /\ \A x \in Displays : TwoSlot(s, x) = s.uSlot[x]
             /\ s.two.disp = s.two.uDisp
+            /\ s.two.parkedReturn = "none"
   /\ (s.world = "twoDisplays" /\ s.open) =>
        /\ s.two.selDisp = s.two.uDisp
        /\ s.two.selected = s.two.uSelected
-       /\ (IF s.two.takesKey THEN "A" ELSE s.two.disp) = s.two.uDisp
+       /\ (IF s.two.awaitsA THEN "A" ELSE s.two.disp) = s.two.uDisp
        /\ \A x \in Displays :
             (IF x = "A" /\ s.goal # "none" THEN s.want ELSE TwoSlot(s, x)) = s.uSlot[x]
 
