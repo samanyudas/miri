@@ -15,7 +15,7 @@
 (*   - "twoDisplays": two displays with their own rows, keyboard transfer  *)
 (*                    on bar or empty-desktop clicks, closing a desktop    *)
 (*                    (`x`) into empty or non-empty heirs, stray app       *)
-(*                    focus reports, and leaving for another app           *)
+(*                    focus reports, new windows, retries and timeouts     *)
 (*                                                                         *)
 (* The `u...` fields say what the user last asked for.                     *)
 (* All other fields are real state of macOS, of Miri, or of the overview.  *)
@@ -23,7 +23,7 @@
 (* What the user did is taken from what they pointed at on the display,    *)
 (* and never from what Miri made of it.                                    *)
 (***************************************************************************)
-EXTENDS Naturals, Sequences, FiniteSets
+EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANT Mutant  \* "none" is the specification; other values are regression mutants or isolated known code gaps.
 
@@ -60,7 +60,17 @@ Mutants == {
   "in_view_pill_keeps_old_selection",
   "stray_focus_on_any_stop_steals_keyboard",
   "floating_card_on_other_display_loses_keyboard",
-  \* Isolated known code/platform gaps at engine b38d28c2 (not weakened in rules).
+  "late_space_reclaims_card",
+  "return_forgets_pending_pick",
+  "pending_selection_ignored",
+  "pending_pill_skips_sync",
+  "retry_steals_keyboard",
+  "timeout_forgets_handoff",
+  "late_desktop_after_timeout_loses_keyboard",
+  "new_window_is_ignored",
+  "new_window_elsewhere_steals_selection",
+  \* Isolated platform/timeout limits.
+  "other_space_never_arrives",
   "space_switch_gives_up",
   "app_steals_keyboard"
 }
@@ -70,7 +80,7 @@ Desktops == {"d1", "d2", "d3"}
 Displays == {"A", "B"}
 TwoDesktops == {"d1", "d2", "b1", "b2"}
 TwoStops == {"d1", "d2", "fA", "b1", "b2"}
-TwoAllWins == {"w1", "w2", "w3", "fA", "wfA", "wfB"}
+TwoAllWins == {"new", "w1", "w2", "w3", "fA", "wfA", "wfB"}
 DispOfStop(e) == IF e \in {"d1", "d2", "fA"} THEN "A" ELSE "B"
 SpaceOfTwo(e) == IF e = "fA" THEN "fA" ELSE "desk"
 WindowList == <<"w1", "w2", "w3">>
@@ -213,14 +223,18 @@ TwoDisplaysInit ==
            floats |-> {},
            uDisp |-> "A",         \* Display that has the user's keyboard.
            disp |-> "A",          \* Engine's ActiveDisplayMarker / ActiveWorkspaceMarker display.
-           selDisp |-> "A",       \* Overview's Session::display (used by Return and shortcuts).
-           selected |-> "none",   \* Overview's Session::scene.selected.
-           pendKey |-> "none",    \* Display that had the keyboard when Display A started sliding.
+           selDisp |-> "A",       \* Place.display, used by Return and shortcuts.
+           selected |-> "none",   \* Place.window.
+           uSelected |-> "none",  \* User's highlight. Escape does not pick it.
+           takesKey |-> FALSE,    \* A is the keyboard destination during a switch.
+           picked |-> "none",     \* A card picked before its Space arrived.
+           request |-> "first",   \* First ask, second ask or timed out.
+           delivered |-> FALSE,   \* A close already handed over the keyboard.
            opened |-> FALSE,      \* Each two-display trace opens the overview once.
            missedFocus |-> FALSE
          ]
        ])
-  \/ (\E startOnFs \in BOOLEAN :
+  \/ (\E startOnFs \in BOOLEAN, initial \in Displays :
        LET wins == {"w1", "w2", "fA", "wfA", "wfB"}
            home == [w \in wins |->
                       CASE w = "w1" -> "d1"
@@ -245,7 +259,7 @@ TwoDisplaysInit ==
          uNames |-> [d \in TwoDesktops |-> ""],
          space |-> IF startOnFs THEN "fA" ELSE "desk",
          fs |-> {"fA"},
-         key |-> IF startOnFs THEN "fA" ELSE "w1",
+         key |-> IF initial = "B" THEN "w2" ELSE IF startOnFs THEN "fA" ELSE "w1",
          active |-> active,
          home |-> home,
          focus |-> focus,
@@ -265,17 +279,28 @@ TwoDisplaysInit ==
          two |-> [
            wins |-> wins,
            floats |-> {"wfA", "wfB"},
-           uDisp |-> "A",
-           disp |-> "A",
-           selDisp |-> "A",
+           uDisp |-> initial,
+           disp |-> initial,
+           selDisp |-> initial,
            selected |-> "none",
-           pendKey |-> "none",
+           uSelected |-> "none",
+           takesKey |-> FALSE,
+           picked |-> "none",
+           request |-> "first",   \* First ask, second ask or timed out.
+           delivered |-> FALSE,   \* A close already handed over the keyboard.
            opened |-> FALSE,
            missedFocus |-> FALSE
          ]
        ])
 
-Init == SingleInit \/ TwoDisplaysInit
+Init ==
+  IF Mutant \in {"pending_pill_skips_sync", "retry_steals_keyboard", "timeout_forgets_handoff",
+                 "late_desktop_after_timeout_loses_keyboard", "other_space_never_arrives",
+                 "new_window_is_ignored", "new_window_elsewhere_steals_selection",
+                 "pending_selection_ignored", "late_space_reclaims_card",
+                 "return_forgets_pending_pick"}
+  THEN TwoDisplaysInit
+  ELSE SingleInit \/ TwoDisplaysInit
 
 (***************************************************************************)
 (* Miri's reactions                                                        *)
@@ -503,7 +528,7 @@ AskAgain ==
   /\ s.busy /\ s.goal = "none" /\ s.space # SpaceOf(s.want)
   /\ s' = [s EXCEPT !.goal = SpaceOf(s.want)]
 
-\* Known code gap (`space_switch.rs:32, 195-212`): after WAIT = 3 s without the requested Space,
+\* Known code gap (finish_space_switch): after WAIT = 3 s without the requested Space,
 \* SpaceSwitch gives up and keeps the Space macOS shows.
 SpaceSwitchGivesUp ==
   /\ Mutant = "space_switch_gives_up"
@@ -559,44 +584,72 @@ TwoOpen ==
      IN s' = [s EXCEPT !.uOpen = TRUE, !.open = TRUE, !.busy = TRUE,
                        !.cards = TwoCardsOf(s, s.home, s.active, s.space), !.pills = s.bar,
                        !.two.selDisp = d, !.two.selected = sel,
+                       !.two.uSelected = TwoExpected(s, s.two.uDisp),
                        !.two.opened = TRUE, !.two.missedFocus = FALSE]
 
-\* Escape: stay on the active display and desktop; return_keyboard restores focus.
+\* Escape: stay on the active display and desktop; hand_over restores focus without picking the highlight.
 TwoClose ==
   /\ s.open
-  /\ s' = [s EXCEPT !.uOpen = FALSE, !.open = FALSE, !.busy = TRUE,
-                    !.cards = [x \in Displays |-> {}]]
-
-\* Return (`Input::Pick`): focuses Session::scene.selected on Session::display if any,
-\* or stays on the empty desktop of `disp` (`Overview::take` / `Overview::drive`).
-TwoPick ==
-  /\ s.open /\ s.goal = "none"
-  /\ LET hasSel == s.two.selected # "none"
-         pickDisp == IF hasSel THEN s.two.selDisp ELSE s.two.disp
-         pickStop == TwoSlot(s, pickDisp)
+  /\ LET x == s.two.selDisp
+         waiting == s.goal # "none" /\ x = "A"
      IN s' = [s EXCEPT !.uOpen = FALSE, !.open = FALSE, !.busy = TRUE,
-                       !.cards = [x \in Displays |-> {}],
-                       !.two.disp = pickDisp,
-                       !.focus = IF hasSel /\ pickStop \in TwoDesktops
-                                 THEN [@ EXCEPT ![pickStop] = s.two.selected] ELSE @]
+                       !.cards = [y \in Displays |-> {}],
+                       !.two.disp = IF waiting THEN @ ELSE x, !.two.takesKey = waiting]
+
+\* Step, scroll or select a card. The logical rows contain the destination's
+\* cards even while the outgoing panel still shows its old ones.
+TwoSelect(x, w) ==
+  /\ s.open /\ s.edits > 0
+  /\ w \in s.two.wins /\ s.uHome[w] = s.uSlot[x] /\ w # s.two.uSelected
+  /\ LET row == DispOfStop(s.home[w])
+         waiting == s.goal # "none" /\ row = "A"
+     IN s' = [s EXCEPT !.two.uDisp = x, !.two.uSelected = w,
+                       !.two.selDisp = row,
+                       !.two.selected = IF waiting /\ Mutant = "pending_selection_ignored" THEN @ ELSE w,
+                       !.two.takesKey = waiting, !.two.disp = IF waiting THEN @ ELSE row,
+                       !.edits = @ - 1, !.busy = TRUE]
+
+\* Return picks the highlighted card. A pending switch remembers the pick
+\* separately from the stop's usual focus until show_target runs.
+TwoPick ==
+  /\ s.open
+  /\ LET x == s.two.selDisp
+         waiting == s.goal # "none" /\ x = "A"
+         pickStop == TwoSlot(s, x)
+         userStop == s.uSlot[s.two.uDisp]
+         pick == s.two.selected
+     IN s' = [s EXCEPT !.uOpen = FALSE, !.open = FALSE, !.busy = TRUE,
+                       !.cards = [y \in Displays |-> {}],
+                       !.uFocus = IF userStop \in TwoDesktops
+                                  THEN [@ EXCEPT ![userStop] = s.two.uSelected] ELSE @,
+                       !.two.disp = IF waiting THEN @ ELSE x,
+                       !.two.takesKey = waiting,
+                       !.two.picked = IF waiting /\ Mutant # "return_forgets_pending_pick"
+                                      THEN pick ELSE "none",
+                       !.focus = IF ~waiting /\ pick # "none" /\ pickStop \in TwoDesktops
+                                 THEN [@ EXCEPT ![pickStop] = pick] ELSE @]
 
 \* Click a pill on display `x` (including the already in-view pill on the other display,
 \* or a full-screen / desktop stop across Spaces on Display A).
 TwoClickPill(x, stop) ==
-  /\ s.open /\ s.edits > 0 /\ s.goal = "none"
+  /\ s.open /\ s.edits > 0 /\ (x = "A" => s.goal = "none")
   /\ stop \in Range(s.pills[x])
   /\ (x # s.two.uDisp \/ stop # s.uSlot[x])
   /\ LET needsSpace == (x = "A") /\ (SpaceOfTwo(stop) # s.space)
          sameStop == (stop = TwoSlot(s, x))
          leavesKey == Mutant = "other_display_click_leaves_keyboard" /\ x # s.two.disp
-         staleSel == Mutant = "in_view_pill_keeps_old_selection" /\ x # s.two.disp /\ sameStop
+         \* claim_stop can yield A even when both markers are already on B.
+         staleSel == sameStop /\
+           \/ Mutant = "in_view_pill_keeps_old_selection" /\ x # s.two.disp
+           \/ Mutant = "pending_pill_skips_sync" /\ s.two.takesKey /\ x = s.two.disp
+         highlight == IF stop \in s.fs THEN stop ELSE s.uFocus[stop]
          nextActive == IF stop \in TwoDesktops THEN [s.active EXCEPT ![x] = stop] ELSE s.active
          nextSel == IF stop \in s.fs THEN stop ELSE s.focus[stop]
      IN IF needsSpace
         THEN s' = [s EXCEPT !.uSlot["A"] = stop, !.active = nextActive,
-                            !.want = stop, !.goal = SpaceOfTwo(stop),
+                            !.want = stop, !.goal = SpaceOfTwo(stop), !.two.request = "first",
                             !.busy = TRUE, !.edits = @ - 1,
-                            !.two.uDisp = "A", !.two.pendKey = s.two.disp,
+                            !.two.uDisp = "A", !.two.uSelected = highlight, !.two.takesKey = TRUE,
                             !.two.selDisp = IF leavesKey THEN @ ELSE "A",
                             !.two.selected = IF leavesKey THEN @ ELSE nextSel]
         ELSE LET nextDisp == IF leavesKey THEN s.two.disp ELSE x
@@ -606,7 +659,8 @@ TwoClickPill(x, stop) ==
                                !.want = IF x = "A" THEN stop ELSE @,
                                !.cards = TwoCardsOf(s, s.home, nextActive, s.space),
                                !.busy = TRUE, !.edits = @ - 1,
-                               !.two.uDisp = x, !.two.disp = nextDisp,
+                               !.two.uDisp = x, !.two.uSelected = highlight,
+                               !.two.disp = nextDisp, !.two.takesKey = FALSE,
                                !.two.selDisp = nextSelDisp, !.two.selected = sel]
 
 \* Click the empty-desktop box on display `x`: closes overview and moves keyboard to `x`.
@@ -617,7 +671,7 @@ TwoClickEmpty(x) ==
      IN s' = [s EXCEPT !.uOpen = FALSE, !.open = FALSE, !.busy = TRUE,
                        !.cards = [y \in Displays |-> {}],
                        !.two.uDisp = x, !.two.disp = nextDisp,
-                       !.two.pendKey = IF leavesKey THEN @ ELSE "none"]
+                       !.two.takesKey = IF leavesKey THEN @ ELSE FALSE]
 
 \* Click a window card (tiled, floating, or full-screen) on display `x`.
 \* While Display A still slides to another Space, clicks on B still work and win focus
@@ -636,10 +690,12 @@ TwoClickCard(x, w) ==
                        !.focus = IF mStop \in TwoDesktops /\ ~missedFloat
                                  THEN [@ EXCEPT ![mStop] = w] ELSE @,
                        !.two.uDisp = x, !.two.disp = nextDisp,
-                       !.two.pendKey = IF missedFloat THEN @ ELSE "none"]
+                       !.key = w, !.two.delivered = s.goal # "none",
+                       !.two.takesKey = s.two.takesKey /\
+                         (missedFloat \/ (Mutant = "late_space_reclaims_card" /\ x = s.two.disp))]
 
 \* Desktop shortcut (`Input::Desktop`): moves the user's keyboard display (`uDisp`),
-\* which Miri reads from `overview.display()` (`Session::display` = `selDisp`).
+\* which Miri reads from `Overview::at()` (`Place.display` = `selDisp`).
 TwoShortcut(stop) ==
   /\ s.open /\ s.edits > 0 /\ s.goal = "none"
   /\ stop \in Range(s.uBar[s.two.uDisp]) /\ stop # s.uSlot[s.two.uDisp]
@@ -652,6 +708,7 @@ TwoShortcut(stop) ==
      IN s' = [s EXCEPT !.uSlot[s.two.uDisp] = stop, !.active = nextActive,
                        !.cards = TwoCardsOf(s, s.home, nextActive, s.space),
                        !.busy = TRUE, !.edits = @ - 1,
+                       !.two.uSelected = s.uFocus[stop],
                        !.two.disp = tx, !.two.selected = IF td \in s.fs THEN td ELSE s.focus[td]]
 
 \* Click `x` on desktop `d` of display `x` (when `x` has at least two desktops).
@@ -673,14 +730,38 @@ TwoCloseDesktop(x, d) ==
          nextActive == [s.active EXCEPT ![x] = IF @ = d THEN heir ELSE @]
          nextUBar == [s.uBar EXCEPT ![x] = Without(@, {d})]
          nextBar == [s.bar EXCEPT ![x] = Without(@, {d})]
-         nextSel == IF x = s.two.selDisp THEN nextFocus[nextActive[x]] ELSE s.two.selected
+         nextSel == IF x = s.two.selDisp /\ (d = s.active[x] \/ s.two.selected = "none")
+                    THEN nextFocus[nextActive[x]] ELSE s.two.selected
+         highlight == IF x = s.two.uDisp /\ (d = s.uSlot[x] \/ s.two.uSelected = "none")
+                      THEN nextUFocus[nextUSlot[x]] ELSE s.two.uSelected
      IN s' = [s EXCEPT !.uHome = uh, !.home = h,
                        !.uFocus = nextUFocus, !.focus = nextFocus,
                        !.uSlot = nextUSlot, !.active = nextActive,
                        !.uBar = nextUBar, !.bar = nextBar, !.pills = nextBar,
                        !.cards = TwoCardsOf(s, h, nextActive, s.space),
                        !.busy = TRUE, !.edits = @ - 1,
-                       !.two.selected = nextSel]
+                       !.two.selected = nextSel, !.two.uSelected = highlight]
+
+\* One new window may join an ordinary desktop. Its creation and its focus
+\* report are distinct from a report about a window that already existed.
+TwoNewWindow(d) ==
+  /\ s.open /\ s.edits > 0 /\ "new" \notin s.two.wins
+  /\ d \in TwoDesktops /\ d \in Range(s.uBar[DispOfStop(d)])
+  /\ s.goal = "none" \/ DispOfStop(d) = "B"
+  /\ LET x == DispOfStop(d)
+         here == d = s.uSlot[s.two.uDisp]
+         select == IF d = TwoSlot(s, s.two.selDisp) THEN Mutant # "new_window_is_ignored"
+                   ELSE Mutant = "new_window_elsewhere_steals_selection"
+         home == ("new" :> d) @@ s.home
+         t == [s EXCEPT !.two.wins = @ \cup {"new"}, !.home = home,
+                        !.uHome = ("new" :> d) @@ @,
+                        !.uFocus[d] = IF here \/ @ = "none" THEN "new" ELSE @,
+                        !.two.uSelected = IF here THEN "new" ELSE @,
+                        !.focus[d] = IF select \/ @ = "none" THEN "new" ELSE @,
+                        !.two.selected = IF select THEN "new" ELSE @,
+                        !.key = IF d = TwoSlot(s, x) THEN "new" ELSE @,
+                        !.edits = @ - 1, !.busy = TRUE]
+     IN s' = [t EXCEPT !.cards = TwoCardsOf(t, home, t.active, t.space)]
 
 \* Stray macOS / app focus report on ANY stop (hidden desktop, other display, Desktop 1
 \* while full-screen is in view, full-screen while Desktop 1 is in view, floating window,
@@ -692,7 +773,7 @@ TwoAppReport(w) ==
          curStop == TwoSlot(s, s.two.disp)
          otherDispOrHidden == (wx # s.two.disp) \/ (wStop \in TwoDesktops /\ wStop # s.active[wx])
          sameDispOtherOrFloat ==
-           /\ wx = s.two.disp
+           /\ ~otherDispOrHidden
            /\ \/ wStop # curStop
               \/ w \in s.two.floats
               \/ (wStop \in TwoDesktops /\ w # s.focus[wStop])
@@ -728,7 +809,7 @@ TwoUserSwitchesApp(w) ==
                        !.key = w, !.edits = @ - 1,
                        !.two.uDisp = wx, !.two.disp = wx]
 
-\* Known platform gap (`overview_screen/keys.rs:197`, `ecs/overview.rs:1292-1297`):
+\* Known platform gap (KeyPanel::resign_key, Overview::keeps_keyboard):
 \* an unprompted app takes KeyPanel past UNKEYED = 250 ms; AppKit gives no cause, so
 \* keeps_keyboard closes the overview without the user asking.
 TwoAppStealsKeyboard(w) ==
@@ -738,23 +819,51 @@ TwoAppStealsKeyboard(w) ==
                     !.cards = [x \in Displays |-> {}],
                     !.key = w, !.edits = @ - 1]
 
-\* macOS finishes Display A's pending Space switch (`finish_space_switch` -> `show_target`).
-\* Takes keyboard to A iff `display_with_keyboard == pending.keyboard` (so a card click
-\* on Display B that moved `disp` to B wins; `floating_card_on_other_display_loses_keyboard`
-\* leaves `disp = A = pendKey`, so A steals the keyboard back).
+\* A second ask after one second can focus the video itself. The physical
+\* keyboard changes without changing the user's choice or the engine's goal.
+\* A previous handoff must be repeated after such a request.
+TwoAskAgain ==
+  /\ s.goal # "none" /\ s.two.request = "first"
+  /\ s' = [s EXCEPT !.two.request = "retry",
+                    !.key = IF s.goal = "fA" THEN "fA" ELSE @,
+                    !.two.delivered = @ /\ (s.goal # "fA" \/ Mutant = "retry_steals_keyboard")]
+
+\* B has the final choice. At three seconds the wait ends. Even if A never
+\* moves, Miri must give B the keyboard. A delayed answer can still arrive.
+TwoTimeout ==
+  /\ s.goal # "none" /\ s.two.request = "retry"
+  /\ ~s.open /\ ~s.two.takesKey /\ s.two.disp = "B"
+  /\ s' = [s EXCEPT !.two.request = "expired", !.two.delivered = TRUE,
+                    !.key = IF Mutant = "timeout_forgets_handoff" THEN @ ELSE TwoMiriFocus(s, "B")]
+
+\* Isolate permanent refusal. B keeps the keyboard but A cannot show the
+\* requested stop. Do not change uSlot to excuse the lost destination.
+TwoNeverArrives ==
+  /\ Mutant = "other_space_never_arrives"
+  /\ s.goal # "none" /\ s.two.request = "expired"
+  /\ s' = [s EXCEPT !.goal = "none"]
+
+\* The answer may precede or follow the user's next action. A late answer
+\* after timeout can move the physical keyboard again.
 TwoSpaceArrives ==
   /\ s.goal # "none"
   /\ LET nextSpace == s.goal
-         takesKey == s.two.disp = s.two.pendKey
-         nextDisp == IF takesKey THEN "A" ELSE s.two.disp
+         picked == s.two.picked
+         late == s.two.request = "expired"
+         lost == Mutant = "late_desktop_after_timeout_loses_keyboard" /\ nextSpace = "desk"
      IN s' = [s EXCEPT !.space = nextSpace, !.goal = "none",
                        !.cards = IF s.open THEN TwoCardsOf(s, s.home, s.active, nextSpace) ELSE @,
-                       !.two.disp = nextDisp, !.two.pendKey = "none"]
+                       !.two.disp = IF s.two.takesKey THEN "A" ELSE @,
+                       !.focus = IF s.two.takesKey /\ picked # "none" /\ nextSpace = "desk"
+                                 THEN [@ EXCEPT ![s.active["A"]] = picked] ELSE @,
+                       !.key = IF late THEN (IF nextSpace = "desk" THEN "none" ELSE nextSpace) ELSE @,
+                       !.two.delivered = @ /\ (~late \/ lost),
+                       !.two.takesKey = FALSE, !.two.picked = "none"]
 
 TwoFinish ==
   /\ s.busy /\ s.goal = "none"
   /\ s' = [s EXCEPT !.busy = FALSE,
-                    !.key = IF s.open THEN @ ELSE TwoMiriFocus(s, s.two.disp)]
+                    !.key = IF s.open \/ s.two.delivered THEN @ ELSE TwoMiriFocus(s, s.two.disp)]
 
 (***************************************************************************)
 (* Behaviour                                                               *)
@@ -787,11 +896,13 @@ TwoOutside ==
   /\ \/ TwoOpen
      \/ TwoClose
      \/ TwoPick
+     \/ \E x \in Displays, w \in TwoAllWins : TwoSelect(x, w)
      \/ \E x \in Displays, stop \in TwoStops : TwoClickPill(x, stop)
      \/ \E x \in Displays : TwoClickEmpty(x)
      \/ \E x \in Displays, w \in TwoAllWins : TwoClickCard(x, w)
      \/ \E stop \in TwoStops : TwoShortcut(stop)
      \/ \E x \in Displays, d \in TwoDesktops : TwoCloseDesktop(x, d)
+     \/ \E d \in TwoDesktops : TwoNewWindow(d)
      \/ \E w \in TwoAllWins : TwoAppReport(w)
      \/ \E w \in TwoAllWins : TwoUserSwitchesApp(w)
      \/ \E w \in TwoAllWins : TwoAppStealsKeyboard(w)
@@ -812,7 +923,10 @@ SingleProgress ==
 
 TwoProgress ==
   /\ s.world = "twoDisplays"
-  /\ \/ TwoSpaceArrives
+  /\ \/ TwoAskAgain
+     \/ TwoTimeout
+     \/ TwoNeverArrives
+     \/ TwoSpaceArrives
      \/ TwoFinish
 
 Progress == SingleProgress \/ TwoProgress
@@ -847,26 +961,32 @@ OverviewStaysUntilYouLeave == s.open = s.uOpen
 
 \* D1, D4, D10: every swipe and every click arrives, also on a full-screen Space.
 \* Nothing but the user changes the desktop.
-\* While the overview is open, one place says where the user is (display, stop, and
-\* selected window or none), and only the user's own input changes it.
+\* While open, the display, stop and highlight follow the user's choice.
+\* A new window on that stop is selected. A focus report alone changes nothing.
 YouAreWhereYouWentTo ==
-  Settled =>
-    IF s.world = "single" THEN Slot(s) = s.uSlot
-    ELSE /\ \A x \in Displays : TwoSlot(s, x) = s.uSlot[x]
-         /\ s.two.disp = s.two.uDisp
-         /\ s.open => /\ s.two.selDisp = s.two.uDisp
-                      /\ s.two.selected = TwoExpected(s, s.two.uDisp)
+  /\ Settled =>
+       IF s.world = "single" THEN Slot(s) = s.uSlot
+       ELSE /\ \A x \in Displays : TwoSlot(s, x) = s.uSlot[x]
+            /\ s.two.disp = s.two.uDisp
+  /\ (s.world = "twoDisplays" /\ s.open) =>
+       /\ s.two.selDisp = s.two.uDisp
+       /\ s.two.selected = s.two.uSelected
+       /\ (IF s.two.takesKey THEN "A" ELSE s.two.disp) = s.two.uDisp
+       /\ \A x \in Displays :
+            (IF x = "A" /\ s.goal # "none" THEN s.want ELSE TwoSlot(s, x)) = s.uSlot[x]
 
-\* D4, D1: after the overview closes, the keyboard is on the display and window the user clicked
+\* D4, D1: after the overview closes (including when the wait on A expires
+\* before any late response), the keyboard is on the display and window the user clicked
 \* (tiled, floating, or full-screen), or on the one they left on that desktop (or none if empty).
 \* It is never on a hidden window or another display.
 \* When they dropped that one on another desktop, it is on its neighbour on the left, or else on the right.
 KeyboardIsOnYourWindow ==
-  (Settled /\ ~s.open) =>
+  (~s.open /\ (Settled \/ (s.world = "twoDisplays" /\ s.two.request = "expired" /\ s.goal # "none"))) =>
     IF s.world = "single" THEN
       s.key = IF s.uSlot \in Windows THEN s.uSlot ELSE s.uFocus[s.uSlot]
     ELSE
       /\ s.two.disp = s.two.uDisp
+      /\ TwoMiriFocus(s, s.two.disp) = TwoExpected(s, s.two.uDisp)
       /\ s.key = TwoExpected(s, s.two.uDisp)
 
 \* D9: a card that the user drops on a desktop is that window, on that desktop. Nothing else moves.

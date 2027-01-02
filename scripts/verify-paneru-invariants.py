@@ -38,11 +38,18 @@ DESKTOP_GAPS = {
 }
 
 OVERVIEW_GAPS = {
+    "other_space_never_arrives": "TheOverviewCatchesUp",
     "space_switch_gives_up": "TheOverviewCatchesUp",
     "app_steals_keyboard": "OverviewStaysUntilYouLeave",
 }
 
+WRITER_GAPS = {
+    "cancel_leaves_stale_frame": "QuiescentFrameMatchesOS",
+    "cancel_skips_exit_restore": "SkippedRequestIsInPlace",
+}
+
 MODEL_GAPS = {
+    "window-writer": WRITER_GAPS,
     "virtual-desktops": DESKTOP_GAPS,
     "overview": OVERVIEW_GAPS,
 }
@@ -82,6 +89,7 @@ MODELS = {
         "properties": [],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in WRITER_GAPS.items()),
             ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
             ("finish_without_write", "breaks:FinishOncePerWriteBurst"),
             ("flush_ignores_questions", "breaks:FlushImpliesQuiescent"),
@@ -236,6 +244,7 @@ MODELS = {
             "EveryWindowIsOnItsDesktop",
             "StoppedMeansEverythingIsBack",
             "RivalMovesOnlyParked",
+            "StartupQuitKeepsSavedLayout",
         ],
         "properties": [
             "FloatingWindowComesBack",
@@ -307,6 +316,8 @@ MODELS = {
             ("single_unplug_keeps_desktop_2", "breaks:DesktopsStayUntilClosed"),
             ("several_unplug_joins", "breaks:DesktopsStayUntilClosed"),
             ("empty_space_stays_in_view", "breaks:EachDisplayShowsItsSlot"),
+            ("replug_prefers_width_to_recency", "breaks:KeyboardIsWhereTheUserIs"),
+            ("quit_saves_partial_restore", "breaks:StartupQuitKeepsSavedLayout"),
             ("one_desktop_display_loses_its_home", "breaks:DesktopsStayUntilClosed"),
             ("returning_display_keeps_folded_desktops", "breaks:DesktopsStayUntilClosed"),
             ("start_skips_placing_rows", "breaks:TheDesktopIsAsYouLeftIt"),
@@ -377,6 +388,15 @@ MODELS = {
             ("other_display_click_leaves_keyboard", "breaks:KeyboardIsOnYourWindow"),
             ("app_report_moves_place_while_open", "breaks:YouAreWhereYouWentTo"),
             ("close_into_empty_loses_focus", "breaks:KeyboardIsOnYourWindow"),
+            ("pending_pill_skips_sync", "breaks:KeyboardIsOnYourWindow"),
+            ("timeout_forgets_handoff", "breaks:KeyboardIsOnYourWindow"),
+            ("retry_steals_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("late_desktop_after_timeout_loses_keyboard", "breaks:KeyboardIsOnYourWindow"),
+            ("new_window_is_ignored", "breaks:KeyboardIsOnYourWindow"),
+            ("new_window_elsewhere_steals_selection", "breaks:YouAreWhereYouWentTo"),
+            ("pending_selection_ignored", "breaks:YouAreWhereYouWentTo"),
+            ("late_space_reclaims_card", "breaks:KeyboardIsOnYourWindow"),
+            ("return_forgets_pending_pick", "breaks:KeyboardIsOnYourWindow"),
             ("in_view_pill_keeps_old_selection", "breaks:KeyboardIsOnYourWindow"),
             ("stray_focus_on_any_stop_steals_keyboard", "breaks:KeyboardIsOnYourWindow"),
             ("floating_card_on_other_display_loses_keyboard", "breaks:KeyboardIsOnYourWindow"),

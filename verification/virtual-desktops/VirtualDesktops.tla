@@ -125,6 +125,8 @@ Mutants == {
   "empty_space_stays_in_view",
   "mac_keeps_both_spaces",
   "one_desktop_display_loses_its_home",
+  "replug_prefers_width_to_recency",
+  "quit_saves_partial_restore",
   "returning_display_keeps_folded_desktops",
   "start_skips_placing_rows",
   "deferred_return_never_happens",
@@ -1547,11 +1549,11 @@ SingleDisplaysInit ==
     Base("singleDisplays", "prompt", {}, Homes("d1", "none", "d3"), <<"d1", "d2">>, <<"d3">>, "d1", "d3"),
     Base("singleDisplays", "prompt", {}, Homes("d1", "none", "d3"), <<"d1">>, <<"d3", "d4">>, "d1", "d3")
   } :
-    s = [osMerge |-> "merged", doneSingle |-> FALSE,
+    s = [osMerge |-> "merged", returned |-> "none",
          savedSingle |-> [x \in Displays |-> [strip |-> <<>>, focus |-> "none"]]] @@ b
 
 SingleUnplug(gone, merge) ==
-  /\ s.world = "singleDisplays" /\ ~s.calm /\ s.plugged = Displays /\ ~s.doneSingle
+  /\ s.world = "singleDisplays" /\ ~s.calm /\ s.plugged = Displays /\ s.returned = "none"
   /\ merge \in (IF ~SingleDesktopEach(s) THEN {"merged"}
                 ELSE IF Mutant = "mac_keeps_both_spaces" THEN {"kept"}
                 ELSE IF s.uStrip[FirstDesktop(s.uBar["A"])] = <<>> \/ s.uStrip[FirstDesktop(s.uBar["B"])] = <<>>
@@ -1655,7 +1657,7 @@ SingleReplug ==
          dStay == FirstDesktop(s.uBar[stay])
          dBack == FirstDesktop(s.uBar[back])
      IN /\ IsSettled(s, stay)
-        /\ LET t0 == [s EXCEPT !.plugged = Displays, !.doneSingle = TRUE, !.osMerge = "merged"]
+        /\ LET t0 == [s EXCEPT !.plugged = Displays, !.returned = back, !.osMerge = "merged"]
            IN IF SingleDesktopEach(s) THEN
                 LET rem == s.savedSingle[back].strip
                     remSet == Range(rem)
@@ -1673,11 +1675,24 @@ SingleReplug ==
                 LET b == Unfold(UserUnfolds(t0), back)
                 IN s' = [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
 
+\* Focus the other display after a merge and replug. Both columns fit.
+\* The new Space has no last_managed. The saved choice represents global
+\* recency here. In the old width-only fallback the first column was wider.
+FocusAfterReplug ==
+  /\ s.world = "singleDisplays" /\ ~s.calm /\ s.returned = Other(s.uDisp) /\ SingleDesktopEach(s)
+  /\ \A x \in Displays : IsSettled(s, x)
+  /\ LET x == Other(s.uDisp)
+         d == s.active[x]
+         choice == IF Mutant = "replug_prefers_width_to_recency"
+                   THEN FirstOf(s.strip[d], {}) ELSE s.focus[d]
+     IN s' = [s EXCEPT !.uDisp = x, !.lead = x, !.key = choice]
+
 SingleDisplayStep ==
   \/ \E gone \in Displays, merge \in {"merged", "kept"} : SingleUnplug(gone, merge)
   \/ SingleCloseWhileAway
   \/ SingleMoveWhileAway
   \/ SingleReplug
+  \/ FocusAfterReplug
 
 \* Display B has a full-screen window w2 from d3. B unplugs, replugs showing w2
 \* (with or without the keyboard), and the user then leaves w2 by swiping to
@@ -1764,16 +1779,18 @@ ClamshellStep ==
 \* app opens late, then B replugs (in either order with the late app).
 \* Mutant `one_desktop_display_loses_its_home` models `restore/desktops.rs:256`
 \* checking per-Space `numbers.len() > 1` instead of session-wide `has_several()`.
+LateAwayLayout ==
+  Layout(Base("lateAway", "prompt", {}, Homes("d1", "none", "d3"),
+              <<"d1", "d2">>, <<"d3">>, "d1", "d3"))
+
 LateAwayInit ==
-  LET saved == Base("lateAway", "prompt", {}, Homes("d1", "none", "d3"),
-                    <<"d1", "d2">>, <<"d3">>, "d1", "d3")
-      b == Base("lateAway", "prompt", {}, Homes("d1", "none", "none"),
-                <<"d1", "d2">>, <<"d3">>, "d1", "d3")
+  LET b == Base("lateAway", "prompt", {}, Homes("d1", "none", "none"),
+              <<"d1", "d2">>, <<"d3">>, "d1", "d3")
   IN s = [lateOpen |-> FALSE] @@
          [b EXCEPT !.engine = "stopped",
                    !.plugged = {"A"},
                    !.uDisp = "A",
-                   !.disk = Layout(saved),
+                   !.disk = LateAwayLayout,
                    !.at = [w \in Windows |-> IF w = "w1" THEN "loose" ELSE "off"],
                    !.mon = [w \in Windows |-> "A"],
                    !.bar = [x \in Displays |-> IF x = "A" THEN <<"d1", "d2">> ELSE <<>>],
@@ -1812,8 +1829,17 @@ LateAwayReplug ==
          b == IF s.away["B"].bar = <<>> THEN t0 ELSE Unfold(UserUnfolds(t0), "B")
      IN s' = [Ask(b, Windows) EXCEPT !.phase = [x \in Displays |-> "move"]]
 
+\* A clean quit in the startup grace period, before the missing app opens.
+\* Only w1 is running, on screen on A. No cleanup writes are outstanding.
+QuitDuringRestore ==
+  /\ s.world = "lateAway" /\ Running(s) /\ ~s.calm /\ ~s.lateOpen
+  /\ s.plugged = {"A"} /\ IsSettled(s, "A")
+  /\ s' = [s EXCEPT !.engine = "stopped",
+                    !.disk = IF Mutant = "quit_saves_partial_restore" THEN Layout(s) ELSE @]
+
 LateAwayStep ==
   \/ LateAwayStart
+  \/ QuitDuringRestore
   \/ LateAppOpens
   \/ LateAwayReplug
 
@@ -1821,8 +1847,9 @@ LateAwayStep ==
 \* Replay each new fault only where its source branch runs.
 Init ==
   CASE Mutant \in {"single_unplug_keeps_desktop_2", "several_unplug_joins",
-                   "empty_space_stays_in_view", "mac_keeps_both_spaces"} -> SingleDisplaysInit
-    [] Mutant = "one_desktop_display_loses_its_home" -> LateAwayInit
+                   "empty_space_stays_in_view", "mac_keeps_both_spaces",
+                   "replug_prefers_width_to_recency"} -> SingleDisplaysInit
+    [] Mutant \in {"one_desktop_display_loses_its_home", "quit_saves_partial_restore"} -> LateAwayInit
     [] Mutant \in {"returning_display_keeps_folded_desktops", "start_skips_placing_rows"} -> ClamshellInit
     [] Mutant \in {"deferred_return_never_happens", "deferred_exit_space_destroyed_first"} -> DeferredInit
     [] Mutant \in {"follow_saves_centre", "empty_heir_resets_view"} -> CommandInit
@@ -2018,6 +2045,10 @@ EveryWindowComesBack == <>[](s.calm => s.engine \in {"running", "stopped"})
 \* D5, D16: a hidden window that macOS holds a little higher is still hidden.
 \* Miri leaves it alone, and does not write to it again and again.
 HiddenWindowsAreLeftAlone == <>[](s.calm => \A w \in Open(s) : s.asked[w] = "none")
+
+\* D15: quitting while the startup layout is incomplete preserves the last good file.
+StartupQuitKeepsSavedLayout ==
+  (s.world = "lateAway" /\ s.engine = "stopped") => s.disk = LateAwayLayout
 
 \* D15: a change to the desktops is saved while Miri runs, so a crash loses at most the last one.
 ChangesReachTheDisk == <>[]((s.calm /\ Running(s) /\ s.world = "edit") => s.disk = Layout(s))
