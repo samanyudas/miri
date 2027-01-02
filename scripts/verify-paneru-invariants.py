@@ -236,6 +236,7 @@ MODELS = {
             "EveryWindowIsOnItsDesktop",
             "StoppedMeansEverythingIsBack",
             "RivalMovesOnlyParked",
+            "StartupQuitKeepsSavedLayout",
         ],
         "properties": [
             "FloatingWindowComesBack",
@@ -307,6 +308,8 @@ MODELS = {
             ("single_unplug_keeps_desktop_2", "breaks:DesktopsStayUntilClosed"),
             ("several_unplug_joins", "breaks:DesktopsStayUntilClosed"),
             ("empty_space_stays_in_view", "breaks:EachDisplayShowsItsSlot"),
+            ("replug_prefers_width_to_recency", "breaks:KeyboardIsWhereTheUserIs"),
+            ("quit_saves_partial_restore", "breaks:StartupQuitKeepsSavedLayout"),
             ("one_desktop_display_loses_its_home", "breaks:DesktopsStayUntilClosed"),
             ("returning_display_keeps_folded_desktops", "breaks:DesktopsStayUntilClosed"),
             ("start_skips_placing_rows", "breaks:TheDesktopIsAsYouLeftIt"),
