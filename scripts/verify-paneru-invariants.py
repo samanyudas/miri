@@ -43,7 +43,13 @@ OVERVIEW_GAPS = {
     "app_steals_keyboard": "OverviewStaysUntilYouLeave",
 }
 
+WRITER_GAPS = {
+    "cancel_leaves_stale_frame": "QuiescentFrameMatchesOS",
+    "cancel_skips_exit_restore": "SkippedRequestIsInPlace",
+}
+
 MODEL_GAPS = {
+    "window-writer": WRITER_GAPS,
     "virtual-desktops": DESKTOP_GAPS,
     "overview": OVERVIEW_GAPS,
 }
@@ -83,6 +89,7 @@ MODELS = {
         "properties": [],
         "findings_on_none": set(),
         "mutants": [
+            *((path, f"breaks:{rule}") for path, rule in WRITER_GAPS.items()),
             ("retire_without_lock", "breaks:NoLostWorkOnRetire"),
             ("finish_without_write", "breaks:FinishOncePerWriteBurst"),
             ("flush_ignores_questions", "breaks:FlushImpliesQuiescent"),
