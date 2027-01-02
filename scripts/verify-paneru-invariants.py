@@ -24,6 +24,7 @@ full_trace = tlc_runner.full_trace
 # Isolate each code gap and the approved rival timeout so two paths breaking
 # the same rule cannot mask each other. "none" still checks every rule.
 DESKTOP_GAPS = {
+    "retry_after_display_choice": "KeyboardIsWhereTheUserIs",
     "hold_refuses_cmd_tab": "KeyboardIsWhereTheUserIs",
     "missed_departure": "EachDisplayShowsItsSlot",
     "confirmation_ends_hold": "KeyboardIsWhereTheUserIs",
